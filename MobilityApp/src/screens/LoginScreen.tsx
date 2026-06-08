@@ -13,18 +13,71 @@ import {
 
 import logo from '../assets/images/logo.jpg';
 import bgImage from '../assets/images/login-bg.jpg';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Alert } from "react-native";
+import { loginApi } from "../api/auth";
+
 
 export default function LoginScreen({ onLogin }: any) {
 
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = () => {
-    if (userId && password) {
+  const handleLogin = async () => {
+    try {
+
+      console.log("Login button clicked");
+
+      if (!userId || !password) {
+        Alert.alert(
+          "Validation",
+          "Please enter email and password",
+        );
+        return;
+      }
+
+      console.log("Email:", userId);
+
+      const cleanEmail = userId.trim();
+      const cleanPassword = password.trim();
+
+      console.log("Email:", JSON.stringify(cleanEmail));
+      console.log("Password:", JSON.stringify(cleanPassword));
+
+      const response = await loginApi({
+        email: cleanEmail,
+        password: cleanPassword,
+      });
+
+      console.log("Access Token:", response.access_token);
+
+      await AsyncStorage.setItem(
+        "access_token",
+        response.access_token,
+      );
+
+      await AsyncStorage.setItem(
+        "refresh_token",
+        response.refresh_token,
+      );
+
+      console.log("Login Success");
+
       onLogin();
+
+    } catch (error: any) {
+
+      console.log("Login Error Full:", error);
+
+      Alert.alert(
+        "Login Failed",
+        error?.response?.data?.detail ||
+        error?.message ||
+        "Invalid credentials",
+      );
     }
   };
-
   return (
     <ImageBackground
       source={bgImage}
