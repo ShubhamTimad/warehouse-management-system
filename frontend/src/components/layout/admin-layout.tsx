@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { SessionIdleNavbarBadge } from "@/components/session-idle-navbar-badge"
 import { hasPermission } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
@@ -52,19 +53,24 @@ type NavGroup = {
 
 const navGroups: NavGroup[] = [
   {
-    label: "Main",
+    label: "Overview",
     items: [{ id: "overview", label: "Overview", icon: LayoutDashboard, permission: null }],
   },
   {
-    label: "Directory",
+    label: "Organization",
     items: [
-      { id: "users", label: "Users", icon: Users, permission: "users.view" },
       {
         id: "plants",
         label: "Plants",
         icon: Factory,
         permission: ["org_units.view", "org_units.create", "org_units.update", "org_units.delete"],
       },
+      { id: "users", label: "Users", icon: Users, permission: "users.view" },
+    ],
+  },
+  {
+    label: "Access control",
+    items: [
       {
         id: "roles",
         label: "Roles",
@@ -214,7 +220,9 @@ export function AdminLayout({
           <div className="min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{title}</h1>
           </div>
-          <DropdownMenu>
+          <div className="flex shrink-0 items-center gap-3">
+            <SessionIdleNavbarBadge />
+            <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -249,6 +257,7 @@ export function AdminLayout({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </header>
 
         <main className="min-h-0 flex-1 overflow-auto px-6 py-8">{children}</main>

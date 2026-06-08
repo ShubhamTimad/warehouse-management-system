@@ -4,18 +4,43 @@ export type AssetListItem = {
   id: number
   asset_name: string
   asset_code: string
+  rfid_code: string | null
+  tag_color_id?: number | null
+  tag_color_code?: string | null
+  tag_color_name?: string | null
+  tag_color_hex?: string | null
   category_name: string | null
+  plant_id: number | null
+  plant_code: string | null
   plant_name: string | null
   functional_location: string | null
+  functional_location_description: string | null
   actual_location: string | null
+  actual_location_description: string | null
   cost_center: string | null
+  cost_center_description: string | null
   inventory_count: number | null
   physical_count: number | null
   last_verification_date: string | null
+  fy_verified?: boolean | null
+  fy_verification_count?: number | null
   lifecycle_status: string
   approval_status: string
   source_type: string
   created_at: string
+}
+
+export type AssetRfidAttachResult = {
+  asset_id: number
+  asset_code: string
+  asset_name: string
+  rfid_code: string
+  previous_rfid_code: string | null
+  operation: "attached" | "updated"
+  tag_color_id?: number | null
+  tag_color_code?: string | null
+  tag_color_name?: string | null
+  tag_color_hex?: string | null
 }
 
 export type SubmitForApprovalResult = {
@@ -29,6 +54,32 @@ export type AssetListResponse = {
   total: number
   page: number
   page_size: number
+  financial_year_label?: string | null
+  financial_year_start?: string | null
+  financial_year_end?: string | null
+  financial_year_start_year?: number | null
+  financial_year_is_current?: boolean | null
+  scan_window_start?: string | null
+  scan_window_end?: string | null
+  total_fy_verification_events?: number | null
+  verified_assets_total?: number | null
+  pending_assets_total?: number | null
+  total_rfid_assets?: number | null
+  rfid_tagged_total?: number | null
+  rfid_not_tagged_total?: number | null
+}
+
+export type FinancialYearOption = {
+  label: string
+  start: string
+  end: string
+  start_year: number
+  is_current: boolean
+}
+
+export type FinancialYearListResponse = {
+  items: FinancialYearOption[]
+  current_start_year: number
 }
 
 export type AssetSectionPayloads = {
@@ -82,6 +133,10 @@ export type AssetDetail = {
   asset_class: string | null
   asset_type: string | null
   category_name: string | null
+  tag_color_id: number | null
+  tag_color_code: string | null
+  tag_color_name: string | null
+  tag_color_hex: string | null
   lifecycle_status: string
   approval_status: string
   ownership_type: string | null
@@ -96,6 +151,8 @@ export type AssetDetail = {
   location?: AssetSectionPayloads | null
   financial?: AssetSectionPayloads | null
   inventory?: AssetSectionPayloads | null
+  financial_year_label?: string | null
+  fy_verification_count?: number | null
 }
 
 export type AssetAuditChangeLine = {
@@ -117,9 +174,26 @@ export type AssetAuditEvent = {
 
 export type AssetsDashboardModule = {
   total_assets: number
+  active_assets: number
+  rfid_tagged: number
+  rfid_not_tagged: number
+  rfid_coverage_pct: number
   pending_approvals: number
   inventory_mismatch: number
   recently_added: number
   by_category: { category: string; count: number }[]
   by_plant: { plant: string; count: number }[]
+  rfid_by_plant: { plant: string; tagged: number; not_tagged: number }[]
+}
+
+export type FinancialYearDashboardModule = {
+  label: string
+  start: string
+  end: string
+  total_rfid_assets: number
+  verified_in_fy: number
+  pending_fy_verification: number
+  total_fy_verification_events: number
+  coverage_pct: number
+  by_plant: { plant: string; verified: number; pending: number }[]
 }

@@ -104,33 +104,107 @@ In dev we use Vite proxy, so you can usually leave `VITE_API_URL` **unset**.
 
 ## Deployment (Docker/server)
 
-This repo now includes a server-focused compose file: `docker-compose.server.yml`.
+| Mode | Frontend | Backend API |
+|------|----------|-------------|
+| **Local dev** (uvicorn + Vite) | `http://localhost:5173` | `http://localhost:8000` |
+| **Docker** (`docker-compose.yml` or `docker-compose.server.yml`) | `http://localhost:8083` | internal `9005` (proxied via `/api`) |
+
+This repo includes a server-focused compose file: `docker-compose.server.yml`.
 
 - Default host port: `8083`
 - Default host bind: `127.0.0.1` so it does not open a new public port by accident
 - Backend and Postgres stay private inside the Docker network
 - No demo scripts are executed during container startup
 
-Basic flow:
+### First start on server
+
+From the repo root:
 
 ```bash
 cp .env.docker.example .env.docker
-docker compose --env-file .env.docker up -d --build
+```
+
+Edit `.env.docker` before first start:
+
+- `JWT_SECRET_KEY`
+- `POSTGRES_PASSWORD`
+- `FRONTEND_APP_URL`
+- `FRONTEND_ORIGIN`
+- `FRONTEND_ADMIN_URL`
+- `SMTP_*` if you want real email delivery
+- `APP_HOST_BIND=0.0.0.0` only if you want direct public access on port `8083`
+
+Build images:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml build
+```
+
+Start all services:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml up -d
+```
+
+Or build and start in one command:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml up -d --build
+```
+
+Check status:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml ps
+```
+
+See logs:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml logs -f backend
+docker compose --env-file .env.docker -f docker-compose.server.yml logs -f frontend
+```
+
+Stop all services:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml down
+```
+
+Clean rebuild:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml down
+docker compose --env-file .env.docker -f docker-compose.server.yml build --no-cache
+docker compose --env-file .env.docker -f docker-compose.server.yml up -d
+```
+
+Remove containers and database volume too:
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.server.yml down -v
 ```
 
 After first boot, create the admin user manually:
 
 ```bash
-docker compose --env-file .env.docker exec backend \
+docker compose --env-file .env.docker -f docker-compose.server.yml exec backend \
   python create_superuser.py --email admin@example.com --password 'ChangeMe@123'
 ```
+
+Then open:
+
+- Admin login: `http://your-server-ip:8083/admin/login`
+- User login: `http://your-server-ip:8083/login`
 
 Notes:
 
 - If your server already has Nginx/Caddy on ports `80` or `443`, keep `APP_HOST_BIND=127.0.0.1` and proxy your domain to `127.0.0.1:8083`.
 - If you need direct access without a reverse proxy, set `APP_HOST_BIND=0.0.0.0`.
-- `SYNC_MODULES_ON_STARTUP=false` and `SEED_SYSTEM_EMAIL_TEMPLATES=false` keep startup-created rows out of the Docker Postgres database.
-- If you later want the RBAC feature/permission catalog, run `docker compose --env-file .env.docker exec backend python scripts/sync_modules.py`.
+- Always include `--env-file .env.docker` on server deploy commands. Without it, Compose falls back to defaults for `DATABASE_URL`, DB password, ports, and URLs.
+- `SYNC_MODULES_ON_STARTUP=false` keeps startup-created module rows out of the Docker Postgres database.
+- `SEED_SYSTEM_EMAIL_TEMPLATES=true` plus the backend entrypoint ensures core email templates and mappings exist for forgot-password and onboarding flows.
+- If you later want the RBAC feature/permission catalog, run `docker compose --env-file .env.docker -f docker-compose.server.yml exec backend python scripts/sync_modules.py`.
 
 ---
 
@@ -142,7 +216,7 @@ From repo root:
 
 ```bash
 source venv/bin/activate
-uvicorn app.main:app --reload --app-dir backend
+uvicorn app.main:app --reload --app-dir backend --port 8000
 ```
 
 Useful URLs:

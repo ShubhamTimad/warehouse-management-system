@@ -145,7 +145,7 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
     },
     {
         "key": "order",
-        "title": "Orders",
+        "title": "Physical verification orders",
         "tabs": [
             {
                 "key": "order",
@@ -153,9 +153,25 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
                 "actions": [
                     "view",
                     "create",
-                    "archive",
-                    "unarchive",
+                    "update",
+                    "approve",
+                    "execute",
+                    "reassign",
+                    "close",
+                    "complete",
+                    "manage",
                 ],
+            },
+        ],
+    },
+    {
+        "key": "report",
+        "title": "Reports",
+        "tabs": [
+            {
+                "key": "report",
+                "title": "Reports",
+                "actions": ["view", "export"],
             },
         ],
     },

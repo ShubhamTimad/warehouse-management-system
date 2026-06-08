@@ -83,6 +83,7 @@ class AssetCreateRequest(BaseModel):
     asset_class: str | None = Field(default=None, max_length=128)
     asset_type: str | None = Field(default=None, max_length=128)
     asset_category_id: int | None = None
+    tag_color_id: int | None = None
     ownership_type: str | None = Field(default=None, max_length=64)
     information: AssetInformationPayload | None = None
     location: AssetLocationPayload | None = None
@@ -98,6 +99,7 @@ class AssetUpdateRequest(BaseModel):
     asset_class: str | None = Field(default=None, max_length=128)
     asset_type: str | None = Field(default=None, max_length=128)
     asset_category_id: int | None = None
+    tag_color_id: int | None = None
     ownership_type: str | None = None
     lifecycle_status: str | None = None
     information: AssetInformationPayload | None = None
@@ -105,8 +107,33 @@ class AssetUpdateRequest(BaseModel):
     financial: AssetFinancialPayload | None = None
     inventory: AssetInventoryPayload | None = None
 
-class AssetRfidUpdateRequest(BaseModel):
+class AssetRfidAttachRequest(BaseModel):
+    rfid_code: str = Field(..., min_length=1, max_length=128)
+    tag_color_id: int | None = None
+
+
+class AssetRfidAttachByCodeRequest(BaseModel):
+    asset_code: str = Field(..., min_length=1, max_length=128)
+    rfid_code: str = Field(..., min_length=1, max_length=128)
+    tag_color_id: int | None = None
+
+
+# Alias for existing clients
+class AssetRfidUpdateRequest(AssetRfidAttachRequest):
+    pass
+
+
+class AssetRfidAttachPublic(BaseModel):
+    asset_id: int
+    asset_code: str
+    asset_name: str
     rfid_code: str
+    previous_rfid_code: str | None
+    operation: Literal["attached", "updated"]
+    tag_color_id: int | None = None
+    tag_color_code: str | None = None
+    tag_color_name: str | None = None
+    tag_color_hex: str | None = None
 
 class AssetListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -114,14 +141,22 @@ class AssetListItem(BaseModel):
     id: int
     asset_name: str
     asset_code: str
+    rfid_code: str | None = None
     category_name: str | None = None
+    plant_id: int | None = None
+    plant_code: str | None = None
     plant_name: str | None = None
     functional_location: str | None = None
+    functional_location_description: str | None = None
     actual_location: str | None = None
+    actual_location_description: str | None = None
     cost_center: str | None = None
+    cost_center_description: str | None = None
     inventory_count: int | None = None
     physical_count: int | None = None
     last_verification_date: date | None = None
+    fy_verified: bool | None = None
+    fy_verification_count: int | None = None
     lifecycle_status: str
     approval_status: str
     source_type: str
@@ -133,6 +168,32 @@ class AssetListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+    financial_year_label: str | None = None
+    financial_year_start: date | None = None
+    financial_year_end: date | None = None
+    financial_year_start_year: int | None = None
+    financial_year_is_current: bool | None = None
+    scan_window_start: date | None = None
+    scan_window_end: date | None = None
+    total_fy_verification_events: int | None = None
+    verified_assets_total: int | None = None
+    pending_assets_total: int | None = None
+    total_rfid_assets: int | None = None
+    rfid_tagged_total: int | None = None
+    rfid_not_tagged_total: int | None = None
+
+
+class FinancialYearOptionPublic(BaseModel):
+    label: str
+    start: date
+    end: date
+    start_year: int
+    is_current: bool
+
+
+class FinancialYearListResponse(BaseModel):
+    items: list[FinancialYearOptionPublic]
+    current_start_year: int
 
 
 class AssetDetailPublic(BaseModel):
@@ -147,6 +208,10 @@ class AssetDetailPublic(BaseModel):
     asset_class: str | None = None
     asset_type: str | None = None
     category_name: str | None = None
+    tag_color_id: int | None = None
+    tag_color_code: str | None = None
+    tag_color_name: str | None = None
+    tag_color_hex: str | None = None
     lifecycle_status: str
     approval_status: str
     ownership_type: str | None
@@ -161,6 +226,8 @@ class AssetDetailPublic(BaseModel):
     financial: AssetFinancialPayload | None = None
     inventory: AssetInventoryPayload | None = None
     plant_name: str | None = None
+    financial_year_label: str | None = None
+    fy_verification_count: int | None = None
 
 
 class AssetAuditChangeLine(BaseModel):

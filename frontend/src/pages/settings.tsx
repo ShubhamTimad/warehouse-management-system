@@ -7,9 +7,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AdminPage } from "@/components/layout/admin-page"
-import { AdminPanel, AdminPrimaryButton, adminSwitchRowClass, adminTabsListClass } from "@/components/layout/admin-ui"
+import { AdminPanel, AdminPrimaryButton, adminSwitchRowClass } from "@/components/layout/admin-ui"
+import {
+  WorkspaceTabs,
+  WorkspaceTabsContent,
+  WorkspaceTabsList,
+  WorkspaceTabsTrigger,
+} from "@/components/layout/list-page-ui"
 import { getJson, postJson, putJson } from "@/lib/api"
 
 export type PasswordPolicy = {
@@ -28,6 +33,10 @@ type AuthPolicy = {
   mfa_enforced: boolean
 }
 
+type SessionIdleSettings = {
+  idle_timeout_minutes: number
+}
+
 type EmailDelivery = {
   delivery_enabled: boolean
   smtp_host: string
@@ -40,9 +49,34 @@ type EmailDelivery = {
   smtp_from_name: string
 }
 
+type FinancialYearSettings = {
+  start_month: number
+  start_day: number
+  period_label: string
+  period_start: string
+  period_end: string
+}
+
+const MONTHS = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+]
+
 export function SettingsPage() {
   const [policy, setPolicy] = React.useState<PasswordPolicy | null>(null)
   const [authPolicy, setAuthPolicy] = React.useState<AuthPolicy | null>(null)
+  const [sessionIdle, setSessionIdle] = React.useState<SessionIdleSettings | null>(null)
+  const [savingSessionIdle, setSavingSessionIdle] = React.useState(false)
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [savingAuth, setSavingAuth] = React.useState(false)
@@ -50,19 +84,27 @@ export function SettingsPage() {
   const [savingEmail, setSavingEmail] = React.useState(false)
   const [testingEmail, setTestingEmail] = React.useState(false)
   const [testToEmail, setTestToEmail] = React.useState("")
-  const [tab, setTab] = React.useState<"auth" | "password" | "email">("auth")
+  const [tab, setTab] = React.useState<"auth" | "password" | "email" | "financial">("auth")
+  const [financialYear, setFinancialYear] = React.useState<FinancialYearSettings | null>(null)
+  const [savingFinancialYear, setSavingFinancialYear] = React.useState(false)
 
   async function load() {
     setLoadError(null)
     try {
-      const [data, auth, email] = await Promise.all([
+      const [data, auth, email, fy, idle] = await Promise.all([
         getJson<PasswordPolicy>("/admin/settings/password-policy"),
         getJson<AuthPolicy>("/admin/settings/auth-policy"),
         getJson<EmailDelivery>("/admin/settings/email-delivery"),
+        getJson<FinancialYearSettings>("/admin/settings/financial-year").catch(() => null),
+        getJson<SessionIdleSettings>("/admin/settings/session-idle").catch(() => ({
+          idle_timeout_minutes: 10,
+        })),
       ])
       setPolicy(data)
       setAuthPolicy(auth)
       setEmailDelivery(email)
+      setFinancialYear(fy)
+      setSessionIdle(idle)
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Failed to load settings")
       setPolicy(null)
@@ -112,14 +154,15 @@ export function SettingsPage() {
 
   return (
     <AdminPage description="Security, authentication, and organization-wide email delivery.">
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "auth" | "password" | "email")} className="w-full">
-        <TabsList className={adminTabsListClass}>
-          <TabsTrigger value="auth">Authentication</TabsTrigger>
-          <TabsTrigger value="password">Password policy</TabsTrigger>
-          <TabsTrigger value="email">Email delivery</TabsTrigger>
-        </TabsList>
+      <WorkspaceTabs value={tab} onValueChange={(v) => setTab(v as "auth" | "password" | "email" | "financial")}>
+        <WorkspaceTabsList>
+          <WorkspaceTabsTrigger value="auth">Authentication</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="password">Password policy</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="email">Email delivery</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="financial">Financial year</WorkspaceTabsTrigger>
+        </WorkspaceTabsList>
 
-        <TabsContent value="auth" className="mt-4 space-y-4">
+        <WorkspaceTabsContent value="auth" className="space-y-4">
           <AdminPanel
             title="Authentication policy"
             description="Org-wide controls for password login, MFA, and captcha. Superusers are not affected."
@@ -205,9 +248,67 @@ export function SettingsPage() {
                 </>
               )}
           </AdminPanel>
-        </TabsContent>
 
-        <TabsContent value="password" className="mt-4 space-y-4">
+          <AdminPanel
+            title="Session idle timeout"
+            description="All users are signed out after this many minutes without activity, or while the browser tab is in the background. The server also ends the session if the app is closed."
+            contentClassName="space-y-4 px-5 py-5"
+          >
+            {sessionIdle ? (
+              <>
+                <div className="max-w-xs space-y-1.5">
+                  <Label htmlFor="idle-timeout-minutes">Idle timeout (minutes)</Label>
+                  <Input
+                    id="idle-timeout-minutes"
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={sessionIdle.idle_timeout_minutes}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value, 10)
+                      setSessionIdle((s) =>
+                        s ? { ...s, idle_timeout_minutes: Number.isFinite(n) ? n : s.idle_timeout_minutes } : s
+                      )
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Default is 10 minutes. Applies to every signed-in user on the next sign-in or API call.
+                  </p>
+                </div>
+                <div className="flex justify-end border-t border-border/60 pt-4">
+                  <AdminPrimaryButton
+                    type="button"
+                    disabled={savingSessionIdle}
+                    onClick={async () => {
+                      if (!sessionIdle) return
+                      setSavingSessionIdle(true)
+                      toast.loading("Saving session timeout…", { id: "session-idle-save" })
+                      try {
+                        const updated = await putJson<SessionIdleSettings>(
+                          "/admin/settings/session-idle",
+                          sessionIdle as unknown as Record<string, unknown>
+                        )
+                        setSessionIdle(updated)
+                        toast.success("Saved", { id: "session-idle-save" })
+                      } catch (e) {
+                        const message = e instanceof Error ? e.message : "Save failed"
+                        toast.error(message, { id: "session-idle-save" })
+                      } finally {
+                        setSavingSessionIdle(false)
+                      }
+                    }}
+                  >
+                    {savingSessionIdle ? "Saving…" : "Save session timeout"}
+                  </AdminPrimaryButton>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            )}
+          </AdminPanel>
+        </WorkspaceTabsContent>
+
+        <WorkspaceTabsContent value="password" className="space-y-4">
           <AdminPanel
             title="Password rules"
             description="Enforced on password changes and resets."
@@ -275,9 +376,9 @@ export function SettingsPage() {
                 </AdminPrimaryButton>
               </div>
           </AdminPanel>
-        </TabsContent>
+        </WorkspaceTabsContent>
 
-        <TabsContent value="email" className="mt-4 space-y-4">
+        <WorkspaceTabsContent value="email" className="space-y-4">
           <AdminPanel
             title="SMTP & email delivery"
             description="Used for notifications, password reset, tasks, and user invites. Use an app password when 2FA is enabled."
@@ -481,8 +582,101 @@ export function SettingsPage() {
                 </>
               )}
           </AdminPanel>
-        </TabsContent>
-      </Tabs>
+        </WorkspaceTabsContent>
+
+        <WorkspaceTabsContent value="financial" className="space-y-4">
+          <AdminPanel
+            title="Financial year"
+            description="Used when creating physical verification orders to detect assets already verified in the current period (e.g. 1 Apr – 31 Mar)."
+            contentClassName="space-y-4 px-5 py-5"
+          >
+            {!financialYear ? (
+              <p className="text-sm text-muted-foreground">Loading financial year settings…</p>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fy_start_month">Start month</Label>
+                    <select
+                      id="fy_start_month"
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={financialYear.start_month}
+                      onChange={(e) =>
+                        setFinancialYear((p) =>
+                          p ? { ...p, start_month: Number(e.target.value) } : p,
+                        )
+                      }
+                    >
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fy_start_day">Start day</Label>
+                    <Input
+                      id="fy_start_day"
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={financialYear.start_day}
+                      onChange={(e) => {
+                        const n = Number(e.target.value)
+                        setFinancialYear((p) =>
+                          p ? { ...p, start_day: Number.isFinite(n) ? n : p.start_day } : p,
+                        )
+                      }}
+                    />
+                  </div>
+                </div>
+                {financialYear.period_label ? (
+                  <p className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-sm text-muted-foreground">
+                    Current period:{" "}
+                    <span className="font-medium text-foreground">{financialYear.period_label}</span>
+                    {financialYear.period_start && financialYear.period_end ? (
+                      <>
+                        {" "}
+                        ({new Date(financialYear.period_start).toLocaleDateString()} –{" "}
+                        {new Date(financialYear.period_end).toLocaleDateString()})
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+                <div className="flex justify-end border-t border-border/60 pt-4">
+                  <AdminPrimaryButton
+                    type="button"
+                    disabled={savingFinancialYear}
+                    onClick={async () => {
+                      if (!financialYear) return
+                      setSavingFinancialYear(true)
+                      toast.loading("Saving…", { id: "fy-save" })
+                      try {
+                        const updated = await putJson<FinancialYearSettings>(
+                          "/admin/settings/financial-year",
+                          {
+                            start_month: financialYear.start_month,
+                            start_day: financialYear.start_day,
+                          },
+                        )
+                        setFinancialYear(updated)
+                        toast.success("Saved", { id: "fy-save" })
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Save failed", { id: "fy-save" })
+                      } finally {
+                        setSavingFinancialYear(false)
+                      }
+                    }}
+                  >
+                    {savingFinancialYear ? "Saving…" : "Save financial year"}
+                  </AdminPrimaryButton>
+                </div>
+              </>
+            )}
+          </AdminPanel>
+        </WorkspaceTabsContent>
+      </WorkspaceTabs>
     </AdminPage>
   )
 }

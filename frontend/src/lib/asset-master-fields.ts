@@ -27,6 +27,7 @@ export const ASSET_MASTER_FIELDS: AssetMasterFieldDef[] = [
   { key: "asset_category_id", label: "Asset category", section: "root", kind: "category" },
   { key: "asset_code", label: "Asset code", section: "root", kind: "text" },
   { key: "rfid_code", label: "RFID code", section: "root", kind: "text" },
+  { key: "tag_color_id", label: "Tag color", section: "root", kind: "text" },
   { key: "sub_location", label: "Sub location", section: "location", kind: "text" },
   { key: "cost_center", label: "Cost center", section: "financial", kind: "cost_center" },
   { key: "party_details", label: "Party details", section: "financial", kind: "text" },
@@ -61,6 +62,7 @@ export const ASSET_IMPORT_GRID_COLUMNS: AssetImportColumn[] = [
   { key: "category_code", label: "Asset category" },
   { key: "asset_code", label: "Asset code" },
   { key: "rfid_code", label: "RFID code" },
+  { key: "tag_color_code", label: "Tag color" },
   { key: "sub_location", label: "Sub location" },
   { key: "cost_center", label: "Cost center" },
   { key: "party_details", label: "Party details" },
@@ -87,6 +89,9 @@ const DATE_KEYS = new Set([
 
 export function assetMasterFieldValue(asset: AssetDetail, def: AssetMasterFieldDef): unknown {
   if (def.key === "asset_category_id") return asset.category_name ?? asset.asset_category_id
+  if (def.key === "tag_color_id") {
+    return asset.tag_color_name ?? asset.tag_color_code ?? asset.tag_color_id
+  }
   if (def.key === "plant_id") return asset.plant_name ?? asset.location?.plant_id
   if (def.key === "inventory_count") return asset.inventory?.inventory_count ?? 1
   if (def.section === "root") {
@@ -104,12 +109,15 @@ export function isAssetMasterDateField(key: string): boolean {
 export const ASSET_FIELD_LABELS: Record<string, string> = {
   ...Object.fromEntries(ASSET_MASTER_FIELDS.map((f) => [f.key, f.label])),
   asset_category_id: "Asset category",
+  tag_color_id: "Tag color",
+  tag_color_code: "Tag color",
   functional_location: "Functional location",
   actual_location: "Actual location",
   building: "Building",
   floor: "Floor",
   physical_count: "Physical count",
   last_verification_date: "Last verification date",
+  fy_verification_count: "Verifications this FY",
 }
 
 export type AssetViewSectionId = "information" | "location" | "financial" | "inventory"
@@ -130,7 +138,8 @@ export type AssetViewSectionConfig = {
 }
 
 /**
- * Four panels, six fields each — 2×2 grid (row 1: information | location, row 2: financial | procurement).
+ * Four panels in a 2×2 grid (information | location, financial | inventory).
+ * Invoice and voucher fields live under financial; inventory holds verification counts only.
  */
 export const ASSET_VIEW_SECTIONS: AssetViewSectionConfig[] = [
   {
@@ -144,6 +153,7 @@ export const ASSET_VIEW_SECTIONS: AssetViewSectionConfig[] = [
       "asset_category_id",
       "asset_code",
       "rfid_code",
+      "tag_color_id",
     ],
   },
   {
@@ -169,31 +179,21 @@ export const ASSET_VIEW_SECTIONS: AssetViewSectionConfig[] = [
       "life_span",
       "put_to_use_date",
       "voucher_date",
+      "voucher_no",
       "grn_no",
       "grn_date",
+      "invoice_no",
+      "invoice_date",
     ],
-    dateFields: ["put_to_use_date", "voucher_date", "grn_date"],
+    dateFields: ["put_to_use_date", "voucher_date", "grn_date", "invoice_date"],
   },
   {
     id: "inventory",
-    title: "Inventory & procurement",
-    keys: [
-      "inventory_count",
-      "physical_count",
-      "last_verification_date",
-      "invoice_no",
-      "invoice_date",
-      "voucher_no",
-    ],
-    dateFields: ["invoice_date"],
-    readOnlyKeys: ["inventory_count", "physical_count", "last_verification_date"],
-    fieldStorage: {
-      invoice_no: "financial",
-      invoice_date: "financial",
-      voucher_no: "financial",
-    },
+    title: "Inventory & verification",
+    keys: ["inventory_count", "physical_count", "last_verification_date", "fy_verification_count"],
+    readOnlyKeys: ["inventory_count", "physical_count", "last_verification_date", "fy_verification_count"],
   },
 ]
 
-/** Shared min height so all four panels align in the 2×2 grid (tallest block ≈9 rows). */
+/** Optional min height for panels that must align (e.g. approval dialog). Detail page uses compact layout instead. */
 export const ASSET_VIEW_PANEL_MIN_HEIGHT = "min-h-[22.5rem]"
