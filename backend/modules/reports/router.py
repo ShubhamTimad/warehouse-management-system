@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser, get_current_user
 from db.session import get_db
-from modules.assets.service import AssetMasterService
 from modules.reports.definitions import REPORT_DEFINITIONS, report_by_key
 from modules.reports.export import build_pdf, build_xlsx, content_type_for_format, report_filename
 from modules.reports.schema import (
@@ -22,7 +21,7 @@ from modules.platform.settings.financial_year import (
     financial_year_period_for,
     list_financial_year_periods,
 )
-from modules.reports.service import FY_STATUS_LABELS, FY_STATUS_OPTIONS, ORDER_STATUS_OPTIONS, ReportService
+from modules.reports.service import FY_STATUS_LABELS, FY_STATUS_OPTIONS, ReportService
 
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -35,14 +34,6 @@ def _filter_options(kind: str, *, plant_options: list[ReportFilterOptionPublic],
         return category_options
     if kind in ("cost_center", "functional_location", "actual_location"):
         return []
-    if kind == "order_status":
-        return [
-            ReportFilterOptionPublic(value="all", label="All statuses"),
-            *[
-                ReportFilterOptionPublic(value=s, label=s.replace("_", " ").title())
-                for s in ORDER_STATUS_OPTIONS
-            ],
-        ]
     if kind == "fy_status":
         return [
             ReportFilterOptionPublic(value=s, label=FY_STATUS_LABELS.get(s, s.replace("_", " ").title()))
@@ -75,9 +66,7 @@ def get_report_catalog(
     plant_options = [ReportFilterOptionPublic(value="all", label="All plants")] + [
         ReportFilterOptionPublic(value=str(p.id), label=f"{p.name} ({p.code})") for p in plants
     ]
-    category_options = [ReportFilterOptionPublic(value="all", label="All categories")] + [
-        ReportFilterOptionPublic(value=str(c.id), label=f"{c.name} ({c.code})") for c in svc.list_categories()
-    ]
+    category_options: list[ReportFilterOptionPublic] = []
 
     reports: list[ReportDefinitionPublic] = []
     for report in REPORT_DEFINITIONS:
@@ -116,10 +105,6 @@ def generate_report(
     report: str = Query(..., min_length=1),
     format: str = Query("xlsx", pattern="^(?i)(xlsx|pdf)$"),
     plant_id: int | None = Query(None, ge=1),
-    category_id: int | None = Query(None, ge=1),
-    cost_center: str | None = Query(None),
-    functional_location: str | None = Query(None),
-    actual_location: str | None = Query(None),
     status: str | None = Query(None),
     fy_status: str | None = Query(None),
     fy_start_year: int | None = Query(None, ge=2000, le=2100),
@@ -137,25 +122,6 @@ def generate_report(
     if fmt not in definition.formats:
         allowed = ", ".join(definition.formats)
         raise HTTPException(status_code=400, detail=f"This report is only available as: {allowed}")
-
-    if definition.key == "asset_register":
-        from modules.assets.field_definitions import ASSET_EXPORT_DEFAULT_FIELDS
-
-        asset_svc = AssetMasterService(db)
-        content, filename, media_type = asset_svc.export_assets(
-            fields=list(ASSET_EXPORT_DEFAULT_FIELDS),
-            plant_id=plant_id,
-            category_id=category_id,
-            cost_center=cost_center,
-            functional_location=functional_location,
-            actual_location=actual_location,
-        )
-        return Response(
-            content=content,
-            media_type=media_type,
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
-
     svc = ReportService(db)
     try:
         document = svc.build(
