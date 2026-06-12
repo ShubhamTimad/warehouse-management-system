@@ -1,6 +1,14 @@
 import * as React from "react"
 import { Link, useParams } from "react-router-dom"
-import { CheckCircle2, Clock3, Lock, Package, ScanLine, XCircle } from "lucide-react"
+import {
+  CheckCircle2,
+  Clock3,
+  Loader2,
+  Lock,
+  Package,
+  ScanLine,
+  XCircle,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { AdminPage } from "@/components/layout/admin-page"
@@ -21,6 +29,7 @@ import {
   WorkspaceTabsList,
   WorkspaceTabsTrigger,
 } from "@/components/layout/list-page-ui"
+import { OrderAuditLog } from "@/components/orders/order-audit-log"
 import { OrderLifecycleStepper } from "@/components/orders/order-lifecycle-stepper"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -48,6 +57,17 @@ import { hasPermission } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
 type ItemFilter = "all" | "pending" | "verified" | "approved" | "rejected"
+
+const ORDER_ACTION_BUSY_LABELS: Record<string, string> = {
+  "/submit-closure": "Completing order…",
+  "/approval/approve-all": "Approving…",
+  "/approval/approve-order": "Approving…",
+  "/approval/approve-items": "Approving…",
+  "/close": "Closing order…",
+  "/start": "Starting…",
+  "/submit": "Submitting…",
+  "/reassign": "Reassigning…",
+}
 
 function formatDt(iso: string | null | undefined) {
   if (!iso) return "—"
@@ -134,6 +154,7 @@ export function OrderDetailPage() {
   const [currentUserId, setCurrentUserId] = React.useState<number | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const [busyAction, setBusyAction] = React.useState<string | null>(null)
   const [selected, setSelected] = React.useState<Set<number>>(new Set())
   const [itemFilter, setItemFilter] = React.useState<ItemFilter>("all")
   const [selectedScanItemId, setSelectedScanItemId] = React.useState<number | null>(null)
@@ -147,7 +168,6 @@ export function OrderDetailPage() {
   const [reassignOpen, setReassignOpen] = React.useState(false)
   const [executors, setExecutors] = React.useState<ExecutorUser[]>([])
   const [reassignTo, setReassignTo] = React.useState("")
-
   const canApprove = hasPermission("order.approve")
   const canExecute = hasPermission("order.execute")
   const canCreate = hasPermission("order.create")
@@ -194,6 +214,7 @@ export function OrderDetailPage() {
   async function runAction(path: string, body?: Record<string, unknown>) {
     if (!id) return
     setBusy(true)
+    setBusyAction(path)
     try {
       const res = await postJson<PhysicalOrderDetail>(
         `/admin/physical-orders/${id}${path}`,
@@ -202,12 +223,12 @@ export function OrderDetailPage() {
       setOrder(res)
       setSelected(new Set())
       if (
-        (path === "/approval/approve-items" ||
-          path === "/approval/approve-all" ||
-          path === "/closure/approve-order") &&
+        (path === "/approval/approve-all" || path === "/closure/approve-order") &&
         res.status === "completed"
       ) {
-        toast.success("Order completed.")
+        toast.success("Order approved.")
+      } else if (path === "/approval/approve-items" && res.status === "completed") {
+        toast.success("Order approved.")
       } else if (path === "/approval/approve-items" && res.status === "pending_closure_approval") {
         toast.success("Selected lines approved.")
       } else if (path === "/approval/reject-items" && res.status === "in_progress") {
@@ -216,6 +237,8 @@ export function OrderDetailPage() {
             ? `Order returned to ${res.assigned_to_name} for rework.`
             : "Order returned to executor for rework.",
         )
+      } else if (path === "/submit-closure") {
+        toast.success("Order completed.")
       } else {
         toast.success("Updated.")
       }
@@ -223,6 +246,7 @@ export function OrderDetailPage() {
       toast.error(e instanceof ApiError ? e.message : "Action failed.")
     } finally {
       setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -267,15 +291,18 @@ export function OrderDetailPage() {
   const isCreator = currentUserId != null && order.created_by === currentUserId
   const isAssignee = currentUserId != null && order.assigned_to === currentUserId
   const canReviewCreation = isPendingApproval && canApprove
-  const canReviewClosure = isPendingClosure && (isCreator || canApprove)
+  const canReviewClosure = isPendingClosure && canApprove
   const canScan =
     isInProgress && canExecute && isAssignee
   const filteredItems = order.items.filter((item) => matchesItemFilter(item, itemFilter))
   const selectedScanItem = order.items.find((item) => item.id === selectedScanItemId) ?? null
-  const approvedLineCount = order.items.filter(
-    (item) => item.physically_verified && item.verification_status !== "rejected",
-  ).length
-  const showLineOutcomeFilters = isInProgress && (approvedLineCount > 0 || order.rejected_item_count > 0)
+  const showRejectedFilter = isInProgress && order.rejected_item_count > 0
+  const busyLabel = busyAction ? ORDER_ACTION_BUSY_LABELS[busyAction] ?? "Working…" : null
+  const approvingOrder =
+    busyAction === "/approval/approve-all" ||
+    busyAction === "/approval/approve-order" ||
+    busyAction === "/approval/approve-items"
+  const completingOrder = busyAction === "/submit-closure"
 
   const canReassign = isAssigned && canReassignOrder && !isClosed
   const canClose = isCompleted && (canApprove || canUpdate || (canCreate && isCreator))
@@ -444,7 +471,17 @@ export function OrderDetailPage() {
         ) : null}
 
         {hasActions ? (
-          <div className="flex flex-wrap gap-2 border-t border-border/60 bg-muted/10 px-4 py-3 sm:px-5">
+          <div className="relative flex flex-wrap gap-2 border-t border-border/60 bg-muted/10 px-4 py-3 sm:px-5">
+            {busy && busyLabel ? (
+              <div
+                className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-b-[inherit] bg-background/75 backdrop-blur-[1px]"
+                aria-live="polite"
+                aria-busy="true"
+              >
+                <Loader2 className="size-5 animate-spin text-primary" aria-hidden />
+                <span className="text-sm font-medium text-foreground">{busyLabel}</span>
+              </div>
+            ) : null}
             {isRejected && canCreate && isCreator ? (
               <AdminPrimaryButton type="button" disabled={busy} onClick={() => void runAction("/submit")}>
                 Resubmit
@@ -470,7 +507,14 @@ export function OrderDetailPage() {
             ) : null}
             {canClose ? (
               <AdminPrimaryButton type="button" disabled={busy} onClick={() => void runAction("/close")}>
-                Close
+                {busyAction === "/close" ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                    Closing…
+                  </>
+                ) : (
+                  "Close"
+                )}
               </AdminPrimaryButton>
             ) : null}
             {canScan ? (
@@ -523,7 +567,14 @@ export function OrderDetailPage() {
                   disabled={busy || order.pending_physical_count > 0}
                   onClick={() => void runAction("/submit-closure")}
                 >
-                  Complete
+                  {completingOrder ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Completing…
+                    </>
+                  ) : (
+                    "Complete"
+                  )}
                 </AdminPrimaryButton>
                 <Button
                   type="button"
@@ -563,7 +614,14 @@ export function OrderDetailPage() {
             {canReviewClosure ? (
               <>
                 <AdminPrimaryButton type="button" disabled={busy} onClick={() => void runAction("/approval/approve-all")}>
-                  Approve all & complete
+                  {approvingOrder ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Approving…
+                    </>
+                  ) : (
+                    "Approve"
+                  )}
                 </AdminPrimaryButton>
                 <Button
                   type="button"
@@ -597,11 +655,8 @@ export function OrderDetailPage() {
               <WorkspaceTabsTrigger value="all">All ({order.total_count})</WorkspaceTabsTrigger>
               <WorkspaceTabsTrigger value="pending">Pending ({order.pending_physical_count})</WorkspaceTabsTrigger>
               <WorkspaceTabsTrigger value="verified">Verified ({order.physically_verified_count})</WorkspaceTabsTrigger>
-              {showLineOutcomeFilters ? (
-                <>
-                  <WorkspaceTabsTrigger value="approved">Approved ({approvedLineCount})</WorkspaceTabsTrigger>
-                  <WorkspaceTabsTrigger value="rejected">Rejected ({order.rejected_item_count})</WorkspaceTabsTrigger>
-                </>
+              {showRejectedFilter ? (
+                <WorkspaceTabsTrigger value="rejected">Rejected ({order.rejected_item_count})</WorkspaceTabsTrigger>
               ) : null}
             </WorkspaceTabsList>
           </WorkspaceTabs>
@@ -695,7 +750,7 @@ export function OrderDetailPage() {
                       ) : item.physically_verified ? (
                         <Badge className="gap-1 bg-emerald-600 hover:bg-emerald-600">
                           <Lock className="size-3" aria-hidden />
-                          {isInProgress ? "Approved" : "Verified"}
+                          Verified
                         </Badge>
                       ) : scannable ? (
                         <Badge variant="secondary">Scan pending</Badge>
@@ -734,30 +789,7 @@ export function OrderDetailPage() {
         </Table>
       </AdminPanel>
 
-      {order.audit.length > 0 ? (
-        <AdminPanel className="shrink-0 overflow-hidden p-0">
-          <div className="border-b border-border/60 bg-muted/10 px-[var(--app-card-padding)] py-2.5">
-            <p className="text-sm font-medium text-foreground">Activity ({order.audit.length})</p>
-          </div>
-          <ul className="px-[var(--app-card-padding)] py-2">
-            {[...order.audit].reverse().map((ev) => (
-              <li
-                key={ev.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border/40 py-2.5 text-sm last:border-0"
-              >
-                <div className="min-w-0">
-                  <span className="font-medium">{ev.label}</span>
-                  {ev.actor_name ? <span className="text-muted-foreground"> · {ev.actor_name}</span> : null}
-                  {ev.detail ? <p className="text-xs text-muted-foreground">{ev.detail}</p> : null}
-                </div>
-                <time className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {formatDt(ev.created_at)}
-                </time>
-              </li>
-            ))}
-          </ul>
-        </AdminPanel>
-      ) : null}
+      <OrderAuditLog rows={order.audit} />
 
       <Dialog open={reassignOpen} onOpenChange={setReassignOpen}>
         <DialogContent>

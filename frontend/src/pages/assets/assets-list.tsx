@@ -1,6 +1,16 @@
 import * as React from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { Plus, ScanLine, Search, SlidersHorizontal, Upload, X, FileSpreadsheet, FileText } from "lucide-react"
+import {
+  Download,
+  Plus,
+  ScanLine,
+  Search,
+  SlidersHorizontal,
+  Upload,
+  X,
+  FileSpreadsheet,
+  FileText,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { AdminPage } from "@/components/layout/admin-page"
@@ -36,12 +46,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableHeader } from "@/components/ui/table"
 import { AssetActionsMenu } from "@/components/assets/asset-actions-menu"
+import { AssetExportDialog } from "@/components/assets/asset-export-dialog"
 import { AssetRfidDialog } from "@/components/assets/asset-rfid-dialog"
 import { ApiError, deleteJson, downloadFile, getJson, postJson } from "@/lib/api"
 import {
   buildAssetListActionItems,
   countRfidTaggedSelected,
-  countSubmittableSelected,
   selectedAssetsFromList,
 } from "@/lib/asset-actions"
 import type {
@@ -49,13 +59,16 @@ import type {
   AssetRfidAttachResult,
   FinancialYearListResponse,
   FinancialYearOption,
-  SubmitForApprovalResult,
 } from "@/lib/assets-types"
 import { categoryLabel, plantLabel, useAssetMasterLookups } from "@/lib/use-asset-masters"
-import { assetStatusLabel, assetStatusPillTone, canSubmitForApproval } from "@/lib/asset-lifecycle"
+import { assetStatusLabel, assetStatusPillTone } from "@/lib/asset-lifecycle"
 import { hasPermission } from "@/lib/permissions"
 import type { ValidateAssetsResponse } from "@/lib/orders-types"
-import { orderStatusLabel } from "@/lib/orders-types"
+import {
+  ASSET_PHYSICAL_ORDER_STATUS_FILTERS,
+  orderStatusLabel,
+  orderStatusPillTone,
+} from "@/lib/orders-types"
 import { CreatePhysicalOrderDialog } from "@/pages/orders/create-order-dialog"
 import { cn } from "@/lib/utils"
 
@@ -65,7 +78,7 @@ export type AssetFySubTab = "verified" | "pending"
 export type AssetListFilters = {
   plant_id: string
   category_id: string
-  lifecycle_status: string
+  physical_order_status: string
   approval_status: string
   rfid_status: string
   fy_start_year: string
@@ -73,12 +86,13 @@ export type AssetListFilters = {
   fy_scan_to: string
   sort_by: string
   sort_dir: string
+  source_type: string
 }
 
 const DEFAULT_FILTERS: AssetListFilters = {
   plant_id: "",
   category_id: "",
-  lifecycle_status: "",
+  physical_order_status: "",
   approval_status: "",
   rfid_status: "",
   fy_start_year: "",
@@ -86,6 +100,7 @@ const DEFAULT_FILTERS: AssetListFilters = {
   fy_scan_to: "",
   sort_by: "created_at",
   sort_dir: "desc",
+  source_type: "",
 }
 
 const DEFAULT_FY_FILTERS: AssetListFilters = {
@@ -96,11 +111,10 @@ const DEFAULT_FY_FILTERS: AssetListFilters = {
 
 const listToolbarBtnClass = "h-9 shrink-0 gap-1.5 px-3"
 
-function formatMasterLabel(code: string | null | undefined, description: string | null | undefined): string {
-  const c = code?.trim()
-  if (!c) return "—"
-  const d = description?.trim()
-  return d ? `${c} — ${d}` : c
+function formatMasterLabel(_code: string | null | undefined, name: string | null | undefined): string {
+  const n = name?.trim()
+  if (n) return n
+  return _code?.trim() || "—"
 }
 
 function formatPlantLabel(row: { plant_code?: string | null; plant_name?: string | null }): string {
@@ -132,7 +146,7 @@ function countActiveFilters(
     if (f.fy_scan_from && f.fy_scan_from !== defaultScanFrom) n += 1
     if (f.fy_scan_to && f.fy_scan_to !== defaultScanTo) n += 1
   } else {
-    if (f.lifecycle_status) n += 1
+    if (f.physical_order_status) n += 1
     if (f.approval_status) n += 1
     if (f.rfid_status) n += 1
   }
@@ -152,7 +166,7 @@ function buildQueryParams(
   if (search.trim()) q.set("search", search.trim())
   if (filters.plant_id) q.set("plant_id", filters.plant_id)
   if (filters.category_id) q.set("category_id", filters.category_id)
-  if (filters.lifecycle_status) q.set("lifecycle_status", filters.lifecycle_status)
+  if (filters.physical_order_status) q.set("physical_order_status", filters.physical_order_status)
   if (filters.approval_status) q.set("approval_status", filters.approval_status)
   if (listTab === "all" && filters.rfid_status) q.set("rfid_status", filters.rfid_status)
   if (listTab === "fy") {
@@ -213,18 +227,18 @@ export function AssetsListPage() {
   const [fyExportBusy, setFyExportBusy] = React.useState<"xlsx" | "pdf" | null>(null)
   const [fyYearOptions, setFyYearOptions] = React.useState<FinancialYearOption[]>([])
   const [currentFyStartYear, setCurrentFyStartYear] = React.useState<number | null>(null)
+  const [exportOpen, setExportOpen] = React.useState(false)
 
   const filterPlantId = draftFilters.plant_id ? Number(draftFilters.plant_id) : null
   const masters = useAssetMasterLookups(filterPlantId, null, null)
 
   const canCreate = hasPermission("asset.create")
   const canImport = hasPermission("asset.import")
-  const canSubmitApproval = hasPermission("asset.create")
   const canDelete = hasPermission("asset.delete") || hasPermission("asset.manage")
   const canCreateOrder = hasPermission("order.create")
   const canAttachRfid = hasPermission("asset.update") || hasPermission("asset.manage")
-  const showAttachRfid = canAttachRfid && listTab !== "fy"
   const isFyTab = listTab === "fy"
+  const showAttachRfid = canAttachRfid && !isFyTab
   const selectedFyStartYear =
     filters.fy_start_year || (currentFyStartYear != null ? String(currentFyStartYear) : "")
   const selectedFyOption = fyYearOptions.find((o) => String(o.start_year) === selectedFyStartYear)
@@ -371,10 +385,6 @@ export function AssetsListPage() {
     () => selectedAssetsFromList(items, selected),
     [items, selected],
   )
-  const submittableCount = React.useMemo(
-    () => countSubmittableSelected(selectedRows, canSubmitApproval),
-    [selectedRows, canSubmitApproval],
-  )
   const rfidTaggedCount = React.useMemo(
     () => countRfidTaggedSelected(selectedRows),
     [selectedRows],
@@ -383,22 +393,12 @@ export function AssetsListPage() {
     () =>
       buildAssetListActionItems({
         selectedCount: selected.size,
-        submittableCount,
         rfidTaggedCount,
-        canSubmitApproval,
         canDelete,
         canAttachRfid: showAttachRfid,
         canCreateOrder,
       }),
-    [
-      selected.size,
-      submittableCount,
-      rfidTaggedCount,
-      canSubmitApproval,
-      canDelete,
-      showAttachRfid,
-      canCreateOrder,
-    ],
+    [selected.size, rfidTaggedCount, canDelete, showAttachRfid, canCreateOrder],
   )
 
   const attachRfidRow = selectedRows.length === 1 ? selectedRows[0] : null
@@ -481,38 +481,6 @@ export function AssetsListPage() {
       toast.error(e instanceof ApiError ? e.message : "Failed to attach RFID.")
     } finally {
       setRfidSaving(false)
-    }
-  }
-
-  async function submitSelectedForApproval() {
-    const ids = selectedRows
-      .filter((row) => canSubmitForApproval(row.lifecycle_status, row.approval_status))
-      .map((r) => r.id)
-    if (ids.length === 0) {
-      toast.error("No selected assets can be submitted for approval.")
-      return
-    }
-    setBulkActionBusy(true)
-    try {
-      const res = await postJson<SubmitForApprovalResult>("/admin/assets/submit-for-approval", {
-        asset_ids: ids,
-      })
-      if (res.submitted_count > 0) {
-        toast.success(
-          `${res.submitted_count} asset(s) submitted for approval.${res.activated_count > 0 ? ` ${res.activated_count} activated (no workflow).` : ""}`,
-        )
-      } else if (res.activated_count > 0) {
-        toast.success(`${res.activated_count} asset(s) activated (no approval workflow configured).`)
-      }
-      if (res.errors.length > 0) {
-        toast.error(res.errors.slice(0, 2).join(" "))
-      }
-      setSelected(new Set())
-      await load()
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : "Submit for approval failed.")
-    } finally {
-      setBulkActionBusy(false)
     }
   }
 
@@ -624,10 +592,6 @@ export function AssetsListPage() {
       void beginCreatePhysicalOrder()
       return
     }
-    if (actionId === "submit-for-approval") {
-      void submitSelectedForApproval()
-      return
-    }
     if (actionId === "open") {
       const id = selectedRows[0]?.id
       if (id != null) navigate(String(id))
@@ -644,10 +608,20 @@ export function AssetsListPage() {
   const total = data?.total ?? 0
   const pageSize = data?.page_size ?? 25
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const tableColSpan = isFyTab ? 15 : 13
+  const tableColSpan = isFyTab ? 17 : 15
 
   const actionButtons = (
     <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className={listToolbarBtnClass}
+        onClick={() => setExportOpen(true)}
+      >
+        <Download className="size-4" aria-hidden />
+        Export
+      </Button>
       {canImport ? (
         <Button variant="outline" size="sm" className={listToolbarBtnClass} asChild>
           <Link to="/dashboard/assets/import">
@@ -673,11 +647,11 @@ export function AssetsListPage() {
         <div className="shrink-0 space-y-[var(--app-grid-gap)]">
           <ListPageHeader
             className="shrink-0"
-            title="Assets"
+            title={isFyTab ? "Financial year physical verification" : "Assets"}
             description={
               isFyTab
-                ? "Filter RFID scans by financial year and date range. View verified asset totals and export reports."
-                : "Search, filter, and manage assets across plants. Select rows for bulk actions."
+                ? ""
+                : ""
             }
             actions={actionButtons}
           />
@@ -691,8 +665,20 @@ export function AssetsListPage() {
                 setFilters((f) => ({ ...DEFAULT_FY_FILTERS, plant_id: f.plant_id, category_id: f.category_id }))
                 setDraftFilters((f) => ({ ...DEFAULT_FY_FILTERS, plant_id: f.plant_id, category_id: f.category_id }))
               } else {
-                setFilters((f) => ({ ...DEFAULT_FILTERS, plant_id: f.plant_id, category_id: f.category_id, rfid_status: f.rfid_status }))
-                setDraftFilters((f) => ({ ...DEFAULT_FILTERS, plant_id: f.plant_id, category_id: f.category_id, rfid_status: f.rfid_status }))
+                setFilters((f) => ({
+                  ...DEFAULT_FILTERS,
+                  plant_id: f.plant_id,
+                  category_id: f.category_id,
+                  physical_order_status: f.physical_order_status,
+                  rfid_status: f.rfid_status,
+                }))
+                setDraftFilters((f) => ({
+                  ...DEFAULT_FILTERS,
+                  plant_id: f.plant_id,
+                  category_id: f.category_id,
+                  physical_order_status: f.physical_order_status,
+                  rfid_status: f.rfid_status,
+                }))
               }
               setPage(1)
               setSelected(new Set())
@@ -818,6 +804,20 @@ export function AssetsListPage() {
 
           {isFyTab ? (
             <>
+              <select
+                className={cn(adminSelectClass, "h-9 max-w-[11rem] shrink-0 text-sm")}
+                value={selectedFyStartYear}
+                onChange={(e) => applyFyYear(e.target.value)}
+                disabled={fyYearOptions.length === 0}
+                aria-label="Financial year for report"
+              >
+                {fyYearOptions.map((option) => (
+                  <option key={option.start_year} value={String(option.start_year)}>
+                    {option.label}
+                    {option.is_current ? " (running)" : ""}
+                  </option>
+                ))}
+              </select>
               <Button
                 type="button"
                 variant="outline"
@@ -942,19 +942,20 @@ export function AssetsListPage() {
               {!isFyTab ? (
                 <>
                   <div className="app-form-field">
-                    <Label className="app-form-label text-muted-foreground">Lifecycle</Label>
+                    <Label className="app-form-label text-muted-foreground">Physical order status</Label>
                     <select
                       className={adminSelectClass}
-                      value={draftFilters.lifecycle_status}
+                      value={draftFilters.physical_order_status}
                       onChange={(e) =>
-                        setDraftFilters((f) => ({ ...f, lifecycle_status: e.target.value }))
+                        setDraftFilters((f) => ({ ...f, physical_order_status: e.target.value }))
                       }
                     >
                       <option value="">All</option>
-                      <option value="active">Active</option>
-                      <option value="pending_approval">Pending approval</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="draft">Draft</option>
+                      {ASSET_PHYSICAL_ORDER_STATUS_FILTERS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="app-form-field">
@@ -1082,11 +1083,16 @@ export function AssetsListPage() {
                 }}
               />
             ) : null}
-            {!isFyTab && filters.lifecycle_status ? (
+            {!isFyTab && filters.physical_order_status ? (
               <FilterChip
-                label={`Lifecycle: ${filters.lifecycle_status.replace(/_/g, " ")}`}
+                label={`Order status: ${
+                  ASSET_PHYSICAL_ORDER_STATUS_FILTERS.find(
+                    (o) => o.value === filters.physical_order_status,
+                  )?.label ?? orderStatusLabel(filters.physical_order_status)
+                }`}
                 onRemove={() => {
-                  setFilters((f) => ({ ...f, lifecycle_status: "" }))
+                  setFilters((f) => ({ ...f, physical_order_status: "" }))
+                  setDraftFilters((f) => ({ ...f, physical_order_status: "" }))
                   setPage(1)
                 }}
               />
@@ -1157,6 +1163,8 @@ export function AssetsListPage() {
                     <AdminTableHeadCell>FY status</AdminTableHeadCell>
                   </>
                 ) : null}
+                <AdminTableHeadCell>Physical order ID</AdminTableHeadCell>
+                <AdminTableHeadCell>Order status</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
@@ -1262,6 +1270,28 @@ export function AssetsListPage() {
                         </AdminTableCell>
                       </>
                     ) : null}
+                    <AdminTableCell className="font-mono text-xs">
+                      {row.active_physical_order ? (
+                        <Link
+                          to={`/dashboard/orders/${row.active_physical_order.order_id}`}
+                          className="text-primary hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {row.active_physical_order.order_number}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </AdminTableCell>
+                    <AdminTableCell>
+                      {row.active_physical_order ? (
+                        <AdminPillBadge tone={orderStatusPillTone(row.active_physical_order.order_status)}>
+                          {orderStatusLabel(row.active_physical_order.order_status)}
+                        </AdminPillBadge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </AdminTableCell>
                   </AdminTableBodyRow>
                 ))
               )}
@@ -1483,6 +1513,21 @@ export function AssetsListPage() {
           setSelected(new Set())
           navigate(`/dashboard/orders/${order.id}`)
         }}
+      />
+
+      <AssetExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        listTab={listTab}
+        fySubTab={fySubTab}
+        initialPlantId={filters.plant_id}
+        initialCategoryId={filters.category_id}
+        initialFyStartYear={selectedFyStartYear}
+        scanFrom={effectiveScanFrom}
+        scanTo={effectiveScanTo}
+        selectedAssetIds={[...selected]}
+        fyYearOptions={fyYearOptions}
+        currentFyStartYear={currentFyStartYear}
       />
     </AdminPage>
   )

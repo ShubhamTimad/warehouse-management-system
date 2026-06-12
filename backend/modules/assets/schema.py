@@ -35,7 +35,9 @@ class AssetLocationPayload(BaseModel):
     plant_id: int | None = None
     sub_location: str | None = None
     functional_location: str | None = None
+    functional_location_name: str | None = None
     actual_location: str | None = None
+    actual_location_name: str | None = None
     building: str | None = None
     floor: str | None = None
     room: str | None = None
@@ -46,8 +48,10 @@ class AssetFinancialPayload(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     cost_center: str | None = None
+    cost_center_name: str | None = None
     laboratory: str | None = None
     profit_center: str | None = None
+    profit_center_name: str | None = None
     cap_date: date | None = None
     gross_block: Decimal | None = None
     party_details: str | None = None
@@ -135,6 +139,12 @@ class AssetRfidAttachPublic(BaseModel):
     tag_color_name: str | None = None
     tag_color_hex: str | None = None
 
+class AssetActivePhysicalOrderPublic(BaseModel):
+    order_id: int
+    order_number: str
+    order_status: str
+
+
 class AssetListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -161,6 +171,7 @@ class AssetListItem(BaseModel):
     approval_status: str
     source_type: str
     created_at: datetime
+    active_physical_order: AssetActivePhysicalOrderPublic | None = None
 
 
 class AssetListResponse(BaseModel):
@@ -228,6 +239,7 @@ class AssetDetailPublic(BaseModel):
     plant_name: str | None = None
     financial_year_label: str | None = None
     fy_verification_count: int | None = None
+    active_physical_order: AssetActivePhysicalOrderPublic | None = None
 
 
 class AssetAuditChangeLine(BaseModel):
@@ -293,3 +305,42 @@ class ImportConfirmResponse(BaseModel):
     created_count: int
     pending_approval: bool
     errors: list[str] = Field(default_factory=list)
+
+
+class ImportConfirmChunkRequest(BaseModel):
+    rows: list[dict[str, Any]] = Field(min_length=1)
+    filename: str | None = None
+    batch_id: int | None = None
+    chunk_index: int = Field(ge=0)
+    total_chunks: int = Field(ge=1)
+    total_rows: int = Field(ge=1)
+    processed_rows: int = Field(ge=0)
+    is_final_chunk: bool = False
+    initiate_approval: bool = False
+
+
+class ImportConfirmChunkResponse(BaseModel):
+    batch_id: int
+    chunk_created_count: int
+    chunk_error_count: int
+    total_created_count: int
+    processed_rows: int
+    total_rows: int
+    percent: float
+    errors: list[str] = Field(default_factory=list)
+    is_complete: bool
+    pending_approval: bool = False
+
+
+class ImportCancelBatchResponse(BaseModel):
+    batch_id: int
+    assets_removed: int
+
+
+class AssetExportFieldPublic(BaseModel):
+    key: str
+    label: str
+
+
+class AssetExportFieldsResponse(BaseModel):
+    fields: list[AssetExportFieldPublic]

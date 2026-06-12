@@ -2,11 +2,12 @@ import * as React from "react"
 
 import { getJson } from "@/lib/api"
 import type {
+  ActualLocationMaster,
   CategoryMaster,
-  CostCenterChildMaster,
-  FunctionalChildMaster,
-  PlantChildMaster,
+  CostCenterMaster,
+  FunctionalLocationMaster,
   PlantOption,
+  ProfitCenterMaster,
   TagColorMaster,
 } from "@/lib/masters-types"
 import { canListOrgUnitsForAssignments, hasPermission } from "@/lib/permissions"
@@ -18,10 +19,10 @@ export function useAssetMasterLookups(
 ) {
   const [categories, setCategories] = React.useState<CategoryMaster[]>([])
   const [plants, setPlants] = React.useState<PlantOption[]>([])
-  const [functionalLocations, setFunctionalLocations] = React.useState<PlantChildMaster[]>([])
-  const [actualLocations, setActualLocations] = React.useState<FunctionalChildMaster[]>([])
-  const [costCenters, setCostCenters] = React.useState<PlantChildMaster[]>([])
-  const [profitCenters, setProfitCenters] = React.useState<CostCenterChildMaster[]>([])
+  const [functionalLocations, setFunctionalLocations] = React.useState<FunctionalLocationMaster[]>([])
+  const [actualLocations, setActualLocations] = React.useState<ActualLocationMaster[]>([])
+  const [costCenters, setCostCenters] = React.useState<CostCenterMaster[]>([])
+  const [profitCenters, setProfitCenters] = React.useState<ProfitCenterMaster[]>([])
   const [tagColors, setTagColors] = React.useState<TagColorMaster[]>([])
 
   const canRead =
@@ -55,11 +56,11 @@ export function useAssetMasterLookups(
       setFunctionalLocations([])
       return
     }
-    const q = `plant_id=${plantId}`
-    void getJson<PlantChildMaster[]>(`/admin/asset-masters/cost-centers?${q}`)
+    const q = `plant_id=${plantId}&active_only=false`
+    void getJson<CostCenterMaster[]>(`/admin/asset-masters/cost-centers?${q}`)
       .then(setCostCenters)
       .catch(() => setCostCenters([]))
-    void getJson<PlantChildMaster[]>(`/admin/asset-masters/functional-locations?${q}`)
+    void getJson<FunctionalLocationMaster[]>(`/admin/asset-masters/functional-locations?${q}`)
       .then(setFunctionalLocations)
       .catch(() => setFunctionalLocations([]))
   }, [canRead, plantId])
@@ -71,14 +72,18 @@ export function useAssetMasterLookups(
       return
     }
     const cc = costCenters.find((c) => c.code === costCenterCode)
-    if (!cc) {
-      setProfitCenters([])
+    if (cc) {
+      void getJson<ProfitCenterMaster[]>(
+        `/admin/asset-masters/profit-centers?cost_center_id=${cc.id}&active_only=false`,
+      )
+        .then(setProfitCenters)
+        .catch(() => setProfitCenters([]))
       return
     }
-    void getJson<CostCenterChildMaster[]>(
-      `/admin/asset-masters/profit-centers?cost_center_id=${cc.id}`,
+    void getJson<ProfitCenterMaster[]>(
+      `/admin/asset-masters/profit-centers?plant_id=${plantId}&active_only=false`,
     )
-      .then(setProfitCenters)
+      .then((rows) => setProfitCenters(rows.filter((p) => p.cost_center_code === costCenterCode)))
       .catch(() => setProfitCenters([]))
   }, [canRead, plantId, costCenterCode, costCenters])
 
@@ -89,14 +94,20 @@ export function useAssetMasterLookups(
       return
     }
     const fl = functionalLocations.find((l) => l.code === functionalLocationCode)
-    if (!fl) {
-      setActualLocations([])
+    if (fl) {
+      void getJson<ActualLocationMaster[]>(
+        `/admin/asset-masters/actual-locations?functional_location_id=${fl.id}&active_only=false`,
+      )
+        .then(setActualLocations)
+        .catch(() => setActualLocations([]))
       return
     }
-    void getJson<FunctionalChildMaster[]>(
-      `/admin/asset-masters/actual-locations?functional_location_id=${fl.id}`,
+    void getJson<ActualLocationMaster[]>(
+      `/admin/asset-masters/actual-locations?plant_id=${plantId}&active_only=false`,
     )
-      .then(setActualLocations)
+      .then((rows) =>
+        setActualLocations(rows.filter((al) => al.functional_location_code === functionalLocationCode)),
+      )
       .catch(() => setActualLocations([]))
   }, [canRead, plantId, functionalLocationCode, functionalLocations])
 
@@ -112,7 +123,7 @@ export function useAssetMasterLookups(
 }
 
 export function tagColorLabel(c: TagColorMaster) {
-  return `${c.code} — ${c.name}`
+  return c.name
 }
 
 export function plantLabel(p: PlantOption) {
@@ -123,14 +134,40 @@ export function categoryLabel(c: CategoryMaster) {
   return `${c.code} — ${c.name}`
 }
 
-export function plantChildLabel(m: PlantChildMaster) {
-  return `${m.code} — ${m.description}`
+/** Display label for hierarchy masters — prefer name over stored code. */
+export function masterDisplayName(name?: string | null, code?: string | null): string {
+  const n = name?.trim()
+  if (n) return n
+  return code?.trim() || "—"
 }
 
-export function costCenterChildLabel(m: CostCenterChildMaster) {
-  return `${m.code} — ${m.description}`
+export function costCenterLabel(m: CostCenterMaster) {
+  return masterDisplayName(m.name, m.code)
 }
 
-export function functionalChildLabel(m: FunctionalChildMaster) {
-  return `${m.code} — ${m.description}`
+export function profitCenterLabel(m: ProfitCenterMaster) {
+  return masterDisplayName(m.name, m.code)
+}
+
+export function functionalLocationLabel(m: FunctionalLocationMaster) {
+  return masterDisplayName(m.name, m.code)
+}
+
+export function actualLocationLabel(m: ActualLocationMaster) {
+  return masterDisplayName(m.name, m.code)
+}
+
+/** @deprecated Use costCenterLabel */
+export function plantChildLabel(m: CostCenterMaster) {
+  return costCenterLabel(m)
+}
+
+/** @deprecated Use profitCenterLabel */
+export function costCenterChildLabel(m: ProfitCenterMaster) {
+  return profitCenterLabel(m)
+}
+
+/** @deprecated Use actualLocationLabel */
+export function functionalChildLabel(m: ActualLocationMaster) {
+  return actualLocationLabel(m)
 }

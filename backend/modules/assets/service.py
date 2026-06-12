@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -25,7 +25,7 @@ from modules.assets.lifecycle import (
     is_awaiting_approval,
     set_asset_active_immediate,
     set_asset_approved_active,
-    set_asset_inactive_draft,
+    set_asset_active_immediate,
     set_asset_pending_approval,
     set_asset_rejected_inactive,
 )
@@ -65,6 +65,7 @@ from modules.asset_masters.model import (
     ActualLocationMaster,
     CostCenterMaster,
     FunctionalLocationMaster,
+    ProfitCenterMaster,
     TagColorMaster,
 )
 from modules.assets.model import (
@@ -76,7 +77,10 @@ from modules.assets.model import (
     AssetLocationInformation,
     AssetMaster,
 )
+from modules.orders.constants import ACTIVE_ORDER_STATUSES, ORDER_STATUS_CLOSED
+from modules.orders.model import PhysicalOrder, PhysicalOrderItem
 from modules.assets.schema import (
+    AssetActivePhysicalOrderPublic,
     AssetCreateRequest,
     AssetDetailPublic,
     AssetFinancialPayload,
@@ -88,8 +92,12 @@ from modules.assets.schema import (
     FinancialYearOptionPublic,
     AssetLocationPayload,
     AssetUpdateRequest,
+    ImportCancelBatchResponse,
+    ImportConfirmChunkRequest,
+    ImportConfirmChunkResponse,
     ImportConfirmRequest,
     ImportConfirmResponse,
+    ImportPreviewRow,
     ImportPreviewResponse,
     SubmitForApprovalResponse,
 )
@@ -432,6 +440,23 @@ class AssetMasterService:
     def create_asset(
         self, data: AssetCreateRequest, *, actor_user_id: int | None
     ) -> AssetDetailPublic:
+        from modules.assets.field_definitions import required_manual_create_field_errors
+
+        loc = data.location
+        fin = data.financial
+        required_errors = required_manual_create_field_errors(
+            asset_name=data.asset_name,
+            asset_code=data.asset_code,
+            asset_category_id=data.asset_category_id,
+            plant_id=loc.plant_id if loc else None,
+            cost_center=fin.cost_center if fin else None,
+            profit_center=fin.profit_center if fin else None,
+            functional_location=loc.functional_location if loc else None,
+            actual_location=loc.actual_location if loc else None,
+        )
+        if required_errors:
+            raise ConflictError(next(iter(required_errors.values())))
+
         code = data.asset_code.strip().upper()
         if self._db.scalar(select(AssetMaster.id).where(AssetMaster.asset_code == code, AssetMaster.deleted_at.is_(None))):
             raise DuplicateAssetCodeError()
@@ -452,7 +477,7 @@ class AssetMasterService:
             source_type="manual",
             created_by=actor_user_id,
         )
-        set_asset_inactive_draft(asset)
+        set_asset_active_immediate(asset)
         self._db.add(asset)
         self._db.flush()
 
@@ -487,6 +512,180 @@ class AssetMasterService:
             raise DuplicateAssetCodeError() from exc
         return self.get_asset(asset.id)
 
+    def _master_names_for_asset(
+        self,
+        loc: AssetLocationInformation | None,
+        fin: AssetFinancialInformation | None,
+    ) -> dict[str, str | None]:
+        """Resolve display names for hierarchy masters stored as codes on the asset."""
+        names: dict[str, str | None] = {
+            "functional_location_name": None,
+            "actual_location_name": None,
+            "cost_center_name": None,
+            "profit_center_name": None,
+        }
+        if loc is None or not loc.plant_id:
+            return names
+        pid = int(loc.plant_id)
+        fl_code = (loc.functional_location or "").strip()
+        al_code = (loc.actual_location or "").strip()
+        fl_row: FunctionalLocationMaster | None = None
+        if fl_code:
+            fl_row = self._db.scalar(
+                select(FunctionalLocationMaster).where(
+                    FunctionalLocationMaster.plant_id == pid,
+                    FunctionalLocationMaster.code == fl_code,
+                )
+            )
+            if fl_row is not None:
+                names["functional_location_name"] = str(fl_row.name)
+                if al_code:
+                    al_row = self._db.scalar(
+                        select(ActualLocationMaster).where(
+                            ActualLocationMaster.functional_location_id == fl_row.id,
+                            ActualLocationMaster.code == al_code,
+                        )
+                    )
+                    if al_row is not None:
+                        names["actual_location_name"] = str(al_row.name)
+        if fin is None:
+            return names
+        cc_code = (fin.cost_center or "").strip()
+        pc_code = (fin.profit_center or "").strip()
+        cc_row: CostCenterMaster | None = None
+        if cc_code:
+            cc_row = self._db.scalar(
+                select(CostCenterMaster).where(
+                    CostCenterMaster.plant_id == pid,
+                    CostCenterMaster.code == cc_code,
+                )
+            )
+            if cc_row is not None:
+                names["cost_center_name"] = str(cc_row.name)
+        if pc_code and cc_row is not None:
+            pc_row = self._db.scalar(
+                select(ProfitCenterMaster).where(
+                    ProfitCenterMaster.cost_center_id == cc_row.id,
+                    ProfitCenterMaster.code == pc_code,
+                )
+            )
+            if pc_row is not None:
+                names["profit_center_name"] = str(pc_row.name)
+        return names
+
+    def _orders_for_assets_by_status(
+        self,
+        asset_ids: list[int],
+        statuses: frozenset[str] | set[str],
+    ) -> dict[int, AssetActivePhysicalOrderPublic]:
+        if not asset_ids or not statuses:
+            return {}
+        rows = self._db.execute(
+            select(
+                PhysicalOrderItem.asset_id,
+                PhysicalOrder.id,
+                PhysicalOrder.order_number,
+                PhysicalOrder.status,
+                PhysicalOrder.created_at,
+            )
+            .join(PhysicalOrder, PhysicalOrder.id == PhysicalOrderItem.order_id)
+            .where(
+                PhysicalOrderItem.asset_id.in_(asset_ids),
+                PhysicalOrder.status.in_(tuple(statuses)),
+            )
+            .order_by(PhysicalOrder.created_at.desc())
+        ).all()
+        out: dict[int, AssetActivePhysicalOrderPublic] = {}
+        for asset_id, order_id, order_number, order_status, _created in rows:
+            aid = int(asset_id)
+            if aid in out:
+                continue
+            out[aid] = AssetActivePhysicalOrderPublic(
+                order_id=int(order_id),
+                order_number=str(order_number),
+                order_status=str(order_status),
+            )
+        return out
+
+    def _active_physical_orders_for_assets(
+        self, asset_ids: list[int]
+    ) -> dict[int, AssetActivePhysicalOrderPublic]:
+        """Active order per asset; if none, the most recent closed order."""
+        if not asset_ids:
+            return {}
+        out = self._orders_for_assets_by_status(asset_ids, ACTIVE_ORDER_STATUSES)
+        missing = [aid for aid in asset_ids if aid not in out]
+        if missing:
+            closed = self._orders_for_assets_by_status(missing, frozenset({ORDER_STATUS_CLOSED}))
+            out.update(closed)
+        return out
+
+    def _displayed_physical_order_subquery(self):
+        """Per-asset physical order shown in the list: latest active, else latest closed."""
+        active_ranked = (
+            select(
+                PhysicalOrderItem.asset_id.label("asset_id"),
+                PhysicalOrder.status.label("order_status"),
+                func.row_number()
+                .over(
+                    partition_by=PhysicalOrderItem.asset_id,
+                    order_by=PhysicalOrder.created_at.desc(),
+                )
+                .label("rn"),
+            )
+            .select_from(PhysicalOrderItem)
+            .join(PhysicalOrder, PhysicalOrder.id == PhysicalOrderItem.order_id)
+            .where(PhysicalOrder.status.in_(tuple(ACTIVE_ORDER_STATUSES)))
+        ).subquery("active_ranked")
+
+        latest_active = (
+            select(active_ranked.c.asset_id, active_ranked.c.order_status)
+            .where(active_ranked.c.rn == 1)
+            .subquery("latest_active")
+        )
+
+        active_asset_ids = select(latest_active.c.asset_id)
+
+        closed_ranked = (
+            select(
+                PhysicalOrderItem.asset_id.label("asset_id"),
+                PhysicalOrder.status.label("order_status"),
+                func.row_number()
+                .over(
+                    partition_by=PhysicalOrderItem.asset_id,
+                    order_by=PhysicalOrder.created_at.desc(),
+                )
+                .label("rn"),
+            )
+            .select_from(PhysicalOrderItem)
+            .join(PhysicalOrder, PhysicalOrder.id == PhysicalOrderItem.order_id)
+            .where(PhysicalOrder.status == ORDER_STATUS_CLOSED)
+        ).subquery("closed_ranked")
+
+        latest_closed_only = select(
+            closed_ranked.c.asset_id,
+            closed_ranked.c.order_status,
+        ).where(
+            closed_ranked.c.rn == 1,
+            closed_ranked.c.asset_id.not_in(active_asset_ids),
+        )
+
+        return union_all(
+            select(latest_active.c.asset_id, latest_active.c.order_status),
+            latest_closed_only,
+        ).subquery("displayed_physical_orders")
+
+    def _apply_physical_order_status_filter(self, base: Any, physical_order_status: str | None) -> Any:
+        if not physical_order_status or not physical_order_status.strip():
+            return base
+        status = physical_order_status.strip().lower()
+        displayed = self._displayed_physical_order_subquery()
+        if status == "none":
+            has_displayed = select(displayed.c.asset_id)
+            return base.where(AssetMaster.id.not_in(has_displayed))
+        matching = select(displayed.c.asset_id).where(displayed.c.order_status == status)
+        return base.where(AssetMaster.id.in_(matching))
+
     def _master_label_lookups(
         self, rows: list[AssetMaster]
     ) -> tuple[
@@ -507,14 +706,14 @@ class AssetMasterService:
             select(CostCenterMaster).where(CostCenterMaster.plant_id.in_(plant_ids))
         ).all()
         cc_desc: dict[tuple[int, str], str] = {
-            (int(r.plant_id), str(r.code)): str(r.description) for r in cc_rows
+            (int(r.plant_id), str(r.code)): str(r.name) for r in cc_rows
         }
 
         fl_rows = self._db.scalars(
             select(FunctionalLocationMaster).where(FunctionalLocationMaster.plant_id.in_(plant_ids))
         ).all()
         fl_desc: dict[tuple[int, str], str] = {
-            (int(r.plant_id), str(r.code)): str(r.description) for r in fl_rows
+            (int(r.plant_id), str(r.code)): str(r.name) for r in fl_rows
         }
         fl_id_to_key: dict[int, tuple[int, str]] = {
             int(r.id): (int(r.plant_id), str(r.code)) for r in fl_rows
@@ -532,30 +731,21 @@ class AssetMasterService:
                 if parent is None:
                     continue
                 plant_id, fl_code = parent
-                al_desc[(plant_id, fl_code, str(al.code))] = str(al.description)
+                al_desc[(plant_id, fl_code, str(al.code))] = str(al.name)
 
         return cc_desc, fl_desc, al_desc
 
-    def list_assets(
+    def _asset_list_context(
         self,
         *,
-        page: int = 1,
-        page_size: int = 25,
         search: str | None = None,
         plant_id: int | None = None,
         category_id: int | None = None,
-        lifecycle_status: str | None = None,
-        approval_status: str | None = None,
-        rfid_status: str | None = None,
         fy_verification: str | None = None,
         fy_start_year: int | None = None,
         fy_scan_from: date | None = None,
         fy_scan_to: date | None = None,
-        sort_by: str = "created_at",
-        sort_dir: str = "desc",
-    ) -> AssetListResponse:
-        page = max(1, page)
-        page_size = min(max(1, page_size), 100)
+    ) -> tuple[str, Any, VerificationWindow | None, dict[str, int] | None, set[int] | None]:
         fy_mode = (fy_verification or "").strip().lower()
         current_period = financial_year_period_for()
         fy_period = (
@@ -584,16 +774,38 @@ class AssetMasterService:
                 category_id=category_id,
                 search=search,
             )
-        base = (
-            select(AssetMaster)
-            .where(AssetMaster.deleted_at.is_(None))
-            .options(
-                selectinload(AssetMaster.category),
-                selectinload(AssetMaster.location).selectinload(AssetLocationInformation.plant),
-                selectinload(AssetMaster.financial),
-                selectinload(AssetMaster.inventory),
-            )
+        return fy_mode, current_period, scan_window, fy_summary, verified_ids
+
+    def _asset_list_base_query(
+        self,
+        *,
+        search: str | None = None,
+        plant_id: int | None = None,
+        category_id: int | None = None,
+        lifecycle_status: str | None = None,
+        approval_status: str | None = None,
+        physical_order_status: str | None = None,
+        rfid_status: str | None = None,
+        fy_verification: str | None = None,
+        fy_start_year: int | None = None,
+        fy_scan_from: date | None = None,
+        fy_scan_to: date | None = None,
+        source_type: str | None = None,
+        cost_center: str | None = None,
+        functional_location: str | None = None,
+        actual_location: str | None = None,
+        asset_ids: list[int] | None = None,
+    ) -> tuple[Any, str, VerificationWindow | None, dict[str, int] | None, set[int] | None, int | None, int | None]:
+        fy_mode, _current_period, scan_window, fy_summary, verified_ids = self._asset_list_context(
+            search=search,
+            plant_id=plant_id,
+            category_id=category_id,
+            fy_verification=fy_verification,
+            fy_start_year=fy_start_year,
+            fy_scan_from=fy_scan_from,
+            fy_scan_to=fy_scan_to,
         )
+        base = select(AssetMaster).where(AssetMaster.deleted_at.is_(None))
         if search:
             q = f"%{search.strip()}%"
             base = base.where(
@@ -609,8 +821,6 @@ class AssetMasterService:
         if lifecycle_status:
             ls = lifecycle_status.strip().lower()
             if ls == LIFECYCLE_INACTIVE:
-                from modules.assets.lifecycle import LIFECYCLE_PENDING_LEGACY
-
                 base = base.where(
                     AssetMaster.lifecycle_status.in_((LIFECYCLE_INACTIVE, LIFECYCLE_PENDING_LEGACY))
                 )
@@ -618,8 +828,43 @@ class AssetMasterService:
                 base = base.where(AssetMaster.lifecycle_status == lifecycle_status)
         if approval_status:
             base = base.where(AssetMaster.approval_status == approval_status)
+        if physical_order_status and scan_window is None:
+            base = self._apply_physical_order_status_filter(base, physical_order_status)
+        if source_type:
+            base = base.where(AssetMaster.source_type == source_type.strip().lower())
+        if asset_ids:
+            base = base.where(AssetMaster.id.in_(asset_ids))
+
+        location_joined = False
+        financial_joined = False
+
+        def _ensure_location_join() -> None:
+            nonlocal base, location_joined
+            if not location_joined:
+                base = base.join(AssetLocationInformation)
+                location_joined = True
+
+        def _ensure_financial_join() -> None:
+            nonlocal base, financial_joined
+            if not financial_joined:
+                base = base.join(AssetFinancialInformation)
+                financial_joined = True
+
         if plant_id is not None:
-            base = base.join(AssetLocationInformation).where(AssetLocationInformation.plant_id == plant_id)
+            _ensure_location_join()
+            base = base.where(AssetLocationInformation.plant_id == plant_id)
+        cc_filter = (cost_center or "").strip()
+        if cc_filter:
+            _ensure_financial_join()
+            base = base.where(AssetFinancialInformation.cost_center == cc_filter)
+        fl_filter = (functional_location or "").strip()
+        if fl_filter:
+            _ensure_location_join()
+            base = base.where(AssetLocationInformation.functional_location == fl_filter)
+        al_filter = (actual_location or "").strip()
+        if al_filter:
+            _ensure_location_join()
+            base = base.where(AssetLocationInformation.actual_location == al_filter)
 
         rfid_summary_tagged: int | None = None
         rfid_summary_not_tagged: int | None = None
@@ -659,6 +904,72 @@ class AssetMasterService:
                 if verified_ids:
                     base = base.where(AssetMaster.id.not_in(verified_ids))
 
+        return (
+            base,
+            fy_mode,
+            scan_window,
+            fy_summary,
+            verified_ids,
+            rfid_summary_tagged,
+            rfid_summary_not_tagged,
+        )
+
+    def list_assets(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 25,
+        search: str | None = None,
+        plant_id: int | None = None,
+        category_id: int | None = None,
+        lifecycle_status: str | None = None,
+        approval_status: str | None = None,
+        physical_order_status: str | None = None,
+        rfid_status: str | None = None,
+        fy_verification: str | None = None,
+        fy_start_year: int | None = None,
+        fy_scan_from: date | None = None,
+        fy_scan_to: date | None = None,
+        sort_by: str = "created_at",
+        sort_dir: str = "desc",
+    ) -> AssetListResponse:
+        page = max(1, page)
+        page_size = min(max(1, page_size), 100)
+        (
+            base,
+            _fy_mode,
+            scan_window,
+            fy_summary,
+            verified_ids,
+            rfid_summary_tagged,
+            rfid_summary_not_tagged,
+        ) = self._asset_list_base_query(
+            search=search,
+            plant_id=plant_id,
+            category_id=category_id,
+            lifecycle_status=lifecycle_status,
+            approval_status=approval_status,
+            physical_order_status=physical_order_status,
+            rfid_status=rfid_status,
+            fy_verification=fy_verification,
+            fy_start_year=fy_start_year,
+            fy_scan_from=fy_scan_from,
+            fy_scan_to=fy_scan_to,
+        )
+        current_period = financial_year_period_for()
+        fy_mode = (fy_verification or "").strip().lower()
+        fy_period = (
+            resolve_financial_year_period(fy_start_year)
+            if fy_mode in {"verified", "pending", "all"}
+            else None
+        )
+        base = base.options(
+            selectinload(AssetMaster.category),
+            selectinload(AssetMaster.location).selectinload(AssetLocationInformation.plant),
+            selectinload(AssetMaster.financial),
+            selectinload(AssetMaster.inventory),
+        )
+
         count_stmt = select(func.count()).select_from(base.subquery())
         total = int(self._db.scalar(count_stmt) or 0)
 
@@ -685,6 +996,7 @@ class AssetMasterService:
                 self._db, [int(a.id) for a in rows], scan_window
             )
         cc_desc, fl_desc, al_desc = self._master_label_lookups(rows)
+        active_orders = self._active_physical_orders_for_assets([int(a.id) for a in rows])
         items: list[AssetListItem] = []
         for a in rows:
             loc = a.location
@@ -727,6 +1039,7 @@ class AssetMasterService:
                     approval_status=a.approval_status,
                     source_type=a.source_type,
                     created_at=a.created_at,
+                    active_physical_order=active_orders.get(int(a.id)),
                 )
             )
         return AssetListResponse(
@@ -754,6 +1067,72 @@ class AssetMasterService:
             rfid_tagged_total=rfid_summary_tagged,
             rfid_not_tagged_total=rfid_summary_not_tagged,
         )
+
+    def export_assets(
+        self,
+        *,
+        fields: list[str],
+        plant_id: int | None = None,
+        category_id: int | None = None,
+        cost_center: str | None = None,
+        functional_location: str | None = None,
+        actual_location: str | None = None,
+        fy_verification: str | None = None,
+        fy_start_year: int | None = None,
+        fy_scan_from: date | None = None,
+        fy_scan_to: date | None = None,
+        asset_ids: list[int] | None = None,
+        sort_by: str = "asset_code",
+        sort_dir: str = "asc",
+        max_rows: int = 100_000,
+    ) -> tuple[bytes, str, str]:
+        from modules.assets.export import build_asset_export_xlsx
+        from modules.assets.field_definitions import ASSET_EXPORT_FIELDS
+
+        allowed = set(ASSET_EXPORT_FIELDS)
+        export_fields = [f for f in fields if f in allowed]
+        if not export_fields:
+            raise ConflictError("Select at least one valid export field.")
+
+        base, *_rest = self._asset_list_base_query(
+            plant_id=plant_id,
+            category_id=category_id,
+            cost_center=cost_center,
+            functional_location=functional_location,
+            actual_location=actual_location,
+            fy_verification=fy_verification,
+            fy_start_year=fy_start_year,
+            fy_scan_from=fy_scan_from,
+            fy_scan_to=fy_scan_to,
+            asset_ids=asset_ids,
+        )
+        base = base.options(
+            selectinload(AssetMaster.category),
+            selectinload(AssetMaster.tag_color),
+            selectinload(AssetMaster.location).selectinload(AssetLocationInformation.plant),
+            selectinload(AssetMaster.financial),
+            selectinload(AssetMaster.inventory),
+        )
+
+        order_col = AssetMaster.asset_code
+        if sort_by == "asset_name":
+            order_col = AssetMaster.asset_name
+        elif sort_by == "created_at":
+            order_col = AssetMaster.created_at
+        elif sort_by == "last_verification_date":
+            order_col = AssetInventoryInformation.last_verification_date
+            base = base.outerjoin(AssetInventoryInformation)
+        if sort_dir.lower() == "desc":
+            base = base.order_by(order_col.desc())
+        else:
+            base = base.order_by(order_col.asc())
+
+        rows = list(self._db.scalars(base.limit(max_rows)).unique().all())
+        content = build_asset_export_xlsx(rows, export_fields)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+        filename = f"assets-export-{stamp}.xlsx"
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        return content, filename, media_type
 
     def list_financial_years(self, *, years_back: int = 10) -> FinancialYearListResponse:
         current = financial_year_period_for()
@@ -911,6 +1290,24 @@ class AssetMasterService:
             if rfid
             else None
         )
+        master_names = self._master_names_for_asset(loc, fin)
+        active_order = self._active_physical_orders_for_assets([int(asset.id)]).get(int(asset.id))
+        location_payload: AssetLocationPayload | None = None
+        if loc is not None:
+            location_payload = AssetLocationPayload.model_validate(loc).model_copy(
+                update={
+                    "functional_location_name": master_names["functional_location_name"],
+                    "actual_location_name": master_names["actual_location_name"],
+                }
+            )
+        financial_payload: AssetFinancialPayload | None = None
+        if fin is not None:
+            financial_payload = AssetFinancialPayload.model_validate(fin).model_copy(
+                update={
+                    "cost_center_name": master_names["cost_center_name"],
+                    "profit_center_name": master_names["profit_center_name"],
+                }
+            )
         return AssetDetailPublic(
             id=asset.id,
             asset_name=asset.asset_name,
@@ -936,10 +1333,11 @@ class AssetMasterService:
             updated_at=asset.updated_at,
             plant_name=loc.plant.name if loc and loc.plant else None,
             information=AssetInformationPayload.model_validate(info) if info else None,
-            location=AssetLocationPayload.model_validate(loc) if loc else None,
-            financial=AssetFinancialPayload.model_validate(fin) if fin else None,
+            location=location_payload,
+            financial=financial_payload,
             inventory=AssetInventoryPayload.model_validate(inv) if inv else None,
             financial_year_label=period.label if rfid else None,
+            active_physical_order=active_order,
             fy_verification_count=fy_count,
         )
 
@@ -1215,12 +1613,12 @@ class AssetMasterService:
 
         out: list[AssetAuditEventPublic] = []
         for ev in events:
-            if not include_asset_audit_event(ev.action):
+            nv = ev.new_value if isinstance(ev.new_value, dict) else {}
+            if not include_asset_audit_event(ev.action, new_value=nv):
                 continue
             actor = users_by_id.get(int(ev.actor_user_id)) if ev.actor_user_id else None
             name = actor_display(actor, ev.actor_user_id)
             change_rows: list[AssetAuditChangeLine] = []
-            nv = ev.new_value if isinstance(ev.new_value, dict) else {}
             ov = ev.old_value if isinstance(ev.old_value, dict) else {}
             if ev.action == "updated" and isinstance(nv.get("changes"), dict):
                 change_rows = [
@@ -1265,6 +1663,16 @@ class AssetMasterService:
             )
         return out
 
+    def build_import_template(self) -> tuple[bytes, str, str]:
+        from modules.assets.import_template import build_import_template_xlsx
+
+        content = build_import_template_xlsx(self._db)
+        return (
+            content,
+            "asset-import-template.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
     def preview_import(self, *, filename: str | None, content: bytes) -> ImportPreviewResponse:
         rows = apply_import_validation(self._db, parse_upload_file(filename=filename, content=content))
         return ImportPreviewResponse(**build_preview_response(filename=filename, rows=rows))
@@ -1275,27 +1683,17 @@ class AssetMasterService:
         rows = apply_import_validation(self._db, rows_from_raw_dicts(raw_rows))
         return ImportPreviewResponse(**build_preview_response(filename=filename, rows=rows))
 
-    def confirm_import(
-        self, body: ImportConfirmRequest, *, actor_user_id: int | None
-    ) -> ImportConfirmResponse:
-        validated = self.validate_import_rows(filename=body.filename, raw_rows=body.rows)
-        invalid = [r for r in validated.rows if not r.valid]
-        if invalid:
-            raise ImportValidationError(validated)
-
-        batch = AssetImportBatch(
-            filename=body.filename,
-            total_rows=len(body.rows),
-            status="processing",
-            created_by=actor_user_id,
-        )
-        self._db.add(batch)
-        self._db.flush()
-
+    def _import_validated_rows(
+        self,
+        *,
+        batch: AssetImportBatch,
+        validated_rows: list[ImportPreviewRow],
+        actor_user_id: int | None,
+    ) -> tuple[int, list[str]]:
         created = 0
         errors: list[str] = []
 
-        for idx, raw in enumerate(validated.rows, start=1):
+        for idx, raw in enumerate(validated_rows, start=1):
             try:
                 mapped = build_section_payloads(raw.data)
                 code = mapped.get("asset_code") or ""
@@ -1351,7 +1749,7 @@ class AssetMasterService:
                     import_batch_id=batch.id,
                     created_by=actor_user_id,
                 )
-                set_asset_inactive_draft(asset)
+                set_asset_active_immediate(asset)
                 self._db.add(asset)
                 self._db.flush()
                 info = mapped.get("information")
@@ -1385,6 +1783,106 @@ class AssetMasterService:
                 errors.append(f"Row {idx}: duplicate code or RFID.")
             except Exception as exc:
                 errors.append(f"Row {idx}: {exc}")
+
+        return created, errors
+
+    def confirm_import_chunk(
+        self,
+        body: ImportConfirmChunkRequest,
+        *,
+        actor_user_id: int | None,
+    ) -> ImportConfirmChunkResponse:
+        validated = self.validate_import_rows(filename=body.filename, raw_rows=body.rows)
+        invalid = [r for r in validated.rows if not r.valid]
+        if invalid:
+            raise ImportValidationError(validated)
+
+        if body.batch_id is not None:
+            batch = self._db.get(AssetImportBatch, body.batch_id)
+            if batch is None:
+                raise NotFoundError("AssetImportBatch", body.batch_id)
+            if batch.status not in ("processing",):
+                raise ConflictError("Import batch is not accepting further chunks.")
+        else:
+            batch = AssetImportBatch(
+                filename=body.filename,
+                total_rows=body.total_rows,
+                status="processing",
+                created_by=actor_user_id,
+            )
+            self._db.add(batch)
+            self._db.flush()
+
+        created, errors = self._import_validated_rows(
+            batch=batch,
+            validated_rows=validated.rows,
+            actor_user_id=actor_user_id,
+        )
+        batch.valid_rows = int(batch.valid_rows or 0) + created
+        batch.error_rows = int(batch.error_rows or 0) + len(errors)
+
+        processed_rows = min(body.processed_rows, body.total_rows)
+        if body.is_final_chunk:
+            batch.status = "completed" if not batch.error_rows else "completed_with_errors"
+
+        percent = round((processed_rows / body.total_rows) * 100, 1) if body.total_rows else 100.0
+        self._db.commit()
+
+        return ImportConfirmChunkResponse(
+            batch_id=int(batch.id),
+            chunk_created_count=created,
+            chunk_error_count=len(errors),
+            total_created_count=int(batch.valid_rows),
+            processed_rows=processed_rows,
+            total_rows=body.total_rows,
+            percent=percent,
+            errors=errors,
+            is_complete=body.is_final_chunk,
+            pending_approval=False,
+        )
+
+    def cancel_import_batch(self, batch_id: int, *, actor_user_id: int | None) -> ImportCancelBatchResponse:
+        batch = self._db.get(AssetImportBatch, batch_id)
+        if batch is None:
+            raise NotFoundError("AssetImportBatch", batch_id)
+        if batch.status != "processing":
+            raise ConflictError("Only in-progress imports can be cancelled.")
+
+        asset_ids = list(
+            self._db.scalars(
+                select(AssetMaster.id).where(AssetMaster.import_batch_id == int(batch.id))
+            ).all()
+        )
+        if asset_ids:
+            self._db.execute(delete(AssetAuditEvent).where(AssetAuditEvent.asset_id.in_(asset_ids)))
+            self._db.execute(delete(AssetMaster).where(AssetMaster.import_batch_id == int(batch.id)))
+
+        self._db.delete(batch)
+        self._db.commit()
+        return ImportCancelBatchResponse(batch_id=batch_id, assets_removed=len(asset_ids))
+
+    def confirm_import(
+        self, body: ImportConfirmRequest, *, actor_user_id: int | None
+    ) -> ImportConfirmResponse:
+        validated = self.validate_import_rows(filename=body.filename, raw_rows=body.rows)
+        invalid = [r for r in validated.rows if not r.valid]
+        if invalid:
+            raise ImportValidationError(validated)
+
+        batch = AssetImportBatch(
+            filename=body.filename,
+            total_rows=len(body.rows),
+            status="processing",
+            created_by=actor_user_id,
+        )
+        self._db.add(batch)
+        self._db.flush()
+
+        created, errors = self._import_validated_rows(
+            batch=batch,
+            validated_rows=validated.rows,
+            actor_user_id=actor_user_id,
+        )
 
         batch.valid_rows = created
         batch.error_rows = len(errors)

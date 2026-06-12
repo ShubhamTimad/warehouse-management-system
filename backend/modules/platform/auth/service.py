@@ -22,7 +22,7 @@ from core.security import (
     verify_password,
 )
 from modules.platform.auth.model import PasswordResetToken, UserSession
-from core.permissions import get_flat_permission_codes_for_user
+from core.permissions import get_flat_permission_codes_for_user, user_has_mobile_access
 from modules.platform.auth.login_result import (
     CaptchaInvalidError,
     ForgotPasswordAccountInactiveError,
@@ -32,11 +32,11 @@ from modules.platform.auth.login_result import (
     LoginOutcomeMfaOtp,
     LoginOutcomeMfaSetup,
     LoginOutcomeTokens,
+    MobileAccessDeniedError,
     PasswordLoginDisabledError,
 )
 from modules.platform.auth.schema import LoginRequest, TokenPair, UserMe
 from modules.platform.auth_policy.service import get_global_policy
-from modules.platform.settings.session_idle import get_session_idle_timeout_minutes
 from modules.errors import NotFoundError
 from modules.platform.users.model import User
 from modules.platform.emails.service import EmailNotificationService
@@ -55,7 +55,9 @@ class AuthService:
         self._db = db
 
     def _access_token_lifetime(self) -> timedelta:
-        return timedelta(minutes=get_session_idle_timeout_minutes())
+        """JWT lifetime; idle enforcement is separate (``SessionIdleMiddleware``)."""
+        settings = get_settings()
+        return timedelta(minutes=settings.access_token_expire_minutes)
 
     def _issue_token_pair(self, user: User) -> TokenPair:
         settings = get_settings()
@@ -81,6 +83,13 @@ class AuthService:
     def issue_token_pair(self, user: User) -> TokenPair:
         """Public: used after MFA verification."""
         return self._issue_token_pair(user)
+
+    def assert_client_access(self, user: User, client_type: str | None) -> None:
+        if (client_type or "web").lower() != "mobile":
+            return
+        if user.is_superuser or user_has_mobile_access(self._db, int(user.id)):
+            return
+        raise MobileAccessDeniedError
 
     def _load_user_for_login(self, data: LoginRequest) -> User | None:
         if data.email is not None:
@@ -116,6 +125,8 @@ class AuthService:
             raise InvalidCredentialsError
         if is_password_expired(user):
             raise PasswordExpiredError
+
+        self.assert_client_access(user, data.client_type)
 
         if user.is_superuser:
             return LoginOutcomeTokens(tokens=self._issue_token_pair(user))
@@ -254,6 +265,7 @@ class AuthService:
                 "email": user.email,
                 "reset_link": reset_link,
                 "company_name": "Ultra Workspace",
+                "expiry_minutes": expires_minutes,
             },
         )
         if result.status != "sent":
