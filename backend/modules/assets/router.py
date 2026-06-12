@@ -269,7 +269,7 @@ def import_validate(
     _: Annotated[object, Depends(require_permission("asset.import"))],
 ) -> ImportPreviewResponse:
     return svc.validate_import_rows(filename=body.filename, raw_rows=body.rows)
-
+        
 
 @router.post("/import/confirm", response_model=ImportConfirmResponse)
 def import_confirm(

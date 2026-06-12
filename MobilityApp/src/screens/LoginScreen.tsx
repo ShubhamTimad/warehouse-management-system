@@ -13,9 +13,10 @@ import {
 
 import logo from '../assets/images/logo.jpg';
 import bgImage from '../assets/images/login-bg.jpg';
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { saveTokens } from "../storage/authStorage";
 import { Alert } from "react-native";
 import { loginApi } from "../api/auth";
+import Icon from "react-native-vector-icons/Ionicons";
 
 
 export default function LoginScreen({ onLogin }: any) {
@@ -29,7 +30,7 @@ export default function LoginScreen({ onLogin }: any) {
 
       console.log("Login button clicked");
 
-      if (!userId || !password) {
+      if (!userId.trim() || !password.trim()) {
         Alert.alert(
           "Validation",
           "Please enter email and password",
@@ -52,13 +53,8 @@ export default function LoginScreen({ onLogin }: any) {
 
       console.log("Access Token:", response.access_token);
 
-      await AsyncStorage.setItem(
-        "access_token",
+      await saveTokens(
         response.access_token,
-      );
-
-      await AsyncStorage.setItem(
-        "refresh_token",
         response.refresh_token,
       );
 
@@ -109,14 +105,26 @@ export default function LoginScreen({ onLogin }: any) {
               onChangeText={setUserId}
             />
 
-            <TextInput
-              placeholder="Password"
-              placeholderTextColor="#8A8A8A"
-              secureTextEntry
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-            />
+            <View style={styles.passwordContainer}>
+              <TextInput
+                placeholder="Password"
+                placeholderTextColor="#8A8A8A"
+                secureTextEntry={!showPassword}
+                style={styles.passwordInput}
+                value={password}
+                onChangeText={setPassword}
+              />
+
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+              >
+                <Icon
+                  name={showPassword ? "eye-off" : "eye"}
+                  size={22}
+                  color="#6B7280"
+                />
+              </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
               style={styles.loginButton}
@@ -129,11 +137,11 @@ export default function LoginScreen({ onLogin }: any) {
             </TouchableOpacity>
 
             <Text style={styles.poweredText}>
-              Powered By Tynod
+              Powered By Timad
             </Text>
 
             <Text style={styles.versionText}>
-              Zydus Version 1.1.14
+              Zydus Version 1.0.1
             </Text>
 
           </View>
@@ -147,6 +155,25 @@ export default function LoginScreen({ onLogin }: any) {
 }
 
 const styles = StyleSheet.create({
+
+  passwordContainer: {
+    width: '100%',
+    height: 48,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  passwordInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#111827',
+  },
 
   background: {
     flex: 1,
