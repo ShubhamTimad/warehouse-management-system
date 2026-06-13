@@ -17,6 +17,16 @@ from modules.platform.storage_location.schema import (
     StorageLocationUpdate,
 )
 from modules.platform.storage_location.service import StorageLocationService
+import os
+import tempfile
+
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse
+
+from modules.platform.imports.template_generator import create_template
+from modules.platform.imports.schemas import ImportResult
+from modules.platform.imports.excel_writer import create_excel
+
 
 router = APIRouter(
     prefix="/storage-locations",
@@ -97,6 +107,139 @@ def list_storage_locations(
         total=total,
         skip=skip,
         limit=limit,
+    )
+
+@router.get("/import-template")
+def download_import_template(
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_location.create"
+            )
+        ),
+    ],
+):
+
+    workbook = create_template(
+        [
+            "storage_location_code",
+            "storage_location_name",
+            "description",
+            "warehouse_code",
+        ]
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="storage_location_import_template.xlsx",
+    )
+
+@router.post(
+    "/import",
+    response_model=ImportResult,
+)
+def import_storage_locations(
+    file: UploadFile = File(...),
+    svc: Annotated[
+        StorageLocationService,
+        Depends(get_storage_location_service),
+    ] = None,
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_location.create"
+            )
+        ),
+    ] = None,
+):
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    try:
+
+        content = file.file.read()
+
+        tmp.write(content)
+
+        tmp.close()
+
+        return svc.import_storage_locations(
+            tmp.name
+        )
+
+    finally:
+
+        if os.path.exists(
+            tmp.name
+        ):
+            os.remove(
+                tmp.name
+            )
+
+@router.get("/export")
+def export_storage_locations(
+    svc: Annotated[
+        StorageLocationService,
+        Depends(get_storage_location_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_location.view"
+            )
+        ),
+    ],
+):
+
+    locations = svc.export_storage_locations()
+
+    workbook = create_excel(
+        headers=[
+            "storage_location_code",
+            "storage_location_name",
+            "description",
+            "warehouse_code",
+            "is_active",
+        ],
+        rows=[
+            [
+                location.storage_location_code,
+                location.storage_location_name,
+                location.description,
+                location.warehouse.warehouse_code,
+                location.is_active,
+            ]
+            for location in locations
+        ],
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="storage_locations.xlsx",
     )
 
 

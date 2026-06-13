@@ -5,11 +5,24 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import joinedload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
 from modules.platform.warehouse.schema import WarehouseCreate, WarehouseUpdate
+from pathlib import Path
+
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.schemas import ImportRowError, ImportResult
+from modules.platform.imports.validation import (
+    normalize_code,
+    normalize_name,
+    required_field,
+)
+
+
 
 
 class InvalidWarehousePlantError(Exception):
@@ -147,6 +160,119 @@ class WarehouseService:
             .where(
                 Warehouse.plant_id == plant_id,
                 Warehouse.is_active.is_(True),
+            )
+            .order_by(
+                Warehouse.warehouse_name.asc()
+            )
+        )
+
+        return list(
+            self._db.scalars(stmt).all()
+        )
+
+
+    def _get_plant_by_code(
+        self,
+        plant_code: str,
+    ) -> OrgUnit:
+
+        stmt = select(OrgUnit).where(
+            OrgUnit.code == plant_code,
+            OrgUnit.type == "PLANT",
+        )
+
+        plant = self._db.scalar(stmt)
+
+        if plant is None:
+            raise NotFoundError(
+                "Plant",
+                plant_code,
+            )
+
+        return plant
+    
+    def import_warehouses(
+        self,
+        file_path: str,
+    ) -> ImportResult:
+
+        rows = read_excel(file_path)
+
+        errors: list[ImportRowError] = []
+
+        success_count = 0
+
+        for idx, row in enumerate(rows, start=2):
+
+            try:
+
+                warehouse_code = normalize_code(
+                    required_field(
+                        row.get("warehouse_code"),
+                        "warehouse_code",
+                    )
+                )
+
+                warehouse_name = normalize_name(
+                    required_field(
+                        row.get("warehouse_name"),
+                        "warehouse_name",
+                    )
+                )
+
+                plant_code = normalize_code(
+                    required_field(
+                        row.get("plant_code"),
+                        "plant_code",
+                    )
+                )
+
+                plant = self._get_plant_by_code(
+                    plant_code
+                )
+
+                self._ensure_unique_code(
+                    warehouse_code
+                )
+
+                warehouse = Warehouse(
+                    warehouse_code=warehouse_code,
+                    warehouse_name=warehouse_name,
+                    description=row.get("description"),
+                    plant_id=plant.id,
+                    is_active=True,
+                )
+
+                self._db.add(
+                    warehouse
+                )
+
+                success_count += 1
+
+            except Exception as exc:
+
+                errors.append(
+                    ImportRowError(
+                        row=idx,
+                        field="general",
+                        message=str(exc),
+                    )
+                )
+
+        self._db.commit()
+
+        return build_import_result(
+            total_rows=len(rows),
+            success_count=success_count,
+            errors=errors,
+        )
+    
+    def export_warehouses(self):
+
+        stmt = (
+            select(Warehouse)
+            .options(
+                joinedload(Warehouse.plant)
             )
             .order_by(
                 Warehouse.warehouse_name.asc()

@@ -13,6 +13,18 @@ from modules.platform.storage_type.schema import (
     StorageTypeCreate,
     StorageTypeUpdate,
 )
+from sqlalchemy.orm import joinedload
+
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.schemas import ImportRowError, ImportResult
+from modules.platform.imports.validation import (
+    normalize_code,
+    normalize_name,
+    required_field,
+)
+
+from modules.platform.storage_location.model import StorageLocation
 
 
 class StorageTypeService:
@@ -270,3 +282,115 @@ class StorageTypeService:
             self._db.scalars(stmt).all()
         )
 
+
+    def _get_storage_location_by_code(
+        self,
+        storage_location_code: str,
+    ) -> StorageLocation:
+
+        stmt = select(StorageLocation).where(
+            StorageLocation.storage_location_code == storage_location_code,
+        )
+
+        storage_location = self._db.scalar(stmt)
+
+        if storage_location is None:
+            raise NotFoundError(
+                "StorageLocation",
+                storage_location_code,
+            )
+
+        return storage_location
+    
+    def import_storage_types(
+        self,
+        file_path: str,
+    ) -> ImportResult:
+
+        rows = read_excel(file_path)
+
+        errors: list[ImportRowError] = []
+
+        success_count = 0
+
+        for idx, row in enumerate(rows, start=2):
+
+            try:
+
+                storage_type_code = normalize_code(
+                    required_field(
+                        row.get("storage_type_code"),
+                        "storage_type_code",
+                    )
+                )
+
+                storage_type_name = normalize_name(
+                    required_field(
+                        row.get("storage_type_name"),
+                        "storage_type_name",
+                    )
+                )
+
+                storage_location_code = normalize_code(
+                    required_field(
+                        row.get("storage_location_code"),
+                        "storage_location_code",
+                    )
+                )
+
+                storage_location = self._get_storage_location_by_code(
+                    storage_location_code
+                )
+
+                self._ensure_unique_code(
+                    storage_location.id,
+                    storage_type_code,
+                )
+
+                storage_type = StorageType(
+                    storage_type_code=storage_type_code,
+                    storage_type_name=storage_type_name,
+                    description=row.get("description"),
+                    storage_location_id=storage_location.id,
+                    is_active=True,
+                )
+
+                self._db.add(storage_type)
+
+                success_count += 1
+
+            except Exception as exc:
+
+                errors.append(
+                    ImportRowError(
+                        row=idx,
+                        field="general",
+                        message=str(exc),
+                    )
+                )
+
+        self._db.commit()
+
+        return build_import_result(
+            total_rows=len(rows),
+            success_count=success_count,
+            errors=errors,
+        )
+
+    def export_storage_types(self):
+
+        stmt = (
+            select(StorageType)
+            .options(
+                joinedload(
+                    StorageType.storage_location
+                )
+            )
+            .order_by(
+                StorageType.storage_type_name.asc()
+            )
+        )
+
+        return list(
+            self._db.scalars(stmt).all()
+        )

@@ -1507,3 +1507,238 @@ Plant
 ```
 
 This hierarchy serves as the foundation for future Warehouse Management modules including Inventory, Material Master, Putaway, Stock Transfer, Reservation, Inbound Processing, and Reporting.
+
+# Excel Import / Export Framework (Completed)
+
+## Status
+
+Completed and validated.
+
+A reusable Excel Import / Export framework has been implemented for Warehouse Management master data.
+
+The framework is generic and designed to be reused by all future Warehouse modules.
+
+---
+
+## New Shared Module
+
+Implemented under:
+
+backend/modules/platform/imports/
+
+Structure:
+
+imports/
+├── excel_reader.py
+├── excel_writer.py
+├── template_generator.py
+├── validation.py
+├── error_report.py
+└── schemas.py
+
+---
+
+## Framework Capabilities
+
+### Import Template Generation
+
+Supports automatic generation of Excel templates.
+
+Example:
+
+GET /admin/warehouses/import-template
+
+Returns:
+
+warehouse_import_template.xlsx
+
+---
+
+### Excel Import
+
+Supports:
+
+* Excel file upload
+* Row-by-row validation
+* Required field validation
+* Code normalization
+* Name normalization
+* Parent record validation
+* Duplicate prevention
+* Error collection
+* Partial success handling
+
+Response format:
+
+{
+"summary": {
+"total_rows": 10,
+"success_count": 8,
+"failed_count": 2
+},
+"errors": []
+}
+
+---
+
+### Excel Export
+
+Supports direct export of master data into Excel format.
+
+Example:
+
+GET /admin/warehouses/export
+
+Returns:
+
+warehouses.xlsx
+
+---
+
+### Error Reporting
+
+Import failures are returned with row-level details.
+
+Example:
+
+{
+"row": 5,
+"field": "warehouse_code",
+"message": "Warehouse already exists."
+}
+
+---
+
+## Warehouse Master Import / Export
+
+Implemented APIs:
+
+GET  /admin/warehouses/import-template
+POST /admin/warehouses/import
+GET  /admin/warehouses/export
+
+Import uses:
+
+plant_code
+
+instead of database IDs.
+
+Validated successfully.
+
+---
+
+## Storage Location Import / Export
+
+Implemented APIs:
+
+GET  /admin/storage-locations/import-template
+POST /admin/storage-locations/import
+GET  /admin/storage-locations/export
+
+Import uses:
+
+warehouse_code
+
+instead of database IDs.
+
+Validated successfully.
+
+---
+
+## Storage Type Import / Export
+
+Implemented APIs:
+
+GET  /admin/storage-types/import-template
+POST /admin/storage-types/import
+GET  /admin/storage-types/export
+
+Import uses:
+
+storage_location_code
+
+instead of database IDs.
+
+Validated successfully.
+
+---
+
+## Bin Import / Export
+
+Implemented APIs:
+
+GET  /admin/bins/import-template
+POST /admin/bins/import
+GET  /admin/bins/export
+
+Import uses:
+
+storage_type_code
+
+instead of database IDs.
+
+Validated successfully.
+
+---
+
+## Import / Export Permissions
+
+Import operations use existing create permissions.
+
+Export operations use existing view permissions.
+
+No new RBAC permissions were required.
+
+Examples:
+
+warehouse.create
+warehouse.view
+
+storage_location.create
+storage_location.view
+
+storage_type.create
+storage_type.view
+
+bin.create
+bin.view
+
+---
+
+## Testing Status
+
+Successfully validated:
+
+* Template download
+* Excel import
+* Excel export
+* Parent lookup validation
+* Duplicate validation
+* Row-level error reporting
+* Hierarchy validation
+* Data persistence
+
+Modules validated:
+
+* Warehouse Master
+* Storage Location Master
+* Storage Type Master
+* Bin Master
+
+---
+
+## Warehouse Foundation Phase Status
+
+Completed:
+
+Plant
+└── Warehouse
+└── Storage Location
+└── Storage Type
+└── Bin
+
+Import / Export framework established and reusable for all future Warehouse modules.
+
+Next target module:
+
+Material Master

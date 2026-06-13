@@ -10,7 +10,18 @@ from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
 from modules.platform.bin.schema import BinCreate, BinUpdate
 from modules.platform.storage_type.model import StorageType
+from sqlalchemy.orm import joinedload
 
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.schemas import ImportRowError, ImportResult
+from modules.platform.imports.validation import (
+    normalize_code,
+    normalize_name,
+    required_field,
+)
+
+from modules.platform.storage_type.model import StorageType
 
 class BinService:
     def __init__(self, db: Session) -> None:
@@ -241,4 +252,120 @@ class BinService:
         self._db.refresh(bin_obj)
 
         return bin_obj
+    
+
+    def _get_storage_type_by_code(
+        self,
+        storage_type_code: str,
+    ) -> StorageType:
+
+        stmt = select(StorageType).where(
+            StorageType.storage_type_code == storage_type_code,
+        )
+
+        storage_type = self._db.scalar(stmt)
+
+        if storage_type is None:
+            raise NotFoundError(
+                "StorageType",
+                storage_type_code,
+            )
+
+        return storage_type
+
+    def import_bins(
+        self,
+        file_path: str,
+    ) -> ImportResult:
+
+        rows = read_excel(file_path)
+
+        errors: list[ImportRowError] = []
+
+        success_count = 0
+
+        for idx, row in enumerate(rows, start=2):
+
+            try:
+
+                bin_code = normalize_code(
+                    required_field(
+                        row.get("bin_code"),
+                        "bin_code",
+                    )
+                )
+
+                bin_name = normalize_name(
+                    required_field(
+                        row.get("bin_name"),
+                        "bin_name",
+                    )
+                )
+
+                storage_type_code = normalize_code(
+                    required_field(
+                        row.get("storage_type_code"),
+                        "storage_type_code",
+                    )
+                )
+
+                storage_type = self._get_storage_type_by_code(
+                    storage_type_code
+                )
+
+                self._ensure_unique_code(
+                    storage_type.id,
+                    bin_code,
+                )
+
+                bin_obj = Bin(
+                    bin_code=bin_code,
+                    bin_name=bin_name,
+                    description=row.get("description"),
+                    storage_type_id=storage_type.id,
+                    is_active=True,
+                )
+
+                self._db.add(
+                    bin_obj
+                )
+
+                success_count += 1
+
+            except Exception as exc:
+
+                errors.append(
+                    ImportRowError(
+                        row=idx,
+                        field="general",
+                        message=str(exc),
+                    )
+                )
+
+        self._db.commit()
+
+        return build_import_result(
+            total_rows=len(rows),
+            success_count=success_count,
+            errors=errors,
+        )
+
+    def export_bins(self):
+
+        stmt = (
+            select(Bin)
+            .options(
+                joinedload(
+                    Bin.storage_type
+                )
+            )
+            .order_by(
+                Bin.bin_name.asc()
+            )
+        )
+
+        return list(
+            self._db.scalars(stmt).all()
+        )
+    
     

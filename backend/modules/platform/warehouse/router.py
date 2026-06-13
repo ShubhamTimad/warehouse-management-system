@@ -18,6 +18,16 @@ from modules.platform.warehouse.schema import (
 )
 from modules.platform.warehouse.service import InvalidWarehousePlantError, WarehouseService
 
+import os
+import tempfile
+
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse
+
+from modules.platform.imports.template_generator import create_template
+from modules.platform.imports.schemas import ImportResult
+from modules.platform.imports.excel_writer import create_excel
+
 router = APIRouter(prefix="/warehouses", tags=["admin", "warehouses"])
 
 
@@ -65,17 +75,6 @@ def list_warehouses(
     return WarehouseListResponse(items=items, total=total, skip=skip, limit=limit)
 
 
-@router.get("/{warehouse_id}", response_model=WarehouseResponse)
-def get_warehouse(
-    warehouse_id: uuid.UUID,
-    svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.view"))],
-) -> Warehouse:
-    try:
-        return svc.get_warehouse(warehouse_id)
-    except NotFoundError as exc:
-        raise _translate_warehouse_error(exc) from exc
-
 @router.get(
     "/by-plant/{plant_id}",
     response_model=list[WarehouseResponse],
@@ -98,6 +97,151 @@ def get_warehouses_by_plant(
     except NotFoundError as exc:
         raise _translate_warehouse_error(exc) from exc
 
+
+@router.get("/import-template",)
+def download_import_template(
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "warehouse.create"
+            )
+        ),
+    ],
+):
+
+    workbook = create_template(
+        [
+            "warehouse_code",
+            "warehouse_name",
+            "description",
+            "plant_code",
+        ]
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="warehouse_import_template.xlsx",
+    )
+
+@router.post(
+    "/import",
+    response_model=ImportResult,
+)
+def import_warehouses(
+    file: UploadFile = File(...),
+    svc: Annotated[
+        WarehouseService,
+        Depends(get_warehouse_service),
+    ] = None,
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "warehouse.create"
+            )
+        ),
+    ] = None,
+):
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    try:
+
+        content = file.file.read()
+
+        tmp.write(content)
+
+        tmp.close()
+
+        return svc.import_warehouses(
+            tmp.name
+        )
+
+    finally:
+
+        if os.path.exists(
+            tmp.name
+        ):
+            os.remove(
+                tmp.name
+            )
+
+@router.get("/export")
+def export_warehouses(
+    svc: Annotated[
+        WarehouseService,
+        Depends(get_warehouse_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "warehouse.view"
+            )
+        ),
+    ],
+):
+
+    warehouses = svc.export_warehouses()
+
+    workbook = create_excel(
+        headers=[
+            "warehouse_code",
+            "warehouse_name",
+            "description",
+            "plant_code",
+            "is_active",
+        ],
+        rows=[
+            [
+                warehouse.warehouse_code,
+                warehouse.warehouse_name,
+                warehouse.description,
+                warehouse.plant.code,
+                warehouse.is_active,
+            ]
+            for warehouse in warehouses
+        ],
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="warehouses.xlsx",
+    )
+
+
+@router.get("/{warehouse_id}", response_model=WarehouseResponse)
+def get_warehouse(
+    warehouse_id: uuid.UUID,
+    svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
+    _: Annotated[object, Depends(require_permission("warehouse.view"))],
+) -> Warehouse:
+    try:
+        return svc.get_warehouse(warehouse_id)
+    except NotFoundError as exc:
+        raise _translate_warehouse_error(exc) from exc
 
 @router.patch("/{warehouse_id}", response_model=WarehouseResponse)
 def update_warehouse(
@@ -134,4 +278,5 @@ def deactivate_warehouse(
         return svc.deactivate_warehouse(warehouse_id)
     except NotFoundError as exc:
         raise _translate_warehouse_error(exc) from exc
+
 

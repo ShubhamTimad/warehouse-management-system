@@ -13,6 +13,17 @@ from modules.platform.storage_location.schema import (
     StorageLocationUpdate,
 )
 from modules.platform.warehouse.model import Warehouse
+from sqlalchemy.orm import joinedload
+
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.schemas import ImportRowError, ImportResult
+from modules.platform.imports.validation import (
+    normalize_code,
+    normalize_name,
+    required_field,
+)
+from modules.platform.warehouse.model import Warehouse
 
 
 class StorageLocationService:
@@ -232,3 +243,116 @@ class StorageLocationService:
         return list(
             self._db.scalars(stmt).all()
         )
+
+    def _get_warehouse_by_code(
+        self,
+        warehouse_code: str,
+    ) -> Warehouse:
+
+        stmt = select(Warehouse).where(
+            Warehouse.warehouse_code == warehouse_code,
+        )
+
+        warehouse = self._db.scalar(stmt)
+
+        if warehouse is None:
+            raise NotFoundError(
+                "Warehouse",
+                warehouse_code,
+            )
+
+        return warehouse
+
+    def import_storage_locations(
+        self,
+        file_path: str,
+    ) -> ImportResult:
+
+        rows = read_excel(file_path)
+
+        errors: list[ImportRowError] = []
+
+        success_count = 0
+
+        for idx, row in enumerate(rows, start=2):
+
+            try:
+
+                storage_location_code = normalize_code(
+                    required_field(
+                        row.get("storage_location_code"),
+                        "storage_location_code",
+                    )
+                )
+
+                storage_location_name = normalize_name(
+                    required_field(
+                        row.get("storage_location_name"),
+                        "storage_location_name",
+                    )
+                )
+
+                warehouse_code = normalize_code(
+                    required_field(
+                        row.get("warehouse_code"),
+                        "warehouse_code",
+                    )
+                )
+
+                warehouse = self._get_warehouse_by_code(
+                    warehouse_code
+                )
+
+                self._ensure_unique_code(
+                    warehouse.id,
+                    storage_location_code,
+                )
+
+                storage_location = StorageLocation(
+                    storage_location_code=storage_location_code,
+                    storage_location_name=storage_location_name,
+                    description=row.get("description"),
+                    warehouse_id=warehouse.id,
+                    is_active=True,
+                )
+
+                self._db.add(storage_location)
+
+                success_count += 1
+
+            except Exception as exc:
+
+                errors.append(
+                    ImportRowError(
+                        row=idx,
+                        field="general",
+                        message=str(exc),
+                    )
+                )
+
+        self._db.commit()
+
+        return build_import_result(
+            total_rows=len(rows),
+            success_count=success_count,
+            errors=errors,
+        )
+    
+    def export_storage_locations(self):
+
+        stmt = (
+            select(StorageLocation)
+            .options(
+                joinedload(
+                    StorageLocation.warehouse
+                )
+            )
+            .order_by(
+                StorageLocation.storage_location_name.asc()
+            )
+        )
+
+        return list(
+            self._db.scalars(stmt).all()
+        )
+    

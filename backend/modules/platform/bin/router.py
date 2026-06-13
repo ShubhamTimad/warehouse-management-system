@@ -17,6 +17,16 @@ from modules.platform.bin.schema import (
     BinUpdate,
 )
 from modules.platform.bin.service import BinService
+import os
+import tempfile
+
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse
+
+from modules.platform.imports.template_generator import create_template
+from modules.platform.imports.schemas import ImportResult
+from modules.platform.imports.excel_writer import create_excel
+
 
 router = APIRouter(
     prefix="/bins",
@@ -126,6 +136,141 @@ def get_bins_by_storage_type(
         )
     except NotFoundError as exc:
         raise _translate_bin_error(exc) from exc
+
+@router.get("/import-template")
+def download_import_template(
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "bin.create"
+            )
+        ),
+    ],
+):
+
+    workbook = create_template(
+        [
+            "bin_code",
+            "bin_name",
+            "description",
+            "storage_type_code",
+        ]
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="bin_import_template.xlsx",
+    )
+
+@router.post(
+    "/import",
+    response_model=ImportResult,
+)
+def import_bins(
+    file: UploadFile = File(...),
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ] = None,
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "bin.create"
+            )
+        ),
+    ] = None,
+):
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    try:
+
+        content = file.file.read()
+
+        tmp.write(content)
+
+        tmp.close()
+
+        return svc.import_bins(
+            tmp.name
+        )
+
+    finally:
+
+        if os.path.exists(
+            tmp.name
+        ):
+            os.remove(
+                tmp.name
+            )
+
+@router.get("/export")
+def export_bins(
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "bin.view"
+            )
+        ),
+    ],
+):
+
+    bins = svc.export_bins()
+
+    workbook = create_excel(
+        headers=[
+            "bin_code",
+            "bin_name",
+            "description",
+            "storage_type_code",
+            "is_active",
+        ],
+        rows=[
+            [
+                bin_obj.bin_code,
+                bin_obj.bin_name,
+                bin_obj.description,
+                bin_obj.storage_type.storage_type_code,
+                bin_obj.is_active,
+            ]
+            for bin_obj in bins
+        ],
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(
+        tmp.name
+    )
+
+    return FileResponse(
+        tmp.name,
+        filename="bins.xlsx",
+    )
+
+
 
 
 @router.get(

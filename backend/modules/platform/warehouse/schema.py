@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
+from modules.platform.imports.schemas import ImportResult
 
 def _required_text(value: str, field_name: str) -> str:
     normalized = value.strip()
@@ -85,3 +85,9 @@ class WarehouseListResponse(BaseModel):
     total: int
     skip: int
     limit: int
+
+class WarehouseImportRow(BaseModel):
+    warehouse_code: str
+    warehouse_name: str
+    description: str | None = None
+    plant_code: str

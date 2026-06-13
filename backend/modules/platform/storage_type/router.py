@@ -17,6 +17,15 @@ from modules.platform.storage_type.schema import (
     StorageTypeUpdate,
 )
 from modules.platform.storage_type.service import StorageTypeService
+import os
+import tempfile
+
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse
+
+from modules.platform.imports.template_generator import create_template
+from modules.platform.imports.schemas import ImportResult
+from modules.platform.imports.excel_writer import create_excel
 
 router = APIRouter(
     prefix="/storage-types",
@@ -97,6 +106,131 @@ def list_storage_types(
         total=total,
         skip=skip,
         limit=limit,
+    )
+
+@router.get("/import-template")
+def download_import_template(
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_type.create"
+            )
+        ),
+    ],
+):
+
+    workbook = create_template(
+        [
+            "storage_type_code",
+            "storage_type_name",
+            "description",
+            "storage_location_code",
+        ]
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(tmp.name)
+
+    return FileResponse(
+        tmp.name,
+        filename="storage_type_import_template.xlsx",
+    )
+
+@router.post(
+    "/import",
+    response_model=ImportResult,
+)
+def import_storage_types(
+    file: UploadFile = File(...),
+    svc: Annotated[
+        StorageTypeService,
+        Depends(get_storage_type_service),
+    ] = None,
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_type.create"
+            )
+        ),
+    ] = None,
+):
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    try:
+
+        content = file.file.read()
+
+        tmp.write(content)
+
+        tmp.close()
+
+        return svc.import_storage_types(
+            tmp.name
+        )
+
+    finally:
+
+        if os.path.exists(tmp.name):
+            os.remove(tmp.name)
+
+@router.get("/export")
+def export_storage_types(
+    svc: Annotated[
+        StorageTypeService,
+        Depends(get_storage_type_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(
+            require_permission(
+                "storage_type.view"
+            )
+        ),
+    ],
+):
+
+    storage_types = svc.export_storage_types()
+
+    workbook = create_excel(
+        headers=[
+            "storage_type_code",
+            "storage_type_name",
+            "description",
+            "storage_location_code",
+            "is_active",
+        ],
+        rows=[
+            [
+                storage_type.storage_type_code,
+                storage_type.storage_type_name,
+                storage_type.description,
+                storage_type.storage_location.storage_location_code,
+                storage_type.is_active,
+            ]
+            for storage_type in storage_types
+        ],
+    )
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix=".xlsx",
+        delete=False,
+    )
+
+    workbook.save(tmp.name)
+
+    return FileResponse(
+        tmp.name,
+        filename="storage_types.xlsx",
     )
 
 
