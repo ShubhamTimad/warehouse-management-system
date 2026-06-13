@@ -10,6 +10,10 @@ from modules.platform.users.model import *
 from modules.platform.roles.model import *
 from modules.platform.permissions.model import *
 from modules.platform.org_units.model import *
+from modules.platform.warehouse.model import *
+from modules.platform.storage_location.model import *
+from modules.platform.storage_type.model import *
+from modules.platform.bin.model import *
 
 
 from modules.platform.auth.model import *

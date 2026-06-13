@@ -48,6 +48,71 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
         ],
     },
     {
+        "key": "warehouse",
+        "title": "Warehouse Master",
+        "tabs": [
+            {
+                "key": "warehouse",
+                "title": "Warehouses",
+                "actions": ["view", "create", "update", "activate", "deactivate"],
+            },
+        ],
+    },
+    {
+        "key": "storage_location",
+        "title": "Storage Location Master",
+        "tabs": [
+            {
+                "key": "storage_location",
+                "title": "Storage Locations",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+
+    {
+        "key": "storage_type",
+        "title": "Storage Type Master",
+        "tabs": [
+            {
+                "key": "storage_type",
+                "title": "Storage Types",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+
+    {
+        "key": "bin",
+        "title": "Bin Master",
+        "tabs": [
+            {
+                "key": "bin",
+                "title": "Bins",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+
+    {
         "key": "roles",
         "title": "Roles",
         "tabs": [

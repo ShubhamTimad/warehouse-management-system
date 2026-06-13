@@ -14,6 +14,10 @@ from modules.platform.permissions.router import router as permissions_router
 from modules.platform.roles.router import router as roles_router
 from modules.platform.settings.router import router as settings_router
 from modules.platform.users.router import router as users_router
+from modules.platform.warehouse.router import router as warehouse_router
+from modules.platform.storage_location.router import router as storage_location_router
+from modules.platform.storage_type.router import router as storage_type_router
+from modules.platform.bin.router import router as bin_router
 
 
 _admin_dependencies = []
@@ -24,6 +28,10 @@ router = APIRouter(dependencies=_admin_dependencies)
 router.include_router(dashboard_router)
 router.include_router(users_router)
 router.include_router(org_units_router)
+router.include_router(warehouse_router)
+router.include_router(storage_location_router)
+router.include_router(storage_type_router)
+router.include_router(bin_router)
 router.include_router(features_router)
 router.include_router(approval_workflows_router)
 router.include_router(workflow_mappings_router)

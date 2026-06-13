@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from core.permissions import require_permission
+from db.session import get_db
+from modules.errors import ConflictError, NotFoundError
+from modules.platform.bin.model import Bin
+from modules.platform.bin.schema import (
+    BinCreate,
+    BinListResponse,
+    BinResponse,
+    BinUpdate,
+)
+from modules.platform.bin.service import BinService
+
+router = APIRouter(
+    prefix="/bins",
+    tags=["admin", "bins"],
+)
+
+
+def get_bin_service(
+    db: Session = Depends(get_db),
+) -> BinService:
+    return BinService(db)
+
+
+def _translate_bin_error(
+    exc: Exception,
+) -> HTTPException:
+    if isinstance(exc, NotFoundError):
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        )
+
+    if isinstance(exc, ConflictError):
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
+
+
+@router.post(
+    "",
+    response_model=BinResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_bin(
+    payload: BinCreate,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.create")),
+    ],
+) -> Bin:
+    try:
+        return svc.create_bin(payload)
+    except (ConflictError, NotFoundError) as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.get(
+    "",
+    response_model=BinListResponse,
+)
+def list_bins(
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.view")),
+    ],
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+    storage_type_id: uuid.UUID | None = Query(default=None),
+    is_active: bool | None = Query(default=None),
+) -> BinListResponse:
+    items, total = svc.list_bins(
+        skip=skip,
+        limit=limit,
+        storage_type_id=storage_type_id,
+        is_active=is_active,
+    )
+
+    return BinListResponse(
+        items=items,
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.get(
+    "/by-storage-type/{storage_type_id}",
+    response_model=list[BinResponse],
+)
+def get_bins_by_storage_type(
+    storage_type_id: uuid.UUID,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.view")),
+    ],
+):
+    try:
+        return svc.get_bins_by_storage_type(
+            storage_type_id
+        )
+    except NotFoundError as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.get(
+    "/{bin_id}",
+    response_model=BinResponse,
+)
+def get_bin(
+    bin_id: uuid.UUID,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.view")),
+    ],
+) -> Bin:
+    try:
+        return svc.get_bin(bin_id)
+    except NotFoundError as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.patch(
+    "/{bin_id}",
+    response_model=BinResponse,
+)
+def update_bin(
+    bin_id: uuid.UUID,
+    payload: BinUpdate,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.update")),
+    ],
+) -> Bin:
+    try:
+        return svc.update_bin(
+            bin_id,
+            payload,
+        )
+    except (ConflictError, NotFoundError) as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.patch(
+    "/{bin_id}/activate",
+    response_model=BinResponse,
+)
+def activate_bin(
+    bin_id: uuid.UUID,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.activate")),
+    ],
+) -> Bin:
+    try:
+        return svc.activate_bin(bin_id)
+    except NotFoundError as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.patch(
+    "/{bin_id}/deactivate",
+    response_model=BinResponse,
+)
+def deactivate_bin(
+    bin_id: uuid.UUID,
+    svc: Annotated[
+        BinService,
+        Depends(get_bin_service),
+    ],
+    _: Annotated[
+        object,
+        Depends(require_permission("bin.deactivate")),
+    ],
+) -> Bin:
+    try:
+        return svc.deactivate_bin(bin_id)
+    except NotFoundError as exc:
+        raise _translate_bin_error(exc) from exc
+    

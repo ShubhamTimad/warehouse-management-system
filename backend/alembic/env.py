@@ -19,6 +19,7 @@ from modules.rbac_association import role_org_unit, role_permission, user_role  
 from modules.platform.roles.model import Role  # noqa: F401
 from modules.platform.settings.model import Setting  # noqa: F401
 from modules.platform.users.model import User  # noqa: F401
+from modules.platform.warehouse.model import Warehouse  # noqa: F401
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
 

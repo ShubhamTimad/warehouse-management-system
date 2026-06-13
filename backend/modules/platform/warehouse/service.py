@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from modules.errors import ConflictError, NotFoundError
+from modules.platform.org_units.model import OrgUnit
+from modules.platform.warehouse.model import Warehouse
+from modules.platform.warehouse.schema import WarehouseCreate, WarehouseUpdate
+
+
+class InvalidWarehousePlantError(Exception):
+    pass
+
+
+class WarehouseService:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def _get_plant(self, plant_id: int) -> OrgUnit:
+        plant = self._db.get(OrgUnit, plant_id)
+        if plant is None:
+            raise NotFoundError("OrgUnit", plant_id)
+        if plant.type.strip().upper() != "PLANT":
+            raise InvalidWarehousePlantError("Only org units of type PLANT can be linked.")
+        return plant
+
+    def _ensure_unique_code(
+        self,
+        warehouse_code: str,
+        *,
+        exclude_id: uuid.UUID | None = None,
+    ) -> None:
+        stmt = select(Warehouse.id).where(Warehouse.warehouse_code == warehouse_code)
+        if exclude_id is not None:
+            stmt = stmt.where(Warehouse.id != exclude_id)
+        if self._db.scalar(stmt) is not None:
+            raise ConflictError("A warehouse with this code already exists.")
+
+    def create_warehouse(self, data: WarehouseCreate) -> Warehouse:
+        self._get_plant(data.plant_id)
+        self._ensure_unique_code(data.warehouse_code)
+        warehouse = Warehouse(
+            warehouse_code=data.warehouse_code,
+            warehouse_name=data.warehouse_name,
+            description=data.description,
+            plant_id=data.plant_id,
+            is_active=True,
+        )
+        self._db.add(warehouse)
+        try:
+            self._db.commit()
+        except IntegrityError:
+            self._db.rollback()
+            raise ConflictError("A warehouse with this code already exists.") from None
+        self._db.refresh(warehouse)
+        return warehouse
+
+    def update_warehouse(
+        self,
+        warehouse_id: uuid.UUID,
+        data: WarehouseUpdate,
+    ) -> Warehouse:
+        warehouse = self.get_warehouse(warehouse_id)
+        updates = data.model_dump(exclude_unset=True)
+
+        if "warehouse_code" in updates:
+            code = updates["warehouse_code"]
+            if code is not None and code != warehouse.warehouse_code:
+                self._ensure_unique_code(code, exclude_id=warehouse.id)
+                warehouse.warehouse_code = code
+        if "warehouse_name" in updates and updates["warehouse_name"] is not None:
+            warehouse.warehouse_name = updates["warehouse_name"]
+        if "description" in updates:
+            warehouse.description = updates["description"]
+        if "plant_id" in updates and updates["plant_id"] is not None:
+            self._get_plant(updates["plant_id"])
+            warehouse.plant_id = updates["plant_id"]
+
+        try:
+            self._db.commit()
+        except IntegrityError:
+            self._db.rollback()
+            raise ConflictError("Could not update warehouse because of a constraint violation.") from None
+        self._db.refresh(warehouse)
+        return warehouse
+
+    def get_warehouse(self, warehouse_id: uuid.UUID) -> Warehouse:
+        warehouse = self._db.get(Warehouse, warehouse_id)
+        if warehouse is None:
+            raise NotFoundError("Warehouse", str(warehouse_id))
+        return warehouse
+
+    def list_warehouses(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        plant_id: int | None = None,
+        is_active: bool | None = None,
+    ) -> tuple[list[Warehouse], int]:
+        filters = []
+        if plant_id is not None:
+            filters.append(Warehouse.plant_id == plant_id)
+        if is_active is not None:
+            filters.append(Warehouse.is_active.is_(is_active))
+
+        count_stmt = select(func.count()).select_from(Warehouse)
+        list_stmt = select(Warehouse)
+        if filters:
+            count_stmt = count_stmt.where(*filters)
+            list_stmt = list_stmt.where(*filters)
+        list_stmt = (
+            list_stmt.order_by(Warehouse.warehouse_name.asc(), Warehouse.warehouse_code.asc())
+            .offset(skip)
+            .limit(limit)
+        )
+        total = int(self._db.scalar(count_stmt) or 0)
+        return list(self._db.scalars(list_stmt).all()), total
+
+    def activate_warehouse(self, warehouse_id: uuid.UUID) -> Warehouse:
+        return self._set_active(warehouse_id, is_active=True)
+
+    def deactivate_warehouse(self, warehouse_id: uuid.UUID) -> Warehouse:
+        return self._set_active(warehouse_id, is_active=False)
+
+    def _set_active(self, warehouse_id: uuid.UUID, *, is_active: bool) -> Warehouse:
+        warehouse = self.get_warehouse(warehouse_id)
+        warehouse.is_active = is_active
+        self._db.commit()
+        self._db.refresh(warehouse)
+        return warehouse
+
+
+    def get_warehouses_by_plant(
+        self,
+        plant_id: int,
+    ) -> list[Warehouse]:
+
+        self._get_plant(plant_id)
+
+        stmt = (
+            select(Warehouse)
+            .where(
+                Warehouse.plant_id == plant_id,
+                Warehouse.is_active.is_(True),
+            )
+            .order_by(
+                Warehouse.warehouse_name.asc()
+            )
+        )
+
+        return list(
+            self._db.scalars(stmt).all()
+        )
