@@ -114,57 +114,6 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
         ],
     },
     {
-        "key": "asset",
-        "title": "Asset Master",
-        "tabs": [
-            {
-                "key": "asset",
-                "title": "Assets",
-                "actions": [
-                    "view",
-                    "create",
-                    "update",
-                    "delete",
-                    "import",
-                    "approve",
-                    "manage",
-                ],
-            },
-        ],
-    },
-    {
-        "key": "masters",
-        "title": "Asset reference masters",
-        "tabs": [
-            {
-                "key": "masters",
-                "title": "Masters",
-                "actions": list(DEFAULT_TAB_ACTIONS),
-            },
-        ],
-    },
-    {
-        "key": "order",
-        "title": "Physical verification orders",
-        "tabs": [
-            {
-                "key": "order",
-                "title": "Orders",
-                "actions": [
-                    "view",
-                    "create",
-                    "update",
-                    "approve",
-                    "execute",
-                    "reassign",
-                    "close",
-                    "complete",
-                    "manage",
-                ],
-            },
-        ],
-    },
-    {
         "key": "report",
         "title": "Reports",
         "tabs": [
@@ -172,27 +121,6 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
                 "key": "report",
                 "title": "Reports",
                 "actions": ["view", "export"],
-            },
-        ],
-    },
-    {
-        "key": "mobile",
-        "title": "Mobile application",
-        "tabs": [
-            {
-                "key": "mobile",
-                "title": "Mobile app",
-                "actions": ["access"],
-            },
-            {
-                "key": "asset",
-                "title": "Assets (mobile)",
-                "actions": ["view", "scan"],
-            },
-            {
-                "key": "order",
-                "title": "Orders (mobile)",
-                "actions": ["view", "execute", "scan"],
             },
         ],
     },
