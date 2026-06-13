@@ -1,0 +1,44 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" controllerName="com.timad.internalwms.controller.EmptyBins"
+	xmlns:html="http://www.w3.org/1999/xhtml" xmlns:l="sap.ui.layout" xmlns:f="sap.ui.layout.form">
+	<App>
+		<pages>
+			<Page id="plantToPlant" class="pgtitle">
+				<customHeader>
+					<Bar>
+						<contentLeft>
+							<Button icon="sap-icon://nav-back" press="onNavBack" type="Emphasized"/>
+						</contentLeft>
+						<contentMiddle>
+							<Title text="Empty Bins"></Title>
+						</contentMiddle>
+						<contentRight>
+							<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<List items="{ path : 'listModel>/items', sorter : { path : 'StoBin' } }" growing="true" growingThreshold="100"
+						growingScrollToLoad="false">
+						<infoToolbar>
+							<Toolbar class="toolbar">
+								<Label text="Total {= ${listModel>/items/}.length} items" class="infoLabel"/>
+							</Toolbar>
+						</infoToolbar>
+						<ObjectListItem title="Bin# {listModel>StoBin}" highlight="Information">
+							<attributes>
+								<ObjectAttribute text="Storage Loc# {listModel>StorageLoc}"/>
+								<ObjectAttribute text="Warehouse # {listModel>WhsNo}"/>
+							</attributes>
+						</ObjectListItem>
+					</List>
+				</content>
+				<footer>
+					<Toolbar design="Transparent">
+						<content>
+						</content>
+					</Toolbar>
+				</footer>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

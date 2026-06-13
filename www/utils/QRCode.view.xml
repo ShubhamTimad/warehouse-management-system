@@ -1,0 +1,230 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns:l="sap.ui.layout" xmlns:f="sap.ui.layout.form" xmlns="sap.m"
+	controllerName="com.crave.bristlecone.controller.QRCode" xmlns:html="http://www.w3.org/1999/xhtml">
+	<App>
+		<pages>
+			<Page >
+				<customHeader>
+					<Bar>
+						<contentLeft>
+							<Button icon="sap-icon://nav-back" press="onBack" type="Emphasized"/>
+						</contentLeft>
+						<contentMiddle>
+							<Title text="{i18n>QRCode_Title}"></Title>
+						</contentMiddle>
+						<contentRight>
+							<!--<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>-->
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<Carousel loop="true" id="smallPanel" visible="false" pages="{ path: 'detailModel>/QR' }">
+						<!--<customLayout>-->
+						<!--	<CarouselLayout visiblePagesCount="1"/>-->
+						<!--</customLayout>-->
+						<FlexBox alignContent="Center" alignItems="Center" height="100%" justifyContent="Center">
+							<!--Small Panel -->
+							<Panel width="15.1rem" class="sapUiNoContentPadding">
+								<VBox >
+									<!--<HBox width="100%">-->
+									<!--	<HBox width="70%"></HBox>-->
+									<!--	<HBox width="30%" justifyContent="SpaceBetween" alignContent="SpaceBetween" alignItems="End">-->
+									<!--		<Image src="./images/drl_logo.svg.png" width="82%"></Image>-->
+									<!--	</HBox>-->
+									<!--</HBox>-->
+									<!--<HBox>-->
+									<!--	<Text text="{i18n>QRCode_MatCode}"></Text>-->
+									<!--	<Text text="{detailModel>/items/0/Material}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+									<!--</HBox>-->
+									<HBox>
+										<Text text=" {detailModel>/items/0/MaterialName}" wrapping="true" class="sapMLabelBold "></Text>
+									</HBox>
+									<!--barcode hbox-->
+									<HBox>
+										<VBox width="60%">
+											<HBox>
+												<Text text=""></Text>
+												<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox >
+												<VBox>
+													<Text text="{i18n>QRCode_POnum}"></Text>
+													<Text text="{detailModel>/items/0/PurchaseOrder}/{detailModel>/items/0/PurchaseOrderItem}" wrapping="true" class="sapMLabelBold"></Text>
+												</VBox>
+											</HBox>
+											<HBox >
+												<Text text=""></Text>
+												<Text text="" wrapping="true" class=""></Text>
+											</HBox>
+											<HBox >
+												<VBox>
+													<Text text="{i18n>QRCode_ReceivedQty}"></Text>
+													<Text text="{detailModel>DestTargetQty} {detailModel>QtyUnit}" wrapping="true" class="sapMLabelBold"></Text>
+												</VBox>
+											</HBox>
+											<!--<HBox >-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<!--<HBox >-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true"-->
+											<!--		class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<!--<HBox>-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<!--<HBox>-->
+											<!--	<Text text="Print" id="printLabelM"></Text>-->
+											<!--	<Text text="{detailModel>printDate}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+										</VBox>
+										<VBox width="40%" alignContent="Center" alignItems="Center">
+											<Image src="{detailModel>QRCode}" height="100%" width="100%"></Image>
+											<Text text="{detailModel>DestinationSU}" wrapping="true" class="sapMLabelBold"/>
+										</VBox>
+									</HBox>
+								</VBox>
+							</Panel>
+						</FlexBox>
+					</Carousel>
+					<Carousel loop="true" id="mediumPanel" visible="false" pages="{ path: 'detailModel>/QR' }">
+						<!--<customLayout>-->
+						<!--	<CarouselLayout visiblePagesCount="1"/>-->
+						<!--</customLayout>-->
+						<FlexBox alignContent="Center" alignItems="Center" height="100%" justifyContent="Center">
+							<!--Medium Panel -->
+							<Panel width="20.1rem" class="sapUiNoContentPadding">
+								<VBox >
+									<HBox width="100%">
+										<HBox width="70%"></HBox>
+										<HBox width="30%" justifyContent="SpaceBetween" alignContent="SpaceBetween" alignItems="End">
+											<Image src="./images/drl_logo.svg.png" width="82%"></Image>
+										</HBox>
+									</HBox>
+									<HBox>
+										<Text text="{i18n>QRCode_MatCode}"></Text>
+										<Text text="{detailModel>/items/0/Material}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+									</HBox>
+									<HBox>
+										<Text text=" {detailModel>/items/0/MaterialName}" wrapping="true" class="sapMLabelBold "></Text>
+									</HBox>
+									<!--barcode hbox-->
+									<HBox>
+										<VBox width="60%">
+											<!--Old-->
+											<!--<HBox>-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<HBox class="sapUiTinyMarginTop">
+												<Text text="{i18n>QRCode_POnum}"></Text>
+												<Text text=" {detailModel>/items/0/PurchaseOrder}/{detailModel>/items/0/PurchaseOrderItem}" wrapping="true"
+													class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox class="sapUiTinyMarginTopBottom">
+												<Text text="{i18n>QRCode_requestedBy}"></Text>
+												<Text text=" {detailModel>/items/0/RequestedBy}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<!--<HBox >-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<HBox class="sapUiTinyMarginBottom sapUiTinyMarginTopBottom">
+												<Text text="{i18n>QRCode_ReceivedQty}"></Text>
+												<Text text=" {detailModel>DestTargetQty} {detailModel>QtyUnit}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<!--Old-->
+											<!--<HBox>-->
+											<!--	<Text text=""></Text>-->
+											<!--	<Text text="" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>-->
+											<!--</HBox>-->
+											<HBox class="sapUiTinyMarginTopBottom">
+												<Text text="Print" id="printLabelM"></Text>
+												<Text text="{detailModel>printDate}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+										</VBox>
+										<VBox width="40%" alignContent="Center" alignItems="Center">
+											<Image src="{detailModel>QRCode}" height="100%" width="100%"></Image>
+											<Text text="{detailModel>DestinationSU}" wrapping="true" class="sapMLabelBold"/>
+										</VBox>
+									</HBox>
+								</VBox>
+							</Panel>
+						</FlexBox>
+					</Carousel>
+					<Carousel loop="true" id="largePanel" visible="false" pages="{ path: 'detailModel>/QR' }">
+						<!--<customLayout>-->
+						<!--	<CarouselLayout visiblePagesCount="1"/>-->
+						<!--</customLayout>-->
+						<FlexBox alignContent="Center" alignItems="Center" height="100%" justifyContent="Center">
+							<Panel width="20.1rem" visible="true" class="sapUiNoContentPadding">
+								<VBox >
+									<HBox width="100%">
+										<HBox width="70%"></HBox>
+										<HBox width="30%" justifyContent="SpaceBetween" alignContent="SpaceBetween" alignItems="End">
+											<Image src="./images/drl_logo.svg.png" width="82%"></Image>
+										</HBox>
+									</HBox>
+									<HBox>
+										<Text text="{i18n>QRCode_MatCode}"></Text>
+										<Text text="{detailModel>/items/0/Material}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+									</HBox>
+									<HBox>
+										<Text text=" {detailModel>/items/0/MaterialName}" wrapping="true" class="sapMLabelBold "></Text>
+									</HBox>
+									<HBox>
+										<Text text="{i18n>QRCode_SupplierCode}"></Text>
+										<Text text=" {detailModel>/items/0/SupplierName}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+									</HBox>
+									<!--barcode hbox-->
+									<HBox>
+										<VBox width="60%">
+											<HBox >
+												<Text text="{i18n>QRCode_POnum}"></Text>
+												<Text text=" {detailModel>/items/0/PurchaseOrder}/{detailModel>/items/0/PurchaseOrderItem}" wrapping="true"
+													class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox >
+												<Text text="{i18n>QRCode_requestedBy}"></Text>
+												<Text text=" {detailModel>/items/0/RequestedBy}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox >
+												<Text text="{i18n>QRCode_ReceivedQty}"></Text>
+												<Text text=" {detailModel>DestTargetQty} {detailModel>QtyUnit}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox >
+												<Text text="{i18n>QRCode_GRNum}"></Text>
+												<Text text=" {detailModel>/items/0/MaterialDocument}/{detailModel>/items/0/MaterialDocumentItem}" wrapping="true"
+													class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox>
+												<Text text="{i18n>QRCode_GrDate}"></Text>
+												<Text text=" {detailModel>/items/0/DocumentDate}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+											<HBox>
+												<Text text="" id="printLabelL"></Text>
+												<Text text="{detailModel>printDate}" wrapping="true" class="sapMLabelBold sapUiTinyMarginBegin"></Text>
+											</HBox>
+										</VBox>
+										<VBox width="40%" alignContent="Center" alignItems="Center">
+											<Image src="{detailModel>QRCode}" height="100%" width="100%"></Image>
+											<Text text="{detailModel>DestinationSU}" wrapping="true" class="sapMLabelBold"/>
+										</VBox>
+									</HBox>
+								</VBox>
+							</Panel>
+						</FlexBox>
+					</Carousel>
+				</content>
+				<!--<footer>-->
+				<!--	<Toolbar>-->
+				<!--		<content>-->
+				<!--<Button icon="sap-icon://nav-back" text="{i18n>QRCode_Back}" type="Emphasized" press="onBack"/>-->
+				<!--		</content>-->
+				<!--	</Toolbar>-->
+				<!--</footer>-->
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

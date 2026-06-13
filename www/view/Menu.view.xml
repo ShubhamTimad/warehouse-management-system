@@ -1,0 +1,27 @@
+<mvc:View controllerName="com.timad.internalwms.controller.Menu" xmlns:mvc="sap.ui.core.mvc" xmlns:html="http://www.w3.org/1999/xhtml"
+	displayBlock="true" xmlns="sap.m">
+	<App>
+		<pages>
+			<Page showHeader="true" class="pgtitle">
+				<customHeader>
+					<Bar>
+						<contentLeft></contentLeft>
+						<contentMiddle>
+							<Title text="Menu"></Title>
+						</contentMiddle>
+						<contentRight>
+							<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<Panel class="lstpnl" height="100%">
+						<List class="listcolor" items="{menus>/menus}" itemPress="onItemPress">
+							<StandardListItem title="{menus>text}" iconDensityAware="false" type="Active" iconInset="false" icon="{menus>icon}"></StandardListItem>
+						</List>
+					</Panel>
+				</content>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

@@ -1,0 +1,237 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" controllerName="com.timad.internalwms.controller.PutAway"
+	xmlns:html="http://www.w3.org/1999/xhtml" xmlns:l="sap.ui.layout" xmlns:f="sap.ui.layout.form">
+	<App>
+		<pages>
+			<Page class="pgtitle">
+				<customHeader>
+					<Bar>
+						<contentLeft>
+							<Button icon="sap-icon://nav-back" press="onNavBack" type="Emphasized"/>
+						</contentLeft>
+						<contentMiddle>
+							<Title text="{i18n>putAway_GRList}"></Title>
+						</contentMiddle>
+						<contentRight>
+							<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<IconTabBar id="sampleicontab" expandable="false" select="onSelectIconTab"
+						class="sapUiShowTbHrzBorder sapUiCustomBackroundColor sapUiAddPaddingCstBrd icntab">
+						<items>
+							<IconTabFilter icon="sap-icon://customIcon/1" key="GR_List" text="{i18n>putAway_GRList}" design="Vertical">
+								<f:Form editable="true">
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer>
+											<f:FormElement>
+												<HBox>
+													<SearchField showSearchButton="true" search="onListSearch" liveChange="onListLiveSearch" id="SearchId">
+														<layoutData>
+															<FlexItemData growFactor="1"/>
+														</layoutData>
+													</SearchField>
+													<Button class="sapUiTinyMarginBegin" type="Emphasized" icon="sap-icon://filter" press="handleOpenDialog"/>
+													<layoutData>
+														<l:GridData span="XL6 L6 M6 S12"/>
+													</layoutData>
+												</HBox>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+								<List items="{ path : 'listModelPutAway>/items', sorter : { path : 'MaterialDocument' } }" growing="true" growingThreshold="100"
+									growingScrollToLoad="false">
+									<infoToolbar>
+										<Toolbar class="toolbar">
+											<Label text="Total {= ${listModelPutAway>/items/}.length} items" class="infoLabel" id="countPutaway"/>
+										</Toolbar>
+									</infoToolbar>
+									<ObjectListItem title="GR# {listModelPutAway>GR_GRItem}" number="{listModelPutAway>PostingDate}" highlight="Information" type="Active" press="onListPress">
+										<attributes>
+											<ObjectAttribute text="{listModelPutAway>MaterialAndDesc}"/>
+											<ObjectAttribute text="{listModelPutAway>SupplierAndName}"/>
+											<ObjectAttribute text="Received Quantity: {listModelPutAway>QuantityInBaseUnit} {listModelPutAway>MaterialBaseUnit}"/>
+									       <ObjectAttribute title="Movement Type" text="{listModelPutAway>GoodsMovementType}" />
+										</attributes>
+									</ObjectListItem>
+								</List>
+							</IconTabFilter>
+							<IconTabFilter icon="sap-icon://customIcon/2" enabled="false" key="Put_Away" text="{i18n>putAway_putaway}" design="Vertical">
+								<f:Form editable="true">
+									<f:title>
+										<core:Title text="GR# {listModelPutAway>/selectedListItem/MaterialDocument}/{listModelPutAway>/selectedListItem/MaterialDocumentItem}"/>
+									</f:title>
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer>
+											<f:FormElement label="{i18n>putAway_Material}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModelPutAway>/selectedListItem/MaterialAndDesc}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_MaterialDesc}" visible="false">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModelPutAway>/selectedListItem/MatDesc}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_recvQty}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModelPutAway>/selectedListItem/SUTotalQty} {listModelPutAway>/selectedListItem/SUUoM}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_strgeType}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModelPutAway>/selectedListItem/SUStorageType}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_matQrScan}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" class="sapUiTinyMargin" src="sap-icon://arrow-right" color="#E78C07">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<SearchField showSearchButton="false" enabled="true" search="onValidateData" maxLength="{= Number(${/#SUTO/DestinationSU/@maxLength})}"
+															liveChange="onInputLiveChange">
+															<customData>
+																<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																<core:CustomData key="Next" value="5"></core:CustomData>
+																<!--<core:CustomData key="Service" value="ListMaterialSet/Material/Material"></core:CustomData>-->
+															</customData>
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</SearchField>
+														<Button enabled="false" type="Emphasized" icon="sap-icon://process" class="sapUiTinyMarginBegin" press="onValidateSUBtn"></Button>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_binScan}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" class="sapUiTinyMargin" src="sap-icon://dummy" color="#E78C07">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<SearchField showSearchButton="false" enabled="false" value="" maxLength="{= Number(${/#BinValidate/StoBin/@maxLength})}"
+															liveChange="onInputLiveChange">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+															<customData>
+																<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																<core:CustomData key="Next" value="Save"></core:CustomData>
+																<core:CustomData key="Service" value="ToBinValidateSet/StoBin,WhNo,Plant/Bin"></core:CustomData>
+															</customData>
+														</SearchField>
+														<Button enabled="false" type="Emphasized" icon="sap-icon://process" id="binBtn" class="sapUiTinyMarginBegin" press="onValidateBinBtn"></Button>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="{i18n>putAway_lablCounter}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{SUTOSetModel>/SUTOSetCount}" class="sapMLabelBold"></Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+							</IconTabFilter>
+						</items>
+					</IconTabBar>
+				</content>
+				<footer>
+					<Toolbar design="Transparent">
+						<content>
+							<Button id="btnScan" icon="sap-icon://bar-code" type="Emphasized" press="handleBarcodeScan"/>
+							<Button id="btnclr" text="{i18n>putAway_Clear}" visible="false" icon="sap-icon://sys-cancel" type="Emphasized" press="onClearPress"/>
+							<ToolbarSpacer/>
+							<Button id="btnStopScan" visible="{detailModel>/stopScanBtn}" text="{i18n>putAway_stopScan}" type="Emphasized" press="onStopScanBtnPress"/>
+							<Button id="btnSave" enabled="false" visible="false" text="{i18n>putAway_putaway}" type="Emphasized" press="onSave"/>
+						</content>
+					</Toolbar>
+				</footer>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

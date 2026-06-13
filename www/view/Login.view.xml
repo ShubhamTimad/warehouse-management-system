@@ -1,0 +1,34 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" controllerName="com.timad.internalwms.controller.Login"
+	xmlns:html="http://www.w3.org/1999/xhtml">
+	<App>
+		<pages>
+			<Page title="Title" showHeader="false" class="pageLogin">
+				<content>
+				<FlexBox alignItems="Center" justifyContent="Center" height="80%" class="FlxBxLogin sapUiMediumMarginTop ">
+						<Panel class="LogPanel sapUiLargeMarginTop" backgroundDesign="Transparent" height="100%" width="382px">
+							<FlexBox justifyContent="Center" alignItems="Center" class="sapUiSmallMarginBottom">
+								<Image src="./images/LOGOT.png" width="200px" class="Image"></Image>
+							</FlexBox>
+							<VBox>
+								<Label text="Username" design="Bold" class="sapUiTinyMarginTop labelLogin"/>
+								<Input type="Text" id="inpUsername" class="sapUiSmallMarginTop input" placeholder="Username" submit="onloginPress"/>
+								<Label text="Password" design="Bold" class="sapUiSmallMarginTop labelLogin"/>
+								<Input type="Password" id="inppassword" class="sapUiSmallMarginTop input" placeholder="Password" submit="onloginPress">
+								<customData>
+									<core:CustomData key="Laser" value="Yes"></core:CustomData>
+									<core:CustomData key="Next" value="Login"></core:CustomData>
+								</customData>
+								</Input>
+								<Button text="Login" width="100%" press="onLogin" type="Emphasized" class="sapUiMediumMarginTop"/>
+								<!--<Button text="DETACH" width="100%" press="onDetach" type="Emphasized" class="sapUiMediumMarginTop"/>-->
+							</VBox>
+							<HBox alignContent="Center" justifyContent="Center">
+								<Label text ="Version 1.0.5" design="Bold" class="sapUiTinyMarginTop labelLogin"></Label>
+							</HBox>
+						</Panel>
+					</FlexBox>
+				</content>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

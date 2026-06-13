@@ -1,0 +1,211 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" controllerName="com.timad.internalwms.controller.physical_Inv_Doc"
+	xmlns:html="http://www.w3.org/1999/xhtml" xmlns:l="sap.ui.layout" xmlns:f="sap.ui.layout.form">
+	<App>
+		<pages>
+			<Page class="pgtitle">
+				<customHeader>
+					<Bar>
+						<contentLeft>
+							<Button icon="sap-icon://nav-back" press="onNavBack" type="Emphasized"/>
+						</contentLeft>
+						<contentMiddle>
+							<Title text="{i18n>phyInvDoc_phyInvDoc}"></Title>
+						</contentMiddle>
+						<contentRight>
+							<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<IconTabBar id="sampleicontab" expandable="false" select="onSelectIconTab"
+						class="sapUiShowTbHrzBorder sapUiCustomBackroundColor sapUiAddPaddingCstBrd icntab">
+						<items>
+							<IconTabFilter icon="sap-icon://customIcon/1" key="phyInvDoc_List" text="{i18n>issueAgnstOrd_orderList}" design="Vertical">
+								<f:Form editable="true">
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer>
+											<f:FormElement>
+												<HBox>
+													<SearchField showSearchButton="true" search="onListSearch" liveChange="onListLiveSearch">
+														<layoutData>
+															<FlexItemData growFactor="1"/>
+														</layoutData>
+													</SearchField>
+													<Button class="sapUiTinyMarginBegin" type="Emphasized" icon="sap-icon://filter" press="handleOpenDialog"/>
+													<layoutData>
+														<l:GridData span="XL6 L6 M6 S12"/>
+													</layoutData>
+												</HBox>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+								<List items="{ path : 'listModel>/items', sorter : { path : 'PhyInvRecNo' } }" growing="true" growingThreshold="100"
+									growingScrollToLoad="false">
+									<infoToolbar>
+										<Toolbar class="toolbar">
+											<Label text="Total {= ${listModel>/items/}.length} items" id="totalLbl" class="infoLabel "/>
+										</Toolbar>
+									</infoToolbar>
+									<ObjectListItem title="{i18n>phyInvDoc_phyInvHash} {listModel>PhyInvRecNo}" number="{listModel>PlannedDateInvCount}" highlight="Information"
+										type="Active" press="onListPress">
+										<attributes>
+											<ObjectAttribute text="{i18n>phyInvDoc_bin} {listModel>StoBin}"/>
+										</attributes>
+										<!--<firstStatus>-->
+										<!--	<ObjectStatus text="{listModel>DocumentDate}"/>-->
+										<!--</firstStatus>-->
+									</ObjectListItem>
+								</List>
+							</IconTabFilter>
+							<IconTabFilter icon="sap-icon://customIcon/2" enabled="false" key="phyInvDoc_DetailKey" text="Count"
+								design="Vertical">
+								<Panel class="sapUiNoContentPadding">
+									<Toolbar design="Info" height="3rem" class="toolbar">
+										<VBox>
+											<Label text="{i18n>phyInvDoc_phyInvHash} {listModel>/selectedListItem/PhyInvRecNo}" class="infoLabel"/>
+											<Label text="{i18n>phyInvDoc_bin} {listModel>/selectedListItem/StoBin}" class="infoLabel"/>
+										</VBox>
+									</Toolbar>
+								</Panel>
+								<f:Form editable="true">
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+										<!--<f:ResponsiveGridLayout labelSpanXL="4" labelSpanL="3" labelSpanM="3" labelSpanS="12" adjustLabelSpan="false" emptySpanXL="0" emptySpanL="0"-->
+										<!--emptySpanM="0" emptySpanS="0" columnsXL="2" columnsL="2" columnsM="1" singleContainerFullSize="false"/>-->
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer >
+											<f:FormElement label="{i18n>phyInvDoc_fromBin}">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://arrow-right" class="sapUiTinyMargin" color="#E78C07">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<SearchField id="fromBin" showSearchButton="false" enabled="true" search="onValidateData" value=""
+															liveChange="onInputLiveChange">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+															<customData>
+																<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																<core:CustomData key="Next" value="Save"></core:CustomData>
+																<core:CustomData key="Service" value="BinValidateSet/StoBin,Material/Bin"></core:CustomData>
+															</customData>
+														</SearchField>
+														<Button enabled="false" type="Emphasized" icon="sap-icon://process" class="sapUiTinyMarginBegin" press="onValidateBinBtn"></Button>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+								<List xmlns="sap.m" id="mainList" items="{detailModel>/items}">
+									<items>
+										<CustomListItem xmlns="sap.m">
+											<content>
+												<Text text="{i18n>phyInvDoc_Material} {detailModel>materialNum} - {detailModel>materialDesc}" class="sapMLabelBold sapUiTinyMarginTop sapUiTinyMarginBegin"></Text>
+												<List xmlns="sap.m" id="sabList" items="{path:'detailModel>SUArr' , templateShareable:false}">
+													<items>
+														<CustomListItem>
+															<content>
+																<f:Form editable="true">
+																	<f:layout>
+																		<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+																	</f:layout>
+																	<f:formContainers>
+																		<f:FormContainer>
+																			<f:FormElement label="{i18n>phyInvDoc_suHash}">
+																				<f:fields>
+																					<HBox>
+																						<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+																							<core:layoutData>
+																								<FlexItemData alignSelf="Center"/>
+																							</core:layoutData>
+																						</core:Icon>
+																						<Text text="{detailModel>SUNo}" class="sapMLabelBold" wrapping="true"></Text>
+																						<layoutData>
+																							<l:GridData span="XL6 L6 M6 S12"/>
+																						</layoutData>
+																					</HBox>
+																				</f:fields>
+																			</f:FormElement>
+																			<f:FormElement label="{i18n>phyInvDoc_countQty}">
+																				<f:fields>
+																					<HBox>
+																						<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+																							<core:layoutData>
+																								<FlexItemData alignSelf="Center"/>
+																							</core:layoutData>
+																						</core:Icon>
+																				
+																						<Input type="Number" maxLength="10" enabled="false" submit="onValidateData" liveChange="onInputLiveChange" value="{detailModel>countQtyInp}">
+																							<layoutData>
+																								<FlexItemData growFactor="1"/>
+																							</layoutData>
+																							<customData>
+																								<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																								<core:CustomData key="Next" value="Save"></core:CustomData>
+																								<!--<core:CustomData key="Service" value="BinValidateSet/StoBin,Material/Bin"></core:CustomData>-->
+																							</customData>
+																						</Input>
+																						<Button enabled="false" type="Emphasized" icon="sap-icon://process" class="sapUiTinyMarginBegin" press="onValidateSUBtn"></Button>
+																						<layoutData>
+																							<l:GridData span="XL6 L6 M6 S12"/>
+																						</layoutData>
+																					</HBox>
+																				</f:fields>
+																			</f:FormElement>
+																			<f:FormElement label=" ">
+																				<f:fields>
+																					<HBox>
+																						<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+																							<core:layoutData>
+																								<FlexItemData alignSelf="Center"/>
+																							</core:layoutData>
+																						</core:Icon>
+																						<CheckBox text="Zero" class="sapUiSmallMarginBegin" selected="{detailModel>checkFlag}" select="onCheckSelected" />
+																						<layoutData>
+																							<l:GridData span="XL6 L6 M6 S12"/>
+																						</layoutData>
+																					</HBox>
+																				</f:fields>
+																			</f:FormElement>
+																		</f:FormContainer>
+																	</f:formContainers>
+																</f:Form>
+																
+															</content>
+														</CustomListItem>
+													</items>
+												</List>
+											</content>
+										</CustomListItem>
+									</items>
+								</List>
+							</IconTabFilter>
+						</items>
+					</IconTabBar>
+				</content>
+				<footer>
+					<Toolbar design='Transparent'>
+						<content>
+							<Button id="btnScan" icon="sap-icon://bar-code" type="Emphasized" press="handleBarcodeScan" visible="true"/>
+							<Button id="btnclr" text="Clear" visible="false" icon="sap-icon://sys-cancel" type="Emphasized" press="onClearPress"/>
+							<ToolbarSpacer/>
+							<Button id="btnSave" enabled="true" visible="false" text="{i18n>phy_Inv_confirm}" type="Emphasized" press="onSave"/>
+						</content>
+					</Toolbar>
+				</footer>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

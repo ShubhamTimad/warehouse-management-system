@@ -1,0 +1,281 @@
+<mvc:View xmlns:core="sap.ui.core" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"
+	controllerName="com.timad.internalwms.controller.issueAgainstOrder" xmlns:html="http://www.w3.org/1999/xhtml" xmlns:l="sap.ui.layout"
+	xmlns:f="sap.ui.layout.form">
+	<App>
+		<pages>
+			<Page class="pgtitle">
+				<customHeader>
+					<Bar>
+						<contentLeft>
+							<Button icon="sap-icon://nav-back" press="onNavBack" type="Emphasized"/>
+						</contentLeft>
+						<contentMiddle>
+							<Title text="Issue Against Order"></Title>
+						</contentMiddle>
+						<contentRight>
+							<Button icon="sap-icon://log" press="onLogout" type="Emphasized"/>
+						</contentRight>
+					</Bar>
+				</customHeader>
+				<content>
+					<IconTabBar id="sampleicontab" expandable="false" select="onSelectIconTab"
+						class="sapUiShowTbHrzBorder sapUiCustomBackroundColor sapUiAddPaddingCstBrd icntab">
+						<items>
+							<IconTabFilter icon="sap-icon://customIcon/1" key="order_List" text="Order List" design="Vertical">
+								<f:Form editable="true">
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer>
+											<f:FormElement>
+												<HBox>
+													<SearchField showSearchButton="true" search="onListSearch" liveChange="onListLiveSearch">
+														<layoutData>
+															<FlexItemData growFactor="1"/>
+														</layoutData>
+													</SearchField>
+													<Button class="sapUiTinyMarginBegin" type="Emphasized" icon="sap-icon://filter" press="handleOpenDialog"/>
+													<layoutData>
+														<l:GridData span="XL6 L6 M6 S12"/>
+													</layoutData>
+												</HBox>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+								<List items="{ path : 'listModel>/items', sorter : { path : 'Reservation' } }" growing="true" growingThreshold="100"
+									growingScrollToLoad="false">
+									<infoToolbar>
+										<Toolbar class="toolbar">
+											<Label text="Total {= ${listModel>/items/}.length} items" class="infoLabel" id="totalCnt"/>
+										</Toolbar>
+									</infoToolbar>
+									<ObjectListItem title="Reser.# {listModel>Reservation}/{listModel>ReservationItem} " number="{listModel>ReqDate}" type="Active"
+										press="onListPress">
+										<attributes>
+											<ObjectAttribute text="Order# {listModel>OrderID}"/>
+											<ObjectAttribute text="{listModel>MaterialAndDesc}"/>
+											<ObjectAttribute text="Issue Quantity: {listModel>OpenQuantity} {listModel>BaseUnit}"/>
+										</attributes>
+									</ObjectListItem>
+								</List>
+							</IconTabFilter>
+							<IconTabFilter icon="sap-icon://customIcon/2" enabled="false" key="IssueOrderKey" text="Issue" design="Vertical">
+								<Panel class="sapUiNoContentPadding">
+									<Toolbar design="Info" height="3rem" class="toolbar">
+										<VBox>
+											<Label text="Reser.# {listModel>/selectedListItem/Reservation}" class="infoLabel"/>
+											<Label text="Order# {listModel>/selectedListItem/OrderID}" class="infoLabel"/>
+										</VBox>
+									</Toolbar>
+								</Panel>
+								<f:Form editable="true">
+									<f:layout>
+										<f:ResponsiveGridLayout labelSpanL="3" labelSpanM="3" emptySpanL="4" emptySpanM="4" columnsL="1" columnsM="1"/>
+									</f:layout>
+									<f:formContainers>
+										<f:FormContainer>
+											<f:FormElement label="Material">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModel>/selectedListItem/MaterialAndDesc}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Mat. Desc." visible="false">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModel>/selectedListItem/MaterialName}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Movement">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModel>/selectedListItem/MoveType}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Cost Element" visible="false">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModel>/selectedListItem/CostCenter} - {listModel>/selectedListItem/CostCenDes}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement visible="false" label="issueAgnstOrd_strgeType">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{SUTOSetModel>/SUTOSetModel/0/StorageType}" class="sapMLabelBold">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Mat. QR Scan">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" class="sapUiTinyMargin" src="sap-icon://arrow-right" color="#E78C07">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<SearchField showSearchButton="false" enabled="true" search="onValidateData" maxLength="{= Number(${/#SUTO/DestinationSU/@maxLength})}"
+															liveChange="onInputLiveChange">
+															<customData>
+																<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																<core:CustomData key="Next" value="6"></core:CustomData>
+																<core:CustomData key="Service" value="SUValidateSet/SUNo,Material,Plant,AvailableStock/SU"></core:CustomData>
+															</customData>
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</SearchField>
+														<Button enabled="false" type="Emphasized" icon="sap-icon://process" class="sapUiTinyMarginBegin" press="onValidateSUBtn"></Button>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="From Bin">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" class="sapUiTinyMargin" src="sap-icon://dummy" color="#E78C07">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<SearchField showSearchButton="false" enabled="false" search="onValidateBinData" value=""
+															maxLength="{= Number(${/#BinValidate/StoBin/@maxLength})}" liveChange="onInputLiveChange">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+															<customData>
+																<core:CustomData key="Laser" value="Yes"></core:CustomData>
+																<core:CustomData key="Next" value="Save/Bin"></core:CustomData>
+																<core:CustomData key="Service" value="BinValidateSet/StoBin,Material,StorageType/Bin"></core:CustomData>
+															</customData>
+														</SearchField>
+														<Button enabled="false" type="Emphasized" icon="sap-icon://process" class="sapUiTinyMarginBegin" press="onValidateBinBtn"></Button>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Issue Qty Count">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<Text text="{listModel>/qtyCount}" class="sapMLabelBold"></Text>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+											<f:FormElement label="Item Text">
+												<f:fields>
+													<HBox>
+														<core:Icon width="1em" src="sap-icon://dummy" class="sapUiTinyMargin">
+															<core:layoutData>
+																<FlexItemData alignSelf="Center"/>
+															</core:layoutData>
+														</core:Icon>
+														<TextArea id="itemText" value="{listModel>/selectedListItem/ItemText}" growing="true" maxLength="{= Number(${/#ReservationItems/ItemText/@maxLength})}" growingMaxLines="7" width="100%">
+															<layoutData>
+																<FlexItemData growFactor="1"/>
+															</layoutData>
+														</TextArea>
+														<layoutData>
+															<l:GridData span="XL6 L6 M6 S12"/>
+														</layoutData>
+													</HBox>
+												</f:fields>
+											</f:FormElement>
+										</f:FormContainer>
+									</f:formContainers>
+								</f:Form>
+							</IconTabFilter>
+						</items>
+					</IconTabBar>
+				</content>
+				<footer>
+					<Toolbar design="Transparent">
+						<content>
+							<Button id="btnScan" visible="false" icon="sap-icon://bar-code" type="Emphasized" press="handleBarcodeScan"/>
+							<Button id="binInfoBtn" visible="false" text="Bin" type="Emphasized" press="handleBinInfo"/>
+							<Button id="btnclr" text="Clear" visible="false" icon="sap-icon://sys-cancel" type="Emphasized" press="onClearPress"/>
+							<ToolbarSpacer/>
+							<Button id="btnSave" enabled="false" visible="false" text="Issue" type="Emphasized" press="onSave"/>
+						</content>
+					</Toolbar>
+				</footer>
+			</Page>
+		</pages>
+	</App>
+</mvc:View>

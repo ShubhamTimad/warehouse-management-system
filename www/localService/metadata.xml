@@ -1,0 +1,35 @@
+<edmx:Edmx xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx"
+	xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata" xmlns:sap="http://www.sap.com/Protocols/SAPData" Version="1.0">
+	<edmx:DataServices m:DataServiceVersion="2.0">
+		<Schema xmlns="http://schemas.microsoft.com/ado/2008/09/edm" Namespace="ZGW_WM_UCT_SRV" xml:lang="en" sap:schema-version="1">
+			<EntityType Name="FieldConfig" sap:content-version="1">
+				<Key><PropertyRef Name="Appid"/><PropertyRef Name="Userid"/><PropertyRef Name="EntyId"/><PropertyRef Name="ItmId"/><PropertyRef Name="SubItmId"/><PropertyRef Name="ItemType"/><PropertyRef Name="FieldName"/><PropertyRef Name="ScrName"/></Key><Property Name="Appid" Type="Edm.String" Nullable="false" MaxLength="10" sap:unicode="false" sap:label="Application ID"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Userid" Type="Edm.String" Nullable="false" MaxLength="12" sap:unicode="false" sap:label="User Id / Role"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="EntyId" Type="Edm.String" Nullable="false" MaxLength="30" sap:unicode="false" sap:label="Entity ID" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="ItmId" Type="Edm.String" Nullable="false" MaxLength="8" sap:unicode="false" sap:label="Item ID" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="SubItmId" Type="Edm.String" Nullable="false" MaxLength="6" sap:unicode="false" sap:label="Sub Item ID" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="ItemType" Type="Edm.String" Nullable="false" MaxLength="6" sap:unicode="false" sap:label="Item Type" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="FieldName" Type="Edm.String" Nullable="false" MaxLength="30" sap:unicode="false" sap:label="Field Name"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="ScrName" Type="Edm.String" Nullable="false" MaxLength="15" sap:unicode="false" sap:label="Screen Name" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="FieldLabel" Type="Edm.String" Nullable="false" MaxLength="30" sap:unicode="false" sap:label="UI Label" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Ztable" Type="Edm.String" Nullable="false" MaxLength="16" sap:unicode="false" sap:label="Table Name" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="ItemDesc" Type="Edm.String" Nullable="false" MaxLength="40" sap:unicode="false" sap:label="Item Desc" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="UiPosition" Type="Edm.String" Nullable="false" MaxLength="2" sap:unicode="false" sap:label="UI Postion"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="FieldType" Type="Edm.String" Nullable="false" MaxLength="20" sap:unicode="false" sap:label="Field Type"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="InputType" Type="Edm.String" Nullable="false" MaxLength="10" sap:unicode="false" sap:label="Input type"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="MandOpt" Type="Edm.String" Nullable="false" MaxLength="1" sap:unicode="false" sap:label="Mand/Opt" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Action" Type="Edm.String" Nullable="false" MaxLength="25" sap:unicode="false" sap:label="Action" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Nav" Type="Edm.String" Nullable="false" MaxLength="30" sap:unicode="false" sap:label="Navigation" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="DefaultValue" Type="Edm.String" Nullable="false" MaxLength="20" sap:unicode="false" sap:label="Default Value"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Icon" Type="Edm.String" Nullable="false" MaxLength="40" sap:unicode="false" sap:label="App Icon" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Active" Type="Edm.Boolean" Nullable="false" sap:unicode="false" sap:label="App Active/Inactive" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="Ckey" Type="Edm.Boolean" Nullable="false" sap:unicode="false" sap:label="Key Field" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="CreatedOn" Type="Edm.DateTime" Nullable="false" Precision="7" sap:unicode="false" sap:label="Created on"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="CreatedTime" Type="Edm.Time" Nullable="false" Precision="0" sap:unicode="false" sap:label="Created At" sap:creatable="false"
+					sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="CreatedBy" Type="Edm.String" Nullable="false" MaxLength="12" sap:unicode="false" sap:label="Created by"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/><Property Name="ChangedOn" Type="Edm.DateTime" Nullable="false" Precision="7" sap:unicode="false" sap:label="Changed On"
+					sap:creatable="false" sap:updatable="false" sap:sortable="false" sap:filterable="false"/></EntityType>
+			<EntityContainer Name="ZGW_WM_UCT_SRV_Entities" m:IsDefaultEntityContainer="true" sap:supported-formats="atom json xlsx"><EntitySet Name="FieldConfigSet" EntityType="ZGW_WM_UCT_SRV.FieldConfig" sap:creatable="false" sap:updatable="false" sap:deletable="false"
+				sap:pageable="false" sap:content-version="1"/></EntityContainer><atom:link xmlns:atom="http://www.w3.org/2005/Atom" rel="self" href="./sap/opu/odata/sap/ZGW_WM_UCT_SRV/$metadata"/><atom:link xmlns:atom="http://www.w3.org/2005/Atom" rel="latest-version" href="./sap/opu/odata/sap/ZGW_WM_UCT_SRV/$metadata"/></Schema>
+	</edmx:DataServices>
+</edmx:Edmx>

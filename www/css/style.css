@@ -1,0 +1,229 @@
+@font-face {
+    font-family: 'icomoon';
+    src: url('fonts/icomoon.eot?aqtgxh');
+    src: url('fonts/icomoon.eot?aqtgxh#iefix') format('embedded-opentype'), url('fonts/icomoon.ttf?aqtgxh') format('truetype'), url('fonts/icomoon.woff?aqtgxh') format('woff'), url('fonts/icomoon.svg?aqtgxh#icomoon') format('svg');
+    font-weight: normal;
+    font-style: normal;
+    font-display: block;
+}
+
+[class^="icon-"],
+[class*=" icon-"] {
+    /* use !important to prevent issues with browser extensions that change fonts */
+    font-family: 'icomoon' !important;
+    speak: none;
+    font-style: normal;
+    font-weight: normal;
+    font-variant: normal;
+    text-transform: none;
+    line-height: 1;
+    /* Better Font Rendering =========== */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-PI-User-Selection:before {
+    content: "\e900";
+    color: #97b2cf;
+}
+
+.icon-PI-System-Guided:before {
+    content: "\e901";
+    color: #97b2cf;
+}
+
+.icon-LM00:before {
+    content: "\e902";
+    color: #97b2cf;
+}
+.infoLabel{
+    color: white!important;;
+}
+.icon-Kitting-Labels:before {
+    content: "\e903";
+    color: #97b2cf;
+}
+
+.icon-1:before {
+    content: "\e904";
+}
+
+.icon-2:before {
+    content: "\e905";
+}
+
+.icon-3:before {
+    content: "\e906";
+}
+
+.icon-4:before {
+    content: "\e907";
+}
+
+.icon-5:before {
+    content: "\e908";
+}
+
+.icon-6:before {
+    content: "\e909";
+}
+
+.icon-7:before {
+    content: "\e90a";
+}
+
+.icon-8:before {
+    content: "\e90b";
+}
+
+.icon-9:before {
+    content: "\e90c";
+}
+
+
+/*tab css*/
+
+.sapUiShowTbHrzBorder div[role=tab]:not(:last-child):after {
+    padding: 0px 0px 0px 0px;
+    margin: 25px 25px;
+    display: block;
+    content: "";
+    width: 50%;
+    height: 1px;
+    background: #427cac;
+    position: absolute;
+    right: -61%;
+    top: -1px;
+}
+
+.sapUiAddPaddingCstBrd div[role=tab] {
+    padding: 0 0 0 25px !important;
+    z-index: 12;
+}
+
+
+.sapUiAddHeight div[role=tabpanel] {
+    height: 113%;
+    overflow: auto;
+}
+
+.sapUiCustomheightInner>div:nth-child(2) {
+    height: calc(80% - 130px);
+}
+
+.sapUiCustomBackroundColor {
+    height: 100%;
+}
+
+
+/*remove form spacing*/
+
+.sapUiCustomRemoveFormPadding > div>div {
+    padding: 0 0 0 0;
+}
+
+
+
+/*panel css*/
+.setIconOfPanelRight>header>h1{
+	margin-left:0rem !important;
+}
+.setIconOfPanelRight_Down>header>span{
+	transform: translateY(-50%) rotate(90deg);
+	right :-1px;
+	color:white;
+}
+.setIconOfPanelRight_Up>header>span{
+   transform: translateY(-50%) rotate(270deg);
+	right :-1px;
+	color:white;
+}
+
+/*-------------------------------------------------------------------------------------*/
+
+.toolbar{
+	    background-color: #2C5068 !important;
+
+}
+
+.icntab .sapMITBSelected .sapMITBFilterDefault {
+    background: #2C5068;
+}
+
+.icntab .sapMITBSelected>.sapMITBContentArrow {
+    border-bottom-color: #2C5068;
+}
+
+.sapMIBar.sapMHeader-CTX {
+    background-color: #2C5068;
+}
+
+.btnback span.sapMBtnInner.sapMBtnEmphasized {
+    background-color: #2C5068;
+}
+
+.pgtitle .sapMIBar-CTX .sapMTitle {
+    color: #ffffff;
+}
+.pnlhdr .sapMPanelHdr {
+    background-color: #2C5068;
+    color: white;
+    padding-left: 5px !important;
+    margin: 0 0 0 0px !important;
+}
+
+.pnlhdr .sapMPanelBGTranslucent {
+    background-color: #A2B0BA;
+}
+.pnlhd
+.sapMLabel {
+    color: black;
+}
+
+.sapMITBFilter .sapMITBText {
+    overflow: inherit;
+    text-overflow: inherit;
+}
+
+.listcolor .sapMSLI.sapMSLINoIconInset{
+	margin: 7px;
+    border-bottom: 2px solid #3a7aa5;
+}
+
+.listcolor .sapMSLIImgNoInsetIcon{
+	color: #3a7aa5;
+}
+
+.lstpnl .sapMPanelBGTranslucent{
+	background-color: #F0F0F0;
+}
+
+
+/*LOGIN CSS*/
+.FlxBxLogin{
+	flex-wrap:wrap;
+}
+.LogPanel {
+    background-color: white;
+    border-color: #3b4c5b;
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 7px;
+}
+.LogPanel>div{
+	height:auto!important;
+}
+.labelLogin>bdi {
+    color: black;
+}
+.labelLogin>span>bdi {
+    color: black;
+}
+.matClass{
+    font-size: 1.1rem !important;
+}
+.pageLogin {
+background-size: cover !important;
+background-position: center !important;
+background-repeat: no-repeat !important;
+background-image: url("../images/DRL_WMS_BG2.jpg");
+}

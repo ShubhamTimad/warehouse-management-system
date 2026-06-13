@@ -1,0 +1,40 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core" xmlns:f="sap.ui.layout.form">
+	<Dialog title="{i18n>BintoBin_MaterialSettings}" titleAlignment="Center">
+		<content>
+			<VBox>
+				<f:SimpleForm id="SimpleFormChange354" editable="true" layout="ResponsiveGridLayout" labelSpanXL="3" labelSpanL="3" labelSpanM="3"
+					labelSpanS="12" adjustLabelSpan="true" emptySpanXL="2" emptySpanL="2" emptySpanM="2" emptySpanS="0" columnsXL="3" columnsL="3" columnsM="3"
+					singleContainerFullSize="true">
+					<f:content>
+						<Label text="{i18n>BintoBin_WarehouseNo}" class="sapUiSmallMarginEnd "/>
+						<Input type="Text" required="true" enabled="true" id="WRNo" value="{matFilters>/filters/0/WRNo}"/>
+						<Label text="{i18n>BintoBin_Plant}" class="sapUiSmallMarginEnd "/>
+						<Input type="Text" required="true" enabled="true" id="Plant" value="{matFilters>/filters/0/Plant}"/>
+						<Label text="{i18n>BintoBin_StorageLocation}" class="sapUiSmallMarginEnd "/>
+						<Input type="Text" required="true" enabled="true" id="stoLoc" value="{matFilters>/filters/0/stoLoc}"/>
+						<Label text="{i18n>BintoBin_MaterialType}" class="sapUiSmallMarginEnd "/>
+						<ComboBox required="true" id="MaterialType">
+							<core:Item key="RM" text="RM"/>
+							<core:Item key="ERSA" text="ERSA"/>
+							<core:Item key="PAC" text="PAC"/>
+							<core:Item key="CON" text="FG"/>
+							<core:Item key="CON" text="CON"/>
+						</ComboBox>
+						<!--<Input type="Text" required="true" id="MaterialType" value="{matFilters>/filters/0/MaterialType}"/>-->
+						<Label text="{i18n>BintoBin_MaterialDescription}" class="sapUiSmallMarginEnd "/>
+						<Input type="Text" required="true" id="MatDesc" value="{matFilters>/filters/0/MatDesc}" liveChange="onLiveChangeMat"/>
+					</f:content>
+				</f:SimpleForm>
+			</VBox>
+		</content>
+		<beginButton>
+			<Button text="Submit" press="onMatFilter" type="Emphasized" class="cartButton"></Button>
+		</beginButton>
+		<endButton>
+			<Button text="Cancel" press="onMatFilClose" class="cartButton"></Button>
+		</endButton>
+		<!--<OverflowToolbar id="otbFooter" class="foot sapUiTinyMarginBottom">-->
+		<!--	<ToolbarSpacer/>-->
+		<!--</OverflowToolbar>-->
+	</Dialog>
+</core:FragmentDefinition>
