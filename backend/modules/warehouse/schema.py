@@ -1,0 +1,432 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _required_text(value: str, field_name: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError(f"{field_name} is required")
+    return normalized
+
+
+class InventoryQuantPublic(BaseModel):
+    id: uuid.UUID
+    plant_id: int
+    plant_code: str | None = None
+    plant_name: str | None = None
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    warehouse_name: str | None = None
+    storage_location_id: uuid.UUID
+    storage_location_code: str | None = None
+    storage_location_name: str | None = None
+    storage_type_id: uuid.UUID | None = None
+    storage_type_code: str | None = None
+    storage_type_name: str | None = None
+    bin_id: uuid.UUID | None = None
+    bin_code: str | None = None
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    supplier_id: uuid.UUID | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    stock_category: str | None = None
+    special_stock_indicator: str | None = None
+    available_qty: Decimal
+    allocated_qty: Decimal
+    blocked_qty: Decimal
+    uom: str
+    last_inventory_date: date | None = None
+    updated_at: datetime
+
+
+class EmptyBinPublic(BaseModel):
+    bin_id: uuid.UUID
+    bin_code: str
+    bin_name: str
+    storage_type_id: uuid.UUID
+    storage_type_code: str
+    storage_type_name: str
+    storage_location_id: uuid.UUID
+    storage_location_code: str
+    storage_location_name: str
+    warehouse_id: uuid.UUID
+    warehouse_code: str
+    warehouse_name: str
+    plant_id: int
+    plant_code: str
+    plant_name: str
+
+
+class StorageUnitPublic(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    su_no: str
+    storage_unit_type: str | None = None
+    warehouse_id: uuid.UUID | None = None
+    warehouse_code: str | None = None
+    current_bin_id: uuid.UUID | None = None
+    current_bin_code: str | None = None
+    status: str
+    is_locked: bool
+    last_inventory_date: date | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class PendingLabelItemPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    document_type: str
+    item_id: uuid.UUID
+    line_no: int
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    quantity: Decimal
+    open_quantity: Decimal | None = None
+    uom: str
+    printed_labels: int
+    status: str
+
+
+class WarehouseLabelPublic(BaseModel):
+    id: uuid.UUID
+    label_no: str
+    document_id: uuid.UUID | None = None
+    document_no: str | None = None
+    document_item_id: uuid.UUID | None = None
+    line_no: int | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    quantity: Decimal
+    uom: str
+    print_count: int
+    last_printed_at: datetime | None = None
+    last_reprint_reason: str | None = None
+    status: str
+
+
+class WarehouseDocumentItemPublic(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    document_no: str | None = None
+    document_type: str | None = None
+    line_no: int
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    from_bin_id: uuid.UUID | None = None
+    from_bin_code: str | None = None
+    to_bin_id: uuid.UUID | None = None
+    to_bin_code: str | None = None
+    from_plant_id: int | None = None
+    from_plant_code: str | None = None
+    from_plant_name: str | None = None
+    to_plant_id: int | None = None
+    to_plant_code: str | None = None
+    to_plant_name: str | None = None
+    quantity: Decimal
+    open_quantity: Decimal | None = None
+    processed_quantity: Decimal
+    uom: str
+    movement_type_id: uuid.UUID | None = None
+    movement_code: str | None = None
+    movement_name: str | None = None
+    external_item_ref: str | None = None
+    item_text: str | None = None
+    status: str
+    meta_json: dict | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class WarehouseDocumentPublic(BaseModel):
+    id: uuid.UUID
+    document_no: str
+    document_type: str
+    status: str
+    plant_id: int
+    plant_code: str | None = None
+    plant_name: str | None = None
+    warehouse_id: uuid.UUID | None = None
+    warehouse_code: str | None = None
+    warehouse_name: str | None = None
+    source_system: str
+    external_reference_no: str | None = None
+    posting_date: date | None = None
+    document_date: date | None = None
+    supplier_id: uuid.UUID | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    requested_by_user_id: int | None = None
+    approved_by_user_id: int | None = None
+    remarks: str | None = None
+    meta_json: dict | None = None
+    item_count: int
+    open_item_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class WarehouseStockCandidatePublic(BaseModel):
+    document_item_id: uuid.UUID
+    document_line_no: int
+    quant_id: uuid.UUID
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    warehouse_name: str | None = None
+    storage_location_id: uuid.UUID
+    storage_location_code: str | None = None
+    storage_location_name: str | None = None
+    storage_type_id: uuid.UUID | None = None
+    storage_type_code: str | None = None
+    storage_type_name: str | None = None
+    bin_id: uuid.UUID | None = None
+    bin_code: str | None = None
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    available_qty: Decimal
+    requested_qty: Decimal
+    remaining_qty: Decimal
+    uom: str
+    inventory_date: date | None = None
+
+
+class LabelPrintRequest(BaseModel):
+    document_id: uuid.UUID
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    copies: int = Field(default=1, ge=1, le=100)
+    printer_name: str | None = Field(default=None, max_length=255)
+
+    @field_validator("printer_name")
+    @classmethod
+    def normalize_printer_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class LabelReprintRequest(BaseModel):
+    label_no: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=1, max_length=2_000)
+    copies: int = Field(default=1, ge=1, le=100)
+
+    @field_validator("label_no")
+    @classmethod
+    def normalize_label_no(cls, value: str) -> str:
+        return _required_text(value, "label_no").upper()
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        return _required_text(value, "reason")
+
+
+class LabelBatchResponse(BaseModel):
+    items: list[WarehouseLabelPublic]
+    total_printed: int
+
+
+class WarehouseTaskCreateRequest(BaseModel):
+    assigned_to_user_id: int | None = Field(default=None, ge=1)
+    priority: str = Field(default="MEDIUM", min_length=1, max_length=16)
+    due_at: datetime | None = None
+
+    @field_validator("priority")
+    @classmethod
+    def normalize_priority(cls, value: str) -> str:
+        return _required_text(value, "priority").upper()
+
+
+class WarehouseTaskPublic(BaseModel):
+    id: uuid.UUID
+    task_no: str
+    task_type: str
+    status: str
+    document_id: uuid.UUID | None = None
+    document_no: str | None = None
+    document_item_id: uuid.UUID | None = None
+    line_no: int | None = None
+    warehouse_id: uuid.UUID | None = None
+    warehouse_code: str | None = None
+    from_bin_id: uuid.UUID | None = None
+    from_bin_code: str | None = None
+    to_bin_id: uuid.UUID | None = None
+    to_bin_code: str | None = None
+    material_id: uuid.UUID | None = None
+    material_code: str | None = None
+    material_name: str | None = None
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    planned_qty: Decimal
+    confirmed_qty: Decimal
+    uom: str
+    assigned_to_user_id: int | None = None
+    priority: str
+    due_at: datetime | None = None
+    confirmed_at: datetime | None = None
+    confirmed_by_user_id: int | None = None
+    exception_code: str | None = None
+    exception_note: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class WarehouseTaskScanRequest(BaseModel):
+    scan_type: str = Field(min_length=1, max_length=32)
+    scan_value: str = Field(min_length=1, max_length=255)
+
+    @field_validator("scan_type")
+    @classmethod
+    def normalize_scan_type(cls, value: str) -> str:
+        return _required_text(value, "scan_type").upper()
+
+    @field_validator("scan_value")
+    @classmethod
+    def normalize_scan_value(cls, value: str) -> str:
+        return _required_text(value, "scan_value")
+
+
+class MatchedEntityPublic(BaseModel):
+    type: str
+    id: str
+    code: str | None = None
+    description: str | None = None
+
+
+class WarehouseTaskScanResponse(BaseModel):
+    valid: bool
+    matched_entity: MatchedEntityPublic | None = None
+    message: str
+    task: WarehouseTaskPublic
+
+
+class PutawayTaskConfirmRequest(BaseModel):
+    destination_bin_id: uuid.UUID
+    storage_unit_id: uuid.UUID | None = None
+    confirmed_qty: Decimal = Field(gt=0)
+
+
+class PickTaskConfirmRequest(BaseModel):
+    source_bin_id: uuid.UUID
+    storage_unit_id: uuid.UUID | None = None
+    confirmed_qty: Decimal = Field(gt=0)
+
+
+class PhysicalInventoryDocumentPublic(BaseModel):
+    id: uuid.UUID
+    pi_no: str
+    plant_id: int
+    plant_code: str | None = None
+    plant_name: str | None = None
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    warehouse_name: str | None = None
+    status: str
+    freeze_book_qty: bool
+    count_due_date: date | None = None
+    created_by_user_id: int | None = None
+    verified_by_user_id: int | None = None
+    item_count: int
+    counted_item_count: int
+    verified_item_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class PhysicalInventoryItemPublic(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    pi_no: str
+    bin_id: uuid.UUID
+    bin_code: str
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    storage_unit_id: uuid.UUID | None = None
+    su_no: str | None = None
+    book_qty: Decimal
+    counted_qty: Decimal | None = None
+    variance_qty: Decimal | None = None
+    uom: str
+    count_status: str
+    counted_by_user_id: int | None = None
+    counted_at: datetime | None = None
+    verified_by_user_id: int | None = None
+    verified_at: datetime | None = None
+    remarks: str | None = None
+
+
+class PhysicalInventoryDocumentCreateRequest(BaseModel):
+    pi_no: str | None = Field(default=None, min_length=1, max_length=64)
+    plant_id: int = Field(ge=1)
+    warehouse_id: uuid.UUID
+    freeze_book_qty: bool = True
+    count_due_date: date | None = None
+
+    @field_validator("pi_no")
+    @classmethod
+    def normalize_pi_no(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, "pi_no").upper()
+
+
+class PhysicalInventoryCountRequest(BaseModel):
+    counted_qty: Decimal = Field(ge=0)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_remarks(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class PhysicalInventoryVerifyRequest(BaseModel):
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_remarks(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None

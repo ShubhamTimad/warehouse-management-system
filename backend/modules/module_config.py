@@ -111,6 +111,37 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
             },
         ],
     },
+    {
+        "key": "warehouse_ops",
+        "title": "Warehouse Operations",
+        "tabs": [
+            {
+                "key": "inventory",
+                "title": "Inventory",
+                "actions": ["view", "export"],
+            },
+            {
+                "key": "storage_units",
+                "title": "Storage Units",
+                "actions": ["view"],
+            },
+            {
+                "key": "labels",
+                "title": "Labels",
+                "actions": ["view", "print", "reprint"],
+            },
+            {
+                "key": "tasks",
+                "title": "Warehouse Tasks",
+                "actions": ["view", "scan", "confirm"],
+            },
+            {
+                "key": "physical_inventory",
+                "title": "Physical Inventory",
+                "actions": ["view", "count", "verify"],
+            },
+        ],
+    },
 
     {
         "key": "roles",

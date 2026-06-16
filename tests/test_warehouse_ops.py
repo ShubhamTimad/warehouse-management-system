@@ -1,0 +1,286 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from db.base import Base
+from modules.platform.bin.model import Bin
+from modules.platform.org_units.model import OrgUnit
+from modules.platform.storage_location.model import StorageLocation
+from modules.platform.storage_type.model import StorageType
+from modules.platform.users.model import User
+from modules.platform.warehouse.model import Warehouse
+from modules.warehouse.model import (
+    InventoryQuant,
+    InventoryTransaction,
+    Material,
+    PhysicalInventoryDocument,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+)
+from modules.warehouse.schema import PhysicalInventoryDocumentCreateRequest
+from modules.warehouse.service import WarehouseOpsService
+
+
+@pytest.fixture()
+def db() -> Session:
+    engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+    with SessionLocal() as session:
+        yield session
+
+
+def _org_unit(db: Session, *, code: str, org_type: str) -> OrgUnit:
+    row = OrgUnit(name=code, code=code, type=org_type)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _user(db: Session, *, username: str) -> User:
+    row = User(
+        full_name=username.title(),
+        username=username,
+        email=f"{username}@example.com",
+        phone=None,
+        hashed_password="hashed",
+        password_changed_at=datetime.now(UTC),
+        is_superuser=False,
+        is_active=True,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _warehouse_tree(db: Session) -> tuple[OrgUnit, Warehouse, StorageLocation, StorageType, Bin, Bin]:
+    plant = _org_unit(db, code="P001", org_type="PLANT")
+    warehouse = Warehouse(
+        warehouse_code="WH-01",
+        warehouse_name="Main Warehouse",
+        plant_id=plant.id,
+        is_active=True,
+    )
+    db.add(warehouse)
+    db.commit()
+    db.refresh(warehouse)
+
+    storage_location = StorageLocation(
+        storage_location_code="SL-01",
+        storage_location_name="Storage Location 01",
+        warehouse_id=warehouse.id,
+        is_active=True,
+    )
+    db.add(storage_location)
+    db.commit()
+    db.refresh(storage_location)
+
+    storage_type = StorageType(
+        storage_type_code="ST-01",
+        storage_type_name="Storage Type 01",
+        storage_location_id=storage_location.id,
+        is_active=True,
+    )
+    db.add(storage_type)
+    db.commit()
+    db.refresh(storage_type)
+
+    source_bin = Bin(
+        bin_code="BIN-01",
+        bin_name="Source Bin",
+        storage_type_id=storage_type.id,
+        is_active=True,
+    )
+    destination_bin = Bin(
+        bin_code="BIN-02",
+        bin_name="Destination Bin",
+        storage_type_id=storage_type.id,
+        is_active=True,
+    )
+    db.add_all([source_bin, destination_bin])
+    db.commit()
+    db.refresh(source_bin)
+    db.refresh(destination_bin)
+    return plant, warehouse, storage_location, storage_type, source_bin, destination_bin
+
+
+def _material(db: Session, *, code: str = "MAT-01") -> Material:
+    row = Material(
+        material_code=code,
+        material_name=f"Material {code}",
+        material_description="Test material",
+        base_uom="EA",
+        material_group="RM",
+        is_batch_managed=False,
+        is_serial_managed=False,
+        is_active=True,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def test_issue_candidates_create_pick_tasks_and_confirm_pick(db: Session) -> None:
+    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    user = _user(db, username="operator")
+    material = _material(db)
+
+    quant = InventoryQuant(
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        storage_location_id=storage_location.id,
+        storage_type_id=storage_type.id,
+        bin_id=source_bin.id,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        supplier_id=None,
+        available_qty=Decimal("10"),
+        allocated_qty=Decimal("0"),
+        blocked_qty=Decimal("0"),
+        uom="EA",
+    )
+    document = WarehouseDocument(
+        document_no="ISS-0001",
+        document_type="ISSUE_ORDER",
+        status="OPEN",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        source_system="INTERNAL",
+    )
+    db.add_all([quant, document])
+    db.commit()
+    db.refresh(quant)
+    db.refresh(document)
+
+    item = WarehouseDocumentItem(
+        document_id=document.id,
+        line_no=1,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        from_bin_id=None,
+        to_bin_id=None,
+        from_plant_id=None,
+        to_plant_id=None,
+        quantity=Decimal("4"),
+        open_quantity=Decimal("4"),
+        processed_quantity=Decimal("0"),
+        uom="EA",
+        movement_type_id=None,
+        external_item_ref="RES-0001/0001",
+        item_text="Issue line",
+        status="OPEN",
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
+    svc = WarehouseOpsService(db)
+
+    candidates = svc.list_issue_candidates(document.id)
+    assert len(candidates) == 1
+    assert candidates[0].document_item_id == item.id
+    assert candidates[0].quant_id == quant.id
+    assert candidates[0].available_qty == Decimal("10")
+    assert candidates[0].remaining_qty == Decimal("4")
+
+    tasks = svc.create_issue_tasks(
+        document.id,
+        assigned_to_user_id=user.id,
+        priority="HIGH",
+    )
+    assert len(tasks) == 1
+    assert tasks[0].task_type == "PICK"
+    assert tasks[0].planned_qty == Decimal("4")
+
+    confirmed_task = svc.confirm_pick_task(
+        task_id=tasks[0].id,
+        source_bin_id=source_bin.id,
+        storage_unit_id=None,
+        confirmed_qty=Decimal("4"),
+        actor_user_id=user.id,
+    )
+    assert confirmed_task.status == "COMPLETED"
+    assert confirmed_task.confirmed_qty == Decimal("4")
+
+    updated_quant = db.get(InventoryQuant, quant.id)
+    updated_document = db.get(WarehouseDocument, document.id)
+    updated_item = db.get(WarehouseDocumentItem, item.id)
+
+    assert updated_quant is not None
+    assert Decimal(updated_quant.available_qty) == Decimal("6")
+    assert updated_document is not None
+    assert updated_document.status == "COMPLETED"
+    assert updated_item is not None
+    assert updated_item.status == "COMPLETED"
+    assert Decimal(updated_item.processed_quantity) == Decimal("4")
+
+    transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
+    assert transaction_count == 1
+
+
+def test_create_and_generate_physical_inventory_document_items(db: Session) -> None:
+    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    user = _user(db, username="counter")
+    material = _material(db, code="MAT-02")
+
+    quant = InventoryQuant(
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        storage_location_id=storage_location.id,
+        storage_type_id=storage_type.id,
+        bin_id=source_bin.id,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        supplier_id=None,
+        available_qty=Decimal("10"),
+        allocated_qty=Decimal("1"),
+        blocked_qty=Decimal("1"),
+        uom="EA",
+    )
+    db.add(quant)
+    db.commit()
+    db.refresh(quant)
+
+    svc = WarehouseOpsService(db)
+    document = svc.create_physical_inventory_document(
+        PhysicalInventoryDocumentCreateRequest(
+            pi_no="pi-0001",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert document.pi_no == "PI-0001"
+    assert document.item_count == 0
+
+    items = svc.generate_physical_inventory_items(document.id)
+    assert len(items) == 1
+    assert items[0].bin_id == source_bin.id
+    assert items[0].material_id == material.id
+    assert items[0].book_qty == Decimal("12")
+    assert items[0].count_status == "OPEN"
+
+    listed_documents = svc.list_physical_inventory_documents(plant_id=plant.id)
+    assert len(listed_documents) == 1
+    assert listed_documents[0].id == document.id
+    assert listed_documents[0].item_count == 1
+
+    stored_document = db.scalar(
+        select(PhysicalInventoryDocument).where(
+            PhysicalInventoryDocument.id == document.id
+        )
+    )
+    assert stored_document is not None
+    assert stored_document.created_by_user_id == user.id

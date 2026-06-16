@@ -9,6 +9,7 @@ from modules.platform.audit.router import router as audit_router
 from modules.platform.dashboard.app_router import router as dashboard_router
 from modules.platform.tasks.router import router as tasks_router
 from modules.reports.router import router as reports_router
+from modules.warehouse.router import router as warehouse_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -18,3 +19,4 @@ router.include_router(audit_router)
 router.include_router(dashboard_router)
 router.include_router(tasks_router)
 router.include_router(reports_router)
+router.include_router(warehouse_router)

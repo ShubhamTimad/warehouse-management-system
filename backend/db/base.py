@@ -29,9 +29,11 @@ from modules.platform.audit.model import *
 from modules.platform.emails.model import *
 
 from modules.platform.auth_policy.model import *
+from modules.platform.mfa.model import *
 
 from modules.platform.auth.model import *
 
 from modules.platform.rbac_audit.model import *
 
 from modules.platform.rbac_versioning.model import *
+from modules.warehouse.model import *
