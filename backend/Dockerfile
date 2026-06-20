@@ -16,6 +16,6 @@ COPY . .
 
 RUN chmod +x /app/backend/docker-entrypoint.sh
 
-EXPOSE 9005
+EXPOSE 9006
 
 ENTRYPOINT ["/app/backend/docker-entrypoint.sh"]

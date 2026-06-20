@@ -40,6 +40,6 @@ if env_true "AUTO_SEED_WMS_TEST_DATA"; then
     python /app/scripts/seed_frontend_demo_data.py --password "$DEMO_PASSWORD"
 fi
 
-BACKEND_PORT="${BACKEND_PORT:-9005}"
+BACKEND_PORT="${BACKEND_PORT:-9006}"
 echo "Starting API on port ${BACKEND_PORT}..."
 exec uvicorn app.main:app --host 0.0.0.0 --port "${BACKEND_PORT}" --app-dir backend

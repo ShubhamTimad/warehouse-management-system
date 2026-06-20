@@ -14,12 +14,12 @@ Replace `YOUR_SERVER_IP` with your server IP or domain.
 
 | Area | URL |
 |---|---|
-| Workspace / login chooser | `http://YOUR_SERVER_IP:8083/login` |
-| Admin login | `http://YOUR_SERVER_IP:8083/admin/login` |
-| Warehouse workspace | `http://YOUR_SERVER_IP:8083/dashboard` |
-| API through nginx | `http://YOUR_SERVER_IP:8083/api/docs` |
+| Workspace / login chooser | `http://YOUR_SERVER_IP:3111/login` |
+| Admin login | `http://YOUR_SERVER_IP:3111/admin/login` |
+| Warehouse workspace | `http://YOUR_SERVER_IP:3111/dashboard` |
+| API through nginx | `http://YOUR_SERVER_IP:3111/api/docs` |
 
-Do not open backend port `9005` in the browser. It is internal to Docker.
+Do not open backend port `9006` in the browser. It is internal to Docker.
 
 ## Files Used For Deploy
 
@@ -59,7 +59,7 @@ chmod +x scripts/docker-*.sh
 Open:
 
 ```text
-http://YOUR_SERVER_IP:8083/login
+http://YOUR_SERVER_IP:3111/login
 ```
 
 ## Automatic Startup Flow
@@ -71,7 +71,7 @@ When the `backend` container starts, `backend/docker-entrypoint.sh` does this au
 3. Run `scripts/ensure_system_email_templates.py`
 4. Run `scripts/ensure_bootstrap_superuser.py`
 5. If `AUTO_SEED_WMS_TEST_DATA=true`, run `scripts/seed_frontend_demo_data.py`
-6. Start FastAPI on `BACKEND_PORT` (default `9005`)
+6. Start FastAPI on `BACKEND_PORT` (default `9006`)
 
 ## Automatic Manual-Test Seed
 
@@ -110,8 +110,8 @@ Use `docker-rebuild.sh` after code changes or `git pull`.
 | Variable | Meaning |
 |---|---|
 | `APP_HOST_BIND` | Host bind address for the frontend container |
-| `APP_PORT` | Public web port, default `8083` |
-| `BACKEND_PORT` | Internal backend port, default `9005` |
+| `APP_PORT` | Public web port, default `3111` |
+| `BACKEND_PORT` | Internal backend port, default `9006` |
 | `VITE_API_URL` | Frontend API prefix, use `/api` |
 | `POSTGRES_DB` | Database name |
 | `POSTGRES_USER` | Database user |
@@ -133,8 +133,8 @@ docker compose --env-file .env.docker logs -f frontend
 Quick API checks:
 
 ```bash
-curl -I http://127.0.0.1:8083/
-curl -I http://127.0.0.1:8083/api/docs
+curl -I http://127.0.0.1:3111/
+curl -I http://127.0.0.1:3111/api/docs
 ```
 
 ## Manual Seed Commands

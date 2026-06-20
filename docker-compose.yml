@@ -29,18 +29,18 @@ services:
       db:
         condition: service_healthy
     env_file:
-      - ./.env.docker
+      - ${ENV_FILE:-./.env.docker}
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-admin}@db:5432/${POSTGRES_DB:-warehouse_management}
-      BACKEND_PORT: ${BACKEND_PORT:-9005}
-      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:8083}
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8083}
-      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:8083/admin}
+      BACKEND_PORT: ${BACKEND_PORT:-9006}
+      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:3111}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3111}
+      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:3111/admin}
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "curl -fsS http://127.0.0.1:${BACKEND_PORT:-9005}/docs >/dev/null || exit 1",
+          "curl -fsS http://127.0.0.1:${BACKEND_PORT:-9006}/docs >/dev/null || exit 1",
         ]
       interval: 15s
       timeout: 5s
@@ -59,9 +59,9 @@ services:
         condition: service_healthy
     environment:
       NGINX_BACKEND_HOST: backend
-      BACKEND_PORT: ${BACKEND_PORT:-9005}
+      BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
-      - ${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-8083}:80
+      - ${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-3111}:80
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 15s

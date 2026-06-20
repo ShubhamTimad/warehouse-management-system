@@ -11,6 +11,7 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 ENV_FILE="${ENV_FILE:-.env.docker}"
+export ENV_FILE
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "Missing $ENV_FILE — run: cp .env.docker.example .env.docker" >&2
