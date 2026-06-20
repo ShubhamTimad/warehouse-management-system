@@ -193,6 +193,119 @@ class WarehouseDocumentPublic(BaseModel):
     updated_at: datetime
 
 
+class GoodsReceiptItemCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    material_name: str | None = Field(default=None, max_length=255)
+    material_description: str | None = Field(default=None, max_length=2_000)
+    base_uom: str | None = Field(default=None, max_length=32)
+    material_group: str | None = Field(default=None, max_length=64)
+    is_batch_managed: bool | None = None
+    is_serial_managed: bool | None = None
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    from_bin_code: str | None = Field(default=None, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str = Field(min_length=1, max_length=32)
+    movement_code: str | None = Field(default="WMSD-101", min_length=1, max_length=16)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("material_code", "base_uom", "material_group", "batch_code", "su_no", "from_bin_code", "movement_code")
+    @classmethod
+    def normalize_optional_code_fields(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str) -> str:
+        return _required_text(value, "uom").upper()
+
+    @field_validator("material_name", "material_description", "item_text")
+    @classmethod
+    def normalize_optional_text_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class GoodsReceiptCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    posting_date: date
+    document_date: date | None = None
+    plant_code: str = Field(min_length=1, max_length=64)
+    warehouse_code: str = Field(min_length=1, max_length=64)
+    supplier_code: str = Field(min_length=1, max_length=64)
+    po_reference_no: str = Field(min_length=1, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[GoodsReceiptItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("document_no", "plant_code", "warehouse_code", "supplier_code")
+    @classmethod
+    def normalize_optional_code_values(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("po_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text_values(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class GoodsReceiptFormPlantPublic(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class GoodsReceiptFormWarehousePublic(BaseModel):
+    id: uuid.UUID
+    warehouse_code: str
+    warehouse_name: str
+    plant_id: int
+    plant_code: str | None = None
+
+
+class GoodsReceiptFormSupplierPublic(BaseModel):
+    id: uuid.UUID
+    supplier_code: str
+    supplier_name: str
+
+
+class GoodsReceiptFormMaterialPublic(BaseModel):
+    id: uuid.UUID
+    material_code: str
+    material_name: str
+    material_description: str | None = None
+    base_uom: str
+    material_group: str | None = None
+    is_batch_managed: bool
+    is_serial_managed: bool
+
+
+class GoodsReceiptFormBinPublic(BaseModel):
+    id: uuid.UUID
+    bin_code: str
+    bin_name: str
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    plant_id: int | None = None
+    plant_code: str | None = None
+
+
+class GoodsReceiptFormOptionsPublic(BaseModel):
+    plants: list[GoodsReceiptFormPlantPublic]
+    warehouses: list[GoodsReceiptFormWarehousePublic]
+    suppliers: list[GoodsReceiptFormSupplierPublic]
+    materials: list[GoodsReceiptFormMaterialPublic]
+    bins: list[GoodsReceiptFormBinPublic]
+
+
 class WarehouseStockCandidatePublic(BaseModel):
     document_item_id: uuid.UUID
     document_line_no: int

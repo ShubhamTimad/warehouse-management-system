@@ -1210,6 +1210,40 @@ button {
   margin-top: 1rem;
 }
 
+.goods-receipt-create-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.goods-receipt-create-grid,
+.goods-receipt-line-grid {
+  margin-top: 0.25rem;
+}
+
+.goods-receipt-line-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.goods-receipt-line-card {
+  border-radius: 22px;
+  border: 1px solid rgba(80, 61, 111, 0.1);
+  background: linear-gradient(180deg, rgba(249, 247, 252, 0.96), rgba(255, 255, 255, 0.98));
+  padding: 1rem;
+}
+
+.goods-receipt-line-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.2rem;
+}
+
+.goods-receipt-line-toggle input {
+  width: 1rem;
+  height: 1rem;
+}
+
 .import-result-card {
   display: grid;
   gap: 0.9rem;

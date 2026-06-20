@@ -20,6 +20,8 @@ from modules.warehouse.schema import (
     BinTransferConfirmRequest,
     BinTransferCreateRequest,
     EmptyBinPublic,
+    GoodsReceiptCreateRequest,
+    GoodsReceiptFormOptionsPublic,
     InventoryQuantPublic,
     LabelBatchResponse,
     LabelPrintRequest,
@@ -155,6 +157,35 @@ def list_goods_receipts(
         material_code=material_code,
         limit=limit,
     )
+
+
+@router.get("/goods-receipts/form-options", response_model=GoodsReceiptFormOptionsPublic)
+def goods_receipt_form_options(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> GoodsReceiptFormOptionsPublic:
+    return svc.build_goods_receipt_form_options()
+
+
+@router.post("/goods-receipts", response_model=WarehouseDocumentPublic, status_code=status.HTTP_201_CREATED)
+def create_goods_receipt(
+    payload: GoodsReceiptCreateRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+) -> WarehouseDocumentPublic:
+    try:
+        actor_user_id = int(current.subject)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token subject",
+        ) from exc
+
+    try:
+        return svc.create_goods_receipt(payload, actor_user_id=actor_user_id)
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
 
 
 @router.get("/goods-receipts/import-template")

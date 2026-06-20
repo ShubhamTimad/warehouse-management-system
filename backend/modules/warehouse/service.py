@@ -39,6 +39,13 @@ from modules.warehouse.schema import (
     BinTransferConfirmRequest,
     BinTransferCreateRequest,
     EmptyBinPublic,
+    GoodsReceiptCreateRequest,
+    GoodsReceiptFormBinPublic,
+    GoodsReceiptFormMaterialPublic,
+    GoodsReceiptFormOptionsPublic,
+    GoodsReceiptFormPlantPublic,
+    GoodsReceiptFormSupplierPublic,
+    GoodsReceiptFormWarehousePublic,
     InventoryQuantPublic,
     MatchedEntityPublic,
     PendingLabelItemPublic,
@@ -815,6 +822,69 @@ class WarehouseOpsService:
             updated_at=document.updated_at,
         )
 
+    def _serialize_goods_receipt_form_plant(self, plant: OrgUnit) -> GoodsReceiptFormPlantPublic:
+        return GoodsReceiptFormPlantPublic(
+            id=plant.id,
+            code=plant.code,
+            name=plant.name,
+        )
+
+    def _serialize_goods_receipt_form_warehouse(
+        self,
+        warehouse: Warehouse,
+    ) -> GoodsReceiptFormWarehousePublic:
+        return GoodsReceiptFormWarehousePublic(
+            id=warehouse.id,
+            warehouse_code=warehouse.warehouse_code,
+            warehouse_name=warehouse.warehouse_name,
+            plant_id=warehouse.plant_id,
+            plant_code=warehouse.plant.code if warehouse.plant else None,
+        )
+
+    def _serialize_goods_receipt_form_supplier(
+        self,
+        supplier: Supplier,
+    ) -> GoodsReceiptFormSupplierPublic:
+        return GoodsReceiptFormSupplierPublic(
+            id=supplier.id,
+            supplier_code=supplier.supplier_code,
+            supplier_name=supplier.supplier_name,
+        )
+
+    def _serialize_goods_receipt_form_material(
+        self,
+        material: Material,
+    ) -> GoodsReceiptFormMaterialPublic:
+        return GoodsReceiptFormMaterialPublic(
+            id=material.id,
+            material_code=material.material_code,
+            material_name=material.material_name,
+            material_description=material.material_description,
+            base_uom=material.base_uom,
+            material_group=material.material_group,
+            is_batch_managed=material.is_batch_managed,
+            is_serial_managed=material.is_serial_managed,
+        )
+
+    def _serialize_goods_receipt_form_bin(self, bin_: Bin) -> GoodsReceiptFormBinPublic:
+        storage_type = bin_.storage_type
+        storage_location = storage_type.storage_location if storage_type else None
+        warehouse = storage_location.warehouse if storage_location else None
+        plant = warehouse.plant if warehouse else None
+        if storage_type is None or storage_location is None or warehouse is None or plant is None:
+            raise InvalidWarehouseOperationError(
+                f"Bin {bin_.bin_code} is missing warehouse hierarchy data."
+            )
+        return GoodsReceiptFormBinPublic(
+            id=bin_.id,
+            bin_code=bin_.bin_code,
+            bin_name=bin_.bin_name,
+            warehouse_id=warehouse.id,
+            warehouse_code=warehouse.warehouse_code,
+            plant_id=plant.id,
+            plant_code=plant.code,
+        )
+
     def _serialize_stock_candidate(
         self,
         item: WarehouseDocumentItem,
@@ -1100,6 +1170,212 @@ class WarehouseOpsService:
             )
         documents = self._db.scalars(stmt).all()
         return [self._serialize_document(document) for document in documents]
+
+    def build_goods_receipt_form_options(self) -> GoodsReceiptFormOptionsPublic:
+        plants = self._db.scalars(
+            select(OrgUnit)
+            .where(OrgUnit.type == "PLANT")
+            .order_by(OrgUnit.code.asc())
+        ).all()
+        warehouses = self._db.scalars(
+            select(Warehouse)
+            .options(joinedload(Warehouse.plant))
+            .order_by(Warehouse.warehouse_code.asc())
+        ).all()
+        suppliers = self._db.scalars(
+            select(Supplier)
+            .where(Supplier.is_active.is_(True))
+            .order_by(Supplier.supplier_code.asc())
+        ).all()
+        materials = self._db.scalars(
+            select(Material)
+            .where(Material.is_active.is_(True))
+            .order_by(Material.material_code.asc())
+            .limit(250)
+        ).all()
+        bins = self._db.scalars(
+            select(Bin)
+            .options(
+                joinedload(Bin.storage_type)
+                .joinedload(StorageType.storage_location)
+                .joinedload(StorageLocation.warehouse)
+                .joinedload(Warehouse.plant)
+            )
+            .order_by(Bin.bin_code.asc())
+            .limit(300)
+        ).all()
+        return GoodsReceiptFormOptionsPublic(
+            plants=[self._serialize_goods_receipt_form_plant(plant) for plant in plants],
+            warehouses=[self._serialize_goods_receipt_form_warehouse(warehouse) for warehouse in warehouses],
+            suppliers=[self._serialize_goods_receipt_form_supplier(supplier) for supplier in suppliers],
+            materials=[self._serialize_goods_receipt_form_material(material) for material in materials],
+            bins=[self._serialize_goods_receipt_form_bin(bin_) for bin_ in bins],
+        )
+
+    def create_goods_receipt(
+        self,
+        payload: GoodsReceiptCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        document_no = payload.document_no or self._generate_number("GR")
+        existing_document = self._db.scalar(
+            select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+        )
+        if existing_document is not None:
+            raise ConflictError(f"Goods receipt document {document_no} already exists.")
+
+        plant = self._get_plant_by_code(payload.plant_code)
+        warehouse = self._get_warehouse_by_code(payload.warehouse_code)
+        if warehouse.plant_id != plant.id:
+            raise InvalidWarehouseOperationError(
+                "warehouse_code does not belong to the selected plant_code"
+            )
+
+        supplier = self._get_supplier_by_code(payload.supplier_code)
+        document_date = payload.document_date or payload.posting_date
+
+        document = WarehouseDocument(
+            document_no=document_no,
+            document_type="GOODS_RECEIPT",
+            status="OPEN",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            source_system="MANUAL",
+            external_reference_no=payload.po_reference_no,
+            posting_date=payload.posting_date,
+            document_date=document_date,
+            supplier_id=supplier.id,
+            requested_by_user_id=actor_user_id,
+            remarks=payload.remarks,
+            meta_json={"source": "goods_receipt_popup"},
+        )
+        self._db.add(document)
+        self._db.flush()
+
+        used_line_numbers: set[int] = set()
+
+        for index, row in enumerate(payload.items, start=1):
+            line_no = index * 10
+            while line_no in used_line_numbers:
+                line_no += 10
+            used_line_numbers.add(line_no)
+
+            try:
+                material = self._get_material_by_code(row.material_code)
+            except NotFoundError:
+                base_uom = row.base_uom or row.uom
+                if row.material_name is None:
+                    raise InvalidWarehouseOperationError(
+                        f"material_name is required when material_code {row.material_code} does not exist."
+                    )
+                material = Material(
+                    material_code=row.material_code,
+                    material_name=row.material_name,
+                    material_description=row.material_description,
+                    base_uom=base_uom,
+                    material_group=row.material_group,
+                    is_batch_managed=(
+                        row.is_batch_managed
+                        if row.is_batch_managed is not None
+                        else row.batch_code is not None
+                    ),
+                    is_serial_managed=row.is_serial_managed or False,
+                    is_active=True,
+                )
+                self._db.add(material)
+                self._db.flush()
+
+            if row.base_uom and material.base_uom != row.base_uom:
+                raise InvalidWarehouseOperationError(
+                    f"base_uom {row.base_uom} does not match existing material base_uom {material.base_uom} for {material.material_code}"
+                )
+
+            if material.is_batch_managed and row.batch_code is None:
+                raise InvalidWarehouseOperationError(
+                    f"batch_code is required for batch-managed material {material.material_code}"
+                )
+
+            movement_type = self._get_movement_type_by_code(row.movement_code or "WMSD-101")
+            if movement_type.direction != "IN" or movement_type.reference_type not in (None, "GOODS_RECEIPT"):
+                raise InvalidWarehouseOperationError(
+                    f"movement_code {movement_type.movement_code} is not valid for goods receipt creation"
+                )
+
+            from_bin = None
+            if row.from_bin_code is not None:
+                from_bin = self._get_bin_by_code(row.from_bin_code)
+                if from_bin.storage_type.storage_location.warehouse_id != warehouse.id:
+                    raise InvalidWarehouseOperationError(
+                        "from_bin_code does not belong to the selected warehouse_code"
+                    )
+
+            batch = None
+            if row.batch_code is not None:
+                batch = self._db.scalar(
+                    select(MaterialBatch).where(
+                        MaterialBatch.material_id == material.id,
+                        MaterialBatch.batch_code == row.batch_code,
+                    )
+                )
+                if batch is None:
+                    batch = MaterialBatch(
+                        material_id=material.id,
+                        batch_code=row.batch_code,
+                        is_active=True,
+                    )
+                    self._db.add(batch)
+                    self._db.flush()
+
+            storage_unit = None
+            if row.su_no is not None:
+                storage_unit = self._db.scalar(
+                    select(StorageUnit).where(StorageUnit.su_no == row.su_no)
+                )
+                if storage_unit is None:
+                    storage_unit = StorageUnit(
+                        su_no=row.su_no,
+                        storage_unit_type="PALLET",
+                        warehouse_id=warehouse.id,
+                        current_bin_id=from_bin.id if from_bin is not None else None,
+                        status="CREATED",
+                        is_locked=False,
+                    )
+                    self._db.add(storage_unit)
+                    self._db.flush()
+                elif storage_unit.warehouse_id not in (None, warehouse.id):
+                    raise InvalidWarehouseOperationError(
+                        f"su_no {row.su_no} already belongs to another warehouse"
+                    )
+                else:
+                    if storage_unit.warehouse_id is None:
+                        storage_unit.warehouse_id = warehouse.id
+                    if storage_unit.current_bin_id is None and from_bin is not None:
+                        storage_unit.current_bin_id = from_bin.id
+
+            self._db.add(
+                WarehouseDocumentItem(
+                    document_id=document.id,
+                    line_no=line_no,
+                    material_id=material.id,
+                    batch_id=batch.id if batch is not None else None,
+                    storage_unit_id=storage_unit.id if storage_unit is not None else None,
+                    from_bin_id=from_bin.id if from_bin is not None else None,
+                    quantity=row.quantity,
+                    open_quantity=row.quantity,
+                    processed_quantity=Decimal("0"),
+                    uom=row.uom,
+                    movement_type_id=movement_type.id,
+                    external_item_ref=str(line_no),
+                    item_text=row.item_text,
+                    status="OPEN",
+                    meta_json={"source": "goods_receipt_popup"},
+                )
+            )
+
+        self._db.commit()
+        created = self._get_document(document.id)
+        return self._serialize_document(created)
 
     def import_goods_receipts(
         self,

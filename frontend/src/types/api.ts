@@ -372,6 +372,84 @@ export interface WarehouseDocumentItemPublic {
   updated_at: string;
 }
 
+export interface GoodsReceiptItemCreateRequest {
+  material_code: string;
+  material_name?: string | null;
+  material_description?: string | null;
+  base_uom?: string | null;
+  material_group?: string | null;
+  is_batch_managed?: boolean | null;
+  is_serial_managed?: boolean | null;
+  batch_code?: string | null;
+  su_no?: string | null;
+  from_bin_code?: string | null;
+  quantity: string;
+  uom: string;
+  movement_code?: string | null;
+  item_text?: string | null;
+}
+
+export interface GoodsReceiptCreateRequest {
+  document_no?: string | null;
+  posting_date: string;
+  document_date?: string | null;
+  plant_code: string;
+  warehouse_code: string;
+  supplier_code: string;
+  po_reference_no: string;
+  remarks?: string | null;
+  items: GoodsReceiptItemCreateRequest[];
+}
+
+export interface GoodsReceiptFormPlantPublic {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface GoodsReceiptFormWarehousePublic {
+  id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  plant_id: number;
+  plant_code: string | null;
+}
+
+export interface GoodsReceiptFormSupplierPublic {
+  id: string;
+  supplier_code: string;
+  supplier_name: string;
+}
+
+export interface GoodsReceiptFormMaterialPublic {
+  id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+}
+
+export interface GoodsReceiptFormBinPublic {
+  id: string;
+  bin_code: string;
+  bin_name: string;
+  warehouse_id: string;
+  warehouse_code: string | null;
+  plant_id: number | null;
+  plant_code: string | null;
+}
+
+export interface GoodsReceiptFormOptionsPublic {
+  plants: GoodsReceiptFormPlantPublic[];
+  warehouses: GoodsReceiptFormWarehousePublic[];
+  suppliers: GoodsReceiptFormSupplierPublic[];
+  materials: GoodsReceiptFormMaterialPublic[];
+  bins: GoodsReceiptFormBinPublic[];
+}
+
 export interface BinTransferItemCreateRequest {
   material_code: string;
   quantity: string;
