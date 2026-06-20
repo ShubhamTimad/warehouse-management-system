@@ -258,6 +258,120 @@ class LabelBatchResponse(BaseModel):
     total_printed: int
 
 
+class BinTransferItemCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str = Field(min_length=1, max_length=32)
+    from_bin_code: str = Field(min_length=1, max_length=64)
+    to_bin_code: str = Field(min_length=1, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("material_code", "from_bin_code", "to_bin_code", "batch_code", "su_no")
+    @classmethod
+    def normalize_code_value(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str) -> str:
+        return _required_text(value, "uom").upper()
+
+    @field_validator("item_text")
+    @classmethod
+    def normalize_item_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class BinTransferCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    posting_date: date | None = None
+    document_date: date | None = None
+    movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
+    external_reference_no: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[BinTransferItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("document_no", "warehouse_code", "movement_code")
+    @classmethod
+    def normalize_optional_code(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("external_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class BinTransferConfirmRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class PlantTransferItemCreateRequest(BinTransferItemCreateRequest):
+    pass
+
+
+class PlantTransferCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    source_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    posting_date: date | None = None
+    document_date: date | None = None
+    movement_code: str | None = Field(default="WMSD-351", min_length=1, max_length=16)
+    external_reference_no: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[PlantTransferItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("document_no", "source_warehouse_code", "destination_warehouse_code", "movement_code")
+    @classmethod
+    def normalize_optional_code(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("external_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class PlantTransferConfirmRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
 class WarehouseTaskCreateRequest(BaseModel):
     assigned_to_user_id: int | None = Field(default=None, ge=1)
     priority: str = Field(default="MEDIUM", min_length=1, max_length=16)

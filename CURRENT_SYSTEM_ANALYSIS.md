@@ -713,6 +713,52 @@ The delivery order below is restated against the live backend: rows 1-4 are comp
 | 9 | ERP Integration / Import Pipelines | Synchronize goods receipts, issues, returns, and count documents from source systems | Stable operational schema | Integration-specific controls | Pending |
 | 10 | Warehouse Web / Mobile Clients | Replace legacy SAPUI5/mobile surfaces with supported clients using current APIs | Stable APIs and RBAC | Reuse current warehouse and `warehouse_ops.*` permissions | Pending |
 
+## Approved Manual End-to-End Warehouse Flow
+
+The approved manual flow for the supported Warehouse client is:
+
+1. User Login
+   - User logs in to the WMS application using valid credentials.
+2. Main Menu
+   - User selects the required warehouse operation from the main menu.
+3. Print / GR List
+   - Goods Receipt items are displayed after GR is posted against PO.
+   - Movement type `101` is used for Goods Receipt.
+   - User selects the GR item and prints the label.
+4. Reprint
+   - Reprint is optional.
+   - It is used only when the original label is lost, damaged, or not printed properly.
+5. PutAway
+   - User scans the Storage Unit label.
+   - User selects or scans the destination bin.
+   - User confirms PutAway.
+   - Material is moved from the GR area to the actual warehouse bin.
+6. Stock Available in Bin
+   - After PutAway, stock becomes available in the warehouse bin.
+7. Warehouse Transfer Operations
+   - Bin to Bin Transfer: stock moves from one bin to another bin.
+   - Plant to Plant Transfer: stock moves from one plant to another plant.
+   - Storage Location to Storage Location Transfer: stock moves from one storage location to another.
+8. Issue Process
+   - Issue Against Reservation: stock is issued against reservation.
+   - Issue Against Order: stock is issued against order or production requirement.
+9. Return Process
+   - Return Against Reservation: previously issued reservation stock is returned.
+   - Return Against Order: previously issued order stock is returned.
+   - Supplier Return: received stock is returned back to vendor.
+10. Physical Inventory
+   - User counts actual physical stock.
+   - System compares counted quantity with system quantity.
+   - Difference can be reviewed or posted as per business process.
+
+Short flow:
+
+`Login -> Main Menu -> GR List / Print -> Label Print -> PutAway -> Stock Available in Bin -> Transfer Operations -> Issue Operations -> Return Operations -> Physical Inventory`
+
+Current backend note:
+
+- The business flow includes Storage Location to Storage Location Transfer, but the live backend currently exposes transfer APIs only for bin-to-bin and plant-to-plant document inquiry.
+
 ## Follow-On Modules from `www/`
 
 After the ten expected modules:

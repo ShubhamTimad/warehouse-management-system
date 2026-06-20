@@ -1,22 +1,32 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import uuid
+from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser, get_current_user
 from core.permissions import require_permission
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.schemas import ImportResult
 from modules.warehouse.schema import (
+    BinTransferConfirmRequest,
+    BinTransferCreateRequest,
     EmptyBinPublic,
     InventoryQuantPublic,
     LabelBatchResponse,
     LabelPrintRequest,
     LabelReprintRequest,
     PendingLabelItemPublic,
+    PlantTransferConfirmRequest,
+    PlantTransferCreateRequest,
     PhysicalInventoryDocumentCreateRequest,
     PhysicalInventoryDocumentPublic,
     PhysicalInventoryCountRequest,
@@ -58,7 +68,7 @@ def _translate_error(exc: Exception) -> HTTPException:
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, ConflictError):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-    if isinstance(exc, InvalidWarehouseOperationError):
+    if isinstance(exc, (InvalidWarehouseOperationError, ValueError)):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
 
@@ -145,6 +155,63 @@ def list_goods_receipts(
         material_code=material_code,
         limit=limit,
     )
+
+
+@router.get("/goods-receipts/import-template")
+def download_goods_receipt_import_template(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+):
+    content = svc.build_goods_receipt_import_template()
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="goods_receipt_import_template.xlsx"',
+        },
+    )
+
+
+@router.post("/goods-receipts/import", response_model=ImportResult)
+def import_goods_receipts(
+    file: UploadFile = File(...),
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
+    current: Annotated[CurrentUser, Depends(get_current_user)] = None,
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))] = None,
+) -> ImportResult:
+    if not (file.filename or "").lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upload an .xlsx file generated from the GR import template.",
+        )
+
+    tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+    try:
+        content = file.file.read()
+        tmp.write(content)
+        tmp.close()
+        rows = read_excel(tmp.name)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unable to read the uploaded Excel file.",
+        ) from exc
+    finally:
+        if os.path.exists(tmp.name):
+            os.remove(tmp.name)
+
+    try:
+        actor_user_id = int(current.subject)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token subject",
+        ) from exc
+
+    try:
+        return svc.import_goods_receipts(rows, actor_user_id=actor_user_id)
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
 
 
 @router.get("/goods-receipts/{document_id}", response_model=WarehouseDocumentPublic)
@@ -572,6 +639,65 @@ def get_bin_transfer(
         raise _translate_error(exc) from exc
 
 
+@router.get(
+    "/transfers/bin-to-bin/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_bin_transfer_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=BIN_TRANSFER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/transfers/bin-to-bin",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_bin_transfer(
+    payload: BinTransferCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_bin_transfer_document(
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/transfers/bin-to-bin/{document_id}/confirm",
+    response_model=WarehouseDocumentPublic,
+)
+def confirm_bin_transfer(
+    document_id: uuid.UUID,
+    payload: BinTransferConfirmRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.confirm_bin_transfer_document(
+            document_id,
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
 @router.get("/transfers/plant-to-plant", response_model=list[WarehouseDocumentPublic])
 def list_plant_transfers(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -611,6 +737,65 @@ def get_plant_transfer(
             allowed_types=PLANT_TRANSFER_DOCUMENT_TYPES,
         )
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.get(
+    "/transfers/plant-to-plant/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_plant_transfer_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=PLANT_TRANSFER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/transfers/plant-to-plant",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_plant_transfer(
+    payload: PlantTransferCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_plant_transfer_document(
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/transfers/plant-to-plant/{document_id}/confirm",
+    response_model=WarehouseDocumentPublic,
+)
+def confirm_plant_transfer(
+    document_id: uuid.UUID,
+    payload: PlantTransferConfirmRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.confirm_plant_transfer_document(
+            document_id,
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise _translate_error(exc) from exc
 
 

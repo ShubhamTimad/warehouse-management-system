@@ -3,12 +3,17 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from io import BytesIO
 
-from sqlalchemy import Select, distinct, func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
+from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.schemas import ImportResult, ImportRowError
+from modules.platform.imports.template_generator import create_template
+from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
@@ -31,10 +36,14 @@ from modules.warehouse.model import (
     WarehouseTaskScan,
 )
 from modules.warehouse.schema import (
+    BinTransferConfirmRequest,
+    BinTransferCreateRequest,
     EmptyBinPublic,
     InventoryQuantPublic,
     MatchedEntityPublic,
     PendingLabelItemPublic,
+    PlantTransferConfirmRequest,
+    PlantTransferCreateRequest,
     PhysicalInventoryDocumentCreateRequest,
     PhysicalInventoryDocumentPublic,
     PhysicalInventoryItemPublic,
@@ -71,6 +80,111 @@ PUTAWAY_DOCUMENT_TYPES = ("PUTAWAY", "GOODS_RECEIPT")
 ISSUE_DOCUMENT_TYPES = ("ISSUE_ORDER", "ISSUE_RESERVATION")
 RETURN_DOCUMENT_TYPES = ("RETURN_ORDER", "RETURN_RESERVATION", "SUPPLIER_RETURN")
 TRANSFER_DOCUMENT_TYPES = ("BIN_TRANSFER", "PLANT_TRANSFER")
+
+GOODS_RECEIPT_IMPORT_HEADERS = [
+    "document_no",
+    "posting_date",
+    "document_date",
+    "plant_code",
+    "warehouse_code",
+    "supplier_code",
+    "po_reference_no",
+    "line_no",
+    "material_code",
+    "material_name",
+    "material_description",
+    "base_uom",
+    "material_group",
+    "is_batch_managed",
+    "is_serial_managed",
+    "batch_code",
+    "su_no",
+    "from_bin_code",
+    "quantity",
+    "uom",
+    "movement_code",
+    "item_text",
+    "remarks",
+]
+
+GOODS_RECEIPT_IMPORT_SAMPLE_ROWS = [
+    [
+        "WMSD-GR-0101",
+        "2026-06-18",
+        "2026-06-18",
+        "TAKEDA",
+        "WMSD-WH1",
+        "WMSD-SUP-001",
+        "PO-WMSD-0101",
+        10,
+        "WMSD-MAT-001",
+        "Demo Raw Material A",
+        "New material can be created from GR import",
+        "EA",
+        "RAW",
+        "Yes",
+        "No",
+        "WMSD-BATCH-0101",
+        "WMSD-SU-0101",
+        "WMSD-GR-01",
+        120,
+        "EA",
+        "WMSD-101",
+        "Demo GR line item 1",
+        "Imported from GR Excel template",
+    ],
+    [
+        "WMSD-GR-0101",
+        "2026-06-18",
+        "2026-06-18",
+        "TAKEDA",
+        "WMSD-WH1",
+        "WMSD-SUP-001",
+        "PO-WMSD-0101",
+        20,
+        "WMSD-MAT-003",
+        "Demo Packaging Material C",
+        "Second GR line with material details",
+        "EA",
+        "PKG",
+        "Yes",
+        "No",
+        "WMSD-BATCH-0102",
+        "WMSD-SU-0102",
+        "WMSD-GR-01",
+        60,
+        "EA",
+        "WMSD-101",
+        "Demo GR line item 2",
+        "Imported from GR Excel template",
+    ],
+]
+
+GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
+    ("document_no", "Yes", "Unique GR document number. Rows with the same document_no are grouped into one GR document.", "WMSD-GR-0101"),
+    ("posting_date", "Yes", "Goods receipt posting date in YYYY-MM-DD format.", "2026-06-18"),
+    ("document_date", "No", "Document date in YYYY-MM-DD format. Defaults to posting_date when blank.", "2026-06-18"),
+    ("plant_code", "Yes", "Plant code that owns the warehouse.", "TAKEDA"),
+    ("warehouse_code", "Yes", "Warehouse code inside the selected plant.", "WMSD-WH1"),
+    ("supplier_code", "Yes", "Vendor or supplier code for the PO receipt.", "WMSD-SUP-001"),
+    ("po_reference_no", "Yes", "PO or external reference number shown in the GR list.", "PO-WMSD-0101"),
+    ("line_no", "Yes", "Unique line number within the document.", "10"),
+    ("material_code", "Yes", "Material master code. Existing materials are linked; new codes can be auto-created from this file.", "WMSD-MAT-001"),
+    ("material_name", "Required for new material", "Material name used when material_code does not already exist.", "Demo Raw Material A"),
+    ("material_description", "No", "Optional material description for new material creation.", "New material can be created from GR import"),
+    ("base_uom", "Required for new material", "Base UOM for a new material. Defaults to the row uom when blank.", "EA"),
+    ("material_group", "No", "Optional material group for new material creation.", "RAW"),
+    ("is_batch_managed", "No", "Use Yes/No, True/False, or 1/0 when creating a new material. Defaults to Yes when batch_code is filled.", "Yes"),
+    ("is_serial_managed", "No", "Use Yes/No, True/False, or 1/0 when creating a new material.", "No"),
+    ("batch_code", "Conditional", "Required for batch-managed materials. New batch codes are created automatically.", "WMSD-BATCH-0101"),
+    ("su_no", "No", "Storage unit number. New SU numbers are created automatically when missing.", "WMSD-SU-0101"),
+    ("from_bin_code", "No", "Receiving or staging bin. Must belong to the warehouse when provided.", "WMSD-GR-01"),
+    ("quantity", "Yes", "Received quantity. Must be greater than zero.", "120"),
+    ("uom", "Yes", "Unit of measure for the quantity.", "EA"),
+    ("movement_code", "No", "Movement type code. Defaults to WMSD-101 when blank.", "WMSD-101"),
+    ("item_text", "No", "Optional line description or note.", "Demo GR line item 1"),
+    ("remarks", "No", "Optional document-level remarks. Keep the same value for all rows in one document.", "Imported from GR Excel template"),
+]
 
 
 class WarehouseOpsService:
@@ -136,6 +250,182 @@ class WarehouseOpsService:
             )
         return document
 
+    def _get_plant_by_code(self, plant_code: str) -> OrgUnit:
+        normalized_code = normalize_code(plant_code)
+        plant = self._db.scalar(
+            select(OrgUnit).where(
+                OrgUnit.code == normalized_code,
+                OrgUnit.type == "PLANT",
+            )
+        )
+        if plant is None:
+            raise NotFoundError("Plant", normalized_code)
+        return plant
+
+    def _get_warehouse_by_code(self, warehouse_code: str) -> Warehouse:
+        normalized_code = normalize_code(warehouse_code)
+        warehouse = self._db.scalar(
+            select(Warehouse)
+            .options(joinedload(Warehouse.plant))
+            .where(Warehouse.warehouse_code == normalized_code)
+        )
+        if warehouse is None:
+            raise NotFoundError("Warehouse", normalized_code)
+        return warehouse
+
+    def _get_supplier_by_code(self, supplier_code: str) -> Supplier:
+        normalized_code = normalize_code(supplier_code)
+        supplier = self._db.scalar(
+            select(Supplier).where(Supplier.supplier_code == normalized_code)
+        )
+        if supplier is None:
+            raise NotFoundError("Supplier", normalized_code)
+        return supplier
+
+    def _get_material_by_code(self, material_code: str) -> Material:
+        normalized_code = normalize_code(material_code)
+        material = self._db.scalar(
+            select(Material).where(Material.material_code == normalized_code)
+        )
+        if material is None:
+            raise NotFoundError("Material", normalized_code)
+        return material
+
+    def _get_movement_type_by_code(self, movement_code: str) -> MovementType:
+        normalized_code = normalize_code(movement_code)
+        movement = self._db.scalar(
+            select(MovementType).where(MovementType.movement_code == normalized_code)
+        )
+        if movement is None and "-" not in normalized_code:
+            movement = self._db.scalar(
+                select(MovementType).where(
+                    MovementType.movement_code.like(f"%-{normalized_code}")
+                )
+            )
+        if movement is None:
+            raise NotFoundError("MovementType", normalized_code)
+        return movement
+
+    def _get_bin_by_code(self, bin_code: str) -> Bin:
+        normalized_code = normalize_code(bin_code)
+        bin_ = self._db.scalar(
+            select(Bin)
+            .options(joinedload(Bin.storage_type).joinedload(StorageType.storage_location))
+            .where(Bin.bin_code == normalized_code)
+        )
+        if bin_ is None:
+            raise NotFoundError("Bin", normalized_code)
+        return bin_
+
+    def _clean_optional_text(self, value: object | None) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    def _normalize_optional_code(self, value: object | None) -> str | None:
+        text = self._clean_optional_text(value)
+        return normalize_code(text) if text is not None else None
+
+    def _coalesce_row_value(self, row: dict[str, object], *keys: str) -> object | None:
+        for key in keys:
+            if key in row and row[key] not in (None, ""):
+                return row[key]
+        return None
+
+    def _parse_import_date(self, value: object | None, field_name: str) -> date:
+        raw_value = required_field(value, field_name)
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        text = raw_value.strip()
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            pass
+        for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                return datetime.strptime(text, fmt).date()
+            except ValueError:
+                pass
+        raise ValueError(f"{field_name} must be a valid date in YYYY-MM-DD format")
+
+    def _parse_optional_import_date(self, value: object | None) -> date | None:
+        if self._clean_optional_text(value) is None and not isinstance(value, (date, datetime)):
+            return None
+        return self._parse_import_date(value, "document_date")
+
+    def _parse_import_line_no(self, value: object | None) -> int:
+        raw_value = required_field(value, "line_no")
+        try:
+            if isinstance(value, float):
+                if not value.is_integer():
+                    raise ValueError
+                return int(value)
+            return int(str(raw_value).strip())
+        except ValueError as exc:
+            raise ValueError("line_no must be a whole number") from exc
+
+    def _parse_import_quantity(self, value: object | None) -> Decimal:
+        raw_value = required_field(value, "quantity")
+        try:
+            quantity = Decimal(str(raw_value).strip())
+        except (InvalidOperation, ValueError) as exc:
+            raise ValueError("quantity must be a valid number") from exc
+        if quantity <= 0:
+            raise ValueError("quantity must be greater than zero")
+        return quantity
+
+    def _parse_import_bool(self, value: object | None, *, default: bool = False) -> bool:
+        text = self._clean_optional_text(value)
+        if text is None:
+            return default
+
+        normalized = text.strip().lower()
+        if normalized in {"1", "true", "yes", "y"}:
+            return True
+        if normalized in {"0", "false", "no", "n"}:
+            return False
+        raise ValueError("Boolean fields must use Yes/No, True/False, or 1/0")
+
+    def _build_goods_receipt_header_signature(
+        self,
+        *,
+        posting_date: date,
+        document_date: date,
+        plant_id: int,
+        warehouse_id: uuid.UUID,
+        supplier_id: uuid.UUID,
+        po_reference_no: str,
+        remarks: str | None,
+    ) -> tuple[object, ...]:
+        return (
+            posting_date,
+            document_date,
+            plant_id,
+            warehouse_id,
+            supplier_id,
+            po_reference_no,
+            remarks or "",
+        )
+
+    def build_goods_receipt_import_template(self) -> bytes:
+        workbook = create_template(GOODS_RECEIPT_IMPORT_HEADERS)
+        worksheet = workbook.active
+        worksheet.title = "goods_receipts"
+        for row in GOODS_RECEIPT_IMPORT_SAMPLE_ROWS:
+            worksheet.append(row)
+
+        guide = workbook.create_sheet("instructions")
+        guide.append(["column_name", "required", "description", "example"])
+        for row in GOODS_RECEIPT_IMPORT_INSTRUCTIONS:
+            guide.append(list(row))
+
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
     def _get_task(self, task_id: uuid.UUID) -> WarehouseTask:
         stmt = (
             select(WarehouseTask)
@@ -167,6 +457,74 @@ class WarehouseOpsService:
         if su is None:
             raise NotFoundError("StorageUnit", su_no)
         return su
+
+    def _get_material_batch_by_code(
+        self,
+        *,
+        material_id: uuid.UUID,
+        batch_code: str,
+    ) -> MaterialBatch:
+        normalized_code = normalize_code(batch_code)
+        batch = self._db.scalar(
+            select(MaterialBatch).where(
+                MaterialBatch.material_id == material_id,
+                MaterialBatch.batch_code == normalized_code,
+            )
+        )
+        if batch is None:
+            raise NotFoundError("MaterialBatch", normalized_code)
+        return batch
+
+    def _resolve_bin_transfer_source_quant(
+        self,
+        *,
+        source_bin_id: uuid.UUID,
+        warehouse_id: uuid.UUID,
+        material_id: uuid.UUID,
+        batch_id: uuid.UUID | None,
+        storage_unit_id: uuid.UUID | None,
+    ) -> InventoryQuant:
+        stmt = (
+            select(InventoryQuant)
+            .options(
+                joinedload(InventoryQuant.batch),
+                joinedload(InventoryQuant.storage_unit),
+            )
+            .where(
+                InventoryQuant.bin_id == source_bin_id,
+                InventoryQuant.warehouse_id == warehouse_id,
+                InventoryQuant.material_id == material_id,
+                InventoryQuant.available_qty > 0,
+            )
+            .order_by(InventoryQuant.updated_at.desc())
+        )
+        if batch_id is not None:
+            stmt = stmt.where(InventoryQuant.batch_id == batch_id)
+        if storage_unit_id is not None:
+            stmt = stmt.where(InventoryQuant.storage_unit_id == storage_unit_id)
+
+        candidates = self._db.scalars(stmt).all()
+        if not candidates:
+            raise InvalidWarehouseOperationError(
+                "No available stock was found in the selected source bin for this material."
+            )
+        if len(candidates) > 1:
+            if batch_id is None and storage_unit_id is None:
+                raise InvalidWarehouseOperationError(
+                    "Multiple stock buckets were found in the source bin. Provide batch_code or su_no."
+                )
+            if batch_id is None:
+                raise InvalidWarehouseOperationError(
+                    "Multiple batches were found in the source bin. Provide batch_code."
+                )
+            if storage_unit_id is None:
+                raise InvalidWarehouseOperationError(
+                    "Multiple storage units were found in the source bin. Provide su_no."
+                )
+            raise InvalidWarehouseOperationError(
+                "Multiple source stock buckets were found for the selected material."
+            )
+        return candidates[0]
 
     def _get_label(self, label_no: str) -> WarehouseLabel:
         stmt = (
@@ -609,13 +967,13 @@ class WarehouseOpsService:
         storage_type_id: uuid.UUID | None = None,
         limit: int = 200,
     ) -> list[EmptyBinPublic]:
-        occupied_subquery = (
-            select(distinct(InventoryQuant.bin_id))
+        occupied_bin_ids = (
+            select(InventoryQuant.bin_id)
             .where(
                 InventoryQuant.bin_id.is_not(None),
                 InventoryQuant.available_qty > 0,
             )
-            .subquery()
+            .distinct()
         )
 
         stmt = (
@@ -624,7 +982,7 @@ class WarehouseOpsService:
             .join(StorageLocation, StorageLocation.id == StorageType.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
-            .where(~Bin.id.in_(select(occupied_subquery.c.bin_id)))
+            .where(~Bin.id.in_(occupied_bin_ids))
             .order_by(Warehouse.warehouse_code.asc(), StorageLocation.storage_location_code.asc(), Bin.bin_code.asc())
             .limit(limit)
         )
@@ -743,6 +1101,339 @@ class WarehouseOpsService:
         documents = self._db.scalars(stmt).all()
         return [self._serialize_document(document) for document in documents]
 
+    def import_goods_receipts(
+        self,
+        rows: list[dict[str, object]],
+        *,
+        actor_user_id: int,
+    ) -> ImportResult:
+        filtered_rows = [
+            row
+            for row in rows
+            if any(self._clean_optional_text(value) is not None for value in row.values())
+        ]
+        if not filtered_rows:
+            return build_import_result(total_rows=0, success_count=0, errors=[])
+
+        document_cache: dict[str, WarehouseDocument] = {}
+        document_headers: dict[str, tuple[object, ...]] = {}
+        batch_cache: dict[tuple[uuid.UUID, str], MaterialBatch] = {}
+        storage_unit_cache: dict[str, StorageUnit] = {}
+        line_numbers_by_document: dict[str, set[int]] = {}
+        errors: list[ImportRowError] = []
+        success_count = 0
+
+        document_numbers = {
+            document_no
+            for row in filtered_rows
+            for document_no in [
+                self._normalize_optional_code(
+                    self._coalesce_row_value(row, "document_no", "gr_no")
+                )
+            ]
+            if document_no is not None
+        }
+        existing_document_numbers = set(
+            self._db.scalars(
+                select(WarehouseDocument.document_no).where(
+                    WarehouseDocument.document_no.in_(document_numbers)
+                )
+            ).all()
+        )
+
+        for row_index, row in enumerate(filtered_rows, start=2):
+            current_document_no = "UNKNOWN"
+            current_line_no: int | None = None
+            pending_document: WarehouseDocument | None = None
+            pending_header_signature: tuple[object, ...] | None = None
+            batch_cache_updates: list[tuple[tuple[uuid.UUID, str], MaterialBatch]] = []
+            storage_unit_cache_updates: list[tuple[str, StorageUnit]] = []
+
+            try:
+                with self._db.begin_nested():
+                    current_document_no = normalize_code(
+                        required_field(
+                            self._coalesce_row_value(row, "document_no", "gr_no"),
+                            "document_no",
+                        )
+                    )
+                    posting_date = self._parse_import_date(
+                        self._coalesce_row_value(row, "posting_date"),
+                        "posting_date",
+                    )
+                    document_date = self._parse_optional_import_date(
+                        self._coalesce_row_value(row, "document_date")
+                    ) or posting_date
+                    plant_code = normalize_code(
+                        required_field(
+                            self._coalesce_row_value(row, "plant_code"),
+                            "plant_code",
+                        )
+                    )
+                    warehouse_code = normalize_code(
+                        required_field(
+                            self._coalesce_row_value(row, "warehouse_code"),
+                            "warehouse_code",
+                        )
+                    )
+                    supplier_code = normalize_code(
+                        required_field(
+                            self._coalesce_row_value(row, "supplier_code"),
+                            "supplier_code",
+                        )
+                    )
+                    po_reference_no = required_field(
+                        self._coalesce_row_value(row, "po_reference_no", "external_reference_no"),
+                        "po_reference_no",
+                    ).strip()
+                    current_line_no = self._parse_import_line_no(
+                        self._coalesce_row_value(row, "line_no")
+                    )
+                    material_code = normalize_code(
+                        required_field(
+                            self._coalesce_row_value(row, "material_code"),
+                            "material_code",
+                        )
+                    )
+                    material_name = self._clean_optional_text(
+                        self._coalesce_row_value(row, "material_name")
+                    )
+                    material_description = self._clean_optional_text(
+                        self._coalesce_row_value(row, "material_description")
+                    )
+                    material_group = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "material_group")
+                    )
+                    batch_code = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "batch_code")
+                    )
+                    su_no = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "su_no")
+                    )
+                    from_bin_code = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "from_bin_code")
+                    )
+                    quantity = self._parse_import_quantity(
+                        self._coalesce_row_value(row, "quantity")
+                    )
+                    uom = normalize_code(
+                        required_field(self._coalesce_row_value(row, "uom"), "uom")
+                    )
+                    base_uom_input = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "base_uom")
+                    )
+                    base_uom = base_uom_input or uom
+                    is_batch_managed = self._parse_import_bool(
+                        self._coalesce_row_value(row, "is_batch_managed"),
+                        default=batch_code is not None,
+                    )
+                    is_serial_managed = self._parse_import_bool(
+                        self._coalesce_row_value(row, "is_serial_managed"),
+                        default=False,
+                    )
+                    movement_code = self._normalize_optional_code(
+                        self._coalesce_row_value(row, "movement_code")
+                    ) or "WMSD-101"
+                    item_text = self._clean_optional_text(
+                        self._coalesce_row_value(row, "item_text")
+                    )
+                    remarks = self._clean_optional_text(
+                        self._coalesce_row_value(row, "remarks")
+                    )
+
+                    plant = self._get_plant_by_code(plant_code)
+                    warehouse = self._get_warehouse_by_code(warehouse_code)
+                    if warehouse.plant_id != plant.id:
+                        raise ValueError("warehouse_code does not belong to the selected plant_code")
+
+                    supplier = self._get_supplier_by_code(supplier_code)
+                    try:
+                        material = self._get_material_by_code(material_code)
+                    except NotFoundError:
+                        material = Material(
+                            material_code=material_code,
+                            material_name=required_field(material_name, "material_name"),
+                            material_description=material_description,
+                            base_uom=base_uom,
+                            material_group=material_group,
+                            is_batch_managed=is_batch_managed,
+                            is_serial_managed=is_serial_managed,
+                            is_active=True,
+                        )
+                        self._db.add(material)
+                        self._db.flush()
+
+                    if base_uom_input and material.base_uom != base_uom_input:
+                        raise ValueError(
+                            f"base_uom {base_uom_input} does not match existing material base_uom {material.base_uom} for {material.material_code}"
+                        )
+                    if material.is_batch_managed and batch_code is None:
+                        raise ValueError(
+                            f"batch_code is required for batch-managed material {material.material_code}"
+                        )
+                    movement_type = self._get_movement_type_by_code(movement_code)
+                    if movement_type.direction != "IN" or movement_type.reference_type not in (
+                        None,
+                        "GOODS_RECEIPT",
+                    ):
+                        raise ValueError(
+                            f"movement_code {movement_type.movement_code} is not valid for goods receipt import"
+                        )
+
+                    from_bin = None
+                    if from_bin_code is not None:
+                        from_bin = self._get_bin_by_code(from_bin_code)
+                        if from_bin.storage_type.storage_location.warehouse_id != warehouse.id:
+                            raise ValueError(
+                                "from_bin_code does not belong to the selected warehouse_code"
+                            )
+
+                    batch = None
+                    if batch_code is not None:
+                        batch_key = (material.id, batch_code)
+                        batch = batch_cache.get(batch_key)
+                        if batch is None:
+                            batch = self._db.scalar(
+                                select(MaterialBatch).where(
+                                    MaterialBatch.material_id == material.id,
+                                    MaterialBatch.batch_code == batch_code,
+                                )
+                            )
+                            if batch is None:
+                                batch = MaterialBatch(
+                                    material_id=material.id,
+                                    batch_code=batch_code,
+                                    is_active=True,
+                                )
+                                self._db.add(batch)
+                            batch_cache_updates.append((batch_key, batch))
+
+                    storage_unit = None
+                    if su_no is not None:
+                        storage_unit = storage_unit_cache.get(su_no)
+                        if storage_unit is None:
+                            storage_unit = self._db.scalar(
+                                select(StorageUnit).where(StorageUnit.su_no == su_no)
+                            )
+                            if storage_unit is None:
+                                storage_unit = StorageUnit(
+                                    su_no=su_no,
+                                    storage_unit_type="PALLET",
+                                    warehouse_id=warehouse.id,
+                                    current_bin_id=from_bin.id if from_bin is not None else None,
+                                    status="CREATED",
+                                    is_locked=False,
+                                )
+                                self._db.add(storage_unit)
+                            elif storage_unit.warehouse_id not in (None, warehouse.id):
+                                raise ValueError(
+                                    f"su_no {su_no} already belongs to another warehouse"
+                                )
+                            else:
+                                if storage_unit.warehouse_id is None:
+                                    storage_unit.warehouse_id = warehouse.id
+                                if storage_unit.current_bin_id is None and from_bin is not None:
+                                    storage_unit.current_bin_id = from_bin.id
+                            storage_unit_cache_updates.append((su_no, storage_unit))
+
+                    header_signature = self._build_goods_receipt_header_signature(
+                        posting_date=posting_date,
+                        document_date=document_date,
+                        plant_id=plant.id,
+                        warehouse_id=warehouse.id,
+                        supplier_id=supplier.id,
+                        po_reference_no=po_reference_no,
+                        remarks=remarks,
+                    )
+
+                    document = document_cache.get(current_document_no)
+                    if document is None:
+                        if current_document_no in existing_document_numbers:
+                            raise ConflictError(
+                                f"Goods receipt document {current_document_no} already exists."
+                            )
+                        pending_document = WarehouseDocument(
+                            document_no=current_document_no,
+                            document_type="GOODS_RECEIPT",
+                            status="OPEN",
+                            plant_id=plant.id,
+                            warehouse_id=warehouse.id,
+                            source_system="IMPORT",
+                            external_reference_no=po_reference_no,
+                            posting_date=posting_date,
+                            document_date=document_date,
+                            supplier_id=supplier.id,
+                            requested_by_user_id=actor_user_id,
+                            remarks=remarks,
+                            meta_json={"import_source": "goods_receipt_excel"},
+                        )
+                        self._db.add(pending_document)
+                        document = pending_document
+                        pending_header_signature = header_signature
+                    elif document_headers[current_document_no] != header_signature:
+                        raise ValueError(
+                            "Rows sharing the same document_no must use the same header values."
+                        )
+
+                    used_line_numbers = line_numbers_by_document.setdefault(
+                        current_document_no,
+                        set(),
+                    )
+                    if current_line_no in used_line_numbers:
+                        raise ConflictError(
+                            f"Duplicate line_no {current_line_no} found for document {current_document_no}."
+                        )
+
+                    self._db.add(
+                        WarehouseDocumentItem(
+                            document=document,
+                            line_no=current_line_no,
+                            material_id=material.id,
+                            batch=batch,
+                            storage_unit=storage_unit,
+                            from_bin=from_bin,
+                            quantity=quantity,
+                            open_quantity=quantity,
+                            processed_quantity=Decimal("0"),
+                            uom=uom,
+                            movement_type=movement_type,
+                            item_text=item_text,
+                            status="OPEN",
+                            meta_json={"import_source": "goods_receipt_excel"},
+                        )
+                    )
+
+                if pending_document is not None and pending_header_signature is not None:
+                    document_cache[current_document_no] = pending_document
+                    document_headers[current_document_no] = pending_header_signature
+
+                for cache_key, batch in batch_cache_updates:
+                    batch_cache[cache_key] = batch
+                for cache_key, storage_unit in storage_unit_cache_updates:
+                    storage_unit_cache[cache_key] = storage_unit
+
+                line_numbers_by_document.setdefault(current_document_no, set()).add(current_line_no)
+                success_count += 1
+            except Exception as exc:
+                errors.append(
+                    ImportRowError(
+                        row=row_index,
+                        field="general",
+                        message=str(exc),
+                    )
+                )
+
+        if success_count > 0:
+            self._db.commit()
+        else:
+            self._db.rollback()
+
+        return build_import_result(
+            total_rows=len(filtered_rows),
+            success_count=success_count,
+            errors=errors,
+        )
+
     def get_document_public(
         self,
         document_id: uuid.UUID,
@@ -762,6 +1453,600 @@ class WarehouseOpsService:
         document = self._get_document_by_types(document_id, allowed_types)
         items = sorted(document.items, key=lambda item: item.line_no)
         return [self._serialize_document_item(item) for item in items]
+
+    def create_bin_transfer_document(
+        self,
+        payload: BinTransferCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        movement_code = payload.movement_code or "WMSD-311"
+        movement_type = self._get_movement_type_by_code(movement_code)
+        if movement_type.direction != "TRANSFER" or movement_type.reference_type not in (
+            None,
+            "TRANSFER",
+        ):
+            raise InvalidWarehouseOperationError(
+                f"movement_code {movement_type.movement_code} is not valid for bin-to-bin transfer."
+            )
+
+        document_no = payload.document_no or self._generate_number("BTR")
+        existing = self._db.scalar(
+            select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+        )
+        if existing is not None:
+            raise ConflictError("A bin transfer document with this number already exists.")
+
+        requested_warehouse = (
+            self._get_warehouse_by_code(payload.warehouse_code)
+            if payload.warehouse_code is not None
+            else None
+        )
+        posting_date = payload.posting_date or date.today()
+        document_date = payload.document_date or posting_date
+
+        document: WarehouseDocument | None = None
+        document_plant_id: int | None = None
+        document_warehouse_id: uuid.UUID | None = None
+
+        for line_no, row in enumerate(payload.items, start=1):
+            material = self._get_material_by_code(row.material_code)
+            from_bin = self._get_bin_by_code(row.from_bin_code)
+            to_bin = self._get_bin_by_code(row.to_bin_code)
+            if from_bin.id == to_bin.id:
+                raise InvalidWarehouseOperationError(
+                    "Source bin and destination bin must be different."
+                )
+
+            source_context = self._get_bin_context(from_bin.id)
+            destination_context = self._get_bin_context(to_bin.id)
+            if source_context.plant.id != destination_context.plant.id:
+                raise InvalidWarehouseOperationError(
+                    "Bin-to-bin transfer must remain within the same plant."
+                )
+            if source_context.warehouse.id != destination_context.warehouse.id:
+                raise InvalidWarehouseOperationError(
+                    "Bin-to-bin transfer must remain within the same warehouse."
+                )
+            if requested_warehouse is not None and requested_warehouse.id != source_context.warehouse.id:
+                raise InvalidWarehouseOperationError(
+                    "The selected bins do not belong to the provided warehouse_code."
+                )
+
+            batch = (
+                self._get_material_batch_by_code(
+                    material_id=material.id,
+                    batch_code=row.batch_code,
+                )
+                if row.batch_code is not None
+                else None
+            )
+            storage_unit = (
+                self._get_storage_unit_by_no(row.su_no)
+                if row.su_no is not None
+                else None
+            )
+            if storage_unit is not None and storage_unit.current_bin_id not in (
+                None,
+                source_context.bin.id,
+            ):
+                raise InvalidWarehouseOperationError(
+                    f"Storage unit {storage_unit.su_no} is not currently located in source bin {source_context.bin.bin_code}."
+                )
+
+            source_quant = self._resolve_bin_transfer_source_quant(
+                source_bin_id=source_context.bin.id,
+                warehouse_id=source_context.warehouse.id,
+                material_id=material.id,
+                batch_id=batch.id if batch is not None else None,
+                storage_unit_id=storage_unit.id if storage_unit is not None else None,
+            )
+            if Decimal(source_quant.available_qty) < row.quantity:
+                raise ConflictError(
+                    "Source stock does not have enough available quantity for this transfer line."
+                )
+            if normalize_code(source_quant.uom) != row.uom:
+                raise InvalidWarehouseOperationError(
+                    f"Transfer line UOM {row.uom} does not match source stock UOM {source_quant.uom}."
+                )
+
+            resolved_batch_id = batch.id if batch is not None else source_quant.batch_id
+            resolved_storage_unit_id = (
+                storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
+            )
+
+            if document is None:
+                document = WarehouseDocument(
+                    document_no=document_no,
+                    document_type="BIN_TRANSFER",
+                    status="OPEN",
+                    plant_id=source_context.plant.id,
+                    warehouse_id=source_context.warehouse.id,
+                    source_system="INTERNAL",
+                    external_reference_no=payload.external_reference_no,
+                    posting_date=posting_date,
+                    document_date=document_date,
+                    requested_by_user_id=actor_user_id,
+                    remarks=payload.remarks,
+                    meta_json={"operation": "bin_to_bin_transfer"},
+                )
+                self._db.add(document)
+                document_plant_id = source_context.plant.id
+                document_warehouse_id = source_context.warehouse.id
+            elif (
+                document_plant_id != source_context.plant.id
+                or document_warehouse_id != source_context.warehouse.id
+            ):
+                raise InvalidWarehouseOperationError(
+                    "All bin transfer items must belong to the same plant and warehouse."
+                )
+
+            self._db.add(
+                WarehouseDocumentItem(
+                    document=document,
+                    line_no=line_no,
+                    material_id=material.id,
+                    batch_id=resolved_batch_id,
+                    storage_unit_id=resolved_storage_unit_id,
+                    from_bin_id=source_context.bin.id,
+                    to_bin_id=destination_context.bin.id,
+                    from_plant_id=source_context.plant.id,
+                    to_plant_id=destination_context.plant.id,
+                    quantity=row.quantity,
+                    open_quantity=row.quantity,
+                    processed_quantity=Decimal("0"),
+                    uom=row.uom,
+                    movement_type_id=movement_type.id,
+                    item_text=row.item_text,
+                    status="OPEN",
+                    meta_json={"created_via": "bin_transfer_api"},
+                )
+            )
+
+        assert document is not None
+        self._db.commit()
+        return self.get_document_public(
+            document.id,
+            allowed_types=("BIN_TRANSFER",),
+        )
+
+    def confirm_bin_transfer_document(
+        self,
+        document_id: uuid.UUID,
+        payload: BinTransferConfirmRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        document = self._get_document_by_types(document_id, ("BIN_TRANSFER",))
+        document_item_ids = {item.id for item in document.items}
+        requested_item_ids = set(payload.item_ids)
+        if requested_item_ids - document_item_ids:
+            raise InvalidWarehouseOperationError(
+                "One or more item_ids do not belong to the selected bin transfer document."
+            )
+
+        items = [
+            item
+            for item in sorted(document.items, key=lambda row: row.line_no)
+            if not requested_item_ids or item.id in requested_item_ids
+        ]
+        if not items:
+            raise InvalidWarehouseOperationError(
+                "No matching bin transfer items were found for confirmation."
+            )
+
+        processed_any = False
+        remarks = payload.remarks or "Bin-to-bin transfer confirmed"
+        for item in items:
+            remaining_qty = self._remaining_document_quantity(item)
+            if remaining_qty <= 0:
+                continue
+            if item.from_bin_id is None or item.to_bin_id is None:
+                raise InvalidWarehouseOperationError(
+                    "Bin transfer item is missing source or destination bin information."
+                )
+
+            source_context = self._get_bin_context(item.from_bin_id)
+            destination_context = self._get_bin_context(item.to_bin_id)
+            source_quant = self._resolve_bin_transfer_source_quant(
+                source_bin_id=item.from_bin_id,
+                warehouse_id=source_context.warehouse.id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                storage_unit_id=item.storage_unit_id,
+            )
+            if Decimal(source_quant.available_qty) < remaining_qty:
+                raise ConflictError(
+                    "Source stock does not have enough available quantity to confirm this transfer."
+                )
+
+            source_quant.available_qty = Decimal(source_quant.available_qty) - remaining_qty
+            source_quant.last_inventory_date = date.today()
+
+            destination_quant = self._get_or_create_quant(
+                context=destination_context,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                storage_unit_id=item.storage_unit_id,
+                supplier_id=source_quant.supplier_id,
+                uom=item.uom,
+            )
+            destination_quant.available_qty = Decimal(destination_quant.available_qty) + remaining_qty
+            destination_quant.last_inventory_date = date.today()
+
+            self._db.add(
+                InventoryTransaction(
+                    transaction_no=self._generate_number("WHTXN"),
+                    movement_type_id=item.movement_type_id,
+                    transaction_type="BIN_TRANSFER_CONFIRM",
+                    reference_document_type=document.document_type,
+                    reference_document_no=document.document_no,
+                    reference_item_no=str(item.line_no),
+                    plant_id=source_context.plant.id,
+                    warehouse_id=source_context.warehouse.id,
+                    from_bin_id=item.from_bin_id,
+                    to_bin_id=item.to_bin_id,
+                    from_storage_unit_id=item.storage_unit_id,
+                    to_storage_unit_id=item.storage_unit_id,
+                    material_id=item.material_id,
+                    batch_id=item.batch_id,
+                    quantity=remaining_qty,
+                    uom=item.uom,
+                    posting_date=_utcnow(),
+                    performed_by=actor_user_id,
+                    status="POSTED",
+                    remarks=remarks,
+                )
+            )
+
+            item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
+            self._set_item_status_from_progress(item)
+            processed_any = True
+
+            if item.storage_unit_id is not None:
+                storage_unit = self._db.get(StorageUnit, item.storage_unit_id)
+                if storage_unit is not None:
+                    remaining_su_qty_in_source = self._db.scalar(
+                        select(func.coalesce(func.sum(InventoryQuant.available_qty), 0)).where(
+                            InventoryQuant.storage_unit_id == item.storage_unit_id,
+                            InventoryQuant.bin_id == item.from_bin_id,
+                        )
+                    )
+                    if Decimal(remaining_su_qty_in_source or 0) <= 0:
+                        storage_unit.current_bin_id = item.to_bin_id
+                    storage_unit.warehouse_id = destination_context.warehouse.id
+                    storage_unit.status = "STORED"
+                    storage_unit.last_inventory_date = date.today()
+
+        if not processed_any:
+            raise InvalidWarehouseOperationError(
+                "No open bin transfer items are available to confirm."
+            )
+
+        document.approved_by_user_id = actor_user_id
+        if payload.remarks is not None:
+            document.remarks = payload.remarks
+        self._set_document_status_from_items(document)
+        self._db.commit()
+        return self.get_document_public(
+            document.id,
+            allowed_types=("BIN_TRANSFER",),
+        )
+
+    def create_plant_transfer_document(
+        self,
+        payload: PlantTransferCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        movement_code = payload.movement_code or "WMSD-351"
+        movement_type = self._get_movement_type_by_code(movement_code)
+        if movement_type.direction != "TRANSFER" or movement_type.reference_type not in (
+            None,
+            "TRANSFER",
+        ):
+            raise InvalidWarehouseOperationError(
+                f"movement_code {movement_type.movement_code} is not valid for plant-to-plant transfer."
+            )
+
+        document_no = payload.document_no or self._generate_number("PTR")
+        existing = self._db.scalar(
+            select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+        )
+        if existing is not None:
+            raise ConflictError("A plant transfer document with this number already exists.")
+
+        requested_source_warehouse = (
+            self._get_warehouse_by_code(payload.source_warehouse_code)
+            if payload.source_warehouse_code is not None
+            else None
+        )
+        requested_destination_warehouse = (
+            self._get_warehouse_by_code(payload.destination_warehouse_code)
+            if payload.destination_warehouse_code is not None
+            else None
+        )
+        posting_date = payload.posting_date or date.today()
+        document_date = payload.document_date or posting_date
+
+        document: WarehouseDocument | None = None
+        source_plant_id: int | None = None
+        source_warehouse_id: uuid.UUID | None = None
+        destination_plant_id: int | None = None
+        destination_warehouse_id: uuid.UUID | None = None
+
+        for line_no, row in enumerate(payload.items, start=1):
+            material = self._get_material_by_code(row.material_code)
+            from_bin = self._get_bin_by_code(row.from_bin_code)
+            to_bin = self._get_bin_by_code(row.to_bin_code)
+            if from_bin.id == to_bin.id:
+                raise InvalidWarehouseOperationError(
+                    "Source bin and destination bin must be different."
+                )
+
+            source_context = self._get_bin_context(from_bin.id)
+            destination_context = self._get_bin_context(to_bin.id)
+            if source_context.plant.id == destination_context.plant.id:
+                raise InvalidWarehouseOperationError(
+                    "Plant-to-plant transfer must move stock to a different plant."
+                )
+            if (
+                requested_source_warehouse is not None
+                and requested_source_warehouse.id != source_context.warehouse.id
+            ):
+                raise InvalidWarehouseOperationError(
+                    "The selected source bin does not belong to the provided source_warehouse_code."
+                )
+            if (
+                requested_destination_warehouse is not None
+                and requested_destination_warehouse.id != destination_context.warehouse.id
+            ):
+                raise InvalidWarehouseOperationError(
+                    "The selected destination bin does not belong to the provided destination_warehouse_code."
+                )
+
+            batch = (
+                self._get_material_batch_by_code(
+                    material_id=material.id,
+                    batch_code=row.batch_code,
+                )
+                if row.batch_code is not None
+                else None
+            )
+            storage_unit = (
+                self._get_storage_unit_by_no(row.su_no)
+                if row.su_no is not None
+                else None
+            )
+            if storage_unit is not None and storage_unit.current_bin_id not in (
+                None,
+                source_context.bin.id,
+            ):
+                raise InvalidWarehouseOperationError(
+                    f"Storage unit {storage_unit.su_no} is not currently located in source bin {source_context.bin.bin_code}."
+                )
+
+            source_quant = self._resolve_bin_transfer_source_quant(
+                source_bin_id=source_context.bin.id,
+                warehouse_id=source_context.warehouse.id,
+                material_id=material.id,
+                batch_id=batch.id if batch is not None else None,
+                storage_unit_id=storage_unit.id if storage_unit is not None else None,
+            )
+            if Decimal(source_quant.available_qty) < row.quantity:
+                raise ConflictError(
+                    "Source stock does not have enough available quantity for this transfer line."
+                )
+            if normalize_code(source_quant.uom) != row.uom:
+                raise InvalidWarehouseOperationError(
+                    f"Transfer line UOM {row.uom} does not match source stock UOM {source_quant.uom}."
+                )
+
+            resolved_batch_id = batch.id if batch is not None else source_quant.batch_id
+            resolved_storage_unit_id = (
+                storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
+            )
+
+            if document is None:
+                document = WarehouseDocument(
+                    document_no=document_no,
+                    document_type="PLANT_TRANSFER",
+                    status="OPEN",
+                    plant_id=source_context.plant.id,
+                    warehouse_id=source_context.warehouse.id,
+                    source_system="INTERNAL",
+                    external_reference_no=payload.external_reference_no,
+                    posting_date=posting_date,
+                    document_date=document_date,
+                    requested_by_user_id=actor_user_id,
+                    remarks=payload.remarks,
+                    meta_json={
+                        "operation": "plant_to_plant_transfer",
+                        "destination_plant_code": destination_context.plant.code,
+                        "destination_plant_name": destination_context.plant.name,
+                        "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                        "destination_warehouse_name": destination_context.warehouse.warehouse_name,
+                    },
+                )
+                self._db.add(document)
+                source_plant_id = source_context.plant.id
+                source_warehouse_id = source_context.warehouse.id
+                destination_plant_id = destination_context.plant.id
+                destination_warehouse_id = destination_context.warehouse.id
+            elif (
+                source_plant_id != source_context.plant.id
+                or source_warehouse_id != source_context.warehouse.id
+            ):
+                raise InvalidWarehouseOperationError(
+                    "All plant transfer items must belong to the same source plant and warehouse."
+                )
+            elif (
+                destination_plant_id != destination_context.plant.id
+                or destination_warehouse_id != destination_context.warehouse.id
+            ):
+                raise InvalidWarehouseOperationError(
+                    "All plant transfer items must belong to the same destination plant and warehouse."
+                )
+
+            self._db.add(
+                WarehouseDocumentItem(
+                    document=document,
+                    line_no=line_no,
+                    material_id=material.id,
+                    batch_id=resolved_batch_id,
+                    storage_unit_id=resolved_storage_unit_id,
+                    from_bin_id=source_context.bin.id,
+                    to_bin_id=destination_context.bin.id,
+                    from_plant_id=source_context.plant.id,
+                    to_plant_id=destination_context.plant.id,
+                    quantity=row.quantity,
+                    open_quantity=row.quantity,
+                    processed_quantity=Decimal("0"),
+                    uom=row.uom,
+                    movement_type_id=movement_type.id,
+                    item_text=row.item_text,
+                    status="OPEN",
+                    meta_json={
+                        "created_via": "plant_transfer_api",
+                        "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                    },
+                )
+            )
+
+        assert document is not None
+        self._db.commit()
+        return self.get_document_public(
+            document.id,
+            allowed_types=("PLANT_TRANSFER",),
+        )
+
+    def confirm_plant_transfer_document(
+        self,
+        document_id: uuid.UUID,
+        payload: PlantTransferConfirmRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        document = self._get_document_by_types(document_id, ("PLANT_TRANSFER",))
+        document_item_ids = {item.id for item in document.items}
+        requested_item_ids = set(payload.item_ids)
+        if requested_item_ids - document_item_ids:
+            raise InvalidWarehouseOperationError(
+                "One or more item_ids do not belong to the selected plant transfer document."
+            )
+
+        items = [
+            item
+            for item in sorted(document.items, key=lambda row: row.line_no)
+            if not requested_item_ids or item.id in requested_item_ids
+        ]
+        if not items:
+            raise InvalidWarehouseOperationError(
+                "No matching plant transfer items were found for confirmation."
+            )
+
+        processed_any = False
+        remarks = payload.remarks or "Plant-to-plant transfer confirmed"
+        for item in items:
+            remaining_qty = self._remaining_document_quantity(item)
+            if remaining_qty <= 0:
+                continue
+            if item.from_bin_id is None or item.to_bin_id is None:
+                raise InvalidWarehouseOperationError(
+                    "Plant transfer item is missing source or destination bin information."
+                )
+
+            source_context = self._get_bin_context(item.from_bin_id)
+            destination_context = self._get_bin_context(item.to_bin_id)
+            if source_context.plant.id == destination_context.plant.id:
+                raise InvalidWarehouseOperationError(
+                    "Plant transfer confirmation requires source and destination bins in different plants."
+                )
+
+            source_quant = self._resolve_bin_transfer_source_quant(
+                source_bin_id=item.from_bin_id,
+                warehouse_id=source_context.warehouse.id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                storage_unit_id=item.storage_unit_id,
+            )
+            if Decimal(source_quant.available_qty) < remaining_qty:
+                raise ConflictError(
+                    "Source stock does not have enough available quantity to confirm this plant transfer."
+                )
+
+            source_quant.available_qty = Decimal(source_quant.available_qty) - remaining_qty
+            source_quant.last_inventory_date = date.today()
+
+            destination_quant = self._get_or_create_quant(
+                context=destination_context,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                storage_unit_id=item.storage_unit_id,
+                supplier_id=source_quant.supplier_id,
+                uom=item.uom,
+            )
+            destination_quant.available_qty = Decimal(destination_quant.available_qty) + remaining_qty
+            destination_quant.last_inventory_date = date.today()
+
+            self._db.add(
+                InventoryTransaction(
+                    transaction_no=self._generate_number("WHTXN"),
+                    movement_type_id=item.movement_type_id,
+                    transaction_type="PLANT_TRANSFER_CONFIRM",
+                    reference_document_type=document.document_type,
+                    reference_document_no=document.document_no,
+                    reference_item_no=str(item.line_no),
+                    plant_id=source_context.plant.id,
+                    warehouse_id=source_context.warehouse.id,
+                    from_bin_id=item.from_bin_id,
+                    to_bin_id=item.to_bin_id,
+                    from_storage_unit_id=item.storage_unit_id,
+                    to_storage_unit_id=item.storage_unit_id,
+                    material_id=item.material_id,
+                    batch_id=item.batch_id,
+                    quantity=remaining_qty,
+                    uom=item.uom,
+                    posting_date=_utcnow(),
+                    performed_by=actor_user_id,
+                    status="POSTED",
+                    remarks=remarks,
+                )
+            )
+
+            item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
+            self._set_item_status_from_progress(item)
+            processed_any = True
+
+            if item.storage_unit_id is not None:
+                storage_unit = self._db.get(StorageUnit, item.storage_unit_id)
+                if storage_unit is not None:
+                    remaining_su_qty_in_source = self._db.scalar(
+                        select(func.coalesce(func.sum(InventoryQuant.available_qty), 0)).where(
+                            InventoryQuant.storage_unit_id == item.storage_unit_id,
+                            InventoryQuant.bin_id == item.from_bin_id,
+                        )
+                    )
+                    if Decimal(remaining_su_qty_in_source or 0) <= 0:
+                        storage_unit.current_bin_id = item.to_bin_id
+                    storage_unit.warehouse_id = destination_context.warehouse.id
+                    storage_unit.status = "STORED"
+                    storage_unit.last_inventory_date = date.today()
+
+        if not processed_any:
+            raise InvalidWarehouseOperationError(
+                "No open plant transfer items are available to confirm."
+            )
+
+        document.approved_by_user_id = actor_user_id
+        if payload.remarks is not None:
+            document.remarks = payload.remarks
+        self._set_document_status_from_items(document)
+        self._db.commit()
+        return self.get_document_public(
+            document.id,
+            allowed_types=("PLANT_TRANSFER",),
+        )
 
     def list_pending_putaway(
         self,

@@ -1,0 +1,6 @@
+#!/Users/shubhambharambe/Desktop/INV-3/warehouse-management-system/engin/bin/python
+import sys
+from fastapi.cli import main
+if __name__ == '__main__':
+    sys.argv[0] = sys.argv[0].removesuffix('.exe')
+    sys.exit(main())

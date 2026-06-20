@@ -125,6 +125,7 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
     seeded_material_ids = list(
         db.scalars(select(Material.id).where(Material.material_code.like(f"{SEED_PREFIX}%"))).all()
     )
+    seeded_bin_ids = list(db.scalars(select(Bin.id).where(Bin.bin_code.like(f"{SEED_PREFIX}%"))).all())
     seeded_storage_unit_ids = list(
         db.scalars(select(StorageUnit.id).where(StorageUnit.su_no.like(f"{SEED_PREFIX}%"))).all()
     )
@@ -165,8 +166,24 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
             delete(WarehouseDocument).where(WarehouseDocument.id.in_(seeded_doc_ids))
         ).rowcount or 0
 
+    transaction_conditions = [InventoryTransaction.transaction_no.like(f"{SEED_PREFIX}%")]
+    if seeded_doc_ids:
+        transaction_conditions.append(InventoryTransaction.reference_document_no.like(f"{SEED_PREFIX}%"))
+    if seeded_material_ids:
+        transaction_conditions.append(InventoryTransaction.material_id.in_(seeded_material_ids))
+    if seeded_warehouse_ids:
+        transaction_conditions.append(InventoryTransaction.warehouse_id.in_(seeded_warehouse_ids))
+    if seeded_bin_ids:
+        transaction_conditions.append(InventoryTransaction.from_bin_id.in_(seeded_bin_ids))
+        transaction_conditions.append(InventoryTransaction.to_bin_id.in_(seeded_bin_ids))
+    if seeded_storage_unit_ids:
+        transaction_conditions.append(InventoryTransaction.from_storage_unit_id.in_(seeded_storage_unit_ids))
+        transaction_conditions.append(InventoryTransaction.to_storage_unit_id.in_(seeded_storage_unit_ids))
+    transaction_condition = transaction_conditions[0]
+    for extra in transaction_conditions[1:]:
+        transaction_condition = transaction_condition | extra
     counts["inventory_transactions"] = db.execute(
-        delete(InventoryTransaction).where(InventoryTransaction.transaction_no.like(f"{SEED_PREFIX}%"))
+        delete(InventoryTransaction).where(transaction_condition)
     ).rowcount or 0
 
     if seeded_material_ids or seeded_storage_unit_ids or seeded_warehouse_ids:
@@ -263,13 +280,77 @@ def _create_warehouse_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object
         ("WMSD-GR-01", "GR Staging Bin 01", "WMSD-GR"),
         ("WMSD-RACK-01", "Rack Bin 01", "WMSD-RACK"),
         ("WMSD-RACK-02", "Rack Bin 02", "WMSD-RACK"),
+        ("WMSD-RACK-03", "Rack Bin 03", "WMSD-RACK"),
         ("WMSD-PICK-01", "Pick Bin 01", "WMSD-PICK"),
+        ("WMSD-PICK-02", "Pick Bin 02", "WMSD-PICK"),
         ("WMSD-RET-01", "Returns Bin 01", "WMSD-RET"),
     ]:
         row = Bin(
             bin_code=code,
             bin_name=name,
             description=f"{name} for warehouse demo",
+            storage_type_id=storage_types[storage_type_code].id,
+            is_active=True,
+        )
+        db.add(row)
+        db.flush()
+        bins[code] = row
+
+    return {
+        "warehouse": warehouse,
+        "storage_location": storage_location,
+        "storage_types": storage_types,
+        "bins": bins,
+    }
+
+
+def _create_remote_demo_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object]:
+    warehouse = Warehouse(
+        warehouse_code="WMSD-WH2",
+        warehouse_name="Warehouse Demo Remote",
+        description="Remote plant hierarchy for plant transfer demo",
+        plant_id=plant.id,
+        is_active=True,
+    )
+    db.add(warehouse)
+    db.flush()
+
+    storage_location = StorageLocation(
+        storage_location_code="WMSD-SL2",
+        storage_location_name="Remote Storage Location",
+        description="Remote location for transfer receiving",
+        warehouse_id=warehouse.id,
+        is_active=True,
+    )
+    db.add(storage_location)
+    db.flush()
+
+    storage_types: dict[str, StorageType] = {}
+    for code, name in [
+        ("WMSD-RCV2", "Remote Receiving"),
+        ("WMSD-STG2", "Remote Transfer Stage"),
+    ]:
+        row = StorageType(
+            storage_type_code=code,
+            storage_type_name=name,
+            description=f"{name} for remote warehouse demo",
+            storage_location_id=storage_location.id,
+            is_active=True,
+        )
+        db.add(row)
+        db.flush()
+        storage_types[code] = row
+
+    bins: dict[str, Bin] = {}
+    for code, name, storage_type_code in [
+        ("WMSD-RCV2-01", "Remote Receiving Bin 01", "WMSD-RCV2"),
+        ("WMSD-STG2-01", "Remote Stage Bin 01", "WMSD-STG2"),
+        ("WMSD-STG2-02", "Remote Stage Bin 02", "WMSD-STG2"),
+    ]:
+        row = Bin(
+            bin_code=code,
+            bin_name=name,
+            description=f"{name} for remote warehouse demo",
             storage_type_id=storage_types[storage_type_code].id,
             is_active=True,
         )
@@ -363,6 +444,7 @@ def _create_reference_data(
         ("WMSD-SU-0001", "PALLET", "WMSD-GR-01", "CREATED"),
         ("WMSD-SU-0002", "PALLET", "WMSD-PICK-01", "STORED"),
         ("WMSD-SU-0003", "BOX", "WMSD-RACK-01", "STORED"),
+        ("WMSD-SU-0004", "PALLET", "WMSD-GR-01", "CREATED"),
     ]:
         row = StorageUnit(
             su_no=code,
@@ -467,6 +549,24 @@ def _create_inventory(
             stock_category="UNRESTRICTED",
             special_stock_indicator=None,
             available_qty=Decimal("25"),
+            allocated_qty=Decimal("0"),
+            blocked_qty=Decimal("0"),
+            uom="EA",
+            last_inventory_date=date.today(),
+        ),
+        InventoryQuant(
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            storage_location_id=storage_location.id,
+            storage_type_id=storage_types["WMSD-GR"].id,
+            bin_id=bins["WMSD-GR-01"].id,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            storage_unit_id=storage_units["WMSD-SU-0004"].id,
+            supplier_id=None,
+            stock_category="UNRESTRICTED",
+            special_stock_indicator=None,
+            available_qty=Decimal("18"),
             allocated_qty=Decimal("0"),
             blocked_qty=Decimal("0"),
             uom="EA",
@@ -584,6 +684,21 @@ def _create_documents_and_tasks(
                 status="IN_PROGRESS",
                 remarks="Seeded goods receipt with one pending and one completed putaway line",
                 external_reference_no="PO-WMSD-0001",
+            ),
+        ),
+        (
+            "gr_secondary",
+            _build_document(
+                plant=plant,
+                warehouse=warehouse,
+                supplier=supplier,
+                requested_by_user_id=requested_by_user_id,
+                approved_by_user_id=approved_by_user_id,
+                document_no="WMSD-GR-0002",
+                document_type="GOODS_RECEIPT",
+                status="OPEN",
+                remarks="Second seeded goods receipt document posted against PO",
+                external_reference_no="PO-WMSD-0002",
             ),
         ),
         (
@@ -730,6 +845,23 @@ def _create_documents_and_tasks(
             ),
         ),
         (
+            "gr_secondary_10",
+            _build_document_item(
+                document=documents["gr_secondary"],
+                line_no=1,
+                material=materials["WMSD-MAT-002"],
+                storage_unit=storage_units["WMSD-SU-0004"],
+                from_bin=bins["WMSD-GR-01"],
+                movement_type=movement_types["WMSD-101"],
+                quantity="18",
+                open_quantity="18",
+                processed_quantity="0",
+                uom="EA",
+                status="OPEN",
+                item_text="Second GR line waiting for label print and putaway",
+            ),
+        ),
+        (
             "issue_order_10",
             _build_document_item(
                 document=documents["issue_order"],
@@ -822,7 +954,7 @@ def _create_documents_and_tasks(
                 material=materials["WMSD-MAT-003"],
                 batch=batches["WMSD-BATCH-003"],
                 from_bin=bins["WMSD-RACK-02"],
-                to_bin=bins["WMSD-PICK-01"],
+                to_bin=bins["WMSD-RACK-03"],
                 movement_type=movement_types["WMSD-311"],
                 quantity="6",
                 open_quantity="6",
@@ -914,6 +1046,27 @@ def _create_documents_and_tasks(
             batch_id=batches["WMSD-BATCH-002"].id,
             storage_unit_id=storage_units["WMSD-SU-0003"].id,
             planned_qty=Decimal("10"),
+            confirmed_qty=Decimal("0"),
+            uom="EA",
+            assigned_to_user_id=operator.id if operator is not None else None,
+            priority="MEDIUM",
+            due_at=task_due_at,
+            confirmed_at=None,
+            confirmed_by_user_id=None,
+        ),
+        WarehouseTask(
+            task_no="WMSD-TASK-PUT-0002",
+            task_type="PUTAWAY",
+            status="IN_PROGRESS",
+            document_id=documents["gr_secondary"].id,
+            document_item_id=document_items["gr_secondary_10"].id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-GR-01"].id,
+            to_bin_id=bins["WMSD-RACK-01"].id,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            storage_unit_id=storage_units["WMSD-SU-0004"].id,
+            planned_qty=Decimal("18"),
             confirmed_qty=Decimal("0"),
             uom="EA",
             assigned_to_user_id=operator.id if operator is not None else None,
@@ -1125,6 +1278,28 @@ def _create_transactions(
             status="POSTED",
             remarks="Opening stock for reservation issue demo",
         ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-OPEN-0005",
+            movement_type_id=movement_types["WMSD-561"].id,
+            transaction_type="OPENING_STOCK",
+            reference_document_type="GOODS_RECEIPT",
+            reference_document_no=documents["gr_secondary"].document_no,
+            reference_item_no="10",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=None,
+            to_bin_id=bins["WMSD-GR-01"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=storage_units["WMSD-SU-0004"].id,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            quantity=Decimal("18"),
+            uom="EA",
+            posting_date=_now(),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Opening stock for second seeded GR document",
+        ),
     ]
     db.add_all(rows)
     return rows
@@ -1232,7 +1407,7 @@ def _create_physical_inventory(
     return document, items
 
 
-def seed_warehouse_demo(db: Session) -> dict[str, int]:
+def seed_warehouse_demo(db: Session) -> dict[str, object]:
     _purge_seed_data(db)
 
     plant = _get_or_create_plant(db, LOCAL_PLANT_CODE, "Takeda")
@@ -1242,6 +1417,7 @@ def seed_warehouse_demo(db: Session) -> dict[str, int]:
     approver = _first_user(db, "plantmgr@demo.com", "approver@demo.com", "operator@demo.com")
 
     hierarchy = _create_warehouse_hierarchy(db, plant)
+    remote_hierarchy = _create_remote_demo_hierarchy(db, remote_plant)
     reference = _create_reference_data(
         db,
         warehouse=hierarchy["warehouse"],
@@ -1301,10 +1477,10 @@ def seed_warehouse_demo(db: Session) -> dict[str, int]:
 
     return {
         "plants_created_or_reused": 2,
-        "warehouses": 1,
-        "storage_locations": 1,
-        "storage_types": len(hierarchy["storage_types"]),
-        "bins": len(hierarchy["bins"]),
+        "warehouses": 2,
+        "storage_locations": 2,
+        "storage_types": len(hierarchy["storage_types"]) + len(remote_hierarchy["storage_types"]),
+        "bins": len(hierarchy["bins"]) + len(remote_hierarchy["bins"]),
         "materials": len(reference["materials"]),
         "batches": len(reference["batches"]),
         "suppliers": 1,
@@ -1320,6 +1496,31 @@ def seed_warehouse_demo(db: Session) -> dict[str, int]:
         "physical_inventory_documents": 1,
         "physical_inventory_items": len(pi_items),
         "pi_document_id": str(pi_document.id),
+        "references": {
+            "plant_code": plant.code,
+            "warehouse_code": hierarchy["warehouse"].warehouse_code,
+            "remote_plant_code": remote_plant.code,
+            "remote_warehouse_code": remote_hierarchy["warehouse"].warehouse_code,
+            "goods_receipts": ["WMSD-GR-0001", "WMSD-GR-0002"],
+            "label_numbers": ["WMSD-LBL-0001", "WMSD-LBL-0002"],
+            "putaway_task_nos": ["WMSD-TASK-PUT-0001", "WMSD-TASK-PUT-0002"],
+            "issue_document_nos": ["WMSD-ISS-0001", "WMSD-ISR-0001"],
+            "return_document_nos": ["WMSD-RET-0001", "WMSD-RSR-0001", "WMSD-SRET-0001"],
+            "transfer_document_nos": ["WMSD-BTR-0001", "WMSD-PTR-0001"],
+            "physical_inventory_no": "WMSD-PI-0001",
+            "material_codes": ["WMSD-MAT-001", "WMSD-MAT-002", "WMSD-MAT-003"],
+            "source_bins": {
+                "goods_receipt": "WMSD-GR-01",
+                "bin_transfer": "WMSD-RACK-02",
+                "issue_order": "WMSD-PICK-01",
+                "issue_reservation": "WMSD-RACK-01",
+            },
+            "target_bins": {
+                "putaway_options": ["WMSD-RACK-03", "WMSD-PICK-02", "WMSD-RET-01"],
+                "bin_transfer": "WMSD-RACK-03",
+                "remote_transfer_stage": "WMSD-STG2-01",
+            },
+        },
     }
 
 

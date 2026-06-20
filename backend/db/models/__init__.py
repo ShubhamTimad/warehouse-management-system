@@ -37,13 +37,6 @@ from modules.warehouse.model import (
     WarehouseTask,
     WarehouseTaskScan,
 )
-from modules.asset_masters.model import (
-    ActualLocationMaster,
-    CostCenterMaster,
-    FunctionalLocationMaster,
-    ProfitCenterMaster,
-    TagColorMaster,
-)
 
 __all__ = [
     "AuditLog",
@@ -83,14 +76,4 @@ __all__ = [
     "PhysicalInventoryDocument",
     "PhysicalInventoryItem",
     "role_permission",
-    "PhysicalOrder",
-    "PhysicalOrderItem",
-    "PhysicalOrderAudit",
-    "CostCenterMaster",
-    "FunctionalLocationMaster",
-    "ActualLocationMaster",
-    "ProfitCenterMaster",
-    "TagColorMaster",
-    "AssetMaster",
-    "AssetCategory",
 ]

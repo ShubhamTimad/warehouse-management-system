@@ -1,0 +1,562 @@
+export interface TokenPair {
+  access_token: string;
+  refresh_token: string;
+  token_type: "bearer";
+}
+
+export interface LoginMfaChallenge {
+  mfa_required: true;
+  setup_required: false;
+  challenge_token: string;
+  expires_in: number;
+}
+
+export interface LoginMfaSetup {
+  mfa_required: true;
+  setup_required: true;
+  setup_token: string;
+  expires_in: number;
+}
+
+export type LoginResponse = TokenPair | LoginMfaChallenge | LoginMfaSetup;
+
+export interface UserMe {
+  id: number;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  created_at: string;
+  is_superuser: boolean;
+  is_active: boolean;
+  role: string | null;
+  org_unit: string | null;
+  permissions: string[];
+}
+
+export interface RoleSummary {
+  id: number;
+  name: string;
+}
+
+export interface OrgUnitSummary {
+  id: number;
+  name: string;
+  type: string;
+}
+
+export interface UserPublic {
+  id: number;
+  full_name: string;
+  username: string;
+  phone: string | null;
+  email: string | null;
+  is_active: boolean;
+  is_superuser: boolean;
+  created_at: string;
+  updated_at: string;
+  mfa_setup_completed: boolean;
+  role: RoleSummary | null;
+  org_unit: OrgUnitSummary | null;
+}
+
+export interface OrgUnitPublic {
+  id: number;
+  name: string;
+  code: string;
+  type: string;
+  parent_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WarehouseResponse {
+  id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  description: string | null;
+  plant_id: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WarehouseListResponse {
+  items: WarehouseResponse[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface WarehouseCreateRequest {
+  warehouse_code: string;
+  warehouse_name: string;
+  description?: string | null;
+  plant_id: number;
+}
+
+export interface StorageLocationResponse {
+  id: string;
+  storage_location_code: string;
+  storage_location_name: string;
+  description: string | null;
+  warehouse_id: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StorageLocationListResponse {
+  items: StorageLocationResponse[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface StorageLocationCreateRequest {
+  storage_location_code: string;
+  storage_location_name: string;
+  description?: string | null;
+  warehouse_id: string;
+}
+
+export interface StorageTypeResponse {
+  id: string;
+  storage_type_code: string;
+  storage_type_name: string;
+  description: string | null;
+  storage_location_id: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StorageTypeListResponse {
+  items: StorageTypeResponse[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface StorageTypeCreateRequest {
+  storage_type_code: string;
+  storage_type_name: string;
+  description?: string | null;
+  storage_location_id: string;
+}
+
+export interface BinResponse {
+  id: string;
+  bin_code: string;
+  bin_name: string;
+  description: string | null;
+  storage_type_id: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BinListResponse {
+  items: BinResponse[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface BinCreateRequest {
+  bin_code: string;
+  bin_name: string;
+  description?: string | null;
+  storage_type_id: string;
+}
+
+export interface PermissionPublic {
+  id: number;
+  feature_id: number;
+  action: string;
+  code: string;
+  description: string | null;
+  created_at: string;
+}
+
+export interface CatalogPermissionItem {
+  id: number | null;
+  action: string;
+  code: string;
+  description: string | null;
+}
+
+export interface CatalogTabItem {
+  key: string;
+  title: string;
+  actions: string[];
+  permissions: CatalogPermissionItem[];
+}
+
+export interface CatalogModuleItem {
+  key: string;
+  title: string;
+  tabs: CatalogTabItem[];
+}
+
+export interface PermissionCatalogPublic {
+  modules: CatalogModuleItem[];
+}
+
+export interface RoleListItem {
+  id: number;
+  name: string;
+  description: string | null;
+  created_at: string;
+  org_unit_ids: number[];
+}
+
+export interface RoleDetail {
+  id: number;
+  name: string;
+  description: string | null;
+  created_at: string;
+  permissions: PermissionPublic[];
+  org_units: OrgUnitPublic[];
+}
+
+export interface PasswordPolicyPublic {
+  min_length: number;
+  require_uppercase: boolean;
+  require_lowercase: boolean;
+  require_digit: boolean;
+  require_special: boolean;
+  max_age_days: number;
+}
+
+export interface AuthPolicyPublic {
+  password_enabled: boolean;
+  mfa_enabled: boolean;
+  captcha_enabled: boolean;
+  mfa_enforced: boolean;
+}
+
+export interface SessionIdleSettingsPublic {
+  idle_timeout_minutes: number;
+}
+
+export interface FinancialYearSettingsPublic {
+  start_month: number;
+  start_day: number;
+  period_label: string;
+  period_start: string;
+  period_end: string;
+}
+
+export interface ImportRowError {
+  row: number;
+  field: string;
+  message: string;
+}
+
+export interface ImportSummary {
+  total_rows: number;
+  success_count: number;
+  failed_count: number;
+}
+
+export interface ImportResult {
+  summary: ImportSummary;
+  errors: ImportRowError[];
+}
+
+export interface PendingLabelItemPublic {
+  document_id: string;
+  document_no: string;
+  document_type: string;
+  item_id: string;
+  line_no: number;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  batch_id: string | null;
+  batch_code: string | null;
+  storage_unit_id: string | null;
+  su_no: string | null;
+  quantity: string;
+  open_quantity: string | null;
+  uom: string;
+  printed_labels: number;
+  status: string;
+}
+
+export interface WarehouseLabelPublic {
+  id: string;
+  label_no: string;
+  document_id: string | null;
+  document_no: string | null;
+  document_item_id: string | null;
+  line_no: number | null;
+  storage_unit_id: string | null;
+  su_no: string | null;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  batch_id: string | null;
+  batch_code: string | null;
+  quantity: string;
+  uom: string;
+  print_count: number;
+  last_printed_at: string | null;
+  last_reprint_reason: string | null;
+  status: string;
+}
+
+export interface WarehouseDocumentPublic {
+  id: string;
+  document_no: string;
+  document_type: string;
+  status: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  source_system: string;
+  external_reference_no: string | null;
+  posting_date: string | null;
+  document_date: string | null;
+  supplier_id: string | null;
+  supplier_code: string | null;
+  supplier_name: string | null;
+  requested_by_user_id: number | null;
+  approved_by_user_id: number | null;
+  remarks: string | null;
+  meta_json: Record<string, unknown> | null;
+  item_count: number;
+  open_item_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WarehouseDocumentItemPublic {
+  id: string;
+  document_id: string;
+  document_no: string | null;
+  document_type: string | null;
+  line_no: number;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  batch_id: string | null;
+  batch_code: string | null;
+  storage_unit_id: string | null;
+  su_no: string | null;
+  from_bin_id: string | null;
+  from_bin_code: string | null;
+  to_bin_id: string | null;
+  to_bin_code: string | null;
+  from_plant_id: number | null;
+  from_plant_code: string | null;
+  from_plant_name: string | null;
+  to_plant_id: number | null;
+  to_plant_code: string | null;
+  to_plant_name: string | null;
+  quantity: string;
+  open_quantity: string | null;
+  processed_quantity: string;
+  uom: string;
+  movement_type_id: string | null;
+  movement_code: string | null;
+  movement_name: string | null;
+  external_item_ref: string | null;
+  item_text: string | null;
+  status: string;
+  meta_json: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BinTransferItemCreateRequest {
+  material_code: string;
+  quantity: string;
+  uom: string;
+  from_bin_code: string;
+  to_bin_code: string;
+  batch_code?: string;
+  su_no?: string;
+  item_text?: string;
+}
+
+export interface BinTransferCreateRequest {
+  document_no?: string;
+  warehouse_code?: string;
+  posting_date?: string;
+  document_date?: string;
+  movement_code?: string;
+  external_reference_no?: string;
+  remarks?: string;
+  items: BinTransferItemCreateRequest[];
+}
+
+export interface BinTransferConfirmRequest {
+  item_ids?: string[];
+  remarks?: string;
+}
+
+export interface PlantTransferItemCreateRequest {
+  material_code: string;
+  quantity: string;
+  uom: string;
+  from_bin_code: string;
+  to_bin_code: string;
+  batch_code?: string;
+  su_no?: string;
+  item_text?: string;
+}
+
+export interface PlantTransferCreateRequest {
+  document_no?: string;
+  source_warehouse_code?: string;
+  destination_warehouse_code?: string;
+  posting_date?: string;
+  document_date?: string;
+  movement_code?: string;
+  external_reference_no?: string;
+  remarks?: string;
+  items: PlantTransferItemCreateRequest[];
+}
+
+export interface PlantTransferConfirmRequest {
+  item_ids?: string[];
+  remarks?: string;
+}
+
+export interface WarehouseTaskPublic {
+  id: string;
+  task_no: string;
+  task_type: string;
+  status: string;
+  document_id: string | null;
+  document_no: string | null;
+  document_item_id: string | null;
+  line_no: number | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  from_bin_id: string | null;
+  from_bin_code: string | null;
+  to_bin_id: string | null;
+  to_bin_code: string | null;
+  material_id: string | null;
+  material_code: string | null;
+  material_name: string | null;
+  batch_id: string | null;
+  batch_code: string | null;
+  storage_unit_id: string | null;
+  su_no: string | null;
+  planned_qty: string;
+  confirmed_qty: string;
+  uom: string;
+  assigned_to_user_id: number | null;
+  priority: string;
+  due_at: string | null;
+  confirmed_at: string | null;
+  confirmed_by_user_id: number | null;
+  exception_code: string | null;
+  exception_note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MatchedEntityPublic {
+  type: string;
+  id: string;
+  code: string | null;
+  description: string | null;
+}
+
+export interface WarehouseTaskScanResponse {
+  valid: boolean;
+  matched_entity: MatchedEntityPublic | null;
+  message: string;
+  task: WarehouseTaskPublic;
+}
+
+export interface InventoryQuantPublic {
+  id: string;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  storage_location_code: string | null;
+  storage_location_name: string | null;
+  storage_type_code: string | null;
+  storage_type_name: string | null;
+  bin_code: string | null;
+  material_code: string;
+  material_name: string;
+  batch_code: string | null;
+  su_no: string | null;
+  supplier_code: string | null;
+  supplier_name: string | null;
+  available_qty: string;
+  allocated_qty: string;
+  blocked_qty: string;
+  uom: string;
+  updated_at: string;
+}
+
+export interface EmptyBinPublic {
+  bin_id: string;
+  bin_code: string;
+  bin_name: string;
+  storage_type_code: string;
+  storage_type_name: string;
+  storage_location_code: string;
+  storage_location_name: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  plant_code: string;
+  plant_name: string;
+}
+
+export interface PhysicalInventoryDocumentPublic {
+  id: string;
+  pi_no: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  status: string;
+  freeze_book_qty: boolean;
+  count_due_date: string | null;
+  created_by_user_id: number | null;
+  verified_by_user_id: number | null;
+  item_count: number;
+  counted_item_count: number;
+  verified_item_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PhysicalInventoryItemPublic {
+  id: string;
+  document_id: string;
+  pi_no: string;
+  bin_id: string;
+  bin_code: string;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  batch_id: string | null;
+  batch_code: string | null;
+  storage_unit_id: string | null;
+  su_no: string | null;
+  book_qty: string;
+  counted_qty: string | null;
+  variance_qty: string | null;
+  uom: string;
+  count_status: string;
+  counted_by_user_id: number | null;
+  counted_at: string | null;
+  verified_by_user_id: number | null;
+  verified_at: string | null;
+  remarks: string | null;
+}
