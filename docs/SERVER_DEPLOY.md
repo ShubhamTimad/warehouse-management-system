@@ -18,8 +18,9 @@ Replace `YOUR_SERVER_IP` with your server IP or domain.
 | Admin login | `http://YOUR_SERVER_IP:3111/admin/login` |
 | Warehouse workspace | `http://YOUR_SERVER_IP:3111/dashboard` |
 | API through nginx | `http://YOUR_SERVER_IP:3111/api/docs` |
+| Direct backend docs (local machine only) | `http://127.0.0.1:9006/docs` |
 
-Do not open backend port `9006` in the browser. It is internal to Docker.
+For normal browser use, prefer the nginx URL on port `3111`. The direct backend port is published to `127.0.0.1` only for local debugging on the same machine.
 
 ## Files Used For Deploy
 
@@ -112,6 +113,8 @@ Use `docker-rebuild.sh` after code changes or `git pull`.
 | `APP_HOST_BIND` | Host bind address for the frontend container |
 | `APP_PORT` | Public web port, default `3111` |
 | `BACKEND_PORT` | Internal backend port, default `9006` |
+| `BACKEND_HOST_BIND` | Host bind address for direct backend access, default `127.0.0.1` |
+| `BACKEND_PUBLIC_PORT` | Host port for direct backend access, default `9006` |
 | `VITE_API_URL` | Frontend API prefix, use `/api` |
 | `POSTGRES_DB` | Database name |
 | `POSTGRES_USER` | Database user |

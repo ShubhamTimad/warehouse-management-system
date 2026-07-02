@@ -18,11 +18,19 @@ from modules.warehouse.model import (
     InventoryQuant,
     InventoryTransaction,
     Material,
+    MovementType,
     PhysicalInventoryDocument,
+    Supplier,
     WarehouseDocument,
     WarehouseDocumentItem,
 )
-from modules.warehouse.schema import PhysicalInventoryDocumentCreateRequest
+from modules.warehouse.schema import (
+    PhysicalInventoryDocumentCreateRequest,
+    ReturnConfirmRequest,
+    ReturnDocumentCreateRequest,
+    SupplierReturnCreateRequest,
+    SupplierReturnDispatchRequest,
+)
 from modules.warehouse.service import WarehouseOpsService
 
 
@@ -120,6 +128,40 @@ def _material(db: Session, *, code: str = "MAT-01") -> Material:
         material_group="RM",
         is_batch_managed=False,
         is_serial_managed=False,
+        is_active=True,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _supplier(db: Session, *, code: str = "SUP-01") -> Supplier:
+    row = Supplier(
+        supplier_code=code,
+        supplier_name=f"Supplier {code}",
+        supplier_display=f"{code} - Supplier {code}",
+        is_active=True,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _movement_type(
+    db: Session,
+    *,
+    code: str = "WMSD-122",
+    name: str = "Return Movement",
+    direction: str = "OUT",
+    reference_type: str = "RETURN",
+) -> MovementType:
+    row = MovementType(
+        movement_code=code,
+        movement_name=name,
+        direction=direction,
+        reference_type=reference_type,
         is_active=True,
     )
     db.add(row)
@@ -284,3 +326,146 @@ def test_create_and_generate_physical_inventory_document_items(db: Session) -> N
     )
     assert stored_document is not None
     assert stored_document.created_by_user_id == user.id
+
+
+def test_create_and_confirm_return_order_updates_destination_inventory(db: Session) -> None:
+    plant, warehouse, _, _, _, destination_bin = _warehouse_tree(db)
+    user = _user(db, username="returns-operator")
+    material = _material(db, code="MAT-RET")
+    _movement_type(db)
+
+    svc = WarehouseOpsService(db)
+    created = svc.create_return_document(
+        ReturnDocumentCreateRequest(
+            document_no="ret-0001",
+            plant_code=plant.code,
+            warehouse_code=warehouse.warehouse_code,
+            items=[
+                {
+                    "material_code": material.material_code,
+                    "quantity": "3",
+                    "uom": "EA",
+                    "to_bin_code": destination_bin.bin_code,
+                    "item_text": "Return against order",
+                }
+            ],
+        ),
+        document_type="RETURN_ORDER",
+        actor_user_id=user.id,
+    )
+
+    assert created.document_no == "RET-0001"
+    assert created.document_type == "RETURN_ORDER"
+    assert created.status == "OPEN"
+
+    item = db.scalar(
+        select(WarehouseDocumentItem).where(WarehouseDocumentItem.document_id == created.id)
+    )
+    assert item is not None
+
+    confirmed = svc.confirm_return_document(
+        created.id,
+        ReturnConfirmRequest(item_ids=[item.id], remarks="Returned to warehouse"),
+        actor_user_id=user.id,
+    )
+
+    assert confirmed.status == "COMPLETED"
+
+    updated_document = db.get(WarehouseDocument, created.id)
+    updated_item = db.get(WarehouseDocumentItem, item.id)
+    destination_quant = db.scalar(
+        select(InventoryQuant).where(
+            InventoryQuant.bin_id == destination_bin.id,
+            InventoryQuant.material_id == material.id,
+        )
+    )
+
+    assert updated_document is not None
+    assert updated_document.status == "COMPLETED"
+    assert updated_item is not None
+    assert updated_item.status == "COMPLETED"
+    assert Decimal(updated_item.processed_quantity) == Decimal("3")
+    assert destination_quant is not None
+    assert Decimal(destination_quant.available_qty) == Decimal("3")
+
+    transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
+    assert transaction_count == 1
+
+
+def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Session) -> None:
+    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    user = _user(db, username="supplier-return-operator")
+    material = _material(db, code="MAT-SRET")
+    supplier = _supplier(db)
+    _movement_type(db)
+
+    source_quant = InventoryQuant(
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        storage_location_id=storage_location.id,
+        storage_type_id=storage_type.id,
+        bin_id=source_bin.id,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        supplier_id=supplier.id,
+        available_qty=Decimal("8"),
+        allocated_qty=Decimal("0"),
+        blocked_qty=Decimal("0"),
+        uom="EA",
+    )
+    db.add(source_quant)
+    db.commit()
+    db.refresh(source_quant)
+
+    svc = WarehouseOpsService(db)
+    created = svc.create_supplier_return_document(
+        SupplierReturnCreateRequest(
+            document_no="sret-0001",
+            plant_code=plant.code,
+            warehouse_code=warehouse.warehouse_code,
+            supplier_code=supplier.supplier_code,
+            items=[
+                {
+                    "material_code": material.material_code,
+                    "quantity": "5",
+                    "uom": "EA",
+                    "from_bin_code": source_bin.bin_code,
+                    "item_text": "Supplier return dispatch",
+                }
+            ],
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert created.document_no == "SRET-0001"
+    assert created.document_type == "SUPPLIER_RETURN"
+    assert created.status == "OPEN"
+
+    item = db.scalar(
+        select(WarehouseDocumentItem).where(WarehouseDocumentItem.document_id == created.id)
+    )
+    assert item is not None
+
+    dispatched = svc.dispatch_supplier_return_document(
+        created.id,
+        SupplierReturnDispatchRequest(item_ids=[item.id], remarks="Dispatched to supplier"),
+        actor_user_id=user.id,
+    )
+
+    assert dispatched.status == "COMPLETED"
+
+    updated_document = db.get(WarehouseDocument, created.id)
+    updated_item = db.get(WarehouseDocumentItem, item.id)
+    updated_quant = db.get(InventoryQuant, source_quant.id)
+
+    assert updated_document is not None
+    assert updated_document.status == "COMPLETED"
+    assert updated_item is not None
+    assert updated_item.status == "COMPLETED"
+    assert Decimal(updated_item.processed_quantity) == Decimal("5")
+    assert updated_quant is not None
+    assert Decimal(updated_quant.available_qty) == Decimal("3")
+
+    transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
+    assert transaction_count == 1

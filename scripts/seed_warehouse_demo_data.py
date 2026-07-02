@@ -28,6 +28,7 @@ if str(_BACKEND_ROOT) not in sys.path:
 from db.session import SessionLocal
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
+from modules.platform.purchase_orders.model import PurchaseOrder, PurchaseOrderItem
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.storage_type.model import StorageType
 from modules.platform.users.model import User
@@ -51,6 +52,7 @@ from modules.warehouse.model import (
 
 
 SEED_PREFIX = "WMSD-"
+SEED_PO_PREFIX = "PO-WMSD-"
 SEED_SOURCE = "warehouse_demo"
 LOCAL_PLANT_CODE = "TAKEDA"
 REMOTE_PLANT_CODE = "WMSD-PLANT2"
@@ -107,6 +109,8 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
         "warehouse_labels": 0,
         "physical_inventory_documents": 0,
         "physical_inventory_items": 0,
+        "purchase_orders": 0,
+        "purchase_order_items": 0,
     }
 
     seeded_doc_ids = list(
@@ -125,12 +129,26 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
     seeded_material_ids = list(
         db.scalars(select(Material.id).where(Material.material_code.like(f"{SEED_PREFIX}%"))).all()
     )
+    seeded_plant_ids = list(
+        db.scalars(
+            select(OrgUnit.id).where(OrgUnit.type == "PLANT", OrgUnit.code.like(f"{SEED_PREFIX}%"))
+        ).all()
+    )
     seeded_bin_ids = list(db.scalars(select(Bin.id).where(Bin.bin_code.like(f"{SEED_PREFIX}%"))).all())
     seeded_storage_unit_ids = list(
         db.scalars(select(StorageUnit.id).where(StorageUnit.su_no.like(f"{SEED_PREFIX}%"))).all()
     )
+    seeded_po_ids = list(
+        db.scalars(select(PurchaseOrder.id).where(PurchaseOrder.po_number.like(f"{SEED_PO_PREFIX}%"))).all()
+    )
+    seeded_warehouse_conditions = [Warehouse.warehouse_code.like(f"{SEED_PREFIX}%")]
+    if seeded_plant_ids:
+        seeded_warehouse_conditions.append(Warehouse.plant_id.in_(seeded_plant_ids))
+    seeded_warehouse_condition = seeded_warehouse_conditions[0]
+    for extra in seeded_warehouse_conditions[1:]:
+        seeded_warehouse_condition = seeded_warehouse_condition | extra
     seeded_warehouse_ids = list(
-        db.scalars(select(Warehouse.id).where(Warehouse.warehouse_code.like(f"{SEED_PREFIX}%"))).all()
+        db.scalars(select(Warehouse.id).where(seeded_warehouse_condition)).all()
     )
 
     if seeded_task_ids:
@@ -204,6 +222,24 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
             delete(StorageUnit).where(StorageUnit.id.in_(seeded_storage_unit_ids))
         ).rowcount or 0
 
+    if seeded_po_ids or seeded_material_ids:
+        po_item_conditions = []
+        if seeded_po_ids:
+            po_item_conditions.append(PurchaseOrderItem.purchase_order_id.in_(seeded_po_ids))
+        if seeded_material_ids:
+            po_item_conditions.append(PurchaseOrderItem.material_id.in_(seeded_material_ids))
+        po_item_condition = po_item_conditions[0]
+        for extra in po_item_conditions[1:]:
+            po_item_condition = po_item_condition | extra
+        counts["purchase_order_items"] = db.execute(
+            delete(PurchaseOrderItem).where(po_item_condition)
+        ).rowcount or 0
+
+    if seeded_po_ids:
+        counts["purchase_orders"] = db.execute(
+            delete(PurchaseOrder).where(PurchaseOrder.id.in_(seeded_po_ids))
+        ).rowcount or 0
+
     if seeded_material_ids:
         counts["material_batches"] = db.execute(
             delete(MaterialBatch).where(MaterialBatch.material_id.in_(seeded_material_ids))
@@ -225,12 +261,9 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
     counts["storage_locations"] = db.execute(
         delete(StorageLocation).where(StorageLocation.storage_location_code.like(f"{SEED_PREFIX}%"))
     ).rowcount or 0
-    counts["warehouses"] = db.execute(
-        delete(Warehouse).where(Warehouse.warehouse_code.like(f"{SEED_PREFIX}%"))
-    ).rowcount or 0
-    counts["plants"] = db.execute(
-        delete(OrgUnit).where(OrgUnit.type == "PLANT", OrgUnit.code.like(f"{SEED_PREFIX}%"))
-    ).rowcount or 0
+    counts["warehouses"] = db.execute(delete(Warehouse).where(seeded_warehouse_condition)).rowcount or 0
+    if seeded_plant_ids:
+        counts["plants"] = db.execute(delete(OrgUnit).where(OrgUnit.id.in_(seeded_plant_ids))).rowcount or 0
 
     db.commit()
     return counts
@@ -466,6 +499,106 @@ def _create_reference_data(
         "movement_types": movement_types,
         "storage_units": storage_units,
     }
+
+
+def _create_purchase_orders(
+    db: Session,
+    *,
+    plant: OrgUnit,
+    warehouse: Warehouse,
+    supplier: Supplier,
+    materials: dict[str, Material],
+) -> list[PurchaseOrder]:
+    purchase_orders = [
+        PurchaseOrder(
+            po_number="PO-WMSD-0001",
+            po_date=date.today() - timedelta(days=2),
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            supplier_id=supplier.id,
+            status="RECEIVED",
+            remarks="Seeded PO already received through WMSD-GR-0001",
+            is_active=True,
+        ),
+        PurchaseOrder(
+            po_number="PO-WMSD-0002",
+            po_date=date.today() - timedelta(days=1),
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            supplier_id=supplier.id,
+            status="RECEIVED",
+            remarks="Seeded PO already received through WMSD-GR-0002",
+            is_active=True,
+        ),
+        PurchaseOrder(
+            po_number="PO-WMSD-0003",
+            po_date=date.today(),
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            supplier_id=supplier.id,
+            status="OPEN",
+            remarks="Seeded open PO for manual GR creation testing",
+            is_active=True,
+        ),
+    ]
+    db.add_all(purchase_orders)
+    db.flush()
+
+    items = [
+        PurchaseOrderItem(
+            purchase_order_id=purchase_orders[0].id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-001"].id,
+            quantity=Decimal("40"),
+            received_quantity=Decimal("40"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Received against GR 0001 line 10",
+        ),
+        PurchaseOrderItem(
+            purchase_order_id=purchase_orders[0].id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-003"].id,
+            quantity=Decimal("30"),
+            received_quantity=Decimal("30"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Received against GR 0001 line 20",
+        ),
+        PurchaseOrderItem(
+            purchase_order_id=purchase_orders[1].id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-002"].id,
+            quantity=Decimal("18"),
+            received_quantity=Decimal("18"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Received against GR 0002 line 10",
+        ),
+        PurchaseOrderItem(
+            purchase_order_id=purchase_orders[2].id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-001"].id,
+            quantity=Decimal("22"),
+            received_quantity=Decimal("0"),
+            open_quantity=Decimal("22"),
+            uom="EA",
+            item_text="Open PO line for raw material",
+        ),
+        PurchaseOrderItem(
+            purchase_order_id=purchase_orders[2].id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-002"].id,
+            quantity=Decimal("16"),
+            received_quantity=Decimal("0"),
+            open_quantity=Decimal("16"),
+            uom="EA",
+            item_text="Open PO line for finished good",
+        ),
+    ]
+    db.add_all(items)
+    db.flush()
+    return purchase_orders
 
 
 def _create_inventory(
@@ -1423,6 +1556,13 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         warehouse=hierarchy["warehouse"],
         bins=hierarchy["bins"],
     )
+    purchase_orders = _create_purchase_orders(
+        db,
+        plant=plant,
+        warehouse=hierarchy["warehouse"],
+        supplier=reference["supplier"],
+        materials=reference["materials"],
+    )
     quants = _create_inventory(
         db,
         plant=plant,
@@ -1484,6 +1624,7 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         "materials": len(reference["materials"]),
         "batches": len(reference["batches"]),
         "suppliers": 1,
+        "purchase_orders": len(purchase_orders),
         "movement_types": len(reference["movement_types"]),
         "storage_units": len(reference["storage_units"]),
         "inventory_quants": len(quants),
@@ -1502,6 +1643,7 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
             "remote_plant_code": remote_plant.code,
             "remote_warehouse_code": remote_hierarchy["warehouse"].warehouse_code,
             "goods_receipts": ["WMSD-GR-0001", "WMSD-GR-0002"],
+            "purchase_orders": ["PO-WMSD-0001", "PO-WMSD-0002", "PO-WMSD-0003"],
             "label_numbers": ["WMSD-LBL-0001", "WMSD-LBL-0002"],
             "putaway_task_nos": ["WMSD-TASK-PUT-0001", "WMSD-TASK-PUT-0002"],
             "issue_document_nos": ["WMSD-ISS-0001", "WMSD-ISR-0001"],

@@ -81,7 +81,7 @@ Asset, asset-master, and physical-order routers are not included in either activ
 4. `backend/db/models/__init__.py` still imports removed asset-master symbols and lists removed model names. Runtime model registration primarily occurs through `backend/db/base.py`, but this file is a legacy cleanup risk.
 5. The mobile prototype calls `/api/login`, omits `client_type: "mobile"`, does not handle MFA, and does not fetch `/me` permissions.
 6. No active React/Vite warehouse UI currently consumes the `/warehouse/*` APIs; the SAPUI5 `www/` project remains the functional reference client.
-7. Warehouse execution is only partially complete: issue picking and putaway confirmation are active, but return confirmation, supplier-return dispatch, and transfer dispatch/receive write endpoints are not yet implemented.
+7. Warehouse execution now includes goods receipt, label print/reprint, putaway confirmation, issue picking, return confirmation, supplier-return dispatch, bin transfer confirmation, plant transfer confirmation, and physical inventory. The remaining gap is the React/Vite warehouse return UI, which still exposes these flows as inquiry panels instead of execution screens.
 8. Warehouse master CRUD is active only for the hierarchy (`warehouses`, `storage_locations`, `storage_types`, `bins`); material, batch, supplier, and movement-type administration remain pending.
 
 ---

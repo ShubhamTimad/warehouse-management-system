@@ -1,0 +1,1165 @@
+{
+  "name": "Warehouse API Test Manual",
+  "version": "1.0",
+  "last_updated": "2026-07-01",
+  "purpose": "Single JSON manual for testing the live warehouse app APIs with seeded demo data.",
+  "project": "warehouse-management-system",
+  "scope": {
+    "included": [
+      "POST /login",
+      "POST /refresh",
+      "GET /me",
+      "All live app-side warehouse routes under /warehouse/*"
+    ],
+    "excluded": [
+      "Admin /admin/* master-data APIs",
+      "Frontend page testing"
+    ]
+  },
+  "base_urls": {
+    "recommended_docker_compose": "http://localhost:3111/api",
+    "local_backend_direct": "http://localhost:8000",
+    "swagger_ui_via_frontend_proxy": "http://localhost:3111/api/docs",
+    "openapi_json_via_frontend_proxy": "http://localhost:3111/api/openapi.json",
+    "notes": [
+      "When using docker compose, test through http://localhost:3111/api.",
+      "When running backend directly with uvicorn, test through http://localhost:8000.",
+      "The frontend nginx proxy rewrites /api/* to the FastAPI backend."
+    ]
+  },
+  "seed_setup": {
+    "seed_command": "./engin/bin/python scripts/seed_frontend_demo_data.py",
+    "reset_command": "./engin/bin/python scripts/seed_warehouse_demo_data.py --reset-only",
+    "docker_env_flags": {
+      "AUTO_SEED_WMS_TEST_DATA": "true",
+      "WMS_DEMO_PASSWORD": "ChangeMe@123"
+    },
+    "notes": [
+      "Run the seed command before API testing if the demo data is missing.",
+      "The seed creates demo users, roles, permissions, reference data, and warehouse transactions."
+    ]
+  },
+  "recommended_users": {
+    "full_access_user": {
+      "email": "supervisor@demo.com",
+      "username": "wmssupervisor",
+      "password": "ChangeMe@123",
+      "role": "WMS Warehouse Supervisor",
+      "why": "This role has the full warehouse_ops.* permission set, including physical inventory verify."
+    },
+    "alternative_full_access_user": {
+      "email": "plantmgr@demo.com",
+      "username": "wmsplantmgr",
+      "password": "ChangeMe@123",
+      "role": "WMS Plant Manager"
+    },
+    "operator_user": {
+      "email": "operator@demo.com",
+      "username": "wmsoperator",
+      "password": "ChangeMe@123",
+      "role": "WMS Warehouse Operator",
+      "limitation": "Does not have warehouse_ops.physical_inventory.verify."
+    },
+    "viewer_user": {
+      "email": "viewer@demo.com",
+      "username": "wmsviewer",
+      "password": "ChangeMe@123",
+      "role": "WMS Warehouse Viewer"
+    },
+    "auditor_user": {
+      "email": "auditor@demo.com",
+      "username": "wmsauditor",
+      "password": "ChangeMe@123",
+      "role": "WMS Inventory Auditor"
+    }
+  },
+  "demo_reference_data": {
+    "plant_code": "TAKEDA",
+    "remote_plant_code": "WMSD-PLANT2",
+    "warehouse_code": "WMSD-WH1",
+    "remote_warehouse_code": "WMSD-WH2",
+    "supplier_code": "WMSD-SUP-001",
+    "purchase_orders": [
+      "PO-WMSD-0001",
+      "PO-WMSD-0002",
+      "PO-WMSD-0003"
+    ],
+    "goods_receipts": [
+      "WMSD-GR-0001",
+      "WMSD-GR-0002"
+    ],
+    "labels": [
+      "WMSD-LBL-0001",
+      "WMSD-LBL-0002"
+    ],
+    "putaway_tasks": [
+      "WMSD-TASK-PUT-0001",
+      "WMSD-TASK-PUT-0002"
+    ],
+    "issue_documents": [
+      "WMSD-ISS-0001",
+      "WMSD-ISR-0001"
+    ],
+    "return_documents": [
+      "WMSD-RET-0001",
+      "WMSD-RSR-0001",
+      "WMSD-SRET-0001"
+    ],
+    "transfer_documents": [
+      "WMSD-BTR-0001",
+      "WMSD-PTR-0001"
+    ],
+    "physical_inventory_document": "WMSD-PI-0001",
+    "material_codes": [
+      "WMSD-MAT-001",
+      "WMSD-MAT-002",
+      "WMSD-MAT-003"
+    ],
+    "bins": {
+      "goods_receipt_bin": "WMSD-GR-01",
+      "rack_bins": [
+        "WMSD-RACK-01",
+        "WMSD-RACK-02",
+        "WMSD-RACK-03"
+      ],
+      "pick_bins": [
+        "WMSD-PICK-01",
+        "WMSD-PICK-02"
+      ],
+      "returns_bin": "WMSD-RET-01",
+      "remote_bins": [
+        "WMSD-RCV2-01",
+        "WMSD-STG2-01",
+        "WMSD-STG2-02"
+      ]
+    },
+    "recommended_test_targets": {
+      "putaway_options": [
+        "WMSD-RACK-03",
+        "WMSD-PICK-02",
+        "WMSD-RET-01"
+      ],
+      "bin_transfer_destination": "WMSD-PICK-02",
+      "plant_transfer_destination": "WMSD-STG2-01"
+    }
+  },
+  "label_behavior_config": {
+    "default_label_technology_setting_key": "warehouse.labels.default_technology",
+    "reprint_policy_setting_keys": {
+      "scanner_code": "warehouse.labels.reprint_policy.scanner_code",
+      "rfid": "warehouse.labels.reprint_policy.rfid"
+    },
+    "supported_label_technology_values": [
+      "SCANNER_CODE",
+      "RFID"
+    ],
+    "supported_reprint_policy_values": [
+      "KEEP_SAME_CODE",
+      "REPLACE_WITH_NEW_CODE"
+    ],
+    "current_backend_defaults": {
+      "SCANNER_CODE": "KEEP_SAME_CODE",
+      "RFID": "REPLACE_WITH_NEW_CODE"
+    },
+    "business_rules": [
+      "Cancel label marks the old label as CANCELLED and blocks it during scan validation.",
+      "Reprint with KEEP_SAME_CODE keeps the same label_no active.",
+      "Reprint with REPLACE_WITH_NEW_CODE cancels the old label and creates a new label_no.",
+      "RFID replacement reprint currently supports copies = 1 only."
+    ]
+  },
+  "headers": {
+    "public_json": {
+      "Content-Type": "application/json"
+    },
+    "authorized_json": {
+      "Authorization": "Bearer {{access_token}}",
+      "Content-Type": "application/json"
+    }
+  },
+  "manual_variables": {
+    "base_url": "http://localhost:3111/api",
+    "access_token": "Save from POST /login response.access_token",
+    "refresh_token": "Save from POST /login response.refresh_token",
+    "plant_id": "Save from GET /warehouse/goods-receipts/form-options response.plants[0].id",
+    "warehouse_id": "Save from GET /warehouse/goods-receipts/form-options response.warehouses where warehouse_code = WMSD-WH1",
+    "goods_receipt_document_id": "Save from GET /warehouse/goods-receipts response[0].id or POST /warehouse/goods-receipts response.id",
+    "goods_receipt_item_id": "Save from GET /warehouse/goods-receipts/{{goods_receipt_document_id}}/items response[0].id",
+    "empty_bin_id": "Save from GET /warehouse/inventory/empty-bins response[0].bin_id",
+    "pending_document_id": "Save from GET /warehouse/labels/pending-print response[0].document_id",
+    "pending_item_id": "Save from GET /warehouse/labels/pending-print response[0].item_id",
+    "label_no": "Save from POST /warehouse/labels/print response.items[0].label_no",
+    "putaway_task_id": "Save from GET /warehouse/tasks?task_type=PUTAWAY response[*].id for the matching item",
+    "issue_order_document_id": "Save from GET /warehouse/issues/orders response[0].id",
+    "issue_reservation_document_id": "Save from GET /warehouse/issues/reservations response[0].id",
+    "issue_source_bin_id": "Save from GET /warehouse/issues/{{issue_order_document_id}}/candidates response[0].bin_id",
+    "issue_storage_unit_id": "Save from GET /warehouse/issues/{{issue_order_document_id}}/candidates response[0].storage_unit_id",
+    "issue_task_id": "Save from POST /warehouse/issues/{{document_id}}/tasks response[0].id",
+    "supplier_return_document_id": "Save from GET /warehouse/supplier-returns response[0].id",
+    "bin_transfer_document_id": "Save from POST /warehouse/transfers/bin-to-bin response.id",
+    "plant_transfer_document_id": "Save from POST /warehouse/transfers/plant-to-plant response.id",
+    "physical_inventory_document_id": "Save from GET /warehouse/physical-inventory/documents response[0].id",
+    "physical_inventory_item_id": "Save from GET /warehouse/physical-inventory/documents/{{physical_inventory_document_id}}/items response[0].id"
+  },
+  "known_limits": [
+    "Return pages are inquiry-only in the current build.",
+    "Storage location to storage location transfer is planned, not active.",
+    "The goods receipt import API needs a real .xlsx file downloaded from the import-template endpoint.",
+    "Bin-to-bin transfer must remain in the same plant and same warehouse.",
+    "Plant-to-plant transfer should target a different plant."
+  ],
+  "endpoint_groups": [
+    {
+      "group": "Authentication",
+      "auth_required": false,
+      "endpoints": [
+        {
+          "name": "Login",
+          "method": "POST",
+          "path": "/login",
+          "permission": null,
+          "demo_body": {
+            "email": "supervisor@demo.com",
+            "password": "ChangeMe@123",
+            "client_type": "web"
+          },
+          "save_from_response": {
+            "access_token": "response.access_token",
+            "refresh_token": "response.refresh_token"
+          },
+          "expected": [
+            "200 OK",
+            "Returns access_token, refresh_token, token_type"
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "method": "POST",
+          "path": "/refresh",
+          "permission": null,
+          "demo_body": {
+            "refresh_token": "{{refresh_token}}"
+          },
+          "expected": [
+            "200 OK",
+            "Returns a fresh access_token and refresh_token pair"
+          ]
+        },
+        {
+          "name": "Current User",
+          "method": "GET",
+          "path": "/me",
+          "permission": null,
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns user profile and permissions"
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Reference Lookups",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Inventory Quants",
+          "method": "GET",
+          "path": "/warehouse/inventory/quants",
+          "permission": "warehouse_ops.inventory.view",
+          "demo_query": {
+            "material_code": "WMSD-MAT-001",
+            "only_positive": true,
+            "limit": 20
+          },
+          "save_from_response": {
+            "inventory_quant_id": "response[0].id",
+            "warehouse_id": "response[0].warehouse_id",
+            "plant_id": "response[0].plant_id",
+            "bin_id": "response[0].bin_id",
+            "storage_unit_id": "response[0].storage_unit_id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns positive stock for seeded material WMSD-MAT-001"
+          ]
+        },
+        {
+          "name": "List Empty Bins",
+          "method": "GET",
+          "path": "/warehouse/inventory/empty-bins",
+          "permission": "warehouse_ops.inventory.view",
+          "demo_query": {
+            "limit": 20
+          },
+          "save_from_response": {
+            "empty_bin_id": "response[0].bin_id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns empty bins such as WMSD-RACK-03 or WMSD-PICK-02 when still empty"
+          ]
+        },
+        {
+          "name": "Get Storage Unit by SU Number",
+          "method": "GET",
+          "path": "/warehouse/storage-units/by-su/WMSD-SU-0002",
+          "permission": "warehouse_ops.storage_units.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns storage unit details for SU WMSD-SU-0002"
+          ]
+        },
+        {
+          "name": "Goods Receipt Form Options",
+          "method": "GET",
+          "path": "/warehouse/goods-receipts/form-options",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": null,
+          "save_from_response": {
+            "plant_id": "response.plants[0].id",
+            "warehouse_id": "response.warehouses[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns plants, warehouses, suppliers, materials, bins, and purchase orders"
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Goods Receipt",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Goods Receipts",
+          "method": "GET",
+          "path": "/warehouse/goods-receipts",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": {
+            "document_no": "WMSD-GR-0001",
+            "limit": 20
+          },
+          "save_from_response": {
+            "goods_receipt_document_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns seeded goods receipts WMSD-GR-0001 and WMSD-GR-0002"
+          ]
+        },
+        {
+          "name": "Create Goods Receipt",
+          "method": "POST",
+          "path": "/warehouse/goods-receipts",
+          "permission": "warehouse_ops.labels.print",
+          "demo_body": {
+            "document_no": "WMSD-GR-API-0001",
+            "posting_date": "2026-07-01",
+            "document_date": "2026-07-01",
+            "plant_code": "TAKEDA",
+            "warehouse_code": "WMSD-WH1",
+            "supplier_code": "WMSD-SUP-001",
+            "po_reference_no": "PO-WMSD-API-0001",
+            "remarks": "GR created from warehouse-api-test-manual.json",
+            "items": [
+              {
+                "material_code": "WMSD-MAT-001",
+                "material_name": "Demo Raw Material A",
+                "base_uom": "EA",
+                "material_group": "RAW",
+                "is_batch_managed": true,
+                "is_serial_managed": false,
+                "batch_code": "API-BATCH-001",
+                "su_no": "API-SU-0001",
+                "from_bin_code": "WMSD-GR-01",
+                "quantity": 10,
+                "uom": "EA",
+                "movement_code": "WMSD-101",
+                "item_text": "API demo GR line"
+              }
+            ]
+          },
+          "save_from_response": {
+            "goods_receipt_document_id": "response.id"
+          },
+          "expected": [
+            "201 Created",
+            "Returns a GOODS_RECEIPT document with status OPEN"
+          ],
+          "notes": [
+            "Use a new document_no each run, or remove document_no to let the backend auto-generate it.",
+            "If the material already exists, material_name and base_uom can still be sent and must stay consistent."
+          ]
+        },
+        {
+          "name": "Download Goods Receipt Import Template",
+          "method": "GET",
+          "path": "/warehouse/goods-receipts/import-template",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns an .xlsx template file"
+          ]
+        },
+        {
+          "name": "Import Goods Receipts from Excel",
+          "method": "POST",
+          "path": "/warehouse/goods-receipts/import",
+          "permission": "warehouse_ops.labels.print",
+          "content_type": "multipart/form-data",
+          "demo_form_data": {
+            "file": "<select a filled .xlsx generated from the import-template endpoint>"
+          },
+          "expected": [
+            "200 OK",
+            "Returns ImportResult with created rows or row-wise errors"
+          ],
+          "notes": [
+            "This endpoint requires a real .xlsx file and cannot be fully self-contained inside JSON.",
+            "Use a new document number, batch code, and SU number in the Excel to avoid duplicates."
+          ]
+        },
+        {
+          "name": "Get Goods Receipt by ID",
+          "method": "GET",
+          "path": "/warehouse/goods-receipts/{{goods_receipt_document_id}}",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected goods receipt header"
+          ]
+        },
+        {
+          "name": "List Goods Receipt Items",
+          "method": "GET",
+          "path": "/warehouse/goods-receipts/{{goods_receipt_document_id}}/items",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": null,
+          "save_from_response": {
+            "goods_receipt_item_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns the selected goods receipt line items"
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Labels and PutAway",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Pending PutAway Items",
+          "method": "GET",
+          "path": "/warehouse/putaway/pending",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns open goods receipt items that still need putaway"
+          ]
+        },
+        {
+          "name": "Sync PutAway Tasks",
+          "method": "POST",
+          "path": "/warehouse/putaway/tasks/sync",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "limit": 50
+          },
+          "expected": [
+            "200 OK",
+            "Creates or refreshes PUTAWAY tasks for open putaway items"
+          ]
+        },
+        {
+          "name": "List Pending Label Print Items",
+          "method": "GET",
+          "path": "/warehouse/labels/pending-print",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": {
+            "limit": 20
+          },
+          "save_from_response": {
+            "pending_document_id": "response[0].document_id",
+            "pending_item_id": "response[0].item_id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns goods receipt items that are waiting for label print"
+          ]
+        },
+        {
+          "name": "List Labels",
+          "method": "GET",
+          "path": "/warehouse/labels",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": {
+            "label_no": "WMSD-LBL-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns seeded labels such as WMSD-LBL-0001 and WMSD-LBL-0002"
+          ]
+        },
+        {
+          "name": "Get Label by Number",
+          "method": "GET",
+          "path": "/warehouse/labels/WMSD-LBL-0001",
+          "permission": "warehouse_ops.labels.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns label details including label_technology and status"
+          ]
+        },
+        {
+          "name": "Print Label",
+          "method": "POST",
+          "path": "/warehouse/labels/print",
+          "permission": "warehouse_ops.labels.print",
+          "demo_body": {
+            "document_id": "{{pending_document_id}}",
+            "item_ids": [
+              "{{pending_item_id}}"
+            ],
+            "copies": 1,
+            "printer_name": "Zebra Scanner Printer 01",
+            "label_technology": "SCANNER_CODE"
+          },
+          "save_from_response": {
+            "label_no": "response.items[0].label_no"
+          },
+          "expected": [
+            "201 Created",
+            "Returns one ACTIVE label"
+          ]
+        },
+        {
+          "name": "Reprint Label",
+          "method": "POST",
+          "path": "/warehouse/labels/reprint",
+          "permission": "warehouse_ops.labels.reprint",
+          "demo_body": {
+            "label_no": "{{label_no}}",
+            "reason": "Scanner label faded during demo handling",
+            "copies": 1,
+            "reprint_policy": "KEEP_SAME_CODE"
+          },
+          "expected": [
+            "200 OK",
+            "Returns label reprint result",
+            "If KEEP_SAME_CODE is used, label_no remains the same"
+          ]
+        },
+        {
+          "name": "Cancel Label",
+          "method": "POST",
+          "path": "/warehouse/labels/cancel",
+          "permission": "warehouse_ops.labels.reprint",
+          "demo_body": {
+            "label_no": "{{label_no}}",
+            "reason": "Demo label withdrawn"
+          },
+          "expected": [
+            "200 OK",
+            "Returns the label with status CANCELLED"
+          ]
+        },
+        {
+          "name": "List Tasks",
+          "method": "GET",
+          "path": "/warehouse/tasks",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "task_type": "PUTAWAY",
+            "limit": 50
+          },
+          "save_from_response": {
+            "putaway_task_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns task list filtered by task type"
+          ]
+        },
+        {
+          "name": "Get Task by ID",
+          "method": "GET",
+          "path": "/warehouse/tasks/{{putaway_task_id}}",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns task details, scan counters, and task status"
+          ]
+        },
+        {
+          "name": "Scan Task",
+          "method": "POST",
+          "path": "/warehouse/tasks/{{putaway_task_id}}/scan",
+          "permission": "warehouse_ops.tasks.scan",
+          "demo_body": {
+            "scan_type": "BIN",
+            "scan_value": "WMSD-RACK-03"
+          },
+          "expected": [
+            "200 OK",
+            "Returns valid true for a matching scan in the correct warehouse"
+          ],
+          "notes": [
+            "For a PutAway confirmation, call this endpoint at least twice: once with scan_type MATERIAL_QR and scan_value {{label_no}}, then once with scan_type BIN and the destination bin code.",
+            "Use scan_type MATERIAL_QR with a cancelled label number to prove that cancelled labels are blocked.",
+            "Use scan_type SU, BIN, MATERIAL, DOCUMENT, MATERIAL_QR, or SERIAL_QR as needed."
+          ]
+        },
+        {
+          "name": "Confirm PutAway Task",
+          "method": "POST",
+          "path": "/warehouse/putaway/tasks/{{putaway_task_id}}/confirm",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "destination_bin_id": "{{empty_bin_id}}",
+            "storage_unit_id": null,
+            "confirmed_qty": 1
+          },
+          "expected": [
+            "200 OK",
+            "Moves stock into the destination bin and advances task status"
+          ],
+          "notes": [
+            "Use a destination_bin_id that belongs to an empty or valid target bin in the same warehouse.",
+            "You can get destination_bin_id from GET /warehouse/inventory/empty-bins."
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Issues and Pick Tasks",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Issue Against Order Documents",
+          "method": "GET",
+          "path": "/warehouse/issues/orders",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-ISS-0001",
+            "limit": 20
+          },
+          "save_from_response": {
+            "issue_order_document_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns issue order documents such as WMSD-ISS-0001"
+          ]
+        },
+        {
+          "name": "List Issue Against Reservation Documents",
+          "method": "GET",
+          "path": "/warehouse/issues/reservations",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-ISR-0001",
+            "limit": 20
+          },
+          "save_from_response": {
+            "issue_reservation_document_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns issue reservation documents such as WMSD-ISR-0001"
+          ]
+        },
+        {
+          "name": "List Issue Candidates",
+          "method": "GET",
+          "path": "/warehouse/issues/{{issue_order_document_id}}/candidates",
+          "permission": "warehouse_ops.inventory.view",
+          "demo_query": {
+            "limit": 50
+          },
+          "save_from_response": {
+            "issue_source_bin_id": "response[0].bin_id",
+            "issue_storage_unit_id": "response[0].storage_unit_id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns stock candidates that can fulfill the issue document"
+          ]
+        },
+        {
+          "name": "Create Issue Tasks",
+          "method": "POST",
+          "path": "/warehouse/issues/{{issue_order_document_id}}/tasks",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "assigned_to_user_id": null,
+            "priority": "MEDIUM",
+            "due_at": null
+          },
+          "save_from_response": {
+            "issue_task_id": "response[0].id"
+          },
+          "expected": [
+            "201 Created",
+            "Creates PICK tasks for open issue lines"
+          ]
+        },
+        {
+          "name": "Confirm Pick Task",
+          "method": "POST",
+          "path": "/warehouse/tasks/{{issue_task_id}}/confirm-pick",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "source_bin_id": "{{issue_source_bin_id}}",
+            "storage_unit_id": "{{issue_storage_unit_id}}",
+            "confirmed_qty": 1
+          },
+          "expected": [
+            "200 OK",
+            "Confirms the pick and updates issue-task progress"
+          ],
+          "notes": [
+            "Use the source_bin_id and storage_unit_id from the chosen issue candidate row when possible."
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Returns",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Return Against Order Documents",
+          "method": "GET",
+          "path": "/warehouse/returns/orders",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-RET-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns return-order documents"
+          ]
+        },
+        {
+          "name": "List Return Against Reservation Documents",
+          "method": "GET",
+          "path": "/warehouse/returns/reservations",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-RSR-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns return-reservation documents"
+          ]
+        },
+        {
+          "name": "List Supplier Return Documents",
+          "method": "GET",
+          "path": "/warehouse/supplier-returns",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-SRET-0001",
+            "limit": 20
+          },
+          "save_from_response": {
+            "supplier_return_document_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns supplier-return documents"
+          ]
+        },
+        {
+          "name": "Get Supplier Return by ID",
+          "method": "GET",
+          "path": "/warehouse/supplier-returns/{{supplier_return_document_id}}",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected supplier-return document"
+          ],
+          "notes": [
+            "This path must use a supplier-return document id, not a goods receipt id.",
+            "Return flows are currently inquiry-focused in the current build."
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Transfers",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Bin-to-Bin Transfers",
+          "method": "GET",
+          "path": "/warehouse/transfers/bin-to-bin",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-BTR-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns seeded bin-transfer documents"
+          ]
+        },
+        {
+          "name": "Create Bin-to-Bin Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/bin-to-bin",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "document_no": "WMSD-BTR-API-0001",
+            "warehouse_code": "WMSD-WH1",
+            "posting_date": "2026-07-01",
+            "document_date": "2026-07-01",
+            "movement_code": "WMSD-311",
+            "external_reference_no": "BTR-API-REF-0001",
+            "remarks": "Bin transfer created from API manual",
+            "items": [
+              {
+                "material_code": "WMSD-MAT-003",
+                "quantity": 6,
+                "uom": "EA",
+                "from_bin_code": "WMSD-RACK-02",
+                "to_bin_code": "WMSD-PICK-02",
+                "batch_code": "VB-003",
+                "su_no": null,
+                "item_text": "Move packaging stock to pick area"
+              }
+            ]
+          },
+          "save_from_response": {
+            "bin_transfer_document_id": "response.id"
+          },
+          "expected": [
+            "201 Created",
+            "Returns a BIN_TRANSFER document with status OPEN"
+          ]
+        },
+        {
+          "name": "Get Bin-to-Bin Transfer by ID",
+          "method": "GET",
+          "path": "/warehouse/transfers/bin-to-bin/{{bin_transfer_document_id}}",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected bin-transfer header"
+          ]
+        },
+        {
+          "name": "List Bin-to-Bin Transfer Items",
+          "method": "GET",
+          "path": "/warehouse/transfers/bin-to-bin/{{bin_transfer_document_id}}/items",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns bin-transfer line items"
+          ]
+        },
+        {
+          "name": "Confirm Bin-to-Bin Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/bin-to-bin/{{bin_transfer_document_id}}/confirm",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "item_ids": [],
+            "remarks": "Confirm all transfer items"
+          },
+          "expected": [
+            "200 OK",
+            "Moves stock inside the same plant and same warehouse"
+          ]
+        },
+        {
+          "name": "List Plant-to-Plant Transfers",
+          "method": "GET",
+          "path": "/warehouse/transfers/plant-to-plant",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-PTR-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns seeded plant-transfer documents"
+          ]
+        },
+        {
+          "name": "Create Plant-to-Plant Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/plant-to-plant",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "document_no": "WMSD-PTR-API-0001",
+            "source_warehouse_code": "WMSD-WH1",
+            "destination_warehouse_code": "WMSD-WH2",
+            "posting_date": "2026-07-01",
+            "document_date": "2026-07-01",
+            "movement_code": "WMSD-351",
+            "external_reference_no": "PTR-API-REF-0001",
+            "remarks": "Plant transfer created from API manual",
+            "items": [
+              {
+                "material_code": "WMSD-MAT-002",
+                "quantity": 12,
+                "uom": "EA",
+                "from_bin_code": "WMSD-PICK-01",
+                "to_bin_code": "WMSD-STG2-01",
+                "batch_code": null,
+                "su_no": "WMSD-SU-0002",
+                "item_text": "Move finished stock to remote plant"
+              }
+            ]
+          },
+          "save_from_response": {
+            "plant_transfer_document_id": "response.id"
+          },
+          "expected": [
+            "201 Created",
+            "Returns a PLANT_TRANSFER document with status OPEN"
+          ]
+        },
+        {
+          "name": "Get Plant-to-Plant Transfer by ID",
+          "method": "GET",
+          "path": "/warehouse/transfers/plant-to-plant/{{plant_transfer_document_id}}",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected plant-transfer header"
+          ]
+        },
+        {
+          "name": "List Plant-to-Plant Transfer Items",
+          "method": "GET",
+          "path": "/warehouse/transfers/plant-to-plant/{{plant_transfer_document_id}}/items",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns plant-transfer line items"
+          ]
+        },
+        {
+          "name": "Confirm Plant-to-Plant Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/plant-to-plant/{{plant_transfer_document_id}}/confirm",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "item_ids": [],
+            "remarks": "Confirm all plant transfer items"
+          },
+          "expected": [
+            "200 OK",
+            "Moves stock from the source plant to the destination plant"
+          ]
+        }
+      ]
+    },
+    {
+      "group": "Physical Inventory",
+      "auth_required": true,
+      "endpoints": [
+        {
+          "name": "List Physical Inventory Documents",
+          "method": "GET",
+          "path": "/warehouse/physical-inventory/documents",
+          "permission": "warehouse_ops.physical_inventory.view",
+          "demo_query": {
+            "limit": 20
+          },
+          "save_from_response": {
+            "physical_inventory_document_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns physical-inventory documents including WMSD-PI-0001"
+          ]
+        },
+        {
+          "name": "Create Physical Inventory Document",
+          "method": "POST",
+          "path": "/warehouse/physical-inventory/documents",
+          "permission": "warehouse_ops.physical_inventory.count",
+          "demo_body": {
+            "pi_no": "WMSD-PI-API-0001",
+            "plant_id": "{{plant_id}}",
+            "warehouse_id": "{{warehouse_id}}",
+            "freeze_book_qty": true,
+            "count_due_date": "2026-07-05"
+          },
+          "save_from_response": {
+            "physical_inventory_document_id": "response.id"
+          },
+          "expected": [
+            "201 Created",
+            "Returns a new physical-inventory document"
+          ]
+        },
+        {
+          "name": "Get Physical Inventory Document by ID",
+          "method": "GET",
+          "path": "/warehouse/physical-inventory/documents/{{physical_inventory_document_id}}",
+          "permission": "warehouse_ops.physical_inventory.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected physical-inventory header"
+          ]
+        },
+        {
+          "name": "Generate Physical Inventory Items",
+          "method": "POST",
+          "path": "/warehouse/physical-inventory/documents/{{physical_inventory_document_id}}/generate-items",
+          "permission": "warehouse_ops.physical_inventory.count",
+          "demo_body": null,
+          "expected": [
+            "201 Created",
+            "Generates count items from current book stock"
+          ]
+        },
+        {
+          "name": "List Physical Inventory Items",
+          "method": "GET",
+          "path": "/warehouse/physical-inventory/documents/{{physical_inventory_document_id}}/items",
+          "permission": "warehouse_ops.physical_inventory.view",
+          "demo_query": null,
+          "save_from_response": {
+            "physical_inventory_item_id": "response[0].id"
+          },
+          "expected": [
+            "200 OK",
+            "Returns PI items in OPEN, COUNTED, or VERIFIED status"
+          ]
+        },
+        {
+          "name": "Count Physical Inventory Item",
+          "method": "POST",
+          "path": "/warehouse/physical-inventory/items/{{physical_inventory_item_id}}/count",
+          "permission": "warehouse_ops.physical_inventory.count",
+          "demo_body": {
+            "counted_qty": 9,
+            "remarks": "Counted during API demo"
+          },
+          "expected": [
+            "200 OK",
+            "Updates the PI item to COUNTED"
+          ]
+        },
+        {
+          "name": "Verify Physical Inventory Item",
+          "method": "POST",
+          "path": "/warehouse/physical-inventory/items/{{physical_inventory_item_id}}/verify",
+          "permission": "warehouse_ops.physical_inventory.verify",
+          "demo_body": {
+            "remarks": "Verified during API demo"
+          },
+          "expected": [
+            "200 OK",
+            "Updates the PI item to VERIFIED"
+          ],
+          "notes": [
+            "Use supervisor, plant manager, or auditor credentials for this endpoint."
+          ]
+        }
+      ]
+    }
+  ],
+  "recommended_test_sequence": [
+    {
+      "step": 1,
+      "action": "POST /login",
+      "why": "Get access_token and refresh_token for all remaining calls."
+    },
+    {
+      "step": 2,
+      "action": "GET /warehouse/goods-receipts/form-options",
+      "why": "Get plant_id and warehouse_id for later create APIs."
+    },
+    {
+      "step": 3,
+      "action": "GET /warehouse/goods-receipts",
+      "why": "Get an existing goods_receipt_document_id for read-only and label flows."
+    },
+    {
+      "step": 4,
+      "action": "GET /warehouse/labels/pending-print",
+      "why": "Get pending_document_id and pending_item_id."
+    },
+    {
+      "step": 5,
+      "action": "POST /warehouse/labels/print",
+      "why": "Create a new active label for a pending GR item."
+    },
+    {
+      "step": 6,
+      "action": "POST /warehouse/labels/reprint",
+      "why": "Test same-code reprint or replacement-code reprint policy."
+    },
+    {
+      "step": 7,
+      "action": "POST /warehouse/labels/cancel",
+      "why": "Mark the old label as CANCELLED and block it from scan validation."
+    },
+    {
+      "step": 8,
+      "action": "GET /warehouse/tasks?task_type=PUTAWAY",
+      "why": "Get a putaway_task_id for scan and confirm testing."
+    },
+    {
+      "step": 9,
+      "action": "POST /warehouse/tasks/{{putaway_task_id}}/scan",
+      "why": "Validate bin or QR scans against the task."
+    },
+    {
+      "step": 10,
+      "action": "POST /warehouse/putaway/tasks/{{putaway_task_id}}/confirm",
+      "why": "Complete the putaway movement."
+    },
+    {
+      "step": 11,
+      "action": "GET /warehouse/issues/orders and POST /warehouse/issues/{{document_id}}/tasks",
+      "why": "Create pick tasks for issue documents."
+    },
+    {
+      "step": 12,
+      "action": "POST /warehouse/tasks/{{issue_task_id}}/confirm-pick",
+      "why": "Complete issue picking."
+    },
+    {
+      "step": 13,
+      "action": "POST /warehouse/transfers/bin-to-bin and confirm",
+      "why": "Test same-warehouse internal movement."
+    },
+    {
+      "step": 14,
+      "action": "POST /warehouse/transfers/plant-to-plant and confirm",
+      "why": "Test cross-plant movement."
+    },
+    {
+      "step": 15,
+      "action": "POST /warehouse/physical-inventory/documents, generate-items, count, verify",
+      "why": "Test the end-to-end physical-inventory flow."
+    }
+  ]
+}
