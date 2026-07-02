@@ -277,7 +277,7 @@ def create_goods_receipt(
         )
         purchase_order_receipts.append((row.po_item_id, material.id, row.quantity))
 
-    if purchase_order_receipts:
+    if purchase_order_receipts and payload.po_reference_no:
         PurchaseOrderService(service._db).apply_goods_receipt(
             po_number=payload.po_reference_no,
             items=purchase_order_receipts,

@@ -50,7 +50,7 @@ export function WorkspacePhysicalSection({
         <article className="desktop-panel">
           <div className="panel-head">
             <div>
-              <h3>Physical Inventory Documents</h3>
+              <h3>Inventory Count Documents</h3>
               <p className="muted-copy">Desktop selection board for count sessions and verification readiness.</p>
             </div>
             <button
@@ -95,9 +95,9 @@ export function WorkspacePhysicalSection({
 
             <aside className="detail-drawer">
               <div className="drawer-hero">
-                <span>Physical Inventory Document</span>
+                <span>Inventory Count Document</span>
                 <strong>{selectedPhysicalDoc?.pi_no ?? "Select a PI document"}</strong>
-                <p>Open a document to review count progress and load its physical inventory items.</p>
+                <p>Open a document to review count progress and load its inventory count items.</p>
               </div>
 
               {selectedPhysicalDoc ? (
@@ -122,7 +122,7 @@ export function WorkspacePhysicalSection({
                   </div>
                 </div>
               ) : (
-                <p className="muted-copy">Select a physical inventory document from the table to open the drawer.</p>
+                <p className="muted-copy">Select an inventory count document from the table to open the drawer.</p>
               )}
             </aside>
           </div>
@@ -178,7 +178,7 @@ export function WorkspacePhysicalSection({
 
             <aside className="detail-drawer">
               <div className="drawer-hero">
-                <span>Physical Inventory Item</span>
+                <span>Inventory Count Item</span>
                 <strong>{selectedPhysicalItem?.material_code ?? "Select an inventory item"}</strong>
                 <p>Capture counted quantity and verification remarks for the selected stock line.</p>
               </div>
@@ -236,13 +236,13 @@ export function WorkspacePhysicalSection({
                   </div>
                   {!canCountPhysical ? (
                     <div className="inline-note">
-                      This user can view PI items but does not have `warehouse_ops.physical_inventory.count`
+                      This user can view inventory count items but does not have `warehouse_ops.physical_inventory.count`
                       permission.
                     </div>
                   ) : null}
                   {!canVerifyPhysical ? (
                     <div className="inline-note">
-                      This user can count PI items but does not have `warehouse_ops.physical_inventory.verify`
+                      This user can count inventory items but does not have `warehouse_ops.physical_inventory.verify`
                       permission.
                     </div>
                   ) : null}

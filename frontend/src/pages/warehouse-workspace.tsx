@@ -164,7 +164,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "goods-receipts": {
     groupKey: "inbound",
     title: "Goods Received List",
-    description: "Review GR documents posted against PO with movement type 101 before label print and PutAway.",
+    description: "Review movement type 101 GR documents before label print and PutAway.",
   },
   "label-print": {
     groupKey: "inbound",
@@ -233,13 +233,13 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "physical-documents": {
     groupKey: "physical",
-    title: "Physical Inventory Documents",
-    description: "Open physical inventory sessions and review count readiness across warehouses.",
+    title: "Inventory Count Documents",
+    description: "Open inventory count sessions and review count readiness across warehouses.",
   },
   "physical-counts": {
     groupKey: "physical",
     title: "Count and Verify",
-    description: "Count stock, review variances, and verify physical inventory items from the desktop drawer.",
+    description: "Count stock, review variances, and verify inventory count items from the desktop drawer.",
   },
 };
 
@@ -1525,14 +1525,6 @@ function CameraQrModal({
       return;
     }
 
-    if (!goodsReceiptForm.po_reference_no.trim()) {
-      setFlash({
-        type: "error",
-        text: "PO / reference number is required.",
-      });
-      return;
-    }
-
     if (!goodsReceiptForm.items.some((item) => item.material_code.trim() && item.quantity.trim())) {
       setFlash({
         type: "error",
@@ -1548,7 +1540,7 @@ function CameraQrModal({
       plant_code: goodsReceiptForm.plant_code,
       warehouse_code: goodsReceiptForm.warehouse_code,
       supplier_code: goodsReceiptForm.supplier_code,
-      po_reference_no: goodsReceiptForm.po_reference_no.trim(),
+      po_reference_no: goodsReceiptForm.po_reference_no.trim() || null,
       remarks: goodsReceiptForm.remarks.trim() || null,
       items: goodsReceiptForm.items
         .filter((item) => item.material_code.trim() && item.quantity.trim())
@@ -1737,7 +1729,7 @@ function CameraQrModal({
     }
 
     const docs = await api.get<PhysicalInventoryDocumentPublic[]>(
-      "/warehouse/physical-inventory/documents?limit=100",
+      "/warehouse/inventory-count/documents?limit=100",
       { auth: true },
     );
 
@@ -1747,7 +1739,7 @@ function CameraQrModal({
 
     if (nextDoc) {
       const items = await api.get<PhysicalInventoryItemPublic[]>(
-        `/warehouse/physical-inventory/documents/${nextDoc.id}/items`,
+        `/warehouse/inventory-count/documents/${nextDoc.id}/items`,
         { auth: true },
       );
       setPhysicalItems(items);
@@ -2713,7 +2705,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     try {
       const items = await api.get<PhysicalInventoryItemPublic[]>(
-        `/warehouse/physical-inventory/documents/${document.id}/items`,
+        `/warehouse/inventory-count/documents/${document.id}/items`,
         { auth: true },
       );
       setSelectedPhysicalDoc(document);
@@ -2723,7 +2715,7 @@ function handleBinTransferBinScan(scannedValue: string) {
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderError(caught, "Unable to load physical inventory items."),
+        text: renderError(caught, "Unable to load inventory count items."),
       });
     } finally {
       setWorking(null);
@@ -2740,17 +2732,17 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     try {
       const items = await api.post<PhysicalInventoryItemPublic[]>(
-        `/warehouse/physical-inventory/documents/${selectedPhysicalDoc.id}/generate-items`,
+        `/warehouse/inventory-count/documents/${selectedPhysicalDoc.id}/generate-items`,
         undefined,
         { auth: true },
       );
       setPhysicalItems(items);
       setSelectedPhysicalItem(items[0] ?? null);
-      setFlash({ type: "success", text: "Physical inventory items generated." });
+      setFlash({ type: "success", text: "Inventory count items generated." });
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderError(caught, "Unable to generate physical inventory items."),
+        text: renderError(caught, "Unable to generate inventory count items."),
       });
     } finally {
       setWorking(null);
@@ -2767,7 +2759,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     try {
       await api.post(
-        `/warehouse/physical-inventory/items/${selectedPhysicalItem.id}/count`,
+        `/warehouse/inventory-count/items/${selectedPhysicalItem.id}/count`,
         {
           counted_qty: Number(countedQty),
           remarks: countRemarks.trim() || null,
@@ -2798,7 +2790,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     try {
       await api.post(
-        `/warehouse/physical-inventory/items/${selectedPhysicalItem.id}/verify`,
+        `/warehouse/inventory-count/items/${selectedPhysicalItem.id}/verify`,
         {
           remarks: verifyRemarks.trim() || null,
         },
@@ -2938,7 +2930,7 @@ function handleBinTransferBinScan(scannedValue: string) {
           {
             key: "goods-receipts",
             label: "Goods Received List",
-            hint: "Goods received against PO",
+            hint: "Goods received entries",
             pageKey: "goods-receipts",
             visible: canViewLabels,
             badge: goodsReceipts.length,
@@ -3091,14 +3083,14 @@ function handleBinTransferBinScan(scannedValue: string) {
       },
       {
         key: "physical",
-        label: "Physical Inventory",
+        label: "Inventory Count",
         hint: "Count and verify stock differences",
         visible: canViewPhysical,
         badge: physicalDocs.length,
         items: [
           {
             key: "physical-documents",
-            label: "Physical Inventory Documents",
+            label: "Inventory Count Documents",
             hint: "Count sessions",
             pageKey: "physical-documents",
             visible: canViewPhysical,
@@ -3587,7 +3579,8 @@ function handleBinTransferBinScan(scannedValue: string) {
 
                 <div className="goods-receipt-create-body">
                   <div className="inline-note">
-                    Material code can be an existing material or a new one. If the code is new, fill material name and base UOM in that line.
+                    Material code can be an existing material or a new one. PO is optional. If the code is new, fill
+                    material name and base UOM in that line.
                   </div>
 
                   <div className="form-grid goods-receipt-create-grid">
@@ -3608,7 +3601,7 @@ function handleBinTransferBinScan(scannedValue: string) {
                       />
                     </label>
                     <label>
-                      <span>Document date / PO date</span>
+                      <span>Document date</span>
                       <input
                         type="date"
                         value={goodsReceiptForm.document_date}
@@ -3658,7 +3651,7 @@ function handleBinTransferBinScan(scannedValue: string) {
                       </select>
                     </label>
                     <label>
-                      <span>PO master</span>
+                      <span>Load from PO (optional)</span>
                       <select
                         value={goodsReceiptForm.purchase_order_id}
                         onChange={(event) => {
@@ -3669,7 +3662,7 @@ function handleBinTransferBinScan(scannedValue: string) {
                           }
                         }}
                       >
-                        <option value="">Select PO master</option>
+                        <option value="">Select PO to autofill</option>
                         {goodsReceiptPurchaseOrders.map((purchaseOrder) => (
                           <option key={purchaseOrder.id} value={purchaseOrder.id}>
                             {purchaseOrder.po_number} - {purchaseOrder.supplier_name}
@@ -3678,11 +3671,11 @@ function handleBinTransferBinScan(scannedValue: string) {
                       </select>
                     </label>
                     <label>
-                      <span>PO / reference no.</span>
+                      <span>Reference no. (optional)</span>
                       <input
                         value={goodsReceiptForm.po_reference_no}
                         onChange={(event) => updateGoodsReceiptForm("po_reference_no", event.target.value)}
-                        placeholder="PO-WMSD-0001"
+                        placeholder="Optional PO or external reference"
                       />
                     </label>
                     <label className="full-span">

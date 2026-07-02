@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -50,6 +50,8 @@ from modules.warehouse.schema import (
     GoodsReceiptFormSupplierPublic,
     GoodsReceiptFormWarehousePublic,
     InventoryQuantPublic,
+    MaterialCreateRequest,
+    MaterialPublic,
     MatchedEntityPublic,
     PendingLabelItemPublic,
     PlantTransferConfirmRequest,
@@ -306,6 +308,75 @@ class WarehouseOpsService:
         if material is None:
             raise NotFoundError("Material", normalized_code)
         return material
+
+    def list_materials(
+        self,
+        *,
+        search: str | None = None,
+        limit: int = 200,
+    ) -> list[MaterialPublic]:
+        stmt = select(Material).where(Material.is_active.is_(True))
+        if search is not None and search.strip():
+            pattern = f"%{search.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    Material.material_code.ilike(pattern),
+                    Material.material_name.ilike(pattern),
+                    Material.material_description.ilike(pattern),
+                )
+            )
+        materials = self._db.scalars(
+            stmt.order_by(Material.material_code.asc()).limit(limit)
+        ).all()
+        return [self._serialize_material(material) for material in materials]
+
+    def create_material(self, payload: MaterialCreateRequest) -> MaterialPublic:
+        return self.create_materials([payload])[0]
+
+    def create_materials(self, payloads: list[MaterialCreateRequest]) -> list[MaterialPublic]:
+        if not payloads:
+            raise ValueError("At least one material is required.")
+
+        material_codes = [payload.material_code for payload in payloads]
+        seen_codes: set[str] = set()
+        duplicate_codes: set[str] = set()
+        for code in material_codes:
+            if code in seen_codes:
+                duplicate_codes.add(code)
+            else:
+                seen_codes.add(code)
+        if duplicate_codes:
+            raise ConflictError(
+                f"Material codes already repeated in request: {', '.join(sorted(duplicate_codes))}."
+            )
+
+        existing_materials = self._db.scalars(
+            select(Material).where(Material.material_code.in_(material_codes))
+        ).all()
+        if existing_materials:
+            existing_codes = sorted(material.material_code for material in existing_materials)
+            raise ConflictError(
+                f"Materials already exist: {', '.join(existing_codes)}."
+            )
+
+        materials = [
+            Material(
+                material_code=payload.material_code,
+                material_name=payload.material_name,
+                material_description=payload.material_description,
+                base_uom=payload.base_uom,
+                material_group=payload.material_group,
+                is_batch_managed=payload.is_batch_managed,
+                is_serial_managed=payload.is_serial_managed,
+                is_active=True,
+            )
+            for payload in payloads
+        ]
+        self._db.add_all(materials)
+        self._db.commit()
+        for material in materials:
+            self._db.refresh(material)
+        return [self._serialize_material(material) for material in materials]
 
     def _get_movement_type_by_code(self, movement_code: str) -> MovementType:
         normalized_code = normalize_code(movement_code)
@@ -1083,11 +1154,11 @@ class WarehouseOpsService:
             supplier_name=supplier.supplier_name,
         )
 
-    def _serialize_goods_receipt_form_material(
+    def _serialize_material(
         self,
         material: Material,
-    ) -> GoodsReceiptFormMaterialPublic:
-        return GoodsReceiptFormMaterialPublic(
+    ) -> MaterialPublic:
+        return MaterialPublic(
             id=material.id,
             material_code=material.material_code,
             material_name=material.material_name,
@@ -1097,6 +1168,12 @@ class WarehouseOpsService:
             is_batch_managed=material.is_batch_managed,
             is_serial_managed=material.is_serial_managed,
         )
+
+    def _serialize_goods_receipt_form_material(
+        self,
+        material: Material,
+    ) -> GoodsReceiptFormMaterialPublic:
+        return GoodsReceiptFormMaterialPublic(**self._serialize_material(material).model_dump())
 
     def _serialize_goods_receipt_form_bin(self, bin_: Bin) -> GoodsReceiptFormBinPublic:
         storage_type = bin_.storage_type

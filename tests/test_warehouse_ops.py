@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from db.base import Base
+from modules.errors import ConflictError
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
@@ -25,6 +26,7 @@ from modules.warehouse.model import (
     WarehouseDocumentItem,
 )
 from modules.warehouse.schema import (
+    MaterialCreateRequest,
     PhysicalInventoryDocumentCreateRequest,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
@@ -168,6 +170,97 @@ def _movement_type(
     db.commit()
     db.refresh(row)
     return row
+
+
+def test_create_material_creates_standalone_material(db: Session) -> None:
+    svc = WarehouseOpsService(db)
+
+    created = svc.create_material(
+        MaterialCreateRequest(
+            material_code="mat-standalone-01",
+            material_name="Standalone Material",
+            material_description="Created through material API",
+            base_uom="ea",
+            material_group="raw",
+            is_batch_managed=True,
+            is_serial_managed=False,
+        )
+    )
+
+    assert created.material_code == "MAT-STANDALONE-01"
+    assert created.material_name == "Standalone Material"
+    assert created.base_uom == "EA"
+    assert created.material_group == "RAW"
+    assert created.is_batch_managed is True
+    assert created.is_serial_managed is False
+
+    stored = db.scalar(select(Material).where(Material.material_code == "MAT-STANDALONE-01"))
+    assert stored is not None
+    assert stored.material_name == "Standalone Material"
+
+
+def test_create_material_rejects_duplicate_code(db: Session) -> None:
+    _material(db, code="MAT-DUP-01")
+    svc = WarehouseOpsService(db)
+
+    with pytest.raises(ConflictError, match="MAT-DUP-01"):
+        svc.create_material(
+            MaterialCreateRequest(
+                material_code="mat-dup-01",
+                material_name="Duplicate Material",
+                base_uom="ea",
+            )
+        )
+
+
+def test_create_materials_creates_multiple_materials(db: Session) -> None:
+    svc = WarehouseOpsService(db)
+
+    created = svc.create_materials(
+        [
+            MaterialCreateRequest(
+                material_code="mat-bulk-01",
+                material_name="Bulk Material One",
+                material_description="Created in batch",
+                base_uom="ea",
+                material_group="raw",
+                is_batch_managed=False,
+                is_serial_managed=False,
+            ),
+            MaterialCreateRequest(
+                material_code="mat-bulk-02",
+                material_name="Bulk Material Two",
+                material_description="Created in batch",
+                base_uom="ea",
+                material_group="raw",
+                is_batch_managed=True,
+                is_serial_managed=False,
+            ),
+        ]
+    )
+
+    assert [material.material_code for material in created] == ["MAT-BULK-01", "MAT-BULK-02"]
+    assert db.scalar(select(func.count()).select_from(Material)) == 2
+
+
+def test_create_materials_rejects_duplicate_codes_in_request(db: Session) -> None:
+    svc = WarehouseOpsService(db)
+
+    with pytest.raises(ConflictError, match="MAT-BULK-DUP-01"):
+        svc.create_materials(
+            [
+                MaterialCreateRequest(
+                    material_code="mat-bulk-dup-01",
+                    material_name="Bulk Material One",
+                    base_uom="ea",
+                ),
+                MaterialCreateRequest(
+                    material_code="mat-bulk-dup-01",
+                    material_name="Bulk Material Duplicate",
+                    base_uom="ea",
+                ),
+            ]
+        )
 
 
 def test_issue_candidates_create_pick_tasks_and_confirm_pick(db: Session) -> None:

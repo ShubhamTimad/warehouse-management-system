@@ -139,7 +139,7 @@ export function WorkspaceInboundSection({
             <div>
               <h3>Goods Received List</h3>
               <p className="muted-copy">
-                Movement type `101` receipts posted against PO and ready for warehouse handling.
+                Movement type `101` receipts ready for warehouse handling, label print, and PutAway.
               </p>
             </div>
             <div className="panel-actions">

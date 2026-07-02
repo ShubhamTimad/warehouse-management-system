@@ -14,6 +14,52 @@ def _required_text(value: str, field_name: str) -> str:
     return normalized
 
 
+class MaterialPublic(BaseModel):
+    id: uuid.UUID
+    material_code: str
+    material_name: str
+    material_description: str | None = None
+    base_uom: str
+    material_group: str | None = None
+    is_batch_managed: bool
+    is_serial_managed: bool
+
+
+class MaterialCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    material_name: str = Field(min_length=1, max_length=255)
+    material_description: str | None = Field(default=None, max_length=2_000)
+    base_uom: str = Field(min_length=1, max_length=32)
+    material_group: str | None = Field(default=None, max_length=64)
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
+
+    @field_validator("material_code", "base_uom")
+    @classmethod
+    def normalize_required_code_fields(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("material_group")
+    @classmethod
+    def normalize_optional_material_group(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, "material_group").upper()
+
+    @field_validator("material_name")
+    @classmethod
+    def normalize_required_text_fields(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name)
+
+    @field_validator("material_description")
+    @classmethod
+    def normalize_optional_text_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
 class InventoryQuantPublic(BaseModel):
     id: uuid.UUID
     plant_id: int
@@ -239,7 +285,7 @@ class GoodsReceiptCreateRequest(BaseModel):
     plant_code: str = Field(min_length=1, max_length=64)
     warehouse_code: str = Field(min_length=1, max_length=64)
     supplier_code: str = Field(min_length=1, max_length=64)
-    po_reference_no: str = Field(min_length=1, max_length=64)
+    po_reference_no: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2_000)
     items: list[GoodsReceiptItemCreateRequest] = Field(min_length=1)
 
@@ -279,15 +325,8 @@ class GoodsReceiptFormSupplierPublic(BaseModel):
     supplier_name: str
 
 
-class GoodsReceiptFormMaterialPublic(BaseModel):
-    id: uuid.UUID
-    material_code: str
-    material_name: str
-    material_description: str | None = None
-    base_uom: str
-    material_group: str | None = None
-    is_batch_managed: bool
-    is_serial_managed: bool
+class GoodsReceiptFormMaterialPublic(MaterialPublic):
+    pass
 
 
 class GoodsReceiptFormBinPublic(BaseModel):

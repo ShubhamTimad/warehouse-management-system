@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+
+from core.auth import CurrentUser, get_current_user
+from core.permissions import require_permission
+from modules.errors import NotFoundError
+from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
+from modules.warehouse.schema import (
+    LabelBatchResponse,
+    LabelCancelRequest,
+    LabelPrintRequest,
+    LabelReprintRequest,
+    PendingLabelItemPublic,
+    WarehouseLabelPublic,
+)
+from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
+
+router = APIRouter(tags=["labels"])
+
+
+@router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
+def list_pending_print_items(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[PendingLabelItemPublic]:
+    return svc.list_pending_print_items(limit=limit)
+
+
+@router.get("/labels", response_model=list[WarehouseLabelPublic])
+def list_labels(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    label_no: str | None = Query(default=None),
+    document_no: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    su_no: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[WarehouseLabelPublic]:
+    return svc.list_labels(
+        label_no=label_no,
+        document_no=document_no,
+        material_code=material_code,
+        su_no=su_no,
+        limit=limit,
+    )
+
+
+@router.get("/labels/{label_no}", response_model=WarehouseLabelPublic)
+def get_label(
+    label_no: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> WarehouseLabelPublic:
+    try:
+        return svc.get_label_public(label_no)
+    except NotFoundError as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/labels/print", response_model=LabelBatchResponse, status_code=status.HTTP_201_CREATED)
+def print_labels(
+    payload: LabelPrintRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+) -> LabelBatchResponse:
+    try:
+        items = svc.print_labels(
+            document_id=payload.document_id,
+            item_ids=payload.item_ids,
+            copies=payload.copies,
+            printer_name=payload.printer_name,
+            actor_user_id=get_actor_user_id(current),
+            label_technology=payload.label_technology,
+        )
+        return LabelBatchResponse(items=items, total_printed=len(items))
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/labels/reprint", response_model=LabelBatchResponse)
+def reprint_label(
+    payload: LabelReprintRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.reprint"))],
+) -> LabelBatchResponse:
+    try:
+        items = svc.reprint_label(
+            label_no=payload.label_no,
+            reason=payload.reason,
+            copies=payload.copies,
+            actor_user_id=get_actor_user_id(current),
+            reprint_policy=payload.reprint_policy,
+        )
+        return LabelBatchResponse(items=items, total_printed=payload.copies)
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/labels/cancel", response_model=WarehouseLabelPublic)
+def cancel_label(
+    payload: LabelCancelRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.reprint"))],
+) -> WarehouseLabelPublic:
+    try:
+        return svc.cancel_label(
+            label_no=payload.label_no,
+            reason=payload.reason,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+

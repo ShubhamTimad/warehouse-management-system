@@ -458,6 +458,27 @@ export interface WarehouseDocumentItemPublic {
   updated_at: string;
 }
 
+export interface MaterialPublic {
+  id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+}
+
+export interface MaterialCreateRequest {
+  material_code: string;
+  material_name: string;
+  material_description?: string | null;
+  base_uom: string;
+  material_group?: string | null;
+  is_batch_managed?: boolean;
+  is_serial_managed?: boolean;
+}
+
 export interface GoodsReceiptItemCreateRequest {
   po_item_id?: string | null;
   material_code: string;
@@ -483,7 +504,7 @@ export interface GoodsReceiptCreateRequest {
   plant_code: string;
   warehouse_code: string;
   supplier_code: string;
-  po_reference_no: string;
+  po_reference_no?: string | null;
   remarks?: string | null;
   items: GoodsReceiptItemCreateRequest[];
 }
@@ -508,16 +529,7 @@ export interface GoodsReceiptFormSupplierPublic {
   supplier_name: string;
 }
 
-export interface GoodsReceiptFormMaterialPublic {
-  id: string;
-  material_code: string;
-  material_name: string;
-  material_description: string | null;
-  base_uom: string;
-  material_group: string | null;
-  is_batch_managed: boolean;
-  is_serial_managed: boolean;
-}
+export interface GoodsReceiptFormMaterialPublic extends MaterialPublic {}
 
 export interface GoodsReceiptFormBinPublic {
   id: string;

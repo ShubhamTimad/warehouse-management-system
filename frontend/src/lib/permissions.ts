@@ -78,8 +78,8 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
   },
   {
     key: "physical",
-    title: "Physical Inventory",
-    description: "Count, verify, and review stock differences during physical inventory execution.",
+    title: "Inventory Count",
+    description: "Count, verify, and review stock differences during inventory count execution.",
     status: "active",
     permissions: ["warehouse_ops.physical_inventory.view"],
   },

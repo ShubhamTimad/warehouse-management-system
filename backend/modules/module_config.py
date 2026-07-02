@@ -132,6 +132,11 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
                 "actions": ["view", "export"],
             },
             {
+                "key": "materials",
+                "title": "Materials",
+                "actions": ["view", "create", "update"],
+            },
+            {
                 "key": "storage_units",
                 "title": "Storage Units",
                 "actions": ["view"],
@@ -148,7 +153,7 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
             },
             {
                 "key": "physical_inventory",
-                "title": "Physical Inventory",
+                "title": "Inventory Count",
                 "actions": ["view", "count", "verify"],
             },
         ],
