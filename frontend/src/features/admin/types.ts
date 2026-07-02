@@ -66,17 +66,42 @@ export interface BinFormState {
   storage_type_id: string;
 }
 
+export interface PurchaseOrderItemFormState {
+  rowKey: string;
+  material_code: string;
+  material_name: string;
+  material_description: string;
+  base_uom: string;
+  material_group: string;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+  quantity: string;
+  uom: string;
+  item_text: string;
+}
+
+export interface PurchaseOrderFormState {
+  po_number: string;
+  po_date: string;
+  plant_id: string;
+  warehouse_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  remarks: string;
+  items: PurchaseOrderItemFormState[];
+}
+
 export const ADMIN_TABS: AdminTabMeta[] = [
-  { key: "overview", title: "Overview", subtitle: "Operational summary and access map" },
+  { key: "overview", title: "Overview", subtitle: "Operational Summary and Access Map" },
   {
     key: "masters",
     title: "Master Setup",
-    subtitle: "Create plants, warehouses, storage locations, storage types and bins",
+    subtitle: "Create Plants, Warehouses, Storage Locations, Storage Types, and Bins",
   },
-  { key: "users", title: "Users", subtitle: "Create and maintain web users" },
-  { key: "roles", title: "Roles", subtitle: "Bundle permissions and plant scope" },
-  { key: "permissions", title: "Permissions", subtitle: "Review the RBAC catalog" },
-  { key: "settings", title: "Settings", subtitle: "Authentication and security controls" },
+  { key: "users", title: "Users", subtitle: "Create and Maintain Web Users" },
+  { key: "roles", title: "Roles", subtitle: "Bundle Permissions and Plant Scope" },
+  { key: "permissions", title: "Permissions", subtitle: "Review the RBAC Catalog" },
+  { key: "settings", title: "Settings", subtitle: "Authentication and Security Controls" },
 ];
 
 export const EMPTY_USER_FORM: UserFormState = {
@@ -136,3 +161,36 @@ export const EMPTY_BIN_FORM: BinFormState = {
   storage_location_id: "",
   storage_type_id: "",
 };
+
+export function createPurchaseOrderItemFormState(rowKey: string): PurchaseOrderItemFormState {
+  return {
+    rowKey,
+    material_code: "",
+    material_name: "",
+    material_description: "",
+    base_uom: "",
+    material_group: "",
+    is_batch_managed: false,
+    is_serial_managed: false,
+    quantity: "",
+    uom: "EA",
+    item_text: "",
+  };
+}
+
+function todayInputValue(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function createPurchaseOrderFormState(): PurchaseOrderFormState {
+  return {
+    po_number: "",
+    po_date: todayInputValue(),
+    plant_id: "",
+    warehouse_id: "",
+    supplier_code: "",
+    supplier_name: "",
+    remarks: "",
+    items: [createPurchaseOrderItemFormState(`po-line-${Date.now()}`)],
+  };
+}

@@ -10,10 +10,10 @@ export function UnauthorizedPage() {
         <div className="brand-lockup">
           <span className="brand-chip">Access</span>
           <div>
-            <h2>No application permissions assigned</h2>
+            <h2>No Application Permissions Assigned</h2>
             <p>
               Your account authenticated successfully, but it does not currently have access to the
-              admin portal or the warehouse workspace.
+              Admin Portal or the Warehouse Workspace.
             </p>
           </div>
         </div>
@@ -25,10 +25,10 @@ export function UnauthorizedPage() {
 
         <div className="action-row">
           <Link className="secondary-button" to="/login">
-            Choose sign-in
+            Choose Sign-In
           </Link>
           <button type="button" className="ghost-button" onClick={() => auth.logout()}>
-            Sign out
+            Sign Out
           </button>
         </div>
       </section>

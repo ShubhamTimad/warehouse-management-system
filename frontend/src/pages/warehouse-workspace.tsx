@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/auth-context";
 import { ApiError, api } from "../lib/api";
 import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "../lib/permissions";
+import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
+import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
+import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
+import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
+import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
+import { WorkspaceStockSection } from "./workspace/workspace-stock-section";
+import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section";
 import type {
   BinTransferConfirmRequest,
   BinTransferCreateRequest,
@@ -22,6 +29,21 @@ import type {
   WarehouseLabelPublic,
   WarehouseTaskPublic,
 } from "../types/api";
+
+interface CameraScanner {
+  start(
+    cameraConfig: { facingMode: string },
+    config: {
+      fps: number;
+      qrbox: { width: number; height: number };
+      aspectRatio: number;
+    },
+    onSuccess: (decodedText: string) => void | Promise<void>,
+    onError: (errorMessage: string, error: unknown) => void,
+  ): Promise<unknown>;
+  stop(): Promise<unknown>;
+  clear(): void | Promise<unknown>;
+}
 
 const WORKSPACE_PAGE_KEYS = [
   "overview",
@@ -74,6 +96,7 @@ interface WorkspacePageMeta {
 
 interface GoodsReceiptLineDraft {
   rowKey: string;
+  po_item_id: string;
   material_code: string;
   material_name: string;
   material_description: string;
@@ -91,6 +114,7 @@ interface GoodsReceiptLineDraft {
 }
 
 interface GoodsReceiptFormState {
+  purchase_order_id: string;
   document_no: string;
   posting_date: string;
   document_date: string;
@@ -154,13 +178,13 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   putaway: {
     groupKey: "inbound",
-    title: "PutAway",
+    title: "Putaway",
     description: "Move received goods from the receiving area to the proper warehouse storage bin.",
   },
   "stock-view": {
     groupKey: "stock",
-    title: "Stock Available in Bin",
-    description: "Review stock that becomes available in the bin after PutAway confirmation.",
+    title: "Bin Stock",
+    description: "Review stock that becomes available in the bin after putaway confirmation.",
   },
   "empty-bins": {
     groupKey: "stock",
@@ -169,12 +193,12 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "bin-transfer": {
     groupKey: "transfer",
-    title: "Bin to Bin Transfer",
+    title: "Bin-to-Bin Transfer",
     description: "Search stock by material, select source stock, and move quantity from one warehouse bin to another.",
   },
   "plant-transfer": {
     groupKey: "transfer",
-    title: "Plant to Plant Transfer",
+    title: "Plant-to-Plant Transfer",
     description: "Search stock by material, select destination plant bin, and move quantity across plants.",
   },
   "storage-location-transfer": {
@@ -184,7 +208,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "issue-documents": {
     groupKey: "issue",
-    title: "Issue Against Reservation / Order",
+    title: "Issue Documents",
     description: "Review warehouse demand documents and create issue tasks from reservations or order demand.",
   },
   "issue-execution": {
@@ -214,7 +238,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "physical-counts": {
     groupKey: "physical",
-    title: "Physical Count & Verify",
+    title: "Count and Verify",
     description: "Count stock, review variances, and verify physical inventory items from the desktop drawer.",
   },
 };
@@ -321,6 +345,50 @@ function LabelQrPreview({ value }: { value: string }) {
   );
 }
 
+function parseQuantityValue(value: string | null | undefined): number {
+  if (!value) {
+    return 0;
+  }
+
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function getTaskRemainingQuantity(task: WarehouseTaskPublic | null): number {
+  if (!task) {
+    return 0;
+  }
+
+  return Math.max(0, parseQuantityValue(task.planned_qty) - parseQuantityValue(task.confirmed_qty));
+}
+
+function getSuggestedPutawayConfirmQty(task: WarehouseTaskPublic | null): string {
+  if (!task) {
+    return "";
+  }
+
+  if (task.is_serial_managed) {
+    const availableSerialScans = Math.max(0, task.valid_serial_scan_count - parseQuantityValue(task.confirmed_qty));
+    return availableSerialScans > 0 ? String(availableSerialScans) : "";
+  }
+
+  const remaining = getTaskRemainingQuantity(task);
+  return remaining > 0 ? String(remaining) : "";
+}
+
+function buildNextSerialQrPayload(task: WarehouseTaskPublic | null): string | null {
+  if (!task?.is_serial_managed || !task.material_qr_payload || !task.required_scan_count) {
+    return null;
+  }
+
+  const nextSequence = task.valid_serial_scan_count + 1;
+  if (nextSequence > task.required_scan_count) {
+    return null;
+  }
+
+  return `${task.material_qr_payload}|SER|${String(nextSequence).padStart(4, "0")}`;
+}
+
 function renderError(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
     return caught.message;
@@ -391,6 +459,7 @@ function todayInputValue(): string {
 function createGoodsReceiptLine(rowKey: string): GoodsReceiptLineDraft {
   return {
     rowKey,
+    po_item_id: "",
     material_code: "",
     material_name: "",
     material_description: "",
@@ -411,6 +480,7 @@ function createGoodsReceiptLine(rowKey: string): GoodsReceiptLineDraft {
 function createGoodsReceiptFormState(): GoodsReceiptFormState {
   const today = todayInputValue();
   return {
+    purchase_order_id: "",
     document_no: "",
     posting_date: today,
     document_date: today,
@@ -470,11 +540,18 @@ export function WarehouseWorkspacePage() {
   const [taskPriority, setTaskPriority] = useState("MEDIUM");
   const [taskDueAt, setTaskDueAt] = useState("");
   const [putawayConfirmQty, setPutawayConfirmQty] = useState("");
-  const [putawayStorageUnitId, setPutawayStorageUnitId] = useState("");
+  const [putawayMaterialScanInput, setPutawayMaterialScanInput] = useState("");
   const [putawayDestinationBinId, setPutawayDestinationBinId] = useState("");
   const [putawayDestinationBinCode, setPutawayDestinationBinCode] = useState("");
   const [putawayDestinationBinInput, setPutawayDestinationBinInput] = useState("");
   const [putawayFeedback, setPutawayFeedback] = useState<FlashState>(null);
+  type CameraScanTarget =
+  | "putaway-material"
+  | "putaway-bin"
+  | "bin-transfer-material"
+  | "bin-transfer-bin";
+
+const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null>(null);
   const [issueConfirmQty, setIssueConfirmQty] = useState("");
   const [issueStorageUnitId, setIssueStorageUnitId] = useState("");
 
@@ -574,6 +651,37 @@ export function WarehouseWorkspacePage() {
     [emptyBins, putawayDestinationBinCode, putawayDestinationBinId],
   );
 
+  const putawayRemainingQty = useMemo(
+    () => getTaskRemainingQuantity(activePutawayTask),
+    [activePutawayTask],
+  );
+
+  const putawayMaterialQrPayload = useMemo(
+    () => activePutawayTask?.material_qr_payload ?? null,
+    [activePutawayTask],
+  );
+
+  const putawayNextSerialQrPayload = useMemo(
+    () => buildNextSerialQrPayload(activePutawayTask),
+    [activePutawayTask],
+  );
+
+  const putawayMaterialScanProgress = useMemo(() => {
+    if (!activePutawayTask) {
+      return { current: 0, required: 0 };
+    }
+
+    return activePutawayTask.is_serial_managed
+      ? {
+          current: activePutawayTask.valid_serial_scan_count,
+          required: activePutawayTask.required_scan_count ?? 0,
+        }
+      : {
+          current: Math.min(activePutawayTask.valid_material_scan_count, 1),
+          required: activePutawayTask.required_scan_count ?? 1,
+        };
+  }, [activePutawayTask]);
+
   const selectedBinTransferQuant = useMemo(
     () => inventoryQuants.find((quant) => quant.id === selectedBinTransferQuantId) ?? null,
     [inventoryQuants, selectedBinTransferQuantId],
@@ -587,6 +695,7 @@ export function WarehouseWorkspacePage() {
   const goodsReceiptPlants = goodsReceiptFormOptions?.plants ?? [];
   const goodsReceiptSuppliers = goodsReceiptFormOptions?.suppliers ?? [];
   const goodsReceiptMaterials = goodsReceiptFormOptions?.materials ?? [];
+  const goodsReceiptPurchaseOrders = goodsReceiptFormOptions?.purchase_orders ?? [];
   const goodsReceiptWarehouses = useMemo(
     () =>
       (goodsReceiptFormOptions?.warehouses ?? []).filter(
@@ -608,6 +717,10 @@ export function WarehouseWorkspacePage() {
   const goodsReceiptMaterialMap = useMemo(
     () => new Map(goodsReceiptMaterials.map((material) => [material.material_code, material])),
     [goodsReceiptMaterials],
+  );
+  const goodsReceiptPurchaseOrderMap = useMemo(
+    () => new Map(goodsReceiptPurchaseOrders.map((purchaseOrder) => [purchaseOrder.id, purchaseOrder])),
+    [goodsReceiptPurchaseOrders],
   );
 
   const transferSourceCandidates = useMemo(() => {
@@ -883,7 +996,7 @@ export function WarehouseWorkspacePage() {
   useEffect(() => {
     if (!activePutawayTask) {
       setPutawayConfirmQty("");
-      setPutawayStorageUnitId("");
+      setPutawayMaterialScanInput("");
       setPutawayDestinationBinId("");
       setPutawayDestinationBinCode("");
       setPutawayDestinationBinInput("");
@@ -891,15 +1004,22 @@ export function WarehouseWorkspacePage() {
       return;
     }
 
-    setPutawayConfirmQty(
-      activePutawayTask.confirmed_qty !== "0" ? activePutawayTask.confirmed_qty : activePutawayTask.planned_qty,
-    );
-    setPutawayStorageUnitId(activePutawayTask.storage_unit_id ?? "");
+    setPutawayMaterialScanInput("");
     setPutawayDestinationBinId(activePutawayTask.to_bin_id ?? "");
     setPutawayDestinationBinCode(activePutawayTask.to_bin_code ?? "");
     setPutawayDestinationBinInput(activePutawayTask.to_bin_code ?? "");
     setPutawayFeedback(null);
-  }, [activePutawayTask]);
+  }, [activePutawayTask?.id]);
+
+  useEffect(() => {
+    setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
+  }, [
+    activePutawayTask?.id,
+    activePutawayTask?.planned_qty,
+    activePutawayTask?.confirmed_qty,
+    activePutawayTask?.valid_material_scan_count,
+    activePutawayTask?.valid_serial_scan_count,
+  ]);
 
   useEffect(() => {
     if (!activeIssueTask) {
@@ -1048,9 +1168,227 @@ export function WarehouseWorkspacePage() {
     setIsGoodsReceiptCreateOpen(false);
     setGoodsReceiptForm(createGoodsReceiptFormState());
   }
+  interface ParsedWarehouseQr {
+  raw: string;
+  documentNo?: string;
+  materialCode?: string;
+  quantity?: string;
+  uom?: string;
+  batchCode?: string;
+  suNo?: string;
+}
 
+function parseWarehouseQr(value: string): ParsedWarehouseQr {
+  const raw = value.trim();
+  const parts = raw.split("|").map((part) => part.trim());
+
+  // Your label QR format:
+  // documentNo|materialCode|quantity|uom|batchCode|suNo
+  if (parts.length >= 2) {
+    return {
+      raw,
+      documentNo: parts[0] || undefined,
+      materialCode: parts[1]?.toUpperCase() || undefined,
+      quantity: parts[2] || undefined,
+      uom: parts[3]?.toUpperCase() || undefined,
+      batchCode: parts[4]?.toUpperCase() || undefined,
+      suNo: parts[5]?.toUpperCase() || undefined,
+    };
+  }
+
+  return {
+    raw,
+    materialCode: raw.toUpperCase(),
+    suNo: raw.toUpperCase(),
+    batchCode: raw.toUpperCase(),
+  };
+}
+  function getDefaultGoodsReceiptBin(plantCode: string, warehouseCode: string): string {
+    return (
+      (goodsReceiptFormOptions?.bins ?? []).find(
+        (bin) => bin.plant_code === plantCode && bin.warehouse_code === warehouseCode,
+      )?.bin_code ?? ""
+    );
+  }
+
+  function applyPurchaseOrderToGoodsReceiptForm(purchaseOrderId: string) {
+    const purchaseOrder = goodsReceiptPurchaseOrderMap.get(purchaseOrderId);
+    if (!purchaseOrder) {
+      return;
+    }
+
+    const defaultBin = getDefaultGoodsReceiptBin(
+      purchaseOrder.plant_code ?? "",
+      purchaseOrder.warehouse_code ?? "",
+    );
+    const openItems = purchaseOrder.items.filter(
+      (item) => !item.open_quantity || Number.parseFloat(item.open_quantity) > 0,
+    );
+
+    setGoodsReceiptForm((current) => ({
+      ...current,
+      purchase_order_id: purchaseOrder.id,
+      document_date: purchaseOrder.po_date,
+      plant_code: purchaseOrder.plant_code ?? current.plant_code,
+      warehouse_code: purchaseOrder.warehouse_code ?? current.warehouse_code,
+      supplier_code: purchaseOrder.supplier_code,
+      po_reference_no: purchaseOrder.po_number,
+      remarks: purchaseOrder.remarks ?? current.remarks,
+      items: openItems.length
+        ? openItems.map((item, index) => ({
+            rowKey: `po-${purchaseOrder.id}-${item.id}-${index + 1}`,
+            po_item_id: item.id,
+            material_code: item.material_code,
+            material_name: item.material_name,
+            material_description: item.material_description ?? "",
+            base_uom: item.base_uom,
+            material_group: item.material_group ?? "",
+            is_batch_managed: item.is_batch_managed,
+            is_serial_managed: item.is_serial_managed,
+            batch_code: "",
+            su_no: "",
+            from_bin_code: defaultBin,
+            quantity: item.open_quantity && Number.parseFloat(item.open_quantity) > 0 ? item.open_quantity : item.quantity,
+            uom: item.uom,
+            movement_code: "WMSD-101",
+            item_text: item.item_text ?? "",
+          }))
+        : current.items,
+    }));
+  }
+function CameraQrModal({
+  title,
+  onResult,
+  onClose,
+}: {
+  title: string;
+  onResult: (value: string) => void;
+  onClose: () => void;
+}) {
+  const readerId = `camera-reader-${useId().replace(/:/g, "-")}`;
+  const scannerRef = useRef<CameraScanner | null>(null);
+  const resolvedRef = useRef(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isDisposed = false;
+
+    const startScanner = async () => {
+      setCameraError(null);
+
+      try {
+        const { Html5Qrcode } = await import("html5-qrcode");
+        if (isDisposed) {
+          return;
+        }
+
+        const scanner = new Html5Qrcode(readerId, {
+          verbose: false,
+        }) as CameraScanner;
+        scannerRef.current = scanner;
+
+        await scanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: { width: 260, height: 260 },
+            aspectRatio: 1,
+          },
+          async (decodedText) => {
+            if (resolvedRef.current) {
+              return;
+            }
+            resolvedRef.current = true;
+
+            try {
+              await scanner.stop();
+            } catch {
+              // Ignore stop errors during rapid unmount / rescan transitions.
+            }
+
+            try {
+              await scanner.clear();
+            } catch {
+              // Ignore clear errors after a successful decode.
+            }
+
+            if (!isDisposed) {
+              onResult(decodedText);
+            }
+          },
+          () => {},
+        );
+      } catch (caught) {
+        if (!isDisposed) {
+          setCameraError(
+            renderError(
+              caught,
+              "Unable to open the camera. Allow camera permission and use this page on localhost or HTTPS.",
+            ),
+          );
+        }
+      }
+    };
+
+    void startScanner();
+
+    return () => {
+      isDisposed = true;
+      resolvedRef.current = true;
+
+      const activeScanner = scannerRef.current;
+      scannerRef.current = null;
+      if (!activeScanner) {
+        return;
+      }
+
+      void activeScanner
+        .stop()
+        .catch(() => {})
+        .then(() => {
+          try {
+            activeScanner.clear();
+          } catch {
+            // Ignore clear errors while unmounting the modal.
+          }
+        });
+    };
+  }, [onResult, readerId]);
+
+  return (
+    <div className="camera-modal-backdrop">
+      <div className="camera-modal">
+        <div className="camera-modal-head">
+          <h3>{title}</h3>
+          <button type="button" className="ghost-button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <div id={readerId} />
+
+        {cameraError ? (
+          <div className="form-error">{cameraError}</div>
+        ) : (
+          <p className="muted-copy">Keep the QR label inside the camera box. The camera starts automatically.</p>
+        )}
+      </div>
+    </div>
+  );
+}
   function updateGoodsReceiptForm<K extends keyof GoodsReceiptFormState>(key: K, value: GoodsReceiptFormState[K]) {
     setGoodsReceiptForm((current) => {
+      if (key === "purchase_order_id") {
+        const nextPurchaseOrderId = String(value);
+        if (!nextPurchaseOrderId) {
+          return {
+            ...current,
+            purchase_order_id: "",
+          };
+        }
+        return current;
+      }
+
       if (key === "plant_code") {
         const nextPlantCode = String(value);
         const nextWarehouse =
@@ -1058,10 +1396,12 @@ export function WarehouseWorkspacePage() {
             ?.warehouse_code ?? "";
         return {
           ...current,
+          purchase_order_id: "",
           plant_code: nextPlantCode,
           warehouse_code: nextWarehouse,
           items: current.items.map((item) => ({
             ...item,
+            po_item_id: "",
             from_bin_code: "",
           })),
         };
@@ -1070,10 +1410,24 @@ export function WarehouseWorkspacePage() {
       if (key === "warehouse_code") {
         return {
           ...current,
+          purchase_order_id: "",
           warehouse_code: String(value),
           items: current.items.map((item) => ({
             ...item,
+            po_item_id: "",
             from_bin_code: "",
+          })),
+        };
+      }
+
+      if (key === "po_reference_no" || key === "supplier_code") {
+        return {
+          ...current,
+          purchase_order_id: "",
+          [key]: value,
+          items: current.items.map((item) => ({
+            ...item,
+            po_item_id: "",
           })),
         };
       }
@@ -1104,6 +1458,7 @@ export function WarehouseWorkspacePage() {
 
         if (field === "material_code") {
           const normalizedCode = String(value).toUpperCase();
+          nextItem.po_item_id = "";
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
@@ -1198,6 +1553,7 @@ export function WarehouseWorkspacePage() {
       items: goodsReceiptForm.items
         .filter((item) => item.material_code.trim() && item.quantity.trim())
         .map((item) => ({
+        po_item_id: item.po_item_id || null,
         material_code: item.material_code.trim().toUpperCase(),
         material_name: item.material_name.trim() || null,
         material_description: item.material_description.trim() || null,
@@ -1335,6 +1691,8 @@ export function WarehouseWorkspacePage() {
     if (!hasAnyPermission(permissions, ["warehouse_ops.tasks.view"])) {
       return;
     }
+
+    await api.post<WarehouseTaskPublic[]>("/warehouse/putaway/tasks/sync?limit=500", {}, { auth: true });
 
     const [orderDocs, reservationDocs, taskRows] = await Promise.all([
       api.get<WarehouseDocumentPublic[]>("/warehouse/issues/orders?limit=100", { auth: true }),
@@ -1497,11 +1855,163 @@ export function WarehouseWorkspacePage() {
     }
   }
 
+function handleBinTransferMaterialScan(scannedValue: string) {
+  const parsed = parseWarehouseQr(scannedValue);
+  const normalizedRaw = parsed.raw.toUpperCase();
+
+  const matchedLabel = labels.find(
+    (label) => label.label_no.toUpperCase() === normalizedRaw,
+  );
+
+  const materialCode = matchedLabel?.material_code ?? parsed.materialCode;
+  const batchCode = matchedLabel?.batch_code ?? parsed.batchCode;
+  const suNo = matchedLabel?.su_no ?? parsed.suNo;
+  const scannedQty = matchedLabel?.quantity ?? parsed.quantity;
+
+  const matchingQuants = inventoryQuants.filter((quant) => {
+    if (Number.parseFloat(quant.available_qty) <= 0) {
+      return false;
+    }
+
+    const materialMatches =
+      materialCode &&
+      quant.material_code.toUpperCase() === materialCode.toUpperCase();
+
+    const suMatches =
+      suNo &&
+      quant.su_no &&
+      quant.su_no.toUpperCase() === suNo.toUpperCase();
+
+    const batchMatches =
+      batchCode &&
+      quant.batch_code &&
+      quant.batch_code.toUpperCase() === batchCode.toUpperCase();
+
+    const rawMatches =
+      quant.material_code.toUpperCase() === normalizedRaw ||
+      quant.su_no?.toUpperCase() === normalizedRaw ||
+      quant.batch_code?.toUpperCase() === normalizedRaw;
+
+    if (!materialMatches && !suMatches && !batchMatches && !rawMatches) {
+      return false;
+    }
+
+    if (materialCode && quant.material_code.toUpperCase() !== materialCode.toUpperCase()) {
+      return false;
+    }
+
+    if (suNo && quant.su_no?.toUpperCase() !== suNo.toUpperCase()) {
+      return false;
+    }
+
+    if (batchCode && quant.batch_code?.toUpperCase() !== batchCode.toUpperCase()) {
+      return false;
+    }
+
+    return true;
+  });
+
+  if (!matchingQuants.length) {
+    setBinTransferMaterialQuery(materialCode ?? normalizedRaw);
+    setBinTransferFeedback({
+      type: "error",
+      text: "No available stock found for this scanned material / label / SU.",
+    });
+    return;
+  }
+
+  if (matchingQuants.length > 1) {
+    setBinTransferMaterialQuery(materialCode ?? normalizedRaw);
+    setBinTransferFeedback({
+      type: "error",
+      text: "Multiple stock positions found. Select the exact source stock card.",
+    });
+    return;
+  }
+
+  const selectedQuant = matchingQuants[0];
+  selectBinTransferSource(selectedQuant);
+
+  const availableQty = Number.parseFloat(selectedQuant.available_qty);
+  const parsedScanQty = scannedQty ? Number.parseFloat(scannedQty) : availableQty;
+
+  setBinTransferQuantity(
+    Number.isFinite(parsedScanQty) && parsedScanQty > 0
+      ? String(Math.min(parsedScanQty, availableQty))
+      : selectedQuant.available_qty,
+  );
+
+  setBinTransferFeedback({
+    type: "success",
+    text: `${selectedQuant.material_code} scanned from source bin ${selectedQuant.bin_code ?? "-"}. Now scan destination bin.`,
+  });
+}
+
+function handleBinTransferBinScan(scannedValue: string) {
+  if (!selectedBinTransferQuant) {
+    setBinTransferFeedback({
+      type: "error",
+      text: "Scan/select material first, then scan destination bin.",
+    });
+    return;
+  }
+
+  const normalizedBinCode = scannedValue.trim().toUpperCase();
+
+  if (!normalizedBinCode) {
+    setBinTransferFeedback({
+      type: "error",
+      text: "Destination bin code is required.",
+    });
+    return;
+  }
+
+  if (normalizedBinCode === selectedBinTransferQuant.bin_code?.toUpperCase()) {
+    setBinTransferFeedback({
+      type: "error",
+      text: "Source bin and destination bin cannot be the same.",
+    });
+    return;
+  }
+
+  const knownDestinationBin = knownTransferBins.get(normalizedBinCode) ?? null;
+
+  if (
+    knownDestinationBin &&
+    selectedBinTransferQuant.plant_code &&
+    knownDestinationBin.plant_code !== selectedBinTransferQuant.plant_code
+  ) {
+    setBinTransferFeedback({
+      type: "error",
+      text: "Bin-to-bin transfer must remain within the same plant.",
+    });
+    return;
+  }
+
+  if (
+    knownDestinationBin &&
+    selectedBinTransferQuant.warehouse_code &&
+    knownDestinationBin.warehouse_code !== selectedBinTransferQuant.warehouse_code
+  ) {
+    setBinTransferFeedback({
+      type: "error",
+      text: "Bin-to-bin transfer must remain within the same warehouse.",
+    });
+    return;
+  }
+
+  setBinTransferToBinCode(normalizedBinCode);
+  setBinTransferFeedback({
+    type: "success",
+    text: `Destination bin ${normalizedBinCode} scanned. Now click Transfer.`,
+  });
+}
+
   async function handleSubmitBinTransfer() {
     if (!selectedBinTransferQuant) {
       setBinTransferFeedback({
         type: "error",
-        text: "Select a source stock position before creating the transfer.",
+        text: "Scan or select a source material before creating the transfer.",
       });
       return;
     }
@@ -1510,11 +2020,20 @@ export function WarehouseWorkspacePage() {
     const normalizedFromBin = binTransferFromBinCode.trim().toUpperCase();
     const normalizedToBin = binTransferToBinCode.trim().toUpperCase();
     const parsedQuantity = Number.parseFloat(normalizedQuantity);
+    const availableQuantity = Number.parseFloat(selectedBinTransferQuant.available_qty);
 
     if (!normalizedQuantity || Number.isNaN(parsedQuantity) || parsedQuantity <= 0) {
       setBinTransferFeedback({
         type: "error",
         text: "Enter a valid transfer quantity greater than zero.",
+      });
+      return;
+    }
+
+    if (Number.isFinite(availableQuantity) && parsedQuantity > availableQuantity) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Transfer quantity cannot be greater than available quantity.",
       });
       return;
     }
@@ -1530,7 +2049,7 @@ export function WarehouseWorkspacePage() {
     if (!normalizedToBin) {
       setBinTransferFeedback({
         type: "error",
-        text: "Destination bin is required.",
+        text: "Destination bin is required. Scan or enter the destination bin code.",
       });
       return;
     }
@@ -1586,8 +2105,7 @@ export function WarehouseWorkspacePage() {
             to_bin_code: normalizedToBin,
             batch_code: selectedBinTransferQuant.batch_code ?? undefined,
             su_no: selectedBinTransferQuant.su_no ?? undefined,
-            item_text:
-              `Transfer ${selectedBinTransferQuant.material_code} from ${normalizedFromBin} to ${normalizedToBin}`,
+            item_text: `Transfer ${selectedBinTransferQuant.material_code} from ${normalizedFromBin} to ${normalizedToBin}`,
           },
         ],
       };
@@ -1599,7 +2117,9 @@ export function WarehouseWorkspacePage() {
       );
 
       const confirmPayload: BinTransferConfirmRequest = {
-        remarks: binTransferRemarks.trim() || `Transfer posted from ${normalizedFromBin} to ${normalizedToBin}`,
+        remarks:
+          binTransferRemarks.trim() ||
+          `Bin transfer posted from ${normalizedFromBin} to ${normalizedToBin}`,
       };
 
       const confirmed = await api.post<WarehouseDocumentPublic>(
@@ -1619,7 +2139,10 @@ export function WarehouseWorkspacePage() {
 
       setSelectedBinTransfer(confirmed);
       setSelectedBinTransferItems(items);
+      setSelectedBinTransferQuantId("");
+      setBinTransferMaterialQuery("");
       setBinTransferQuantity("");
+      setBinTransferFromBinCode("");
       setBinTransferToBinCode("");
       setBinTransferReferenceNo("");
       setBinTransferRemarks("");
@@ -1818,40 +2341,105 @@ export function WarehouseWorkspacePage() {
     setPutawayFeedback(null);
   }
 
-  function selectPutawayBin(bin: EmptyBinPublic) {
+  function applyTaskUpdate(nextTask: WarehouseTaskPublic) {
+    setTasks((current) =>
+      current.map((task) => (task.id === nextTask.id ? nextTask : task)),
+    );
+    setSelectedTask((current) => (current?.id === nextTask.id ? nextTask : current));
+  }
+
+  function selectPutawayBin(bin: EmptyBinPublic, feedbackText?: string) {
     setPutawayDestinationBinId(bin.bin_id);
     setPutawayDestinationBinCode(bin.bin_code);
     setPutawayDestinationBinInput(bin.bin_code);
-    setPutawayFeedback({
-      type: "success",
-      text: `${bin.bin_code} selected for PutAway in ${bin.storage_type_name}.`,
-    });
+    if (feedbackText) {
+      setPutawayFeedback({
+        type: "success",
+        text: feedbackText,
+      });
+    }
   }
 
-  async function handleValidatePutawayBin() {
+  async function handleValidatePutawayMaterialScan(candidateValue?: string) {
     if (!activePutawayTask) {
       return;
     }
 
-    const normalizedCode = putawayDestinationBinInput.trim().toUpperCase();
+    const normalizedValue = (candidateValue ?? putawayMaterialScanInput).trim();
+    if (!normalizedValue) {
+      setPutawayFeedback({
+        type: "error",
+        text: activePutawayTask.is_serial_managed
+          ? "Scan or enter a serial QR value first."
+          : "Scan material QR from the physical label first.",
+      });
+      return;
+    }
+
+    if (!canScanTasks) {
+      setPutawayFeedback({
+        type: "error",
+        text: "This user does not have `warehouse_ops.tasks.scan` permission.",
+      });
+      return;
+    }
+
+    setWorking("scan-putaway-material");
+    setPutawayFeedback(null);
+
+    try {
+      const response = await api.post<WarehouseTaskScanResponse>(
+        `/warehouse/tasks/${activePutawayTask.id}/scan`,
+        {
+          scan_type: activePutawayTask.is_serial_managed ? "SERIAL_QR" : "MATERIAL_QR",
+          scan_value: normalizedValue,
+        },
+        { auth: true },
+      );
+
+      if (!response.valid) {
+        throw new Error(response.message || "The scanned material QR is not valid.");
+      }
+
+      applyTaskUpdate(response.task);
+      setPutawayMaterialScanInput("");
+      setPutawayFeedback({
+        type: "success",
+        text: response.task.is_serial_managed
+          ? `${response.message} Serial scans: ${response.task.valid_serial_scan_count}/${response.task.required_scan_count ?? 0}.`
+          : response.message,
+      });
+    } catch (caught) {
+      setPutawayFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to validate the material QR."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleValidatePutawayBin(candidateCode?: string) {
+    if (!activePutawayTask) {
+      return;
+    }
+
+    const normalizedCode = (candidateCode ?? putawayDestinationBinInput).trim().toUpperCase();
     if (!normalizedCode) {
       setPutawayFeedback({ type: "error", text: "Enter or scan a destination bin code first." });
       return;
     }
 
-    const suggestedMatch = availablePutawayBins.find((bin) => bin.bin_code === normalizedCode);
-    if (suggestedMatch) {
-      selectPutawayBin(suggestedMatch);
-      return;
-    }
-
     const knownBin = emptyBins.find((bin) => bin.bin_code === normalizedCode);
-    if (knownBin) {
-      selectPutawayBin(knownBin);
-      return;
-    }
-
     if (!canScanTasks) {
+      if (knownBin) {
+        selectPutawayBin(
+          knownBin,
+          `${knownBin.bin_code} selected for PutAway in ${knownBin.storage_type_name}.`,
+        );
+        return;
+      }
+
       setPutawayFeedback({
         type: "error",
         text: "This bin is not in the suggested list. Use a listed bin or enable task scan permission.",
@@ -1876,13 +2464,27 @@ export function WarehouseWorkspacePage() {
         throw new Error(response.message || "The scanned bin code is not valid.");
       }
 
-      setPutawayDestinationBinId(response.matched_entity.id);
-      setPutawayDestinationBinCode(response.matched_entity.code ?? normalizedCode);
-      setPutawayDestinationBinInput(response.matched_entity.code ?? normalizedCode);
-      setPutawayFeedback({
-        type: "success",
-        text: `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
-      });
+      applyTaskUpdate(response.task);
+      const matchedBin =
+        emptyBins.find((bin) => bin.bin_id === response.matched_entity?.id) ??
+        emptyBins.find((bin) => bin.bin_code === (response.matched_entity?.code ?? normalizedCode)) ??
+        knownBin ??
+        null;
+
+      if (matchedBin) {
+        selectPutawayBin(
+          matchedBin,
+          `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
+        );
+      } else {
+        setPutawayDestinationBinId(response.matched_entity.id);
+        setPutawayDestinationBinCode(response.matched_entity.code ?? normalizedCode);
+        setPutawayDestinationBinInput(response.matched_entity.code ?? normalizedCode);
+        setPutawayFeedback({
+          type: "success",
+          text: `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
+        });
+      }
     } catch (caught) {
       setPutawayFeedback({
         type: "error",
@@ -1937,8 +2539,11 @@ export function WarehouseWorkspacePage() {
         },
         { auth: true },
       );
-      setFlash({ type: "success", text: "Labels queued for printing." });
-      await loadLabelData();
+      setFlash({
+        type: "success",
+        text: "Labels queued for printing. PutAway remains available for this GR line.",
+      });
+      await Promise.all([loadLabelData(), loadTaskData()]);
       return true;
     } catch (caught) {
       setFlash({
@@ -2027,11 +2632,20 @@ export function WarehouseWorkspacePage() {
       return;
     }
 
+    const normalizedQty = Number(putawayConfirmQty);
     setWorking("confirm-putaway");
     setFlash(null);
     setPutawayFeedback(null);
 
     try {
+      if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
+        throw new Error(
+          activePutawayTask.is_serial_managed
+            ? "Scan one or more serial QR codes before confirming PutAway."
+            : "Enter a valid PutAway quantity.",
+        );
+      }
+
       if (!putawayDestinationBinId) {
         throw new Error("Select or scan the destination bin before confirming PutAway.");
       }
@@ -2040,14 +2654,14 @@ export function WarehouseWorkspacePage() {
         `/warehouse/putaway/tasks/${activePutawayTask.id}/confirm`,
         {
           destination_bin_id: putawayDestinationBinId,
-          storage_unit_id: putawayStorageUnitId.trim() || null,
-          confirmed_qty: Number(putawayConfirmQty),
+          storage_unit_id: activePutawayTask.storage_unit_id,
+          confirmed_qty: normalizedQty,
         },
         { auth: true },
       );
 
       setFlash({ type: "success", text: "PutAway confirmed." });
-      await loadTaskData();
+      await Promise.all([loadTaskData(), loadInventoryData()]);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -2204,6 +2818,13 @@ export function WarehouseWorkspacePage() {
     }
   }
 
+  function handleSelectPhysicalItem(item: PhysicalInventoryItemPublic) {
+    setSelectedPhysicalItem(item);
+    setCountedQty(item.counted_qty ?? item.book_qty);
+    setCountRemarks(item.remarks ?? "");
+    setVerifyRemarks(item.remarks ?? "");
+  }
+
   const printTarget = useMemo<LabelPrintTarget | null>(() => {
     const previewMoment = labelPreviewStamp ?? new Date().toISOString();
 
@@ -2219,7 +2840,7 @@ export function WarehouseWorkspacePage() {
         ?? "-";
       const supplierCode = selectedGoodsReceipt?.supplier_code ?? readMetaText(selectedGoodsReceipt?.meta_json, "supplier_code") ?? "-";
       const supplierName = selectedGoodsReceipt?.supplier_name ?? readMetaText(selectedGoodsReceipt?.meta_json, "supplier_name") ?? "-";
-      const grDateRaw = selectedGoodsReceipt?.posting_date ?? selectedGoodsReceipt?.document_date ?? null;
+      const grDateRaw = selectedGoodsReceipt?.document_date ?? selectedGoodsReceipt?.posting_date ?? null;
       const quantity = selectedGoodsReceiptItem.open_quantity ?? selectedGoodsReceiptItem.quantity;
 
       return {
@@ -2257,7 +2878,7 @@ export function WarehouseWorkspacePage() {
       const requestedBy = readMetaText(document?.meta_json, "requested_by") ?? auth.user?.full_name ?? "-";
       const supplierCode = document?.supplier_code ?? readMetaText(document?.meta_json, "supplier_code") ?? "-";
       const supplierName = document?.supplier_name ?? readMetaText(document?.meta_json, "supplier_name") ?? "-";
-      const grDateRaw = document?.posting_date ?? document?.document_date ?? null;
+      const grDateRaw = document?.document_date ?? document?.posting_date ?? null;
       const quantity = selectedPrintItem.open_quantity ?? selectedPrintItem.quantity;
 
       return {
@@ -2332,7 +2953,7 @@ export function WarehouseWorkspacePage() {
           },
           {
             key: "reprint",
-            label: "Reprint",
+            label: "Label Reprint",
             hint: "Lost or damaged label",
             pageKey: "reprint",
             visible: canReprintLabels,
@@ -2340,7 +2961,7 @@ export function WarehouseWorkspacePage() {
           },
           {
             key: "putaway",
-            label: "PutAway",
+            label: "Putaway",
             hint: canConfirmTasks
               ? (canScanTasks ? "Scan / confirm destination bin" : "Confirm destination bin")
               : "View open tasks",
@@ -2352,14 +2973,14 @@ export function WarehouseWorkspacePage() {
       },
       {
         key: "stock",
-        label: "Stock Available in Bin",
+        label: "Bin Stock",
         hint: "Warehouse stock and empty bins",
         visible: canViewInventory,
         badge: inventoryQuants.length,
         items: [
           {
             key: "stock-view",
-            label: "Stock in Bin",
+            label: "Bin Stock",
             hint: "Available quantities",
             pageKey: "stock-view",
             visible: canViewInventory,
@@ -2384,7 +3005,7 @@ export function WarehouseWorkspacePage() {
         items: [
           {
             key: "bin-transfer",
-            label: "Bin to Bin Transfer",
+            label: "Bin-to-Bin Transfer",
             hint: "Internal bin movement",
             pageKey: "bin-transfer",
             visible: canViewTasks,
@@ -2392,7 +3013,7 @@ export function WarehouseWorkspacePage() {
           },
           {
             key: "plant-transfer",
-            label: "Plant to Plant Transfer",
+            label: "Plant-to-Plant Transfer",
             hint: "Cross-plant transfer",
             pageKey: "plant-transfer",
             visible: canViewTasks,
@@ -2417,7 +3038,7 @@ export function WarehouseWorkspacePage() {
         items: [
           {
             key: "issue-documents",
-            label: "Issue Against Reservation / Order",
+            label: "Issue Documents",
             hint: canConfirmTasks ? "Create tasks" : "View demand documents",
             pageKey: "issue-documents",
             visible: canViewTasks,
@@ -2477,7 +3098,7 @@ export function WarehouseWorkspacePage() {
         items: [
           {
             key: "physical-documents",
-            label: "PI Documents",
+            label: "Physical Inventory Documents",
             hint: "Count sessions",
             pageKey: "physical-documents",
             visible: canViewPhysical,
@@ -2485,7 +3106,7 @@ export function WarehouseWorkspacePage() {
           },
           {
             key: "physical-counts",
-            label: "Count & Verify",
+            label: "Count and Verify",
             hint: canVerifyPhysical ? "Count and verify items" : "Counting view",
             pageKey: "physical-counts",
             visible: canViewPhysical,
@@ -2540,11 +3161,6 @@ export function WarehouseWorkspacePage() {
   const activeGroupLabel = menuGroups.find((group) => group.key === activeTab)?.label ?? "Overview";
   const pageHeading = activePage === "overview" ? "Dashboard" : activePageMeta.title;
   const stockMaterialCount = new Set(inventoryQuants.map((quant) => quant.material_code)).size;
-  const visiblePageCount = menuGroups.reduce(
-    (total, group) => total + (group.key === "overview" ? 1 : group.items.length),
-    0,
-  );
-
   useEffect(() => {
     if (requestedPage === activePage) {
       return;
@@ -2632,7 +3248,6 @@ export function WarehouseWorkspacePage() {
                   >
                     <div className="workspace-menu-button-content">
                       <span>{group.label}</span>
-                      {group.badge !== undefined ? <strong>{group.badge}</strong> : null}
                       <small>{group.hint}</small>
                     </div>
                     {group.items.length ? (
@@ -2650,7 +3265,6 @@ export function WarehouseWorkspacePage() {
                           onClick={() => openWorkspacePage(item.pageKey)}
                         >
                           <span>{item.label}</span>
-                          {item.badge !== undefined ? <strong>{item.badge}</strong> : null}
                           <small>{item.hint}</small>
                         </button>
                       ))}
@@ -2688,7 +3302,6 @@ export function WarehouseWorkspacePage() {
               <h1>{pageHeading}</h1>
             </div>
             <div className="workspace-page-bar-meta">
-              <span className="workspace-page-chip">{visiblePageCount} visible pages</span>
               <span className="workspace-page-user">{auth.user?.full_name ?? "Warehouse user"}</span>
             </div>
           </header>
@@ -2707,2264 +3320,233 @@ export function WarehouseWorkspacePage() {
 
           <section className="workspace-stage">
         {activePage === "overview" ? (
-          <div className="desktop-stack">
-            {/* <article className="desktop-panel">
-              <div className="panel-head">
-                <h5>Warehouse dashboard</h5>
-                <span className="table-caption">Role-based access summary</span>
-              </div>
-              <div className="desktop-grid desktop-grid--triple">
-                <div className="support-card">
-                  <span>Visible pages</span>
-                  <strong>{visiblePageCount}</strong>
-                  <p>Sidebar pages available to this signed-in warehouse user.</p>
-                </div>
-                <div className="support-card">
-                  <span>Label actions</span>
-                  <strong>{canViewLabels ? (canPrintLabels ? "Enabled" : "View only") : "Hidden"}</strong>
-                  <p>Goods receipt and label pages are shown only when label permissions exist.</p>
-                </div>
-                <div className="support-card">
-                  <span>Task execution</span>
-                  <strong>{canConfirmTasks ? "Enabled" : canViewTasks ? "View only" : "Hidden"}</strong>
-                  <p>PutAway and issue confirmation are controlled by task permissions.</p>
-                </div>
-              </div>
-            </article> */}
-
-            <div className="desktop-grid desktop-grid--wide">
-              {/* <article className="desktop-panel">
-                <div className="panel-head">
-                  <h3>Live queue snapshot</h3>
-                  <span className="table-caption">What needs attention now</span>
-                </div>
-                <div className="desktop-grid desktop-grid--triple">
-                  <div className="support-card">
-                    <span>Inbound queue</span>
-                    <strong>{pendingPrintItems.length}</strong>
-                    <p>GR lines waiting for label print or warehouse confirmation.</p>
-                  </div>
-                  <div className="support-card">
-                    <span>Execution queue</span>
-                    <strong>{tasks.length}</strong>
-                    <p>Warehouse tasks currently active across PutAway and issue work.</p>
-                  </div>
-                  <div className="support-card">
-                    <span>Inventory queue</span>
-                    <strong>{physicalDocs.length}</strong>
-                    <p>Physical inventory documents available for count and verification.</p>
-                  </div>
-                </div>
-              </article> */}
-
-              {/* <article className="desktop-panel">
-                <div className="panel-head">
-                  <h3>Operational areas</h3>
-                  <span className="table-caption">Desktop web modules</span>
-                </div>
-                <div className="desktop-grid desktop-grid--triple">
-                  {availableModules.map((module) => (
-                    <button
-                      key={module.key}
-                      type="button"
-                      className="module-tile module-tile--desktop"
-                      onClick={() => openWorkspacePage(pageForGroup(module.key))}
-                    >
-                      <span>{module.status === "active" ? "Available" : "Planned / read-only"}</span>
-                      <strong>{module.title}</strong>
-                      <p>{module.description}</p>
-                    </button>
-                  ))}
-                </div>
-              </article> */}
-            </div>
-
-            <div className="desktop-grid desktop-grid--wide">
-              <article className="desktop-panel">
-                <div className="stock-overview-head">
-                  <h3>Bin availability</h3>
-                  <div className="stock-overview-switches">
-                    <button
-                      type="button"
-                      className="ghost-button stock-switch-button"
-                      onClick={() => openWorkspacePage("stock-view")}
-                      disabled={!canViewInventory}
-                    >
-                      Open stock view
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button stock-switch-button"
-                      onClick={() => openWorkspacePage("empty-bins")}
-                      disabled={!canViewInventory}
-                    >
-                      Open empty bins
-                    </button>
-                  </div>
-                </div>
-
-                {canViewInventory ? (
-                  <>
-                    <div className="stock-metric-list">
-                      <div className="support-card support-card--metric stock-metric-card">
-                        <div className="stock-metric-copy">
-                          <span>Empty bins available</span>
-                          <small>Ready to receive</small>
-                        </div>
-                        <strong>{emptyBins.length}</strong>
-                      </div>
-                      <div className="support-card support-card--metric stock-metric-card">
-                        <div className="stock-metric-copy">
-                          <span>Bins in use</span>
-                          <small>Occupied stock bins</small>
-                        </div>
-                        <strong>{occupiedBinCount}</strong>
-                      </div>
-                      <div className="support-card support-card--metric stock-metric-card">
-                        <div className="stock-metric-copy">
-                          <span>Total known bins</span>
-                          <small>Empty + occupied</small>
-                        </div>
-                        <strong>{totalKnownBinCount}</strong>
-                      </div>
-                      <div className="support-card support-card--metric stock-metric-card">
-                        <div className="stock-metric-copy">
-                          <span>Warehouses covered</span>
-                          <small>Visible warehouse locations</small>
-                        </div>
-                        <strong>{warehouseCoverageCount}</strong>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="inline-note">
-                    Inventory visibility is hidden for this role. Enable `warehouse_ops.inventory.view` to show empty bins, occupied bins, and stock coverage on the dashboard.
-                  </div>
-                )}
-              </article>
-
-              <aside className="desktop-stack">
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Empty-bin preview</h3>
-                    <span className="table-caption">{emptyBins.length} available bins</span>
-                  </div>
-                  {canViewInventory ? (
-                    <div className="data-table compact-table">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Bin</th>
-                            <th>Storage Type</th>
-                            <th>Warehouse</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {emptyBins.length ? (
-                            emptyBins.slice(0, 6).map((bin) => (
-                              <tr key={bin.bin_id}>
-                                <td>
-                                  <strong>{bin.bin_code}</strong>
-                                  <div>{bin.bin_name}</div>
-                                </td>
-                                <td>{bin.storage_type_code}</td>
-                                <td>{bin.warehouse_code}</td>
-                              </tr>
-                            ))
-                          ) : (
-                            <tr>
-                              <td colSpan={3}>No empty bins are currently visible.</td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Inventory visibility is hidden for this role.</p>
-                  )}
-                </article>
-
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Bins currently in use</h3>
-                    <span className="table-caption">{occupiedBinCount} stocked bins</span>
-                  </div>
-                  {canViewInventory ? (
-                    <div className="data-table compact-table">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Bin</th>
-                            <th>Warehouse</th>
-                            <th>Materials</th>
-                            <th>Positions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {occupiedBinSummaries.length ? (
-                            occupiedBinSummaries.slice(0, 6).map((bin) => (
-                              <tr key={bin.key}>
-                                <td>
-                                  <strong>{bin.binCode}</strong>
-                                  <div>{bin.storageTypeCode}</div>
-                                </td>
-                                <td>{bin.warehouseCode}</td>
-                                <td>{bin.materialCount}</td>
-                                <td>{bin.stockPositions}</td>
-                              </tr>
-                            ))
-                          ) : (
-                            <tr>
-                              <td colSpan={4}>No occupied bins are currently visible.</td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Inventory visibility is hidden for this role.</p>
-                  )}
-                </article>
-              </aside>
-            </div>
-          </div>
+          <WorkspaceOverviewSection
+            canViewInventory={canViewInventory}
+            emptyBins={emptyBins}
+            occupiedBinCount={occupiedBinCount}
+            occupiedBinSummaries={occupiedBinSummaries}
+            pendingPrintItemsCount={pendingPrintItems.length}
+            putawayTasksCount={putawayTasks.length}
+          />
         ) : null}
 
         {activeTab === "inbound" ? (
-          <div className="desktop-stack">
-            {canViewLabels && activePage === "goods-receipts" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Goods Received List</h3>
-                    <p className="muted-copy">Movement type `101` receipts posted against PO and ready for warehouse handling.</p>
-                  </div>
-                  <div className="panel-actions">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void openGoodsReceiptCreateModal()}
-                      disabled={!canPrintLabels || working === "goods-receipt-form-options" || working === "goods-receipt-create"}
-                    >
-                      {working === "goods-receipt-form-options" ? "Loading..." : "Create GR"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void handleDownloadGoodsReceiptTemplate()}
-                      disabled={working === "goods-receipt-template"}
-                    >
-                      {working === "goods-receipt-template" ? "Preparing..." : "Download Excel template"}
-                    </button>
-                    <label className="file-picker">
-                      <span>{goodsReceiptImportFile?.name ?? "Choose GR Excel file"}</span>
-                      <input
-                        key={goodsReceiptImportInputKey}
-                        type="file"
-                        accept=".xlsx"
-                        onChange={(event) => setGoodsReceiptImportFile(event.target.files?.[0] ?? null)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void handleImportGoodsReceipts()}
-                      disabled={!canPrintLabels || !goodsReceiptImportFile || working === "goods-receipt-import"}
-                    >
-                      {working === "goods-receipt-import" ? "Importing..." : "Import GR Excel"}
-                    </button>
-                    <span className="table-caption">{goodsReceipts.length} GR documents</span>
-                  </div>
-                </div>
-
-                <div className="inline-note workspace-import-note">
-                  Plant, warehouse, supplier, and bin masters should already exist. Use `Create GR` for normal manual entry, or use the Excel import for bulk PO receipt rows. If a material code is new, fill material name and base UOM so the material can be created during GR creation.
-                </div>
-
-                {goodsReceiptImportResult ? (
-                  <div className="import-result-card">
-                    <div className="import-result-grid">
-                      <div>
-                        <span>Total rows</span>
-                        <strong>{goodsReceiptImportResult.summary.total_rows}</strong>
-                      </div>
-                      <div>
-                        <span>Imported</span>
-                        <strong>{goodsReceiptImportResult.summary.success_count}</strong>
-                      </div>
-                      <div>
-                        <span>Failed</span>
-                        <strong>{goodsReceiptImportResult.summary.failed_count}</strong>
-                      </div>
-                    </div>
-
-                    {goodsReceiptImportResult.errors.length > 0 ? (
-                      <div className="import-error-list">
-                        {goodsReceiptImportResult.errors.slice(0, 8).map((error, index) => (
-                          <div key={`${error.row}-${index}`} className="import-error-row">
-                            <strong>Row {error.row}</strong>
-                            <span>{error.message}</span>
-                          </div>
-                        ))}
-                        {goodsReceiptImportResult.errors.length > 8 ? (
-                          <p className="muted-copy">
-                            Showing first 8 validation errors out of {goodsReceiptImportResult.errors.length}.
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="desktop-split desktop-split--wide">
-                  <div className="data-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>GR No.</th>
-                          <th>PO / Reference</th>
-                          <th>Supplier</th>
-                          <th>Open items</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {goodsReceipts.map((document) => (
-                          <tr
-                            key={document.id}
-                            className={selectedGoodsReceipt?.id === document.id ? "selected-row" : ""}
-                            onClick={() => void handleOpenGoodsReceipt(document)}
-                          >
-                            <td>{document.document_no}</td>
-                            <td>{document.external_reference_no ?? "-"}</td>
-                            <td>{document.supplier_name ?? "-"}</td>
-                            <td>{document.open_item_count}</td>
-                            <td>
-                              <StatusBadge status={document.status} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <aside className="detail-drawer">
-                    <div className="drawer-hero">
-                      <span>Selected goods receipt</span>
-                      <strong>{selectedGoodsReceipt?.document_no ?? "Select a GR document"}</strong>
-                      <p>Review the PO reference and choose a line item for label print or warehouse follow-up.</p>
-                    </div>
-
-                    {selectedGoodsReceipt ? (
-                      <div className="detail-stack">
-                        <div className="kv-grid">
-                          <div>
-                            <span>PO reference</span>
-                            <strong>{selectedGoodsReceipt.external_reference_no ?? "-"}</strong>
-                          </div>
-                          <div>
-                            <span>Posting date</span>
-                            <strong>{formatDate(selectedGoodsReceipt.posting_date)}</strong>
-                          </div>
-                          <div>
-                            <span>Supplier</span>
-                            <strong>{selectedGoodsReceipt.supplier_name ?? "-"}</strong>
-                          </div>
-                          <div>
-                            <span>Warehouse</span>
-                            <strong>{selectedGoodsReceipt.warehouse_code ?? "-"}</strong>
-                          </div>
-                        </div>
-
-                        <div className="data-table compact-table">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Line</th>
-                                <th>Material</th>
-                                <th>Open Qty</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {goodsReceiptItems.map((item) => (
-                                <tr
-                                  key={item.id}
-                                  className={selectedGoodsReceiptItem?.id === item.id ? "selected-row" : ""}
-                                  onClick={() => setSelectedGoodsReceiptItem(item)}
-                                >
-                                  <td>{item.line_no}</td>
-                                  <td>
-                                    <strong>{item.material_code}</strong>
-                                    <div>{item.material_name}</div>
-                                  </td>
-                                  <td>
-                                    {item.open_quantity ?? item.quantity} {item.uom}
-                                  </td>
-                                  <td>
-                                    <StatusBadge status={item.status} />
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-
-                        <div className="action-row">
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => openWorkspacePage("label-print")}
-                            disabled={!selectedGoodsReceiptItem}
-                          >
-                            Open label print
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="muted-copy">Select a goods receipt to inspect the received PO items.</p>
-                    )}
-                  </aside>
-                </div>
-              </article>
-            ) : null}
-
-            {canViewLabels && activePage === "label-print" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                <div>
-                    <h3>Label Print</h3>
-                    <p className="muted-copy">Prepare label print from the selected goods receipt item.</p>
-                  </div>
-                  <span className="table-caption">Pending queue: {pendingPrintItems.length}</span>
-                </div>
-
-                <div className="desktop-split desktop-split--wide">
-                  <div className="data-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Line</th>
-                          <th>Material</th>
-                          <th>Batch / SU</th>
-                          <th>Open Qty</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {goodsReceiptItems.map((item) => (
-                          <tr
-                            key={item.id}
-                            className={selectedGoodsReceiptItem?.id === item.id ? "selected-row" : ""}
-                            onClick={() => setSelectedGoodsReceiptItem(item)}
-                          >
-                            <td>{item.line_no}</td>
-                            <td>
-                              <strong>{item.material_code}</strong>
-                              <div>{item.material_name}</div>
-                            </td>
-                            <td>{item.batch_code ?? item.su_no ?? "-"}</td>
-                            <td>
-                              {item.open_quantity ?? item.quantity} {item.uom}
-                            </td>
-                            <td>
-                              <StatusBadge status={item.status} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <aside className="detail-drawer">
-                    <div className="drawer-hero">
-                      <span>Label print</span>
-                      <strong>{printTarget?.documentNo ?? "Select a GR line"}</strong>
-                      <p>Open a receipt-style preview first, then print the label from the popup.</p>
-                    </div>
-
-                    {printTarget ? (
-                      <div className="detail-stack">
-                        <div className="kv-grid">
-                          <div>
-                            <span>Material</span>
-                            <strong>{printTarget.materialCode}</strong>
-                          </div>
-                          <div>
-                            <span>Open quantity</span>
-                            <strong>
-                              {printTarget.quantity} {printTarget.uom}
-                            </strong>
-                          </div>
-                          <div>
-                            <span>Batch</span>
-                            <strong>{printTarget.batchCode ?? "-"}</strong>
-                          </div>
-                          <div>
-                            <span>Storage unit</span>
-                            <strong>{printTarget.suNo ?? "-"}</strong>
-                          </div>
-                        </div>
-
-                        <div className="readonly-field">
-                          <span>Description</span>
-                          <strong>{printTarget.materialName}</strong>
-                        </div>
-
-                        <div className="inline-note">
-                          Preview opens in a popup receipt layout with QR code, GR details, supplier, PO reference, and final print action.
-                        </div>
-
-                        {!canPrintLabels ? (
-                          <div className="inline-note">This user can view the print queue but does not have `warehouse_ops.labels.print` permission.</div>
-                        ) : null}
-
-                        <div className="form-grid">
-                          <label>
-                            <span>Copies</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={100}
-                              value={printCopies}
-                              onChange={(event) => setPrintCopies(Number(event.target.value))}
-                            />
-                          </label>
-                          <label>
-                            <span>Printer name</span>
-                            <input
-                              value={printerName}
-                              onChange={(event) => setPrinterName(event.target.value)}
-                              placeholder="Optional printer mapping"
-                            />
-                          </label>
-                        </div>
-
-                        <div className="action-row">
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() => openLabelPreview()}
-                            disabled={working === "print-labels" || !canPrintLabels}
-                          >
-                            Open print preview
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="muted-copy">Select a GR line from the list to open the print drawer.</p>
-                    )}
-                  </aside>
-                </div>
-              </article>
-            ) : null}
-
-            <div className="desktop-stack">
-              {canReprintLabels && activePage === "reprint" ? (
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h3>Reprint</h3>
-                      <p className="muted-copy">Use only when the original label is missing, damaged, or incorrect.</p>
-                    </div>
-                    <span className="table-caption">Controlled reprint queue</span>
-                  </div>
-
-                  <div className="desktop-split">
-                    <div className="data-table compact-table">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Label</th>
-                            <th>Material</th>
-                            <th>Printed</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {labels.map((label) => (
-                            <tr
-                              key={label.id}
-                              className={selectedLabel?.id === label.id ? "selected-row" : ""}
-                              onClick={() => setSelectedLabel(label)}
-                            >
-                              <td>{label.label_no}</td>
-                              <td>
-                                <strong>{label.material_code}</strong>
-                                <div>{label.material_name}</div>
-                              </td>
-                              <td>{label.print_count}</td>
-                              <td>
-                                <StatusBadge status={label.status} />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <aside className="detail-drawer detail-drawer--compact">
-                      <div className="drawer-hero">
-                        <span>Reprint request</span>
-                        <strong>{selectedLabel?.label_no ?? "Select a label"}</strong>
-                        <p>Capture justification before sending a reprint batch.</p>
-                      </div>
-
-                      {selectedLabel ? (
-                        <div className="detail-stack">
-                          <div className="kv-grid">
-                            <div>
-                              <span>Document</span>
-                              <strong>{selectedLabel.document_no ?? "-"}</strong>
-                            </div>
-                            <div>
-                              <span>Last printed</span>
-                              <strong>{formatDate(selectedLabel.last_printed_at)}</strong>
-                            </div>
-                          </div>
-                          <div className="form-grid">
-                            <label className="full-span">
-                              <span>Reason</span>
-                              <textarea
-                                rows={4}
-                                value={reprintReason}
-                                onChange={(event) => setReprintReason(event.target.value)}
-                                placeholder="State why the label needs to be reprinted"
-                              />
-                            </label>
-                            <label>
-                              <span>Copies</span>
-                              <input
-                                type="number"
-                                min={1}
-                                max={100}
-                                value={reprintCopies}
-                                onChange={(event) => setReprintCopies(Number(event.target.value))}
-                              />
-                            </label>
-                          </div>
-                          <div className="action-row">
-                            <button
-                              type="button"
-                              className="primary-button"
-                              onClick={() => void handleReprintLabel()}
-                              disabled={working === "reprint-label" || !reprintReason.trim()}
-                            >
-                              {working === "reprint-label" ? "Submitting..." : "Reprint label"}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="muted-copy">Choose a previously printed label to open the reprint drawer.</p>
-                      )}
-                    </aside>
-                  </div>
-                </article>
-              ) : null}
-
-              {canViewTasks && activePage === "putaway" ? (
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h3>PutAway</h3>
-                      <p className="muted-copy">Move received goods from the receiving area into the final storage bin.</p>
-                    </div>
-                    <span className="table-caption">PutAway control desk</span>
-                  </div>
-
-                  <div className="desktop-split">
-                    <div className="data-table compact-table">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Task</th>
-                            <th>Material</th>
-                            <th>To Bin</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {putawayTasks.map((task) => (
-                            <tr
-                              key={task.id}
-                              className={activePutawayTask?.id === task.id ? "selected-row" : ""}
-                              onClick={() => focusTask(task)}
-                            >
-                              <td>{task.task_no}</td>
-                              <td>{task.material_code ?? "-"}</td>
-                              <td>{task.to_bin_code ?? "Not assigned"}</td>
-                              <td>
-                                <StatusBadge status={task.status} />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <aside className="detail-drawer detail-drawer--compact">
-                      <div className="drawer-hero">
-                        <span>PutAway drawer</span>
-                        <strong>{activePutawayTask?.task_no ?? "Select a task"}</strong>
-                        <p>Confirm the move from receiving area to the final warehouse storage location.</p>
-                      </div>
-
-                      {activePutawayTask ? (
-                        <div className="detail-stack">
-                          <div className="kv-grid">
-                            <div>
-                              <span>Document</span>
-                              <strong>{activePutawayTask.document_no ?? "-"}</strong>
-                            </div>
-                            <div>
-                              <span>Receiving area / source bin</span>
-                              <strong>{activePutawayTask.from_bin_code ?? "GR receiving area"}</strong>
-                            </div>
-                            <div>
-                              <span>Material</span>
-                              <strong>{activePutawayTask.material_code ?? "-"}</strong>
-                            </div>
-                            <div>
-                              <span>Storage unit</span>
-                              <strong>{activePutawayTask.su_no ?? "-"}</strong>
-                            </div>
-                          </div>
-                          <div className="inline-note">
-                            Flow: PO {"->"} GR {"->"} PutAway {"->"} Stock available in bin. GR import should bring the received material and receiving-area source bin only. Final storage bin allocation happens here during PutAway.
-                          </div>
-                          {putawayFeedback ? (
-                            <div className={putawayFeedback.type === "error" ? "form-error" : "inline-note"}>
-                              {putawayFeedback.text}
-                            </div>
-                          ) : null}
-                          {!canConfirmTasks ? (
-                            <div className="inline-note">This user can view PutAway tasks but does not have `warehouse_ops.tasks.confirm` permission.</div>
-                          ) : null}
-                          <div className="form-grid">
-                            <label className="full-span">
-                              <span>Suggested destination bins</span>
-                              <select
-                                value={putawayDestinationBinId}
-                                onChange={(event) => {
-                                  const nextBin = availablePutawayBins.find((bin) => bin.bin_id === event.target.value);
-                                  if (!nextBin) {
-                                    setPutawayDestinationBinId("");
-                                    setPutawayDestinationBinCode("");
-                                    setPutawayDestinationBinInput("");
-                                    setPutawayFeedback(null);
-                                    return;
-                                  }
-
-                                  selectPutawayBin(nextBin);
-                                }}
-                              >
-                                <option value="">Select destination bin</option>
-                                {availablePutawayBins.map((bin) => (
-                                  <option key={bin.bin_id} value={bin.bin_id}>
-                                    {bin.bin_code} · {bin.storage_type_code} · {bin.storage_location_code}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="full-span">
-                              <span>Bin scan / bin code</span>
-                              <div className="field-action-group">
-                                <input
-                                  value={putawayDestinationBinInput}
-                                  onChange={(event) => {
-                                    setPutawayDestinationBinInput(event.target.value.toUpperCase());
-                                    setPutawayFeedback(null);
-                                  }}
-                                  placeholder="Scan or type destination bin code"
-                                />
-                                <button
-                                  type="button"
-                                  className="secondary-button"
-                                  onClick={() => void handleValidatePutawayBin()}
-                                  disabled={working === "scan-putaway-bin"}
-                                >
-                                  {working === "scan-putaway-bin" ? "Validating..." : "Validate bin"}
-                                </button>
-                              </div>
-                            </label>
-                            <label>
-                              <span>Confirmed qty</span>
-                              <input
-                                type="number"
-                                min={0}
-                                value={putawayConfirmQty}
-                                onChange={(event) => setPutawayConfirmQty(event.target.value)}
-                              />
-                            </label>
-                            <label>
-                              <span>Storage unit id</span>
-                              <input
-                                value={putawayStorageUnitId}
-                                onChange={(event) => setPutawayStorageUnitId(event.target.value)}
-                                placeholder="Optional storage unit UUID"
-                              />
-                            </label>
-                          </div>
-                          <div className="putaway-bin-summary">
-                            <span>Allocated destination</span>
-                            <strong>{putawayDestinationBinCode || "Not selected"}</strong>
-                            <small>
-                              {selectedPutawayBin
-                                ? `${selectedPutawayBin.warehouse_code} · ${selectedPutawayBin.storage_type_name} · ${selectedPutawayBin.storage_location_name}`
-                                : "Select an empty-bin suggestion or validate a scanned bin code."}
-                            </small>
-                          </div>
-                          <div className="action-row">
-                            <button
-                              type="button"
-                              className="primary-button"
-                              onClick={() => void handleConfirmPutawayTask()}
-                              disabled={
-                                working === "confirm-putaway" ||
-                                working === "scan-putaway-bin" ||
-                                !canConfirmTasks ||
-                                !putawayDestinationBinId
-                              }
-                            >
-                              {working === "confirm-putaway" ? "Confirming..." : "Confirm PutAway"}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="muted-copy">Select a PutAway task from the table to open the confirmation drawer.</p>
-                      )}
-                    </aside>
-                  </div>
-                </article>
-              ) : null}
-            </div>
-          </div>
+          <WorkspaceInboundSection
+            activePage={activePage as "goods-receipts" | "label-print" | "reprint" | "putaway"}
+            activePutawayTask={activePutawayTask}
+            availablePutawayBins={availablePutawayBins}
+            canConfirmTasks={canConfirmTasks}
+            canPrintLabels={canPrintLabels}
+            canReprintLabels={canReprintLabels}
+            canScanTasks={canScanTasks}
+            canViewLabels={canViewLabels}
+            canViewTasks={canViewTasks}
+            goodsReceiptImportFile={goodsReceiptImportFile}
+            goodsReceiptImportInputKey={goodsReceiptImportInputKey}
+            goodsReceiptImportResult={goodsReceiptImportResult}
+            goodsReceiptItems={goodsReceiptItems}
+            goodsReceipts={goodsReceipts}
+            labels={labels}
+            pendingPrintItems={pendingPrintItems}
+            printCopies={printCopies}
+            printTarget={printTarget}
+            printerName={printerName}
+            putawayConfirmQty={putawayConfirmQty}
+            putawayDestinationBinCode={putawayDestinationBinCode}
+            putawayDestinationBinId={putawayDestinationBinId}
+            putawayDestinationBinInput={putawayDestinationBinInput}
+            putawayFeedback={putawayFeedback}
+            putawayMaterialScanInput={putawayMaterialScanInput}
+            putawayMaterialScanProgress={putawayMaterialScanProgress}
+            putawayRemainingQty={putawayRemainingQty}
+            putawayTasks={putawayTasks}
+            reprintCopies={reprintCopies}
+            reprintReason={reprintReason}
+            selectedGoodsReceipt={selectedGoodsReceipt}
+            selectedGoodsReceiptItem={selectedGoodsReceiptItem}
+            selectedLabel={selectedLabel}
+            selectedPutawayBin={selectedPutawayBin}
+            working={working}
+            onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
+            onDownloadGoodsReceiptTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onGoodsReceiptImportFileChange={(file) => setGoodsReceiptImportFile(file)}
+            onHandleImportGoodsReceipts={() => void handleImportGoodsReceipts()}
+            onHandleOpenGoodsReceipt={(document) => void handleOpenGoodsReceipt(document)}
+            onHandleReprintLabel={() => void handleReprintLabel()}
+            onOpenGoodsReceiptCreateModal={() => void openGoodsReceiptCreateModal()}
+            onOpenLabelPreview={openLabelPreview}
+            onOpenLabelPrintPage={() => openWorkspacePage("label-print")}
+            onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
+            onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
+            onPutawayBinInputChange={(value) => {
+              setPutawayDestinationBinInput(value.toUpperCase());
+              setPutawayFeedback(null);
+            }}
+            onPutawayConfirmQtyChange={setPutawayConfirmQty}
+            onPutawayMaterialInputChange={(value) => {
+              setPutawayMaterialScanInput(value);
+              setPutawayFeedback(null);
+            }}
+            onReprintCopiesChange={setReprintCopies}
+            onReprintReasonChange={setReprintReason}
+            onSelectGoodsReceiptItem={setSelectedGoodsReceiptItem}
+            onSelectLabel={setSelectedLabel}
+            onSelectPrintCopies={setPrintCopies}
+            onSelectPrinterName={setPrinterName}
+            onSelectPutawayTask={focusTask}
+            onSelectSuggestedPutawayBin={(binCode) => void handleValidatePutawayBin(binCode)}
+            onValidatePutawayBin={() => void handleValidatePutawayBin()}
+          />
         ) : null}
 
         {activeTab === "stock" ? (
-          activePage === "stock-view" ? (
-            <div className="desktop-grid desktop-grid--wide">
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Stock Available in Bin</h3>
-                    <p className="muted-copy">Desktop stock visibility after PutAway posting.</p>
-                  </div>
-                  <span className="table-caption">{inventoryQuants.length} quant rows</span>
-                </div>
-
-                <div className="data-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Material</th>
-                        <th>Warehouse</th>
-                        <th>Storage Type</th>
-                        <th>Bin</th>
-                        <th>Available</th>
-                        <th>Batch / SU</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {inventoryQuants.map((quant) => (
-                        <tr key={quant.id}>
-                          <td>
-                            <strong>{quant.material_code}</strong>
-                            <div>{quant.material_name}</div>
-                          </td>
-                          <td>{quant.warehouse_code ?? "-"}</td>
-                          <td>{quant.storage_type_code ?? "-"}</td>
-                          <td>{quant.bin_code ?? "-"}</td>
-                          <td>
-                            {quant.available_qty} {quant.uom}
-                          </td>
-                          <td>{quant.batch_code ?? quant.su_no ?? "-"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-
-              <aside className="desktop-stack">
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Stock insights</h3>
-                    <span className="table-caption">Warehouse readiness</span>
-                  </div>
-                  <div className="desktop-grid desktop-grid--dual">
-                    <div className="support-card">
-                      <span>Materials on hand</span>
-                      <strong>{stockMaterialCount}</strong>
-                      <p>Distinct materials visible in the current warehouse stock snapshot.</p>
-                    </div>
-                    <div className="support-card">
-                      <span>Empty bins</span>
-                      <strong>{emptyBins.length}</strong>
-                      <p>Available warehouse bins ready to receive future stock movement.</p>
-                    </div>
-                  </div>
-                </article>
-
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Supporting empty-bin view</h3>
-                    <span className="table-caption">Bin availability</span>
-                  </div>
-                  <div className="data-table compact-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Bin</th>
-                          <th>Storage Type</th>
-                          <th>Warehouse</th>
-                          <th>Plant</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {emptyBins.map((bin) => (
-                          <tr key={bin.bin_id}>
-                            <td>
-                              <strong>{bin.bin_code}</strong>
-                              <div>{bin.bin_name}</div>
-                            </td>
-                            <td>{bin.storage_type_code}</td>
-                            <td>{bin.warehouse_code}</td>
-                            <td>{bin.plant_code}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </article>
-              </aside>
-            </div>
-          ) : (
-            <div className="desktop-grid desktop-grid--wide">
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Empty Bins</h3>
-                    <p className="muted-copy">Review free bins available for future putaway and transfer activity.</p>
-                  </div>
-                  <span className="table-caption">{emptyBins.length} available bins</span>
-                </div>
-                <div className="data-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Bin</th>
-                        <th>Storage Type</th>
-                        <th>Warehouse</th>
-                        <th>Plant</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {emptyBins.map((bin) => (
-                        <tr key={bin.bin_id}>
-                          <td>
-                            <strong>{bin.bin_code}</strong>
-                            <div>{bin.bin_name}</div>
-                          </td>
-                          <td>{bin.storage_type_code}</td>
-                          <td>{bin.warehouse_code}</td>
-                          <td>{bin.plant_code}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-
-              <aside className="desktop-stack">
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Bin readiness</h3>
-                    <span className="table-caption">Capacity summary</span>
-                  </div>
-                  <div className="desktop-grid desktop-grid--dual">
-                    <div className="support-card">
-                      <span>Empty bins</span>
-                      <strong>{emptyBins.length}</strong>
-                      <p>Free bins currently available to receive stock.</p>
-                    </div>
-                    <div className="support-card">
-                      <span>Quant rows</span>
-                      <strong>{inventoryQuants.length}</strong>
-                      <p>Current occupied stock positions visible in the warehouse snapshot.</p>
-                    </div>
-                  </div>
-                </article>
-
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Current stock snapshot</h3>
-                    <span className="table-caption">Material coverage</span>
-                  </div>
-                  <div className="desktop-grid desktop-grid--dual">
-                    <div className="support-card">
-                      <span>Materials on hand</span>
-                      <strong>{stockMaterialCount}</strong>
-                      <p>Distinct materials currently visible in available stock.</p>
-                    </div>
-                    <div className="support-card">
-                      <span>Warehouses covered</span>
-                      <strong>{new Set(inventoryQuants.map((quant) => quant.warehouse_code ?? "-")).size}</strong>
-                      <p>Warehouse locations represented in the current stock snapshot.</p>
-                    </div>
-                  </div>
-                </article>
-              </aside>
-            </div>
-          )
+          <WorkspaceStockSection
+            activePage={activePage as "stock-view" | "empty-bins"}
+            emptyBins={emptyBins}
+            inventoryQuants={inventoryQuants}
+            stockMaterialCount={stockMaterialCount}
+            warehouseCoverageCount={warehouseCoverageCount}
+          />
         ) : null}
 
         {activeTab === "transfer" ? (
-          <div className="desktop-stack">
-            {/* <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Warehouse Transfer Operations</h3>
-                  <p className="muted-copy">Execute internal warehouse movements directly from the desktop operator view.</p>
-                </div>
-                <span className="table-caption">{canConfirmTasks ? "Transfer posting enabled" : "View-only transfer visibility"}</span>
-              </div>
-
-              <div className="desktop-grid desktop-grid--triple">
-                <div className="support-card">
-                  <span>Bin to Bin</span>
-                  <strong>{binTransfers.length}</strong>
-                  <p>Live stock can now be moved from one source bin to another destination bin.</p>
-                </div>
-                <div className="support-card">
-                  <span>Plant to Plant</span>
-                  <strong>{plantTransfers.length}</strong>
-                  <p>Cross-plant transfers currently exposed by the operations API.</p>
-                </div>
-                <div className="support-card">
-                  <span>Storage Location to Storage Location</span>
-                  <strong>Planned</strong>
-                  <p>The business flow requires it, but the backend endpoint is not live yet.</p>
-                </div>
-              </div>
-            </article> */}
-
-            <div className="desktop-stack">
-              {activePage === "bin-transfer" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Bin to Bin Transfer</h3>
-                    <p className="muted-copy">Search a live stock position, enter quantity, and post the move between bins.</p>
-                  </div>
-                  <span className="table-caption">Movement type 311</span>
-                </div>
-
-                {!canViewInventory ? (
-                  <div className="inline-note">
-                    Live source-stock search needs `warehouse_ops.inventory.view` permission. Keep this page visible for transfer history, or grant inventory visibility for full execution.
-                  </div>
-                ) : null}
-
-                {binTransferFeedback ? (
-                  <div className={binTransferFeedback.type === "error" ? "form-error" : "inline-note"}>
-                    {binTransferFeedback.text}
-                  </div>
-                ) : null}
-
-                {!canConfirmTasks ? (
-                  <div className="inline-note">
-                    This user can review transfer stock and documents but does not have `warehouse_ops.tasks.confirm` permission to post the movement.
-                  </div>
-                ) : null}
-
-                <div className="bin-transfer-shell">
-                  <section className="bin-transfer-search-panel">
-                    <label className="full-span">
-                      <span>Material / source search</span>
-                      <div className="field-action-group bin-transfer-search-bar">
-                        <input
-                          value={binTransferMaterialQuery}
-                          onChange={(event) => {
-                            setBinTransferMaterialQuery(event.target.value.toUpperCase());
-                            setBinTransferFeedback(null);
-                          }}
-                          placeholder="Material code, description, source bin, batch, or SU"
-                          disabled={!canViewInventory}
-                        />
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={handleSelectTransferMaterial}
-                          disabled={!canViewInventory}
-                        >
-                          Load Material
-                        </button>
-                      </div>
-                    </label>
-
-                    <div className="panel-head panel-head--nested">
-                      <div>
-                        <h4>Available source stock</h4>
-                        <p className="muted-copy">Pick the exact stock position to transfer from.</p>
-                      </div>
-                      <span className="table-caption">{transferSourceCandidates.length} matches</span>
-                    </div>
-
-                    <div className="bin-transfer-source-list">
-                      {transferSourceCandidates.length ? (
-                        transferSourceCandidates.map((quant) => (
-                          <button
-                            key={quant.id}
-                            type="button"
-                            className={`bin-transfer-source-card${selectedBinTransferQuantId === quant.id ? " active" : ""}`}
-                            onClick={() => selectBinTransferSource(quant)}
-                            disabled={!canViewInventory}
-                          >
-                            <div className="bin-transfer-source-card__head">
-                              <strong>{quant.material_code}</strong>
-                              <span>
-                                {quant.available_qty} {quant.uom}
-                              </span>
-                            </div>
-                            <p>{quant.material_name}</p>
-                            <div className="bin-transfer-source-card__meta">
-                              <span>From {quant.bin_code ?? "-"}</span>
-                              <span>{quant.storage_type_name ?? "-"}</span>
-                              <span>{quant.batch_code ?? quant.su_no ?? "No batch / SU"}</span>
-                            </div>
-                          </button>
-                        ))
-                      ) : (
-                        <div className="inline-note">No stock positions match the current search.</div>
-                      )}
-                    </div>
-                  </section>
-
-                  <section className="bin-transfer-form-panel">
-                    {selectedBinTransferQuant ? (
-                      <>
-                        <div className="bin-transfer-form-head">
-                          <span className="eyebrow">Selected material</span>
-                          <h4>{selectedBinTransferQuant.material_code}</h4>
-                          <p>{selectedBinTransferQuant.material_name}</p>
-                        </div>
-
-                        <div className="bin-transfer-mobile-card">
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Mat.</span>
-                            <strong>{selectedBinTransferQuant.material_code}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Mat. Desc.</span>
-                            <p>{selectedBinTransferQuant.material_name}</p>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Transfer Quantity</span>
-                            <div className="bin-transfer-quantity-row">
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.001"
-                                value={binTransferQuantity}
-                                onChange={(event) => {
-                                  setBinTransferQuantity(event.target.value);
-                                  setBinTransferFeedback(null);
-                                }}
-                                placeholder={`Available ${selectedBinTransferQuant.available_qty}`}
-                              />
-                              <span>{selectedBinTransferQuant.uom}</span>
-                            </div>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Movement</span>
-                            <strong>311</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Storage Type</span>
-                            <strong>{selectedBinTransferQuant.storage_type_name ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">From Bin #</span>
-                            <input
-                              value={binTransferFromBinCode}
-                              onChange={(event) => {
-                                setBinTransferFromBinCode(event.target.value.toUpperCase());
-                                setBinTransferFeedback(null);
-                              }}
-                              placeholder="Source bin"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">To Bin #</span>
-                            <input
-                              value={binTransferToBinCode}
-                              onChange={(event) => {
-                                setBinTransferToBinCode(event.target.value.toUpperCase());
-                                setBinTransferFeedback(null);
-                              }}
-                              placeholder="Destination bin"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Warehouse</span>
-                            <strong>{selectedBinTransferQuant.warehouse_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Batch / SU</span>
-                            <strong>{selectedBinTransferQuant.batch_code ?? selectedBinTransferQuant.su_no ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Reference</span>
-                            <input
-                              value={binTransferReferenceNo}
-                              onChange={(event) => setBinTransferReferenceNo(event.target.value.toUpperCase())}
-                              placeholder="Optional transfer reference"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset bin-transfer-fieldset--full">
-                            <span className="bin-transfer-label">Remarks</span>
-                            <textarea
-                              rows={3}
-                              value={binTransferRemarks}
-                              onChange={(event) => setBinTransferRemarks(event.target.value)}
-                              placeholder="Optional operator note"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bin-transfer-suggestion-strip">
-                          <span>Suggested empty bins</span>
-                          <div className="bin-transfer-chip-row">
-                            {suggestedTransferBins.length ? (
-                              suggestedTransferBins.map((bin) => (
-                                <button
-                                  key={bin.bin_id}
-                                  type="button"
-                                  className={`ghost-button bin-transfer-chip${binTransferToBinCode === bin.bin_code ? " active" : ""}`}
-                                  onClick={() => {
-                                    setBinTransferToBinCode(bin.bin_code);
-                                    setBinTransferFeedback(null);
-                                  }}
-                                >
-                                  {bin.bin_code}
-                                </button>
-                              ))
-                            ) : (
-                              <span className="muted-copy">No empty-bin suggestions available.</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="action-row">
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() => void handleSubmitBinTransfer()}
-                            disabled={working === "submit-bin-transfer" || !canConfirmTasks}
-                          >
-                            {working === "submit-bin-transfer" ? "Posting Transfer..." : "Transfer"}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="bin-transfer-empty-state">
-                        <span className="eyebrow">Transfer workspace</span>
-                        <h4>Select a material stock position</h4>
-                        <p>Use the material search on the left, then enter quantity, source bin, and destination bin like the handheld screen flow.</p>
-                      </div>
-                    )}
-                  </section>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "bin-transfer" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Recent bin transfer documents</h3>
-                    <p className="muted-copy">Open posted or in-progress transfer documents and inspect each item movement.</p>
-                  </div>
-                  <span className="table-caption">{binTransfers.length} documents</span>
-                </div>
-                <div className="desktop-split desktop-split--wide">
-                  <div className="data-table compact-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Document</th>
-                          <th>Status</th>
-                          <th>Reference</th>
-                          <th>Posting Date</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {binTransfers.map((document) => (
-                          <tr
-                            key={document.id}
-                            className={`clickable-row${selectedBinTransfer?.id === document.id ? " selected-row" : ""}`}
-                            onClick={() => void handleOpenBinTransferDocument(document)}
-                          >
-                            <td>
-                              <strong>{document.document_no}</strong>
-                              <div>{document.warehouse_code ?? document.plant_code ?? "-"}</div>
-                            </td>
-                            <td>
-                              <StatusBadge status={document.status} />
-                            </td>
-                            <td>{document.external_reference_no ?? "-"}</td>
-                            <td>{formatDate(document.posting_date)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <aside className="detail-drawer detail-drawer--compact">
-                    {selectedBinTransfer ? (
-                      <>
-                        <div className="drawer-hero">
-                          <span>Selected transfer</span>
-                          <strong>{selectedBinTransfer.document_no}</strong>
-                          <p>
-                            {selectedBinTransfer.warehouse_name ?? selectedBinTransfer.warehouse_code ?? "Warehouse"}
-                            {" · "}
-                            {selectedBinTransfer.plant_code ?? "Plant"}
-                          </p>
-                        </div>
-
-                        <div className="detail-stack">
-                          <div className="support-card">
-                            <span>Status</span>
-                            <strong>{normalizeStatus(selectedBinTransfer.status)}</strong>
-                            <p>Reference: {selectedBinTransfer.external_reference_no ?? "Not provided"}</p>
-                          </div>
-
-                          {selectedBinTransferItems.length ? (
-                            selectedBinTransferItems.map((item) => (
-                              <div key={item.id} className="support-card">
-                                <span>Line {item.line_no}</span>
-                                <strong>{item.material_code}</strong>
-                                <p>{item.material_name}</p>
-                                <p>
-                                  {item.quantity} {item.uom} from {item.from_bin_code ?? "-"} to {item.to_bin_code ?? "-"}
-                                </p>
-                                <StatusBadge status={item.status} />
-                              </div>
-                            ))
-                          ) : (
-                            <p className="muted-copy">Open a transfer document to review item-level movement lines.</p>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="muted-copy">No bin transfer document is currently selected.</p>
-                    )}
-                  </aside>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "plant-transfer" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Plant to Plant Transfer</h3>
-                    <p className="muted-copy">Search a live stock position, choose a destination bin in another plant, and post the move.</p>
-                  </div>
-                  <span className="table-caption">Movement type 351</span>
-                </div>
-
-                {!canViewInventory ? (
-                  <div className="inline-note">
-                    Live source-stock search needs `warehouse_ops.inventory.view` permission. Keep this page visible for transfer history, or grant inventory visibility for full execution.
-                  </div>
-                ) : null}
-
-                {plantTransferFeedback ? (
-                  <div className={plantTransferFeedback.type === "error" ? "form-error" : "inline-note"}>
-                    {plantTransferFeedback.text}
-                  </div>
-                ) : null}
-
-                {!canConfirmTasks ? (
-                  <div className="inline-note">
-                    This user can review plant transfer stock and documents but does not have `warehouse_ops.tasks.confirm` permission to post the movement.
-                  </div>
-                ) : null}
-
-                <div className="bin-transfer-shell">
-                  <section className="bin-transfer-search-panel">
-                    <label className="full-span">
-                      <span>Material / source search</span>
-                      <div className="field-action-group bin-transfer-search-bar">
-                        <input
-                          value={plantTransferMaterialQuery}
-                          onChange={(event) => {
-                            setPlantTransferMaterialQuery(event.target.value.toUpperCase());
-                            setPlantTransferFeedback(null);
-                          }}
-                          placeholder="Search material, bin, batch, storage unit, plant..."
-                        />
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={handleSelectPlantTransferMaterial}
-                          disabled={!canViewInventory}
-                        >
-                          Find
-                        </button>
-                      </div>
-                    </label>
-
-                    <div className="panel-head">
-                      <h3>Source stock matches</h3>
-                      <span className="table-caption">{plantTransferSourceCandidates.length} matches</span>
-                    </div>
-
-                    <div className="bin-transfer-source-list">
-                      {plantTransferSourceCandidates.length ? (
-                        plantTransferSourceCandidates.map((quant) => (
-                          <button
-                            key={quant.id}
-                            type="button"
-                            className={`bin-transfer-source-card${selectedPlantTransferQuantId === quant.id ? " active" : ""}`}
-                            onClick={() => selectPlantTransferSource(quant)}
-                          >
-                            <div className="bin-transfer-source-card__head">
-                              <strong>{quant.material_code}</strong>
-                              <span>
-                                {quant.available_qty} {quant.uom}
-                              </span>
-                            </div>
-                            <p>{quant.material_name}</p>
-                            <div className="bin-transfer-source-card__meta">
-                              <span>{quant.bin_code ?? "No bin"}</span>
-                              <span>{quant.warehouse_code ?? "-"}</span>
-                              <span>{quant.plant_code ?? "-"}</span>
-                            </div>
-                          </button>
-                        ))
-                      ) : (
-                        <p className="muted-copy">No source stock positions are currently available.</p>
-                      )}
-                    </div>
-                  </section>
-
-                  <section className="bin-transfer-form-panel">
-                    {selectedPlantTransferQuant ? (
-                      <>
-                        <div className="bin-transfer-form-head">
-                          <div>
-                            <h4>{selectedPlantTransferQuant.material_code}</h4>
-                            <p>{selectedPlantTransferQuant.material_name}</p>
-                          </div>
-                          <StatusBadge status="Ready" />
-                        </div>
-
-                        <div className="bin-transfer-mobile-card">
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Mat.</span>
-                            <strong>{selectedPlantTransferQuant.material_code}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Mat. Desc.</span>
-                            <p>{selectedPlantTransferQuant.material_name}</p>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Transfer Quantity</span>
-                            <div className="bin-transfer-quantity-row">
-                              <input
-                                value={plantTransferQuantity}
-                                onChange={(event) => {
-                                  setPlantTransferQuantity(event.target.value);
-                                  setPlantTransferFeedback(null);
-                                }}
-                                placeholder={`Available ${selectedPlantTransferQuant.available_qty}`}
-                              />
-                              <span>{selectedPlantTransferQuant.uom}</span>
-                            </div>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Movement</span>
-                            <strong>351</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Source Plant</span>
-                            <strong>{selectedPlantTransferQuant.plant_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Source Warehouse</span>
-                            <strong>{selectedPlantTransferQuant.warehouse_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">From Bin #</span>
-                            <input
-                              value={plantTransferFromBinCode}
-                              onChange={(event) => {
-                                setPlantTransferFromBinCode(event.target.value.toUpperCase());
-                                setPlantTransferFeedback(null);
-                              }}
-                              placeholder="Source bin"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">To Bin #</span>
-                            <input
-                              value={plantTransferToBinCode}
-                              onChange={(event) => {
-                                setPlantTransferToBinCode(event.target.value.toUpperCase());
-                                setPlantTransferFeedback(null);
-                              }}
-                              placeholder="Destination bin in another plant"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Destination Plant</span>
-                            <strong>{selectedPlantTransferDestination?.plant_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Destination Warehouse</span>
-                            <strong>{selectedPlantTransferDestination?.warehouse_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Storage Type</span>
-                            <strong>{selectedPlantTransferDestination?.storage_type_code ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Batch / SU</span>
-                            <strong>{selectedPlantTransferQuant.batch_code ?? selectedPlantTransferQuant.su_no ?? "-"}</strong>
-                          </div>
-                          <div className="bin-transfer-fieldset">
-                            <span className="bin-transfer-label">Reference</span>
-                            <input
-                              value={plantTransferReferenceNo}
-                              onChange={(event) => setPlantTransferReferenceNo(event.target.value.toUpperCase())}
-                              placeholder="Optional transfer reference"
-                            />
-                          </div>
-                          <div className="bin-transfer-fieldset bin-transfer-fieldset--full">
-                            <span className="bin-transfer-label">Remarks</span>
-                            <textarea
-                              rows={3}
-                              value={plantTransferRemarks}
-                              onChange={(event) => setPlantTransferRemarks(event.target.value)}
-                              placeholder="Optional operator note"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bin-transfer-suggestion-strip">
-                          <span>Suggested destination bins in other plants</span>
-                          <div className="bin-transfer-chip-row">
-                            {suggestedPlantTransferBins.length ? (
-                              suggestedPlantTransferBins.map((bin) => (
-                                <button
-                                  key={bin.bin_id}
-                                  type="button"
-                                  className={`ghost-button bin-transfer-chip${plantTransferToBinCode === bin.bin_code ? " active" : ""}`}
-                                  onClick={() => {
-                                    setPlantTransferToBinCode(bin.bin_code);
-                                    setPlantTransferFeedback(null);
-                                  }}
-                                >
-                                  {bin.bin_code}
-                                </button>
-                              ))
-                            ) : (
-                              <span className="muted-copy">No cross-plant empty-bin suggestions available.</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="action-row">
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() => void handleSubmitPlantTransfer()}
-                            disabled={working === "submit-plant-transfer" || !canConfirmTasks}
-                          >
-                            {working === "submit-plant-transfer" ? "Posting Transfer..." : "Transfer"}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="bin-transfer-empty-state">
-                        <span className="eyebrow">Transfer workspace</span>
-                        <h4>Select a material stock position</h4>
-                        <p>Use the material search on the left, then enter quantity, source bin, and destination bin in another plant.</p>
-                      </div>
-                    )}
-                  </section>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "plant-transfer" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Recent plant transfer documents</h3>
-                    <p className="muted-copy">Open posted or in-progress inter-plant transfer documents and inspect each item movement.</p>
-                  </div>
-                  <span className="table-caption">{plantTransfers.length} documents</span>
-                </div>
-                <div className="desktop-split desktop-split--wide">
-                  <div className="data-table compact-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Document</th>
-                          <th>Status</th>
-                          <th>Reference</th>
-                          <th>Posting Date</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {plantTransfers.map((document) => (
-                          <tr
-                            key={document.id}
-                            className={`clickable-row${selectedPlantTransfer?.id === document.id ? " selected-row" : ""}`}
-                            onClick={() => void handleOpenPlantTransferDocument(document)}
-                          >
-                            <td>
-                              <strong>{document.document_no}</strong>
-                              <div>{document.warehouse_code ?? document.plant_code ?? "-"}</div>
-                            </td>
-                            <td>
-                              <StatusBadge status={document.status} />
-                            </td>
-                            <td>{document.external_reference_no ?? "-"}</td>
-                            <td>{formatDate(document.posting_date)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <aside className="detail-drawer detail-drawer--compact">
-                    {selectedPlantTransfer ? (
-                      <>
-                        <div className="drawer-hero">
-                          <span>Selected transfer</span>
-                          <strong>{selectedPlantTransfer.document_no}</strong>
-                          <p>
-                            {selectedPlantTransfer.warehouse_name ?? selectedPlantTransfer.warehouse_code ?? "Warehouse"}
-                            {" · "}
-                            {selectedPlantTransfer.plant_code ?? "Plant"}
-                          </p>
-                        </div>
-
-                        <div className="detail-stack">
-                          <div className="support-card">
-                            <span>Status</span>
-                            <strong>{normalizeStatus(selectedPlantTransfer.status)}</strong>
-                            <p>Reference: {selectedPlantTransfer.external_reference_no ?? "Not provided"}</p>
-                          </div>
-
-                          {selectedPlantTransferItems.length ? (
-                            selectedPlantTransferItems.map((item) => (
-                              <div key={item.id} className="support-card">
-                                <span>Line {item.line_no}</span>
-                                <strong>{item.material_code}</strong>
-                                <p>{item.material_name}</p>
-                                <p>
-                                  {item.quantity} {item.uom} from {item.from_plant_code ?? "-"} / {item.from_bin_code ?? "-"}
-                                </p>
-                                <p>
-                                  To {item.to_plant_code ?? "-"} / {item.to_bin_code ?? "-"}
-                                </p>
-                                <StatusBadge status={item.status} />
-                              </div>
-                            ))
-                          ) : (
-                            <p className="muted-copy">Open a transfer document to review item-level movement lines.</p>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="muted-copy">No plant transfer document is currently selected.</p>
-                    )}
-                  </aside>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "storage-location-transfer" ? (
-                <article className="desktop-panel">
-                  <div className="panel-head">
-                    <h3>Storage Location to Storage Location Transfer</h3>
-                    <span className="table-caption">Planned backend work</span>
-                  </div>
-                  <div className="inline-note">
-                    This transfer page is visible in the web menu because it is part of the approved warehouse
-                    process, but the backend posting endpoint is not available yet. The current UI keeps the page
-                    ready for activation once the API is exposed.
-                  </div>
-                </article>
-              ) : null}
-            </div>
-          </div>
+          <WorkspaceTransferSection
+            activePage={activePage as "bin-transfer" | "plant-transfer" | "storage-location-transfer"}
+            binTransferFeedback={binTransferFeedback}
+            binTransferFromBinCode={binTransferFromBinCode}
+            binTransferMaterialQuery={binTransferMaterialQuery}
+            binTransferQuantity={binTransferQuantity}
+            binTransferReferenceNo={binTransferReferenceNo}
+            binTransferRemarks={binTransferRemarks}
+            binTransferToBinCode={binTransferToBinCode}
+            binTransfers={binTransfers}
+            canConfirmTasks={canConfirmTasks}
+            canViewInventory={canViewInventory}
+            plantTransferFeedback={plantTransferFeedback}
+            plantTransferFromBinCode={plantTransferFromBinCode}
+            plantTransferMaterialQuery={plantTransferMaterialQuery}
+            plantTransferQuantity={plantTransferQuantity}
+            plantTransferReferenceNo={plantTransferReferenceNo}
+            plantTransferRemarks={plantTransferRemarks}
+            plantTransferToBinCode={plantTransferToBinCode}
+            plantTransfers={plantTransfers}
+            selectedBinTransfer={selectedBinTransfer}
+            selectedBinTransferItems={selectedBinTransferItems}
+            selectedBinTransferQuant={selectedBinTransferQuant}
+            selectedBinTransferQuantId={selectedBinTransferQuantId}
+            selectedPlantTransfer={selectedPlantTransfer}
+            selectedPlantTransferDestination={selectedPlantTransferDestination}
+            selectedPlantTransferItems={selectedPlantTransferItems}
+            selectedPlantTransferQuant={selectedPlantTransferQuant}
+            selectedPlantTransferQuantId={selectedPlantTransferQuantId}
+            suggestedPlantTransferBins={suggestedPlantTransferBins}
+            suggestedTransferBins={suggestedTransferBins}
+            transferSourceCandidates={transferSourceCandidates}
+            plantTransferSourceCandidates={plantTransferSourceCandidates}
+            working={working}
+            onBinTransferFromBinCodeChange={(value) => {
+              setBinTransferFromBinCode(value.toUpperCase());
+              setBinTransferFeedback(null);
+            }}
+            onBinTransferMaterialQueryChange={(value) => {
+              setBinTransferMaterialQuery(value.toUpperCase());
+              setBinTransferFeedback(null);
+            }}
+            onBinTransferQuantityChange={(value) => {
+              setBinTransferQuantity(value);
+              setBinTransferFeedback(null);
+            }}
+            onBinTransferReferenceNoChange={(value) => setBinTransferReferenceNo(value.toUpperCase())}
+            onBinTransferRemarksChange={setBinTransferRemarks}
+            onBinTransferToBinCodeChange={(value) => {
+              setBinTransferToBinCode(value.toUpperCase());
+              setBinTransferFeedback(null);
+            }}
+            onOpenBinTransferBinScanner={() => setCameraScanTarget("bin-transfer-bin")}
+            onOpenBinTransferDocument={(document) => void handleOpenBinTransferDocument(document)}
+            onOpenBinTransferMaterialScanner={() => setCameraScanTarget("bin-transfer-material")}
+            onOpenPlantTransferDocument={(document) => void handleOpenPlantTransferDocument(document)}
+            onPlantTransferFromBinCodeChange={(value) => {
+              setPlantTransferFromBinCode(value.toUpperCase());
+              setPlantTransferFeedback(null);
+            }}
+            onPlantTransferMaterialQueryChange={(value) => {
+              setPlantTransferMaterialQuery(value.toUpperCase());
+              setPlantTransferFeedback(null);
+            }}
+            onPlantTransferQuantityChange={(value) => {
+              setPlantTransferQuantity(value);
+              setPlantTransferFeedback(null);
+            }}
+            onPlantTransferReferenceNoChange={(value) => setPlantTransferReferenceNo(value.toUpperCase())}
+            onPlantTransferRemarksChange={setPlantTransferRemarks}
+            onPlantTransferToBinCodeChange={(value) => {
+              setPlantTransferToBinCode(value.toUpperCase());
+              setPlantTransferFeedback(null);
+            }}
+            onSelectBinTransferSource={selectBinTransferSource}
+            onSelectPlantTransferMaterial={handleSelectPlantTransferMaterial}
+            onSelectPlantTransferSource={selectPlantTransferSource}
+            onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
+            onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
+          />
         ) : null}
 
         {activeTab === "issue" ? (
-          <div className="desktop-stack">
-            {activePage === "issue-documents" ? (
-            <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Issue Process</h3>
-                  <p className="muted-copy">Create and dispatch warehouse issue tasks from order or reservation demand.</p>
-                </div>
-                <span className="table-caption">Issue document board</span>
-              </div>
-
-              <div className="desktop-split desktop-split--wide">
-                <div className="data-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Type</th>
-                        <th>Document</th>
-                        <th>Warehouse</th>
-                        <th>Reference</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {issueDocuments.map((document) => (
-                        <tr
-                          key={document.id}
-                          className={selectedIssueDocument?.id === document.id ? "selected-row" : ""}
-                          onClick={() => setSelectedIssueDocument(document)}
-                        >
-                          <td>{document.document_type}</td>
-                          <td>{document.document_no}</td>
-                          <td>{document.warehouse_code ?? "-"}</td>
-                          <td>{document.external_reference_no ?? "-"}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <aside className="detail-drawer">
-                  <div className="drawer-hero">
-                    <span>Issue task builder</span>
-                    <strong>{selectedIssueDocument?.document_no ?? "Select a document"}</strong>
-                    <p>Create issue execution tasks directly from the selected warehouse demand document.</p>
-                  </div>
-
-                  {selectedIssueDocument ? (
-                    <div className="detail-stack">
-                      <div className="kv-grid">
-                        <div>
-                          <span>Type</span>
-                          <strong>{selectedIssueDocument.document_type}</strong>
-                        </div>
-                        <div>
-                          <span>Status</span>
-                          <strong>{normalizeStatus(selectedIssueDocument.status)}</strong>
-                        </div>
-                        <div>
-                          <span>Warehouse</span>
-                          <strong>{selectedIssueDocument.warehouse_code ?? "-"}</strong>
-                        </div>
-                        <div>
-                          <span>Reference</span>
-                          <strong>{selectedIssueDocument.external_reference_no ?? "-"}</strong>
-                        </div>
-                      </div>
-                      <div className="form-grid">
-                        <label>
-                          <span>Priority</span>
-                          <select value={taskPriority} onChange={(event) => setTaskPriority(event.target.value)}>
-                            <option value="LOW">LOW</option>
-                            <option value="MEDIUM">MEDIUM</option>
-                            <option value="HIGH">HIGH</option>
-                          </select>
-                        </label>
-                        <label>
-                          <span>Due at</span>
-                          <input
-                            type="datetime-local"
-                            value={taskDueAt}
-                            onChange={(event) => setTaskDueAt(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      {!canConfirmTasks ? (
-                        <div className="inline-note">This user can review issue documents but does not have `warehouse_ops.tasks.confirm` permission to create tasks.</div>
-                      ) : null}
-                      <div className="action-row">
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={() => void handleCreateTasks()}
-                          disabled={working === "create-tasks" || !canConfirmTasks}
-                        >
-                          {working === "create-tasks" ? "Creating..." : "Create issue tasks"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Select an order or reservation document to open the task builder.</p>
-                  )}
-                </aside>
-              </div>
-            </article>
-            ) : null}
-
-            {activePage === "issue-execution" ? (
-            <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Issue execution</h3>
-                  <p className="muted-copy">Confirm picks from source bins using a desktop operator drawer.</p>
-                </div>
-                <span className="table-caption">{issueExecutionTasks.length} execution tasks</span>
-              </div>
-
-              <div className="desktop-split desktop-split--wide">
-                <div className="data-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Task</th>
-                        <th>Type</th>
-                        <th>Material</th>
-                        <th>Source Bin</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {issueExecutionTasks.map((task) => (
-                        <tr
-                          key={task.id}
-                          className={activeIssueTask?.id === task.id ? "selected-row" : ""}
-                          onClick={() => focusTask(task)}
-                        >
-                          <td>{task.task_no}</td>
-                          <td>{task.task_type}</td>
-                          <td>{task.material_code ?? "-"}</td>
-                          <td>{task.from_bin_code ?? "Not assigned"}</td>
-                          <td>
-                            <StatusBadge status={task.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <aside className="detail-drawer">
-                  <div className="drawer-hero">
-                    <span>Issue confirmation</span>
-                    <strong>{activeIssueTask?.task_no ?? "Select a task"}</strong>
-                    <p>Confirm picked quantity and storage unit details for the selected issue task.</p>
-                  </div>
-
-                  {activeIssueTask ? (
-                    <div className="detail-stack">
-                      <div className="kv-grid">
-                        <div>
-                          <span>Source bin</span>
-                          <strong>{activeIssueTask.from_bin_code ?? "Not assigned"}</strong>
-                        </div>
-                        <div>
-                          <span>Planned qty</span>
-                          <strong>
-                            {activeIssueTask.planned_qty} {activeIssueTask.uom}
-                          </strong>
-                        </div>
-                        <div>
-                          <span>Material</span>
-                          <strong>{activeIssueTask.material_code ?? "-"}</strong>
-                        </div>
-                        <div>
-                          <span>Priority</span>
-                          <strong>{activeIssueTask.priority}</strong>
-                        </div>
-                      </div>
-                      <div className="form-grid">
-                        <label>
-                          <span>Confirmed qty</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={issueConfirmQty}
-                            onChange={(event) => setIssueConfirmQty(event.target.value)}
-                          />
-                        </label>
-                        <label>
-                          <span>Storage unit id</span>
-                          <input
-                            value={issueStorageUnitId}
-                            onChange={(event) => setIssueStorageUnitId(event.target.value)}
-                            placeholder="Optional storage unit UUID"
-                          />
-                        </label>
-                      </div>
-                      {!canConfirmTasks ? (
-                        <div className="inline-note">This user can view the issue task queue but does not have `warehouse_ops.tasks.confirm` permission.</div>
-                      ) : null}
-                      <div className="action-row">
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={() => void handleConfirmIssueTask()}
-                          disabled={working === "confirm-issue" || !canConfirmTasks}
-                        >
-                          {working === "confirm-issue" ? "Confirming..." : "Confirm issue"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Select an execution task to open the confirmation drawer.</p>
-                  )}
-                </aside>
-              </div>
-            </article>
-            ) : null}
-          </div>
+          <WorkspaceIssueSection
+            activePage={activePage as "issue-documents" | "issue-execution"}
+            activeIssueTask={activeIssueTask}
+            canConfirmTasks={canConfirmTasks}
+            issueConfirmQty={issueConfirmQty}
+            issueDocuments={issueDocuments}
+            issueExecutionTasks={issueExecutionTasks}
+            issueStorageUnitId={issueStorageUnitId}
+            selectedIssueDocument={selectedIssueDocument}
+            taskDueAt={taskDueAt}
+            taskPriority={taskPriority}
+            working={working}
+            onConfirmIssueTask={() => void handleConfirmIssueTask()}
+            onCreateTasks={() => void handleCreateTasks()}
+            onIssueConfirmQtyChange={setIssueConfirmQty}
+            onIssueStorageUnitIdChange={setIssueStorageUnitId}
+            onSelectIssueDocument={setSelectedIssueDocument}
+            onSelectIssueTask={focusTask}
+            onTaskDueAtChange={setTaskDueAt}
+            onTaskPriorityChange={setTaskPriority}
+          />
         ) : null}
 
         {activeTab === "return" ? (
-          <div className="desktop-stack">
-            <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Return Process</h3>
-                  <p className="muted-copy">The current backend exposes return flows as inquiry-oriented document boards.</p>
-                </div>
-                <span className="table-caption">Read-only return visibility</span>
-              </div>
-              <div className="inline-note">
-                Posting and confirmation remain partial in the operations foundation, so the web client
-                presents these as desktop inquiry panels for now.
-              </div>
-            </article>
-
-            <div className="desktop-stack">
-              {activePage === "return-reservation" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <h3>Return against reservation</h3>
-                  <span className="table-caption">{returnReservations.length} docs</span>
-                </div>
-                <div className="data-table compact-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Document</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {returnReservations.map((document) => (
-                        <tr key={document.id}>
-                          <td>{document.document_no}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "return-order" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <h3>Return against order</h3>
-                  <span className="table-caption">{returnOrders.length} docs</span>
-                </div>
-                <div className="data-table compact-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Document</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {returnOrders.map((document) => (
-                        <tr key={document.id}>
-                          <td>{document.document_no}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-              ) : null}
-
-              {activePage === "supplier-return" ? (
-              <article className="desktop-panel">
-                <div className="panel-head">
-                  <h3>Supplier return</h3>
-                  <span className="table-caption">{supplierReturns.length} docs</span>
-                </div>
-                <div className="data-table compact-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Document</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {supplierReturns.map((document) => (
-                        <tr key={document.id}>
-                          <td>{document.document_no}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-              ) : null}
-            </div>
-          </div>
+          <WorkspaceReturnSection
+            activePage={activePage as "return-reservation" | "return-order" | "supplier-return"}
+            returnOrders={returnOrders}
+            returnReservations={returnReservations}
+            supplierReturns={supplierReturns}
+          />
         ) : null}
 
         {activeTab === "physical" ? (
-          <div className="desktop-stack">
-            {activePage === "physical-documents" ? (
-            <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Physical Inventory Documents</h3>
-                  <p className="muted-copy">Desktop selection board for count sessions and verification readiness.</p>
-                </div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => void handleGeneratePiItems()}
-                  disabled={working === "generate-pi-items" || !selectedPhysicalDoc || !canCountPhysical}
-                >
-                  {working === "generate-pi-items" ? "Generating..." : "Generate items"}
-                </button>
-              </div>
-
-              <div className="desktop-split desktop-split--wide">
-                <div className="data-table compact-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>PI No.</th>
-                        <th>Warehouse</th>
-                        <th>Status</th>
-                        <th>Due</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {physicalDocs.map((document) => (
-                        <tr
-                          key={document.id}
-                          className={selectedPhysicalDoc?.id === document.id ? "selected-row" : ""}
-                          onClick={() => void handleOpenPhysicalDoc(document)}
-                        >
-                          <td>{document.pi_no}</td>
-                          <td>{document.warehouse_code ?? "-"}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                          <td>{formatDate(document.count_due_date)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <aside className="detail-drawer">
-                  <div className="drawer-hero">
-                    <span>Physical inventory document</span>
-                    <strong>{selectedPhysicalDoc?.pi_no ?? "Select a PI document"}</strong>
-                    <p>Open a document to review count progress and load its physical inventory items.</p>
-                  </div>
-
-                  {selectedPhysicalDoc ? (
-                    <div className="detail-stack">
-                      <div className="kv-grid">
-                        <div>
-                          <span>Warehouse</span>
-                          <strong>{selectedPhysicalDoc.warehouse_code ?? "-"}</strong>
-                        </div>
-                        <div>
-                          <span>Due date</span>
-                          <strong>{formatDate(selectedPhysicalDoc.count_due_date)}</strong>
-                        </div>
-                        <div>
-                          <span>Counted items</span>
-                          <strong>{selectedPhysicalDoc.counted_item_count}</strong>
-                        </div>
-                        <div>
-                          <span>Verified items</span>
-                          <strong>{selectedPhysicalDoc.verified_item_count}</strong>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Select a physical inventory document from the table to open the drawer.</p>
-                  )}
-                </aside>
-              </div>
-            </article>
-            ) : null}
-
-            {activePage === "physical-counts" ? (
-            <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Count and verify stock</h3>
-                  <p className="muted-copy">Desktop list-detail surface for PI item counting and verification.</p>
-                </div>
-                <span className="table-caption">{physicalItems.length} items loaded</span>
-              </div>
-
-              <div className="desktop-split desktop-split--wide">
-                <div className="data-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Material</th>
-                        <th>Bin</th>
-                        <th>Book qty</th>
-                        <th>Variance</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {physicalItems.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={selectedPhysicalItem?.id === item.id ? "selected-row" : ""}
-                          onClick={() => {
-                            setSelectedPhysicalItem(item);
-                            setCountedQty(item.counted_qty ?? item.book_qty);
-                            setCountRemarks(item.remarks ?? "");
-                            setVerifyRemarks(item.remarks ?? "");
-                          }}
-                        >
-                          <td>
-                            <strong>{item.material_code}</strong>
-                            <div>{item.material_name}</div>
-                          </td>
-                          <td>{item.bin_code}</td>
-                          <td>
-                            {item.book_qty} {item.uom}
-                          </td>
-                          <td>{item.variance_qty ?? "-"}</td>
-                          <td>
-                            <StatusBadge status={item.count_status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <aside className="detail-drawer">
-                  <div className="drawer-hero">
-                    <span>PI item drawer</span>
-                    <strong>{selectedPhysicalItem?.material_code ?? "Select an inventory item"}</strong>
-                    <p>Capture counted quantity and verification remarks for the selected stock line.</p>
-                  </div>
-
-                  {selectedPhysicalItem ? (
-                    <div className="detail-stack">
-                      <div className="kv-grid">
-                        <div>
-                          <span>Bin</span>
-                          <strong>{selectedPhysicalItem.bin_code}</strong>
-                        </div>
-                        <div>
-                          <span>Book qty</span>
-                          <strong>
-                            {selectedPhysicalItem.book_qty} {selectedPhysicalItem.uom}
-                          </strong>
-                        </div>
-                        <div>
-                          <span>Batch</span>
-                          <strong>{selectedPhysicalItem.batch_code ?? "-"}</strong>
-                        </div>
-                        <div>
-                          <span>Storage unit</span>
-                          <strong>{selectedPhysicalItem.su_no ?? "-"}</strong>
-                        </div>
-                      </div>
-                      <div className="form-grid">
-                        <label>
-                          <span>Counted qty</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={countedQty}
-                            onChange={(event) => setCountedQty(event.target.value)}
-                          />
-                        </label>
-                        <label className="full-span">
-                          <span>Count remarks</span>
-                          <textarea
-                            rows={3}
-                            value={countRemarks}
-                            onChange={(event) => setCountRemarks(event.target.value)}
-                          />
-                        </label>
-                        <label className="full-span">
-                          <span>Verify remarks</span>
-                          <textarea
-                            rows={3}
-                            value={verifyRemarks}
-                            onChange={(event) => setVerifyRemarks(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      {(!canCountPhysical || !canVerifyPhysical) ? (
-                        <div className="inline-note">
-                          Count requires `warehouse_ops.physical_inventory.count`; verify requires `warehouse_ops.physical_inventory.verify`.
-                        </div>
-                      ) : null}
-                      <div className="action-row">
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={() => void handleCountItem()}
-                          disabled={working === "count-pi-item" || !canCountPhysical}
-                        >
-                          {working === "count-pi-item" ? "Saving..." : "Save count"}
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => void handleVerifyItem()}
-                          disabled={working === "verify-pi-item" || !canVerifyPhysical}
-                        >
-                          {working === "verify-pi-item" ? "Verifying..." : "Verify item"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Select an item from the PI table to open the count and verify drawer.</p>
-                  )}
-                </aside>
-              </div>
-            </article>
-            ) : null}
-          </div>
+          <WorkspacePhysicalSection
+            activePage={activePage as "physical-documents" | "physical-counts"}
+            canCountPhysical={canCountPhysical}
+            canVerifyPhysical={canVerifyPhysical}
+            countRemarks={countRemarks}
+            countedQty={countedQty}
+            physicalDocs={physicalDocs}
+            physicalItems={physicalItems}
+            selectedPhysicalDoc={selectedPhysicalDoc}
+            selectedPhysicalItem={selectedPhysicalItem}
+            verifyRemarks={verifyRemarks}
+            working={working}
+            onCountItem={() => void handleCountItem()}
+            onCountRemarksChange={setCountRemarks}
+            onCountedQtyChange={setCountedQty}
+            onGeneratePiItems={() => void handleGeneratePiItems()}
+            onOpenPhysicalDoc={(document) => void handleOpenPhysicalDoc(document)}
+            onSelectPhysicalItem={handleSelectPhysicalItem}
+            onVerifyItem={() => void handleVerifyItem()}
+            onVerifyRemarksChange={setVerifyRemarks}
+          />
         ) : null}
           </section>
 
@@ -5026,7 +3608,7 @@ export function WarehouseWorkspacePage() {
                       />
                     </label>
                     <label>
-                      <span>Document date</span>
+                      <span>Document date / PO date</span>
                       <input
                         type="date"
                         value={goodsReceiptForm.document_date}
@@ -5071,6 +3653,26 @@ export function WarehouseWorkspacePage() {
                         {goodsReceiptSuppliers.map((supplier) => (
                           <option key={supplier.id} value={supplier.supplier_code}>
                             {supplier.supplier_code} - {supplier.supplier_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>PO master</span>
+                      <select
+                        value={goodsReceiptForm.purchase_order_id}
+                        onChange={(event) => {
+                          const nextValue = event.target.value;
+                          updateGoodsReceiptForm("purchase_order_id", nextValue);
+                          if (nextValue) {
+                            applyPurchaseOrderToGoodsReceiptForm(nextValue);
+                          }
+                        }}
+                      >
+                        <option value="">Select PO master</option>
+                        {goodsReceiptPurchaseOrders.map((purchaseOrder) => (
+                          <option key={purchaseOrder.id} value={purchaseOrder.id}>
+                            {purchaseOrder.po_number} - {purchaseOrder.supplier_name}
                           </option>
                         ))}
                       </select>
@@ -5404,6 +4006,44 @@ export function WarehouseWorkspacePage() {
                 </div>
               </div>
             </div>
+          ) : null}
+          {cameraScanTarget ? (
+            <CameraQrModal
+              key={cameraScanTarget}
+              title={
+                cameraScanTarget === "putaway-material"
+                  ? "Scan PutAway Material QR"
+                  : cameraScanTarget === "putaway-bin"
+                    ? "Scan PutAway Destination Bin"
+                    : cameraScanTarget === "bin-transfer-material"
+                      ? "Scan Transfer Material QR"
+                      : "Scan Transfer Destination Bin"
+              }
+              onClose={() => setCameraScanTarget(null)}
+              onResult={(value) => {
+                const target = cameraScanTarget;
+                setCameraScanTarget(null);
+
+                if (target === "putaway-material") {
+                  void handleValidatePutawayMaterialScan(value);
+                  return;
+                }
+
+                if (target === "putaway-bin") {
+                  void handleValidatePutawayBin(value);
+                  return;
+                }
+
+                if (target === "bin-transfer-material") {
+                  handleBinTransferMaterialScan(value);
+                  return;
+                }
+
+                if (target === "bin-transfer-bin") {
+                  handleBinTransferBinScan(value);
+                }
+              }}
+            />
           ) : null}
         </section>
       </div>

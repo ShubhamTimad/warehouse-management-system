@@ -22,15 +22,15 @@ const LOGIN_COPY: Record<
   admin: {
     roleLabel: "Admin Login",
     panelTitle: "Administrator Sign In",
-    submitLabel: "Login",
-    helperLabel: "Warehouse user login",
+    submitLabel: "Sign In",
+    helperLabel: "Warehouse User Sign-In",
     helperHref: getLoginRoute("workspace"),
   },
   workspace: {
     roleLabel: "User Login",
     panelTitle: "Warehouse Sign In",
-    submitLabel: "Login",
-    helperLabel: "Administrator login",
+    submitLabel: "Sign In",
+    helperLabel: "Administrator Sign-In",
     helperHref: getLoginRoute("admin"),
   },
 };
@@ -165,7 +165,7 @@ function LoginFormPage({ target }: { target: LoginTarget }) {
 
           <div className="login-card-footer">
             <Link className="login-switch-link" to="/login">
-              Change sign-in type
+              Change Sign-In Type
             </Link>
           </div>
         </div>
@@ -204,17 +204,17 @@ export function LoginChooserPage() {
       <section className="login-card-wrap">
         <div className="login-card login-card--chooser">
           <div className="login-card-brand">
-            <span className="login-role-pill">Select Login</span>
+            <span className="login-role-pill">Select Sign-In</span>
             <strong>{PROJECT_NAME}</strong>
-            <h2>Choose Sign In</h2>
+            <h2>Choose Sign-In Method</h2>
           </div>
 
           <div className="login-choice-stack">
             <Link className="primary-button login-submit-button" to={getLoginRoute("workspace")}>
-              Warehouse User Login
+              Warehouse User Sign-In
             </Link>
             <Link className="secondary-button login-choice-secondary" to={getLoginRoute("admin")}>
-              Admin Login
+              Admin Sign-In
             </Link>
           </div>
         </div>

@@ -70,7 +70,7 @@ export function MfaPage() {
         <div className="brand-lockup">
           <span className="brand-chip">MFA</span>
           <div>
-            <h2>{mode === "setup" ? "Complete MFA setup" : "Verify OTP"}</h2>
+            <h2>{mode === "setup" ? "Complete MFA Setup" : "Verify OTP"}</h2>
             <p>
               {mode === "setup"
                 ? `Finish TOTP enrollment before returning to the ${target === "admin" ? "admin portal" : "warehouse workspace"}.`
@@ -79,13 +79,13 @@ export function MfaPage() {
           </div>
         </div>
 
-        {loading ? <div className="inline-note">Preparing MFA challenge...</div> : null}
+        {loading ? <div className="inline-note">Preparing MFA Challenge...</div> : null}
         {message ? <div className="inline-note">{message}</div> : null}
         {error ? <div className="form-error">{error}</div> : null}
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
-            <span>One-time password</span>
+            <span>One-Time Password</span>
             <input
               value={otp}
               onChange={(event) => setOtp(event.target.value)}

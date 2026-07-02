@@ -3,6 +3,7 @@ import { useAuth } from "../context/auth-context";
 import {
   createBin,
   createPlant,
+  createPurchaseOrder,
   createStorageLocation,
   createStorageType,
   createWarehouse,
@@ -31,6 +32,7 @@ import { SettingsSection } from "../features/admin/sections/settings-section";
 import { UsersSection } from "../features/admin/sections/users-section";
 import {
   ADMIN_TABS,
+  createPurchaseOrderFormState,
   EMPTY_BIN_FORM,
   EMPTY_PLANT_FORM,
   EMPTY_ROLE_FORM,
@@ -42,6 +44,7 @@ import {
   type BinFormState,
   type FlashState,
   type PlantFormState,
+  type PurchaseOrderFormState,
   type RoleFormState,
   type StorageLocationFormState,
   type StorageTypeFormState,
@@ -59,6 +62,8 @@ import type {
   OrgUnitPublic,
   PasswordPolicyPublic,
   PermissionCatalogPublic,
+  PurchaseOrderFormOptionsPublic,
+  PurchaseOrderPublic,
   RoleDetail,
   RoleListItem,
   StorageLocationResponse,
@@ -89,6 +94,13 @@ export function AdminPortalPage() {
   const [storageLocations, setStorageLocations] = useState<StorageLocationResponse[]>([]);
   const [storageTypes, setStorageTypes] = useState<StorageTypeResponse[]>([]);
   const [bins, setBins] = useState<BinResponse[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderPublic[]>([]);
+  const [purchaseOrderFormOptions, setPurchaseOrderFormOptions] = useState<PurchaseOrderFormOptionsPublic>({
+    plants: [],
+    warehouses: [],
+    suppliers: [],
+    materials: [],
+  });
 
   const [plantForm, setPlantForm] = useState<PlantFormState>(EMPTY_PLANT_FORM);
   const [warehouseForm, setWarehouseForm] = useState<WarehouseFormState>(EMPTY_WAREHOUSE_FORM);
@@ -96,6 +108,7 @@ export function AdminPortalPage() {
     useState<StorageLocationFormState>(EMPTY_STORAGE_LOCATION_FORM);
   const [storageTypeForm, setStorageTypeForm] = useState<StorageTypeFormState>(EMPTY_STORAGE_TYPE_FORM);
   const [binForm, setBinForm] = useState<BinFormState>(EMPTY_BIN_FORM);
+  const [purchaseOrderForm, setPurchaseOrderForm] = useState<PurchaseOrderFormState>(createPurchaseOrderFormState());
 
   const [passwordPolicy, setPasswordPolicy] = useState<PasswordPolicyPublic>({
     min_length: 8,
@@ -223,6 +236,8 @@ export function AdminPortalPage() {
     setStorageLocations(data.storageLocations);
     setStorageTypes(data.storageTypes);
     setBins(data.bins);
+    setPurchaseOrders(data.purchaseOrders);
+    setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
   }
 
   async function loadAdminData() {
@@ -239,6 +254,8 @@ export function AdminPortalPage() {
       setStorageLocations(data.storageLocations);
       setStorageTypes(data.storageTypes);
       setBins(data.bins);
+      setPurchaseOrders(data.purchaseOrders);
+      setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
       setPasswordPolicy(data.passwordPolicy);
       setAuthPolicy(data.authPolicy);
       setSessionIdle(data.sessionIdle);
@@ -400,6 +417,46 @@ export function AdminPortalPage() {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the destination bin."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreatePurchaseOrder() {
+    if (
+      !purchaseOrderForm.po_number.trim() ||
+      !purchaseOrderForm.po_date ||
+      !purchaseOrderForm.plant_id ||
+      !purchaseOrderForm.supplier_code.trim()
+    ) {
+      setFlash({
+        type: "error",
+        text: "PO number, PO date, plant, and supplier code are required.",
+      });
+      return;
+    }
+
+    if (!purchaseOrderForm.items.some((item) => item.material_code.trim() && item.quantity.trim())) {
+      setFlash({
+        type: "error",
+        text: "Add at least one PO line with material code and quantity.",
+      });
+      return;
+    }
+
+    setWorking("create-purchase-order");
+    setFlash(null);
+
+    try {
+      await createPurchaseOrder(purchaseOrderForm);
+      setPurchaseOrderForm(createPurchaseOrderFormState());
+      await refreshMasterData();
+      setFlash({ type: "success", text: "Purchase order created." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to create the purchase order."),
       });
     } finally {
       setWorking(null);
@@ -672,6 +729,8 @@ export function AdminPortalPage() {
               storageLocations={storageLocations}
               storageTypes={storageTypes}
               bins={bins}
+              purchaseOrders={purchaseOrders}
+              purchaseOrderFormOptions={purchaseOrderFormOptions}
               sortedPlants={sortedPlants}
               sortedWarehouses={sortedWarehouses}
               sortedStorageLocations={sortedStorageLocations}
@@ -692,6 +751,7 @@ export function AdminPortalPage() {
               storageLocationForm={storageLocationForm}
               storageTypeForm={storageTypeForm}
               binForm={binForm}
+              purchaseOrderForm={purchaseOrderForm}
               emptyPlantForm={EMPTY_PLANT_FORM}
               emptyWarehouseForm={EMPTY_WAREHOUSE_FORM}
               emptyStorageLocationForm={EMPTY_STORAGE_LOCATION_FORM}
@@ -702,11 +762,14 @@ export function AdminPortalPage() {
               setStorageLocationForm={setStorageLocationForm}
               setStorageTypeForm={setStorageTypeForm}
               setBinForm={setBinForm}
+              setPurchaseOrderForm={setPurchaseOrderForm}
               onCreatePlant={() => void handleCreatePlant()}
               onCreateWarehouse={() => void handleCreateWarehouse()}
               onCreateStorageLocation={() => void handleCreateStorageLocation()}
               onCreateStorageType={() => void handleCreateStorageType()}
               onCreateBin={() => void handleCreateBin()}
+              onCreatePurchaseOrder={() => void handleCreatePurchaseOrder()}
+              onResetPurchaseOrderForm={() => setPurchaseOrderForm(createPurchaseOrderFormState())}
             />
           ) : null}
 

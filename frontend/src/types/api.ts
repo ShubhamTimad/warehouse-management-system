@@ -169,6 +169,92 @@ export interface BinCreateRequest {
   storage_type_id: string;
 }
 
+export interface PurchaseOrderItemPublic {
+  id: string;
+  line_no: number;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+  quantity: string;
+  received_quantity: string;
+  open_quantity: string;
+  uom: string;
+  item_text: string | null;
+}
+
+export interface PurchaseOrderPublic {
+  id: string;
+  po_number: string;
+  po_date: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  supplier_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  status: string;
+  remarks: string | null;
+  is_active: boolean;
+  item_count: number;
+  open_item_count: number;
+  created_at: string;
+  updated_at: string;
+  items: PurchaseOrderItemPublic[];
+}
+
+export interface PurchaseOrderListResponse {
+  items: PurchaseOrderPublic[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface PurchaseOrderFormPlantPublic {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface PurchaseOrderFormWarehousePublic {
+  id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  plant_id: number;
+  plant_code: string | null;
+}
+
+export interface PurchaseOrderFormSupplierPublic {
+  id: string;
+  supplier_code: string;
+  supplier_name: string;
+}
+
+export interface PurchaseOrderFormMaterialPublic {
+  id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+}
+
+export interface PurchaseOrderFormOptionsPublic {
+  plants: PurchaseOrderFormPlantPublic[];
+  warehouses: PurchaseOrderFormWarehousePublic[];
+  suppliers: PurchaseOrderFormSupplierPublic[];
+  materials: PurchaseOrderFormMaterialPublic[];
+}
+
 export interface PermissionPublic {
   id: number;
   feature_id: number;
@@ -373,6 +459,7 @@ export interface WarehouseDocumentItemPublic {
 }
 
 export interface GoodsReceiptItemCreateRequest {
+  po_item_id?: string | null;
   material_code: string;
   material_name?: string | null;
   material_description?: string | null;
@@ -442,12 +529,46 @@ export interface GoodsReceiptFormBinPublic {
   plant_code: string | null;
 }
 
+export interface GoodsReceiptFormPurchaseOrderItemPublic {
+  id: string;
+  line_no: number;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+  quantity: string;
+  received_quantity: string;
+  open_quantity: string;
+  uom: string;
+  item_text: string | null;
+}
+
+export interface GoodsReceiptFormPurchaseOrderPublic {
+  id: string;
+  po_number: string;
+  po_date: string;
+  plant_id: number;
+  plant_code: string | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  supplier_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  status: string;
+  remarks: string | null;
+  items: GoodsReceiptFormPurchaseOrderItemPublic[];
+}
+
 export interface GoodsReceiptFormOptionsPublic {
   plants: GoodsReceiptFormPlantPublic[];
   warehouses: GoodsReceiptFormWarehousePublic[];
   suppliers: GoodsReceiptFormSupplierPublic[];
   materials: GoodsReceiptFormMaterialPublic[];
   bins: GoodsReceiptFormBinPublic[];
+  purchase_orders: GoodsReceiptFormPurchaseOrderPublic[];
 }
 
 export interface BinTransferItemCreateRequest {
@@ -523,10 +644,18 @@ export interface WarehouseTaskPublic {
   material_id: string | null;
   material_code: string | null;
   material_name: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
   batch_id: string | null;
   batch_code: string | null;
   storage_unit_id: string | null;
   su_no: string | null;
+  material_qr_payload: string | null;
+  required_scan_count: number | null;
+  valid_material_scan_count: number;
+  valid_serial_scan_count: number;
+  valid_bin_scan_count: number;
+  last_valid_bin_code: string | null;
   planned_qty: string;
   confirmed_qty: string;
   uom: string;

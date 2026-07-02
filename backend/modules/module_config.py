@@ -112,6 +112,17 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
         ],
     },
     {
+        "key": "purchase_order",
+        "title": "Purchase Order Master",
+        "tabs": [
+            {
+                "key": "purchase_order",
+                "title": "Purchase Orders",
+                "actions": ["view", "create"],
+            },
+        ],
+    },
+    {
         "key": "warehouse_ops",
         "title": "Warehouse Operations",
         "tabs": [

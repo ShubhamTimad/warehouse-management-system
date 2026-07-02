@@ -24,6 +24,7 @@ from modules.warehouse.schema import (
     GoodsReceiptFormOptionsPublic,
     InventoryQuantPublic,
     LabelBatchResponse,
+    LabelCancelRequest,
     LabelPrintRequest,
     LabelReprintRequest,
     PendingLabelItemPublic,
@@ -34,9 +35,13 @@ from modules.warehouse.schema import (
     PhysicalInventoryCountRequest,
     PhysicalInventoryItemPublic,
     PhysicalInventoryVerifyRequest,
+    ReturnConfirmRequest,
+    ReturnDocumentCreateRequest,
     PickTaskConfirmRequest,
     PutawayTaskConfirmRequest,
     StorageUnitPublic,
+    SupplierReturnCreateRequest,
+    SupplierReturnDispatchRequest,
     WarehouseDocumentItemPublic,
     WarehouseDocumentPublic,
     WarehouseLabelPublic,
@@ -293,6 +298,15 @@ def list_pending_putaway(
     )
 
 
+@router.post("/putaway/tasks/sync", response_model=list[WarehouseTaskPublic])
+def sync_putaway_tasks(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    limit: int = Query(default=500, ge=1, le=1000),
+) -> list[WarehouseTaskPublic]:
+    return svc.sync_putaway_tasks(limit=limit)
+
+
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
 def list_pending_print_items(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -347,6 +361,7 @@ def print_labels(
             copies=payload.copies,
             printer_name=payload.printer_name,
             actor_user_id=int(current.subject),
+            label_technology=payload.label_technology,
         )
         return LabelBatchResponse(items=items, total_printed=len(items))
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
@@ -366,8 +381,26 @@ def reprint_label(
             reason=payload.reason,
             copies=payload.copies,
             actor_user_id=int(current.subject),
+            reprint_policy=payload.reprint_policy,
         )
         return LabelBatchResponse(items=items, total_printed=payload.copies)
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post("/labels/cancel", response_model=WarehouseLabelPublic)
+def cancel_label(
+    payload: LabelCancelRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.reprint"))],
+) -> WarehouseLabelPublic:
+    try:
+        return svc.cancel_label(
+            label_no=payload.label_no,
+            reason=payload.reason,
+            actor_user_id=int(current.subject),
+        )
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise _translate_error(exc) from exc
 
@@ -568,6 +601,60 @@ def list_return_orders(
     )
 
 
+@router.get("/returns/orders/{document_id}", response_model=WarehouseDocumentPublic)
+def get_return_order(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.get_document_public(
+            document_id,
+            allowed_types=RETURN_ORDER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.get(
+    "/returns/orders/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_return_order_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=RETURN_ORDER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/returns/orders",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_return_order(
+    payload: ReturnDocumentCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_return_document(
+            payload,
+            document_type="RETURN_ORDER",
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
 @router.get("/returns/reservations", response_model=list[WarehouseDocumentPublic])
 def list_return_reservations(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -590,6 +677,78 @@ def list_return_reservations(
         material_code=material_code,
         limit=limit,
     )
+
+
+@router.get("/returns/reservations/{document_id}", response_model=WarehouseDocumentPublic)
+def get_return_reservation(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.get_document_public(
+            document_id,
+            allowed_types=RETURN_RESERVATION_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.get(
+    "/returns/reservations/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_return_reservation_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=RETURN_RESERVATION_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/returns/reservations",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_return_reservation(
+    payload: ReturnDocumentCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_return_document(
+            payload,
+            document_type="RETURN_RESERVATION",
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post("/returns/{document_id}/confirm", response_model=WarehouseDocumentPublic)
+def confirm_return_document(
+    document_id: uuid.UUID,
+    payload: ReturnConfirmRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.confirm_return_document(
+            document_id,
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
 
 
 @router.get("/supplier-returns", response_model=list[WarehouseDocumentPublic])
@@ -628,6 +787,65 @@ def get_supplier_return(
             allowed_types=SUPPLIER_RETURN_DOCUMENT_TYPES,
         )
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.get(
+    "/supplier-returns/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_supplier_return_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=SUPPLIER_RETURN_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/supplier-returns",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_supplier_return(
+    payload: SupplierReturnCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_supplier_return_document(
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise _translate_error(exc) from exc
+
+
+@router.post(
+    "/supplier-returns/{document_id}/dispatch",
+    response_model=WarehouseDocumentPublic,
+)
+def dispatch_supplier_return(
+    document_id: uuid.UUID,
+    payload: SupplierReturnDispatchRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.dispatch_supplier_return_document(
+            document_id,
+            payload,
+            actor_user_id=int(current.subject),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise _translate_error(exc) from exc
 
 

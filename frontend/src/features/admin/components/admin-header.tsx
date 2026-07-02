@@ -12,7 +12,7 @@ export function AdminHeader({ title, userName, areaCount }: AdminHeaderProps) {
         <h1>{title}</h1>
       </div>
       <div className="workspace-page-bar-meta">
-        <span className="workspace-page-chip">{areaCount} admin areas</span>
+        <span className="workspace-page-chip">{areaCount} Admin Areas</span>
         <span className="workspace-page-user">{userName}</span>
       </div>
     </header>

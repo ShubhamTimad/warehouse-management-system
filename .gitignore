@@ -18,6 +18,7 @@ htmlcov/
 venv/
 ENV/
 env/
+engin/
 
 # Logs
 *.log
@@ -35,3 +36,9 @@ dist-ssr/
 
 # Cursor
 .cursor/
+
+# Generated docs / local backups
+docs/Warehouse_Project_Flow_API_Test_Guide.docx
+docs/warehouse_project_flow_api_test_guide.html
+frontend/src/pages/*.bak
+frontend/src/pages/*-bak

@@ -7,6 +7,8 @@ import type {
   OrgUnitPublic,
   PasswordPolicyPublic,
   PermissionCatalogPublic,
+  PurchaseOrderFormOptionsPublic,
+  PurchaseOrderListResponse,
   RoleDetail,
   RoleListItem,
   SessionIdleSettingsPublic,
@@ -21,6 +23,7 @@ import type {
 import type {
   BinFormState,
   PlantFormState,
+  PurchaseOrderFormState,
   RoleFormState,
   StorageLocationFormState,
   StorageTypeFormState,
@@ -34,6 +37,8 @@ export interface AdminMasterData {
   storageLocations: StorageLocationListResponse["items"];
   storageTypes: StorageTypeListResponse["items"];
   bins: BinListResponse["items"];
+  purchaseOrders: PurchaseOrderListResponse["items"];
+  purchaseOrderFormOptions: PurchaseOrderFormOptionsPublic;
 }
 
 export interface AdminPortalData extends AdminMasterData {
@@ -56,6 +61,8 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     storageLocations,
     storageTypes,
     bins,
+    purchaseOrders,
+    purchaseOrderFormOptions,
     passwordPolicy,
     authPolicy,
     sessionIdle,
@@ -69,6 +76,8 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     api.get<StorageLocationListResponse>("/admin/storage-locations?limit=200", { auth: true }),
     api.get<StorageTypeListResponse>("/admin/storage-types?limit=200", { auth: true }),
     api.get<BinListResponse>("/admin/bins?limit=200", { auth: true }),
+    api.get<PurchaseOrderListResponse>("/admin/purchase-orders?limit=200", { auth: true }),
+    api.get<PurchaseOrderFormOptionsPublic>("/admin/purchase-orders/form-options", { auth: true }),
     api.get<PasswordPolicyPublic>("/admin/settings/password-policy", { auth: true }),
     api.get<AuthPolicyPublic>("/admin/settings/auth-policy", { auth: true }),
     api.get<SessionIdleSettingsPublic>("/admin/settings/session-idle", { auth: true }),
@@ -84,6 +93,8 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     storageLocations: storageLocations.items,
     storageTypes: storageTypes.items,
     bins: bins.items,
+    purchaseOrders: purchaseOrders.items,
+    purchaseOrderFormOptions,
     passwordPolicy,
     authPolicy,
     sessionIdle,
@@ -92,12 +103,14 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
 }
 
 export async function loadAdminMasterData(): Promise<AdminMasterData> {
-  const [plants, warehouses, storageLocations, storageTypes, bins] = await Promise.all([
+  const [plants, warehouses, storageLocations, storageTypes, bins, purchaseOrders, purchaseOrderFormOptions] = await Promise.all([
     api.get<OrgUnitPublic[]>("/admin/org-units?type=PLANT", { auth: true }),
     api.get<WarehouseListResponse>("/admin/warehouses?limit=200", { auth: true }),
     api.get<StorageLocationListResponse>("/admin/storage-locations?limit=200", { auth: true }),
     api.get<StorageTypeListResponse>("/admin/storage-types?limit=200", { auth: true }),
     api.get<BinListResponse>("/admin/bins?limit=200", { auth: true }),
+    api.get<PurchaseOrderListResponse>("/admin/purchase-orders?limit=200", { auth: true }),
+    api.get<PurchaseOrderFormOptionsPublic>("/admin/purchase-orders/form-options", { auth: true }),
   ]);
 
   return {
@@ -106,6 +119,8 @@ export async function loadAdminMasterData(): Promise<AdminMasterData> {
     storageLocations: storageLocations.items,
     storageTypes: storageTypes.items,
     bins: bins.items,
+    purchaseOrders: purchaseOrders.items,
+    purchaseOrderFormOptions,
   };
 }
 
@@ -243,4 +258,32 @@ export function createBin(binForm: BinFormState) {
   };
 
   return api.post("/admin/bins", payload, { auth: true });
+}
+
+export function createPurchaseOrder(purchaseOrderForm: PurchaseOrderFormState) {
+  const payload = {
+    po_number: purchaseOrderForm.po_number.trim().toUpperCase(),
+    po_date: purchaseOrderForm.po_date,
+    plant_id: Number(purchaseOrderForm.plant_id),
+    warehouse_id: purchaseOrderForm.warehouse_id || null,
+    supplier_code: purchaseOrderForm.supplier_code.trim().toUpperCase(),
+    supplier_name: purchaseOrderForm.supplier_name.trim() || null,
+    remarks: purchaseOrderForm.remarks.trim() || null,
+    items: purchaseOrderForm.items
+      .filter((item) => item.material_code.trim() && item.quantity.trim())
+      .map((item) => ({
+        material_code: item.material_code.trim().toUpperCase(),
+        material_name: item.material_name.trim() || null,
+        material_description: item.material_description.trim() || null,
+        base_uom: item.base_uom.trim().toUpperCase() || null,
+        material_group: item.material_group.trim().toUpperCase() || null,
+        is_batch_managed: item.is_batch_managed,
+        is_serial_managed: item.is_serial_managed,
+        quantity: item.quantity,
+        uom: item.uom.trim().toUpperCase(),
+        item_text: item.item_text.trim() || null,
+      })),
+  };
+
+  return api.post("/admin/purchase-orders", payload, { auth: true });
 }

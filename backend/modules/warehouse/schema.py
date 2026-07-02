@@ -124,6 +124,7 @@ class WarehouseLabelPublic(BaseModel):
     print_count: int
     last_printed_at: datetime | None = None
     last_reprint_reason: str | None = None
+    label_technology: str | None = None
     status: str
 
 
@@ -194,6 +195,7 @@ class WarehouseDocumentPublic(BaseModel):
 
 
 class GoodsReceiptItemCreateRequest(BaseModel):
+    po_item_id: uuid.UUID | None = None
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str | None = Field(default=None, max_length=255)
     material_description: str | None = Field(default=None, max_length=2_000)
@@ -298,12 +300,46 @@ class GoodsReceiptFormBinPublic(BaseModel):
     plant_code: str | None = None
 
 
+class GoodsReceiptFormPurchaseOrderItemPublic(BaseModel):
+    id: uuid.UUID
+    line_no: int
+    material_code: str
+    material_name: str
+    material_description: str | None = None
+    base_uom: str
+    material_group: str | None = None
+    is_batch_managed: bool
+    is_serial_managed: bool
+    quantity: Decimal
+    received_quantity: Decimal
+    open_quantity: Decimal
+    uom: str
+    item_text: str | None = None
+
+
+class GoodsReceiptFormPurchaseOrderPublic(BaseModel):
+    id: uuid.UUID
+    po_number: str
+    po_date: date
+    plant_id: int
+    plant_code: str | None = None
+    warehouse_id: uuid.UUID | None = None
+    warehouse_code: str | None = None
+    supplier_id: uuid.UUID
+    supplier_code: str
+    supplier_name: str
+    status: str
+    remarks: str | None = None
+    items: list[GoodsReceiptFormPurchaseOrderItemPublic] = Field(default_factory=list)
+
+
 class GoodsReceiptFormOptionsPublic(BaseModel):
     plants: list[GoodsReceiptFormPlantPublic]
     warehouses: list[GoodsReceiptFormWarehousePublic]
     suppliers: list[GoodsReceiptFormSupplierPublic]
     materials: list[GoodsReceiptFormMaterialPublic]
     bins: list[GoodsReceiptFormBinPublic]
+    purchase_orders: list[GoodsReceiptFormPurchaseOrderPublic]
 
 
 class WarehouseStockCandidatePublic(BaseModel):
@@ -340,6 +376,7 @@ class LabelPrintRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
     copies: int = Field(default=1, ge=1, le=100)
     printer_name: str | None = Field(default=None, max_length=255)
+    label_technology: str | None = Field(default=None, max_length=32)
 
     @field_validator("printer_name")
     @classmethod
@@ -349,11 +386,24 @@ class LabelPrintRequest(BaseModel):
         normalized = value.strip()
         return normalized or None
 
+    @field_validator("label_technology")
+    @classmethod
+    def normalize_label_technology(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = _required_text(value, "label_technology").upper().replace("-", "_").replace(" ", "_")
+        if normalized in {"BARCODE", "SCANNER", "SCANNER_CODE", "QR_CODE"}:
+            return "SCANNER_CODE"
+        if normalized == "RFID":
+            return "RFID"
+        raise ValueError("label_technology must be SCANNER_CODE or RFID")
+
 
 class LabelReprintRequest(BaseModel):
     label_no: str = Field(min_length=1, max_length=64)
     reason: str = Field(min_length=1, max_length=2_000)
     copies: int = Field(default=1, ge=1, le=100)
+    reprint_policy: str | None = Field(default=None, max_length=64)
 
     @field_validator("label_no")
     @classmethod
@@ -363,6 +413,33 @@ class LabelReprintRequest(BaseModel):
     @field_validator("reason")
     @classmethod
     def normalize_reason(cls, value: str) -> str:
+        return _required_text(value, "reason")
+
+    @field_validator("reprint_policy")
+    @classmethod
+    def normalize_reprint_policy(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = _required_text(value, "reprint_policy").upper().replace("-", "_").replace(" ", "_")
+        if normalized in {"SAME", "KEEP", "KEEP_SAME_CODE"}:
+            return "KEEP_SAME_CODE"
+        if normalized in {"NEW", "REPLACE", "REPLACE_WITH_NEW_CODE"}:
+            return "REPLACE_WITH_NEW_CODE"
+        raise ValueError("reprint_policy must be KEEP_SAME_CODE or REPLACE_WITH_NEW_CODE")
+
+
+class LabelCancelRequest(BaseModel):
+    label_no: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=1, max_length=2_000)
+
+    @field_validator("label_no")
+    @classmethod
+    def normalize_cancel_label_no(cls, value: str) -> str:
+        return _required_text(value, "label_no").upper()
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_cancel_reason(cls, value: str) -> str:
         return _required_text(value, "reason")
 
 
@@ -485,6 +562,147 @@ class PlantTransferConfirmRequest(BaseModel):
         return normalized or None
 
 
+class ReturnItemCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str = Field(min_length=1, max_length=32)
+    to_bin_code: str = Field(min_length=1, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("material_code", "to_bin_code", "batch_code", "su_no")
+    @classmethod
+    def normalize_code_value(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str) -> str:
+        return _required_text(value, "uom").upper()
+
+    @field_validator("item_text")
+    @classmethod
+    def normalize_item_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class ReturnDocumentCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    plant_code: str = Field(min_length=1, max_length=64)
+    warehouse_code: str = Field(min_length=1, max_length=64)
+    posting_date: date | None = None
+    document_date: date | None = None
+    movement_code: str | None = Field(default="WMSD-122", min_length=1, max_length=16)
+    external_reference_no: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[ReturnItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("document_no", "plant_code", "warehouse_code", "movement_code")
+    @classmethod
+    def normalize_optional_code(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("external_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class ReturnConfirmRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class SupplierReturnItemCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str = Field(min_length=1, max_length=32)
+    from_bin_code: str = Field(min_length=1, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("material_code", "from_bin_code", "batch_code", "su_no")
+    @classmethod
+    def normalize_code_value(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str) -> str:
+        return _required_text(value, "uom").upper()
+
+    @field_validator("item_text")
+    @classmethod
+    def normalize_item_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class SupplierReturnCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    plant_code: str = Field(min_length=1, max_length=64)
+    warehouse_code: str = Field(min_length=1, max_length=64)
+    supplier_code: str = Field(min_length=1, max_length=64)
+    posting_date: date | None = None
+    document_date: date | None = None
+    movement_code: str | None = Field(default="WMSD-122", min_length=1, max_length=16)
+    external_reference_no: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[SupplierReturnItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("document_no", "plant_code", "warehouse_code", "supplier_code", "movement_code")
+    @classmethod
+    def normalize_optional_code(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("external_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class SupplierReturnDispatchRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
 class WarehouseTaskCreateRequest(BaseModel):
     assigned_to_user_id: int | None = Field(default=None, ge=1)
     priority: str = Field(default="MEDIUM", min_length=1, max_length=16)
@@ -514,10 +732,18 @@ class WarehouseTaskPublic(BaseModel):
     material_id: uuid.UUID | None = None
     material_code: str | None = None
     material_name: str | None = None
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
     storage_unit_id: uuid.UUID | None = None
     su_no: str | None = None
+    material_qr_payload: str | None = None
+    required_scan_count: int | None = None
+    valid_material_scan_count: int = 0
+    valid_serial_scan_count: int = 0
+    valid_bin_scan_count: int = 0
+    last_valid_bin_code: str | None = None
     planned_qty: Decimal
     confirmed_qty: Decimal
     uom: str

@@ -1,0 +1,277 @@
+import type { PhysicalInventoryDocumentPublic, PhysicalInventoryItemPublic } from "../../types/api";
+import { formatDate, StatusBadge } from "./workspace-shared";
+
+interface WorkspacePhysicalSectionProps {
+  activePage: "physical-documents" | "physical-counts";
+  canCountPhysical: boolean;
+  canVerifyPhysical: boolean;
+  countRemarks: string;
+  countedQty: string;
+  physicalDocs: PhysicalInventoryDocumentPublic[];
+  physicalItems: PhysicalInventoryItemPublic[];
+  selectedPhysicalDoc: PhysicalInventoryDocumentPublic | null;
+  selectedPhysicalItem: PhysicalInventoryItemPublic | null;
+  verifyRemarks: string;
+  working: string | null;
+  onCountItem: () => void;
+  onCountRemarksChange: (value: string) => void;
+  onCountedQtyChange: (value: string) => void;
+  onGeneratePiItems: () => void;
+  onOpenPhysicalDoc: (document: PhysicalInventoryDocumentPublic) => void;
+  onSelectPhysicalItem: (item: PhysicalInventoryItemPublic) => void;
+  onVerifyItem: () => void;
+  onVerifyRemarksChange: (value: string) => void;
+}
+
+export function WorkspacePhysicalSection({
+  activePage,
+  canCountPhysical,
+  canVerifyPhysical,
+  countRemarks,
+  countedQty,
+  physicalDocs,
+  physicalItems,
+  selectedPhysicalDoc,
+  selectedPhysicalItem,
+  verifyRemarks,
+  working,
+  onCountItem,
+  onCountRemarksChange,
+  onCountedQtyChange,
+  onGeneratePiItems,
+  onOpenPhysicalDoc,
+  onSelectPhysicalItem,
+  onVerifyItem,
+  onVerifyRemarksChange,
+}: WorkspacePhysicalSectionProps) {
+  return (
+    <div className="desktop-stack">
+      {activePage === "physical-documents" ? (
+        <article className="desktop-panel">
+          <div className="panel-head">
+            <div>
+              <h3>Physical Inventory Documents</h3>
+              <p className="muted-copy">Desktop selection board for count sessions and verification readiness.</p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onGeneratePiItems}
+              disabled={working === "generate-pi-items" || !selectedPhysicalDoc || !canCountPhysical}
+            >
+              {working === "generate-pi-items" ? "Generating..." : "Generate Items"}
+            </button>
+          </div>
+
+          <div className="desktop-split desktop-split--wide">
+            <div className="data-table compact-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>PI No.</th>
+                    <th>Warehouse</th>
+                    <th>Status</th>
+                    <th>Due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {physicalDocs.map((document) => (
+                    <tr
+                      key={document.id}
+                      className={selectedPhysicalDoc?.id === document.id ? "selected-row" : ""}
+                      onClick={() => onOpenPhysicalDoc(document)}
+                    >
+                      <td>{document.pi_no}</td>
+                      <td>{document.warehouse_code ?? "-"}</td>
+                      <td>
+                        <StatusBadge status={document.status} />
+                      </td>
+                      <td>{formatDate(document.count_due_date)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <aside className="detail-drawer">
+              <div className="drawer-hero">
+                <span>Physical Inventory Document</span>
+                <strong>{selectedPhysicalDoc?.pi_no ?? "Select a PI document"}</strong>
+                <p>Open a document to review count progress and load its physical inventory items.</p>
+              </div>
+
+              {selectedPhysicalDoc ? (
+                <div className="detail-stack">
+                  <div className="kv-grid">
+                    <div>
+                      <span>Warehouse</span>
+                      <strong>{selectedPhysicalDoc.warehouse_code ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Due Date</span>
+                      <strong>{formatDate(selectedPhysicalDoc.count_due_date)}</strong>
+                    </div>
+                    <div>
+                      <span>Counted Items</span>
+                      <strong>{selectedPhysicalDoc.counted_item_count}</strong>
+                    </div>
+                    <div>
+                      <span>Verified Items</span>
+                      <strong>{selectedPhysicalDoc.verified_item_count}</strong>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="muted-copy">Select a physical inventory document from the table to open the drawer.</p>
+              )}
+            </aside>
+          </div>
+        </article>
+      ) : null}
+
+      {activePage === "physical-counts" ? (
+        <article className="desktop-panel">
+          <div className="panel-head">
+            <div>
+              <h3>Count and Verify Stock</h3>
+              <p className="muted-copy">Desktop list-detail surface for PI item counting and verification.</p>
+            </div>
+            <span className="table-caption">{physicalItems.length} items loaded</span>
+          </div>
+
+          <div className="desktop-split desktop-split--wide">
+            <div className="data-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Material</th>
+                    <th>Bin</th>
+                    <th>Book Quantity</th>
+                    <th>Variance</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {physicalItems.map((item) => (
+                    <tr
+                      key={item.id}
+                      className={selectedPhysicalItem?.id === item.id ? "selected-row" : ""}
+                      onClick={() => onSelectPhysicalItem(item)}
+                    >
+                      <td>
+                        <strong>{item.material_code}</strong>
+                        <div>{item.material_name}</div>
+                      </td>
+                      <td>{item.bin_code}</td>
+                      <td>
+                        {item.book_qty} {item.uom}
+                      </td>
+                      <td>{item.variance_qty ?? "-"}</td>
+                      <td>
+                        <StatusBadge status={item.count_status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <aside className="detail-drawer">
+              <div className="drawer-hero">
+                <span>Physical Inventory Item</span>
+                <strong>{selectedPhysicalItem?.material_code ?? "Select an inventory item"}</strong>
+                <p>Capture counted quantity and verification remarks for the selected stock line.</p>
+              </div>
+
+              {selectedPhysicalItem ? (
+                <div className="detail-stack">
+                  <div className="kv-grid">
+                    <div>
+                      <span>Bin</span>
+                      <strong>{selectedPhysicalItem.bin_code}</strong>
+                    </div>
+                    <div>
+                      <span>Book Quantity</span>
+                      <strong>
+                        {selectedPhysicalItem.book_qty} {selectedPhysicalItem.uom}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Batch</span>
+                      <strong>{selectedPhysicalItem.batch_code ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Storage Unit</span>
+                      <strong>{selectedPhysicalItem.su_no ?? "-"}</strong>
+                    </div>
+                  </div>
+                  <div className="form-grid">
+                    <label>
+                      <span>Counted Quantity</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={countedQty}
+                        onChange={(event) => onCountedQtyChange(event.target.value)}
+                      />
+                    </label>
+                    <label className="full-span">
+                      <span>Count Remarks</span>
+                      <textarea
+                        rows={3}
+                        value={countRemarks}
+                        onChange={(event) => onCountRemarksChange(event.target.value)}
+                        placeholder="Optional count remarks"
+                      />
+                    </label>
+                    <label className="full-span">
+                      <span>Verification Remarks</span>
+                      <textarea
+                        rows={3}
+                        value={verifyRemarks}
+                        onChange={(event) => onVerifyRemarksChange(event.target.value)}
+                        placeholder="Optional verification remarks"
+                      />
+                    </label>
+                  </div>
+                  {!canCountPhysical ? (
+                    <div className="inline-note">
+                      This user can view PI items but does not have `warehouse_ops.physical_inventory.count`
+                      permission.
+                    </div>
+                  ) : null}
+                  {!canVerifyPhysical ? (
+                    <div className="inline-note">
+                      This user can count PI items but does not have `warehouse_ops.physical_inventory.verify`
+                      permission.
+                    </div>
+                  ) : null}
+                  <div className="action-row">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={onCountItem}
+                      disabled={working === "count-pi-item" || !canCountPhysical}
+                    >
+                      {working === "count-pi-item" ? "Saving count..." : "Save Count"}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={onVerifyItem}
+                      disabled={working === "verify-pi-item" || !canVerifyPhysical}
+                    >
+                      {working === "verify-pi-item" ? "Verifying..." : "Verify Item"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="muted-copy">Select a PI item to count or verify it.</p>
+              )}
+            </aside>
+          </div>
+        </article>
+      ) : null}
+    </div>
+  );
+}

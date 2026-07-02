@@ -1,10 +1,42 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RootRedirect, RequireAdmin, RequireWorkspace } from "./components/route-guards";
 import { AdminLoginPage, LoginChooserPage, WorkspaceLoginPage } from "./pages/login";
-import { MfaPage } from "./pages/mfa";
-import { AdminPortalPage } from "./pages/admin-portal";
-import { WarehouseWorkspacePage } from "./pages/warehouse-workspace";
-import { UnauthorizedPage } from "./pages/unauthorized";
+
+const MfaPage = lazy(async () => {
+  const module = await import("./pages/mfa");
+  return { default: module.MfaPage };
+});
+
+const UnauthorizedPage = lazy(async () => {
+  const module = await import("./pages/unauthorized");
+  return { default: module.UnauthorizedPage };
+});
+
+const AdminPortalPage = lazy(async () => {
+  const module = await import("./pages/admin-portal");
+  return { default: module.AdminPortalPage };
+});
+
+const WarehouseWorkspacePage = lazy(async () => {
+  const module = await import("./pages/warehouse-workspace");
+  return { default: module.WarehouseWorkspacePage };
+});
+
+function RouteFallback() {
+  return (
+    <main className="screen-center">
+      <div className="loading-panel">
+        <span className="dot-pulse" />
+        <p>Loading page...</p>
+      </div>
+    </main>
+  );
+}
+
+function LazyRoute({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+}
 
 export default function App() {
   return (
@@ -13,13 +45,29 @@ export default function App() {
       <Route path="/login" element={<LoginChooserPage />} />
       <Route path="/admin/login" element={<AdminLoginPage />} />
       <Route path="/workspace/login" element={<WorkspaceLoginPage />} />
-      <Route path="/mfa" element={<MfaPage />} />
-      <Route path="/unauthorized" element={<UnauthorizedPage />} />
+      <Route
+        path="/mfa"
+        element={
+          <LazyRoute>
+            <MfaPage />
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/unauthorized"
+        element={
+          <LazyRoute>
+            <UnauthorizedPage />
+          </LazyRoute>
+        }
+      />
       <Route
         path="/admin"
         element={
           <RequireAdmin>
-            <AdminPortalPage />
+            <LazyRoute>
+              <AdminPortalPage />
+            </LazyRoute>
           </RequireAdmin>
         }
       />
@@ -27,7 +75,9 @@ export default function App() {
         path="/workspace"
         element={
           <RequireWorkspace>
-            <WarehouseWorkspacePage />
+            <LazyRoute>
+              <WarehouseWorkspacePage />
+            </LazyRoute>
           </RequireWorkspace>
         }
       />

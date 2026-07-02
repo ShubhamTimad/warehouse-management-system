@@ -2,13 +2,17 @@ import type { Dispatch, SetStateAction } from "react";
 import type {
   BinResponse,
   OrgUnitPublic,
+  PurchaseOrderFormOptionsPublic,
+  PurchaseOrderPublic,
   StorageLocationResponse,
   StorageTypeResponse,
   WarehouseResponse,
 } from "../../../types/api";
+import { PurchaseOrderMasterSection } from "./purchase-order-master-section";
 import type {
   BinFormState,
   PlantFormState,
+  PurchaseOrderFormState,
   StorageLocationFormState,
   StorageTypeFormState,
   WarehouseFormState,
@@ -21,6 +25,8 @@ interface MasterSetupSectionProps {
   storageLocations: StorageLocationResponse[];
   storageTypes: StorageTypeResponse[];
   bins: BinResponse[];
+  purchaseOrders: PurchaseOrderPublic[];
+  purchaseOrderFormOptions: PurchaseOrderFormOptionsPublic;
   sortedPlants: OrgUnitPublic[];
   sortedWarehouses: WarehouseResponse[];
   sortedStorageLocations: StorageLocationResponse[];
@@ -41,6 +47,7 @@ interface MasterSetupSectionProps {
   storageLocationForm: StorageLocationFormState;
   storageTypeForm: StorageTypeFormState;
   binForm: BinFormState;
+  purchaseOrderForm: PurchaseOrderFormState;
   emptyPlantForm: PlantFormState;
   emptyWarehouseForm: WarehouseFormState;
   emptyStorageLocationForm: StorageLocationFormState;
@@ -51,11 +58,14 @@ interface MasterSetupSectionProps {
   setStorageLocationForm: Dispatch<SetStateAction<StorageLocationFormState>>;
   setStorageTypeForm: Dispatch<SetStateAction<StorageTypeFormState>>;
   setBinForm: Dispatch<SetStateAction<BinFormState>>;
+  setPurchaseOrderForm: Dispatch<SetStateAction<PurchaseOrderFormState>>;
   onCreatePlant: () => void;
   onCreateWarehouse: () => void;
   onCreateStorageLocation: () => void;
   onCreateStorageType: () => void;
   onCreateBin: () => void;
+  onCreatePurchaseOrder: () => void;
+  onResetPurchaseOrderForm: () => void;
 }
 
 export function MasterSetupSection({
@@ -65,6 +75,8 @@ export function MasterSetupSection({
   storageLocations,
   storageTypes,
   bins,
+  purchaseOrders,
+  purchaseOrderFormOptions,
   sortedPlants,
   sortedWarehouses,
   sortedStorageLocations,
@@ -85,6 +97,7 @@ export function MasterSetupSection({
   storageLocationForm,
   storageTypeForm,
   binForm,
+  purchaseOrderForm,
   emptyPlantForm,
   emptyWarehouseForm,
   emptyStorageLocationForm,
@@ -95,11 +108,14 @@ export function MasterSetupSection({
   setStorageLocationForm,
   setStorageTypeForm,
   setBinForm,
+  setPurchaseOrderForm,
   onCreatePlant,
   onCreateWarehouse,
   onCreateStorageLocation,
   onCreateStorageType,
   onCreateBin,
+  onCreatePurchaseOrder,
+  onResetPurchaseOrderForm,
 }: MasterSetupSectionProps) {
   return (
     <section className="content-grid">
@@ -123,6 +139,10 @@ export function MasterSetupSection({
         <div className="metric-card">
           <span>Destination bins</span>
           <strong>{bins.length}</strong>
+        </div>
+        <div className="metric-card">
+          <span>Purchase orders</span>
+          <strong>{purchaseOrders.length}</strong>
         </div>
       </article>
 
@@ -603,6 +623,16 @@ export function MasterSetupSection({
           </section>
         </div>
       </article>
+
+      <PurchaseOrderMasterSection
+        working={working}
+        purchaseOrders={purchaseOrders}
+        purchaseOrderFormOptions={purchaseOrderFormOptions}
+        purchaseOrderForm={purchaseOrderForm}
+        setPurchaseOrderForm={setPurchaseOrderForm}
+        onCreatePurchaseOrder={onCreatePurchaseOrder}
+        onResetPurchaseOrderForm={onResetPurchaseOrderForm}
+      />
 
       <article className="panel-card">
         <div className="panel-head">

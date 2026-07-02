@@ -14,6 +14,7 @@ from modules.platform.warehouse.model import *
 from modules.platform.storage_location.model import *
 from modules.platform.storage_type.model import *
 from modules.platform.bin.model import *
+from modules.platform.purchase_orders.model import *
 
 
 from modules.platform.auth.model import *

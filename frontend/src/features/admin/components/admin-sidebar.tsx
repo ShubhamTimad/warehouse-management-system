@@ -60,14 +60,14 @@ export function AdminSidebar({
         </div>
         {canOpenWorkspace ? (
           <Link className="secondary-button sidebar-link" to="/workspace">
-            Open warehouse view
+            Open Warehouse View
           </Link>
         ) : null}
         <button type="button" className="secondary-button sidebar-action" onClick={onRefresh}>
-          Refresh data
+          Refresh Data
         </button>
         <button type="button" className="ghost-button sidebar-action" onClick={onLogout}>
-          Sign out
+          Sign Out
         </button>
       </div>
     </aside>

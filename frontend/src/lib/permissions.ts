@@ -72,7 +72,7 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
     key: "return",
     title: "Return Process",
     description:
-      "Review return against reservation, return against order, and supplier return documents in sequence.",
+      "Review return documents in the workspace while backend APIs support return confirmation and supplier-return dispatch.",
     status: "read-only",
     permissions: ["warehouse_ops.tasks.view"],
   },
