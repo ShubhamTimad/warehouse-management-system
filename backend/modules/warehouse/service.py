@@ -1065,6 +1065,8 @@ class WarehouseOpsService:
             material_id=item.material_id,
             material_code=item.material.material_code,
             material_name=item.material.material_name,
+            is_batch_managed=bool(item.material.is_batch_managed),
+            is_serial_managed=bool(item.material.is_serial_managed),
             batch_id=item.batch_id,
             batch_code=item.batch.batch_code if item.batch else None,
             storage_unit_id=item.storage_unit_id,
@@ -1097,6 +1099,10 @@ class WarehouseOpsService:
     def _serialize_document(self, document: WarehouseDocument) -> WarehouseDocumentPublic:
         item_count = len(document.items)
         open_item_count = sum(1 for item in document.items if item.status != "COMPLETED")
+        total_quantity = sum((Decimal(item.quantity or 0) for item in document.items), start=Decimal("0"))
+        uoms = sorted({item.uom for item in document.items if item.uom})
+        material_codes = sorted({item.material.material_code for item in document.items if item.material})
+        movement_codes = sorted({item.movement_type.movement_code for item in document.items if item.movement_type})
         return WarehouseDocumentPublic(
             id=document.id,
             document_no=document.document_no,
@@ -1121,6 +1127,10 @@ class WarehouseOpsService:
             meta_json=document.meta_json,
             item_count=item_count,
             open_item_count=open_item_count,
+            total_quantity=total_quantity,
+            quantity_uom=uoms[0] if len(uoms) == 1 else None,
+            material_codes=material_codes,
+            movement_codes=movement_codes,
             created_at=document.created_at,
             updated_at=document.updated_at,
         )
@@ -1488,7 +1498,8 @@ class WarehouseOpsService:
                 joinedload(WarehouseDocument.plant),
                 joinedload(WarehouseDocument.warehouse),
                 joinedload(WarehouseDocument.supplier),
-                selectinload(WarehouseDocument.items),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.movement_type),
             )
             .where(WarehouseDocument.document_type.in_(document_types))
             .order_by(WarehouseDocument.created_at.desc())

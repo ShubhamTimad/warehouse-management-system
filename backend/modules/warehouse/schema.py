@@ -183,6 +183,8 @@ class WarehouseDocumentItemPublic(BaseModel):
     material_id: uuid.UUID
     material_code: str
     material_name: str
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
     storage_unit_id: uuid.UUID | None = None
@@ -236,6 +238,10 @@ class WarehouseDocumentPublic(BaseModel):
     meta_json: dict | None = None
     item_count: int
     open_item_count: int
+    total_quantity: Decimal
+    quantity_uom: str | None = None
+    material_codes: list[str]
+    movement_codes: list[str]
     created_at: datetime
     updated_at: datetime
 

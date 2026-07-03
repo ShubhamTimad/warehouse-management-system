@@ -24,6 +24,7 @@ import type {
   PendingLabelItemPublic,
   PhysicalInventoryDocumentPublic,
   PhysicalInventoryItemPublic,
+  WorkspaceDashboardSummary,
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
   WarehouseLabelPublic,
@@ -169,17 +170,17 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "label-print": {
     groupKey: "inbound",
     title: "Label Print",
-    description: "Print warehouse labels directly from the selected goods received item.",
+    description: "Open the GR list, review the document lines, and then print warehouse labels.",
   },
   reprint: {
     groupKey: "inbound",
     title: "Label Reprint",
-    description: "Submit controlled reprints only when the original label is missing, damaged, or unreadable.",
+    description: "Open the printed label list, review one label, and then submit a controlled reprint request.",
   },
   putaway: {
     groupKey: "inbound",
     title: "Putaway",
-    description: "Move received goods from the receiving area to the proper warehouse storage bin.",
+    description: "Open the GR list, review the GR lines, and confirm bin allocation for the selected material line.",
   },
   "stock-view": {
     groupKey: "stock",
@@ -258,6 +259,21 @@ function formatDate(value: string | null): string {
   }
 
   return date.toLocaleDateString();
+}
+
+function initialsFromName(value: string | null | undefined): string {
+  if (!value) {
+    return "WU";
+  }
+
+  const initials = value
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return initials || "WU";
 }
 
 function formatTime(value: string | null): string {
@@ -500,15 +516,6 @@ export function WarehouseWorkspacePage() {
   const [flash, setFlash] = useState<FlashState>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<string | null>(null);
-  const [expandedGroups, setExpandedGroups] = useState<Record<MenuGroupKey, boolean>>({
-    overview: true,
-    inbound: true,
-    stock: false,
-    transfer: false,
-    issue: false,
-    return: false,
-    physical: false,
-  });
 
   const [goodsReceipts, setGoodsReceipts] = useState<WarehouseDocumentPublic[]>([]);
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState<WarehouseDocumentPublic | null>(null);
@@ -537,6 +544,7 @@ export function WarehouseWorkspacePage() {
   const [selectedIssueDocument, setSelectedIssueDocument] = useState<WarehouseDocumentPublic | null>(null);
   const [tasks, setTasks] = useState<WarehouseTaskPublic[]>([]);
   const [selectedTask, setSelectedTask] = useState<WarehouseTaskPublic | null>(null);
+  const [putawayEntryStage, setPutawayEntryStage] = useState<"list" | "detail">("list");
   const [taskPriority, setTaskPriority] = useState("MEDIUM");
   const [taskDueAt, setTaskDueAt] = useState("");
   const [putawayConfirmQty, setPutawayConfirmQty] = useState("");
@@ -557,6 +565,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
   const [inventoryQuants, setInventoryQuants] = useState<InventoryQuantPublic[]>([]);
   const [emptyBins, setEmptyBins] = useState<EmptyBinPublic[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
 
   const [physicalDocs, setPhysicalDocs] = useState<PhysicalInventoryDocumentPublic[]>([]);
   const [selectedPhysicalDoc, setSelectedPhysicalDoc] = useState<PhysicalInventoryDocumentPublic | null>(null);
@@ -1066,6 +1075,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
     try {
       const results = await Promise.allSettled([
+        loadDashboardData(),
         loadLabelData(),
         loadTaskData(),
         loadInventoryData(),
@@ -1083,6 +1093,11 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     } finally {
       setLoading(false);
     }
+  }
+
+  async function loadDashboardData() {
+    const summary = await api.get<WorkspaceDashboardSummary>("/dashboard/summary", { auth: true });
+    setDashboardSummary(summary);
   }
 
   async function loadLabelData() {
@@ -2333,6 +2348,11 @@ function handleBinTransferBinScan(scannedValue: string) {
     setPutawayFeedback(null);
   }
 
+  function openPutawayTaskPage(task: WarehouseTaskPublic) {
+    focusTask(task);
+    openWorkspacePage("putaway", { putawayStage: "detail" });
+  }
+
   function applyTaskUpdate(nextTask: WarehouseTaskPublic) {
     setTasks((current) =>
       current.map((task) => (task.id === nextTask.id ? nextTask : task)),
@@ -2499,14 +2519,30 @@ function handleBinTransferBinScan(scannedValue: string) {
       setSelectedGoodsReceipt(document);
       setGoodsReceiptItems(items);
       setSelectedGoodsReceiptItem(items[0] ?? null);
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load goods receipt items."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  async function openLabelPrintForDocument(document: WarehouseDocumentPublic) {
+    const loaded = await handleOpenGoodsReceipt(document);
+    if (!loaded) {
+      return false;
+    }
+    openWorkspacePage("label-print");
+    return true;
+  }
+
+  function openLabelPrintForItem(item: WarehouseDocumentItemPublic) {
+    setSelectedGoodsReceiptItem(item);
+    openWorkspacePage("label-print");
   }
 
   async function handlePrintLabels() {
@@ -2938,7 +2974,7 @@ function handleBinTransferBinScan(scannedValue: string) {
           {
             key: "label-print",
             label: "Label Print",
-            hint: canPrintLabels ? "Print from selected GR item" : "Read-only queue",
+            hint: canPrintLabels ? "Open GR list and print labels" : "Read-only print queue",
             pageKey: "label-print",
             visible: canViewLabels,
             badge: pendingPrintItems.length,
@@ -2946,7 +2982,7 @@ function handleBinTransferBinScan(scannedValue: string) {
           {
             key: "reprint",
             label: "Label Reprint",
-            hint: "Lost or damaged label",
+            hint: "Open label list and submit reprint",
             pageKey: "reprint",
             visible: canReprintLabels,
             badge: labels.length,
@@ -2955,7 +2991,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             key: "putaway",
             label: "Putaway",
             hint: canConfirmTasks
-              ? (canScanTasks ? "Scan / confirm destination bin" : "Confirm destination bin")
+              ? (canScanTasks ? "Open GR list and scan / confirm bin" : "Open GR list and confirm bin")
               : "View open tasks",
             pageKey: "putaway",
             visible: canViewTasks,
@@ -3143,6 +3179,19 @@ function handleBinTransferBinScan(scannedValue: string) {
     () => ["overview", ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey))],
     [menuGroups],
   );
+  const visibleMenuItems = useMemo<WorkspaceMenuItem[]>(
+    () => [
+      {
+        key: "overview",
+        label: "Dashboard",
+        hint: "Command center",
+        pageKey: "overview",
+        visible: true,
+      },
+      ...menuGroups.flatMap((group) => group.items),
+    ],
+    [menuGroups],
+  );
 
   const pageParam = searchParams.get("page");
   const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
@@ -3152,6 +3201,10 @@ function handleBinTransferBinScan(scannedValue: string) {
   const activeModule = activeTab === "overview" ? null : availableModules.find((module) => module.key === activeTab) ?? null;
   const activeGroupLabel = menuGroups.find((group) => group.key === activeTab)?.label ?? "Overview";
   const pageHeading = activePage === "overview" ? "Dashboard" : activePageMeta.title;
+  const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
+  const workspaceUserRole = auth.user?.role ?? "Warehouse operator";
+  const workspaceOrgUnit = auth.user?.org_unit ?? "TAKEDA";
+  const workspaceUserInitials = initialsFromName(workspaceUserName);
   const stockMaterialCount = new Set(inventoryQuants.map((quant) => quant.material_code)).size;
   useEffect(() => {
     if (requestedPage === activePage) {
@@ -3167,16 +3220,11 @@ function handleBinTransferBinScan(scannedValue: string) {
     setSearchParams(nextParams, { replace: true });
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
-  function pageForGroup(groupKey: MenuGroupKey): WorkspacePageKey {
-    if (groupKey === "overview") {
-      return "overview";
+  function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
+    if (pageKey === "putaway") {
+      setPutawayEntryStage(options?.putawayStage ?? "list");
     }
 
-    const group = menuGroups.find((candidate) => candidate.key === groupKey);
-    return group?.items[0]?.pageKey ?? "overview";
-  }
-
-  function openWorkspacePage(pageKey: WorkspacePageKey) {
     const nextParams = new URLSearchParams(searchParams);
     if (pageKey === "overview") {
       nextParams.delete("page");
@@ -3184,23 +3232,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       nextParams.set("page", pageKey);
     }
 
-    setExpandedGroups((current) => ({
-      ...current,
-      [WORKSPACE_PAGE_META[pageKey].groupKey]: true,
-    }));
     setSearchParams(nextParams);
-  }
-
-  function handleMenuGroupClick(groupKey: MenuGroupKey) {
-    openWorkspacePage(pageForGroup(groupKey));
-    if (groupKey === "overview") {
-      return;
-    }
-
-    setExpandedGroups((current) => ({
-      ...current,
-      [groupKey]: activeTab === groupKey ? !current[groupKey] : true,
-    }));
   }
   if (loading) {
     return (
@@ -3219,50 +3251,25 @@ function handleBinTransferBinScan(scannedValue: string) {
         <aside className="shell-sidebar workspace-sidebar workspace-shell-sidebar">
           <div>
             <div className="sidebar-brand">
-              <span className="workspace-brand-mark">WMS</span>
+              <span className="workspace-brand-mark">WM</span>
               <div>
-                <strong>Warehouse Management</strong>
-                {/* <p>Permission-based warehouse web menu</p> */}
+                <strong>WMSD</strong>
+                {/* <p>Warehouse Management System</p> */}
               </div>
             </div>
 
-            <nav className="workspace-menu">
-              {menuGroups.map((group) => (
-                <div
-                  key={group.key}
-                  className={expandedGroups[group.key] ? "workspace-menu-group" : "workspace-menu-group collapsed"}
-                >
-                  <button
-                    type="button"
-                    className={activeTab === group.key ? "workspace-menu-button active" : "workspace-menu-button"}
-                    onClick={() => handleMenuGroupClick(group.key)}
-                    aria-expanded={group.items.length ? expandedGroups[group.key] : undefined}
-                  >
-                    <div className="workspace-menu-button-content">
-                      <span>{group.label}</span>
-                      <small>{group.hint}</small>
-                    </div>
-                    {group.items.length ? (
-                      <span className="workspace-menu-chevron">{expandedGroups[group.key] ? "v" : ">"}</span>
-                    ) : null}
-                  </button>
+            <span className="sidebar-section-label">Operations</span>
 
-                  {group.items.length && expandedGroups[group.key] ? (
-                    <div className="workspace-submenu">
-                      {group.items.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          className={activePage === item.pageKey ? "workspace-submenu-item active" : "workspace-submenu-item"}
-                          onClick={() => openWorkspacePage(item.pageKey)}
-                        >
-                          <span>{item.label}</span>
-                          <small>{item.hint}</small>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
+            <nav className="workspace-menu">
+              {visibleMenuItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={activePage === item.pageKey ? "workspace-submenu-item workspace-menu-item active" : "workspace-submenu-item workspace-menu-item"}
+                  onClick={() => openWorkspacePage(item.pageKey)}
+                >
+                  <span>{item.label}</span>
+                </button>
               ))}
             </nav>
           </div>
@@ -3294,7 +3301,15 @@ function handleBinTransferBinScan(scannedValue: string) {
               <h1>{pageHeading}</h1>
             </div>
             <div className="workspace-page-bar-meta">
-              <span className="workspace-page-user">{auth.user?.full_name ?? "Warehouse user"}</span>
+              <span className="workspace-page-chip workspace-page-chip--primary">Plant: {workspaceOrgUnit}</span>
+              <span className="workspace-page-chip workspace-page-chip--ghost">{workspaceUserRole}</span>
+              <div className="workspace-page-identity">
+                <span className="workspace-page-avatar">{workspaceUserInitials}</span>
+                <div>
+                  <strong>{workspaceUserName}</strong>
+                  <span>{workspaceUserRole}</span>
+                </div>
+              </div>
             </div>
           </header>
 
@@ -3314,6 +3329,7 @@ function handleBinTransferBinScan(scannedValue: string) {
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             canViewInventory={canViewInventory}
+            dashboardSummary={dashboardSummary}
             emptyBins={emptyBins}
             occupiedBinCount={occupiedBinCount}
             occupiedBinSummaries={occupiedBinSummaries}
@@ -3347,6 +3363,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             putawayDestinationBinCode={putawayDestinationBinCode}
             putawayDestinationBinId={putawayDestinationBinId}
             putawayDestinationBinInput={putawayDestinationBinInput}
+            putawayEntryStage={putawayEntryStage}
             putawayFeedback={putawayFeedback}
             putawayMaterialScanInput={putawayMaterialScanInput}
             putawayMaterialScanProgress={putawayMaterialScanProgress}
@@ -3368,6 +3385,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             onOpenGoodsReceiptCreateModal={() => void openGoodsReceiptCreateModal()}
             onOpenLabelPreview={openLabelPreview}
             onOpenLabelPrintPage={() => openWorkspacePage("label-print")}
+            onOpenPutawayTaskPage={openPutawayTaskPage}
             onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
             onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
             onPutawayBinInputChange={(value) => {
@@ -3385,6 +3403,8 @@ function handleBinTransferBinScan(scannedValue: string) {
             onSelectLabel={setSelectedLabel}
             onSelectPrintCopies={setPrintCopies}
             onSelectPrinterName={setPrinterName}
+            onStartLabelPrintForDocument={openLabelPrintForDocument}
+            onStartLabelPrintForItem={openLabelPrintForItem}
             onSelectPutawayTask={focusTask}
             onSelectSuggestedPutawayBin={(binCode) => void handleValidatePutawayBin(binCode)}
             onValidatePutawayBin={() => void handleValidatePutawayBin()}

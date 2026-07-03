@@ -416,6 +416,10 @@ export interface WarehouseDocumentPublic {
   meta_json: Record<string, unknown> | null;
   item_count: number;
   open_item_count: number;
+  total_quantity: string;
+  quantity_uom: string | null;
+  material_codes: string[];
+  movement_codes: string[];
   created_at: string;
   updated_at: string;
 }
@@ -429,6 +433,8 @@ export interface WarehouseDocumentItemPublic {
   material_id: string;
   material_code: string;
   material_name: string;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
   batch_id: string | null;
   batch_code: string | null;
   storage_unit_id: string | null;
@@ -778,4 +784,57 @@ export interface PhysicalInventoryItemPublic {
   verified_by_user_id: number | null;
   verified_at: string | null;
   remarks: string | null;
+}
+
+export interface WorkspaceDashboardHierarchySummary {
+  warehouses_total: number;
+  warehouses_active: number;
+  storage_locations_total: number;
+  storage_locations_active: number;
+  storage_types_total: number;
+  storage_types_active: number;
+  bins_total: number;
+  bins_active: number;
+  occupied_bins_total: number;
+  empty_bins_total: number;
+}
+
+export interface WorkspaceDashboardMasterDataSummary {
+  users_total: number;
+  users_active: number;
+  materials_total: number;
+  materials_active: number;
+  suppliers_total: number;
+  suppliers_active: number;
+  storage_units_total: number;
+  storage_units_locked: number;
+}
+
+export interface WorkspaceDashboardStockSummary {
+  stock_positions_total: number;
+  materials_in_stock_total: number;
+  batches_in_stock_total: number;
+  storage_units_in_stock_total: number;
+  available_qty_total: string;
+  allocated_qty_total: string;
+  blocked_qty_total: string;
+}
+
+export interface WorkspaceDashboardOperationsSummary {
+  pending_labels_total: number;
+  goods_receipts_total: number;
+  open_goods_receipts_total: number;
+  putaway_tasks_open: number;
+  issue_tasks_open: number;
+  transfer_documents_open: number;
+  return_documents_open: number;
+  inventory_counts_open: number;
+}
+
+export interface WorkspaceDashboardSummary {
+  generated_at: string;
+  hierarchy: WorkspaceDashboardHierarchySummary;
+  master_data: WorkspaceDashboardMasterDataSummary;
+  stock: WorkspaceDashboardStockSummary;
+  operations: WorkspaceDashboardOperationsSummary;
 }

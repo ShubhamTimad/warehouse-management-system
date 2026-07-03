@@ -704,6 +704,7 @@ export function AdminPortalPage() {
             title={activeTabMeta.title}
             areaCount={ADMIN_TABS.length}
             userName={auth.user?.full_name ?? "Admin user"}
+            userRole={auth.user?.role ?? "Administrator"}
           />
 
           {flash ? (

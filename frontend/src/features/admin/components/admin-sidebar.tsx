@@ -28,12 +28,14 @@ export function AdminSidebar({
     <aside className="shell-sidebar workspace-sidebar workspace-shell-sidebar">
       <div>
         <div className="sidebar-brand">
-          <span className="workspace-brand-mark">ADM</span>
+          <span className="workspace-brand-mark">WM</span>
           <div>
-            <strong>Admin Panel</strong>
-            <p>Warehouse Management</p>
+            <strong>WMSD</strong>
+            <p>Administration Console</p>
           </div>
         </div>
+
+        <span className="sidebar-section-label">Administration</span>
 
         <nav className="workspace-menu">
           {tabs.map((tab) => (
