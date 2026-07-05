@@ -39,8 +39,8 @@ Their old frontend pages, mobile screens, report definitions, permissions, migra
 
 The backend mounts:
 
-- App API at `/`: authentication, MFA, approvals, audit timelines, dashboard, tasks, reports.
-- Admin API at `/admin`: dashboard, users, org units/plants, features, approval workflows, workflow mappings, email templates, permissions, roles, settings.
+- App API at `/`: authentication, MFA, approvals, audit timelines, dashboard, tasks, reports, and warehouse operations under `/warehouse/*`.
+- Admin API at `/admin`: dashboard, users, org units/plants, features, approval workflows, workflow mappings, email templates, permissions, roles, settings, and warehouse hierarchy masters under `/admin/warehouses`, `/admin/storage-locations`, `/admin/storage-types`, and `/admin/bins`.
 - `AdminAuditMiddleware`, `SessionIdleMiddleware`, and CORS middleware.
 - Startup RBAC synchronization from `backend/modules/module_config.py`.
 
@@ -55,6 +55,8 @@ Asset, asset-master, and physical-order routers are not included in either activ
 | Permissions | Server-enforced action catalog | `platform/permissions`, `core/permissions.py` | Permission catalog and sync page; route/button guards | Not implemented in UI | `permissions`, `features`, `role_permissions` |
 | Features | Group permissions into stable capabilities | `platform/features`; startup sync | Indirectly shown in permission/role UIs | None | `features`, `permissions` |
 | Org Units | Hierarchical organization scope; current UI specializes type `PLANT` | `platform/org_units`, `/admin/org-units` | Plants page and assignment pickers | No active implementation | `org_units`, `user_org_units`, `role_org_units` |
+| Warehouse Master Hierarchy | Plant-linked warehouse structure with import/export support | `platform/warehouse`, `platform/storage_location`, `platform/storage_type`, `platform/bin`; `/admin/warehouses`, `/admin/storage-locations`, `/admin/storage-types`, `/admin/bins` | No active React/Vite warehouse admin pages detected; APIs and Excel import/export are active | None | `warehouses`, `storage_locations`, `storage_types`, `bins` |
+| Warehouse Operations | Normalized warehouse execution foundation for inquiry, labels, putaway, issue picking, returns/transfers inquiry, and physical inventory | `modules/warehouse`; `/warehouse/*` app API | No active React/Vite warehouse operations pages yet; `www/` SAPUI5 project remains the reference client | Existing React Native prototype is still legacy/reference only | `materials`, `material_batches`, `suppliers`, `storage_units`, `movement_types`, `inventory_quants`, `inventory_transactions`, `warehouse_documents`, `warehouse_document_items`, `warehouse_tasks`, `warehouse_task_scans`, `warehouse_labels`, `physical_inventory_documents`, `physical_inventory_items` |
 | Authentication | Login, refresh, profile, password reset, server-side sessions | `platform/auth`, JWT helpers, password/rate-limit/session middleware | App/admin login, forgot/reset password, protected shells | Prototype stores tokens but uses a mismatched endpoint | `users`, `user_sessions`, `password_reset_tokens`, `settings` |
 | MFA | TOTP setup and challenge verification | `platform/mfa`, `/auth/mfa/*`, auth policy hooks | MFA setup page; login flow supports challenges | Not implemented | `user_mfa`, `mfa_challenges`, `mfa_setup_tokens`, `auth_policies` |
 | Settings | Password, auth, session, SMTP, email delivery, financial-year configuration | `platform/settings`, `platform/auth_policy` | Settings/auth-settings pages | None | `settings`, `auth_policies` |
@@ -78,6 +80,9 @@ Asset, asset-master, and physical-order routers are not included in either activ
 3. `TaskService.build_task_detail_public()` still contains lazy imports for removed asset models when old asset entity types are encountered.
 4. `backend/db/models/__init__.py` still imports removed asset-master symbols and lists removed model names. Runtime model registration primarily occurs through `backend/db/base.py`, but this file is a legacy cleanup risk.
 5. The mobile prototype calls `/api/login`, omits `client_type: "mobile"`, does not handle MFA, and does not fetch `/me` permissions.
+6. No active React/Vite warehouse UI currently consumes the `/warehouse/*` APIs; the SAPUI5 `www/` project remains the functional reference client.
+7. Warehouse execution now includes goods receipt, label print/reprint, putaway confirmation, issue picking, return confirmation, supplier-return dispatch, bin transfer confirmation, plant transfer confirmation, and physical inventory. The remaining gap is the React/Vite warehouse return UI, which still exposes these flows as inquiry panels instead of execution screens.
+8. Warehouse master CRUD is active only for the hierarchy (`warehouses`, `storage_locations`, `storage_types`, `bins`); material, batch, supplier, and movement-type administration remain pending.
 
 ---
 
@@ -86,7 +91,7 @@ Asset, asset-master, and physical-order routers are not included in either activ
 ## Architecture
 
 - SQLAlchemy 2 declarative models use a shared `Base`.
-- Alembic migrations `001`-`029` and `041` contain the active platform schema evolution.
+- Alembic migrations `001`-`029`, `041`, and `048`-`052` contain the active platform and warehouse schema evolution.
 - Migrations `030`-`047` are primarily removed asset/order history, except `041` (session activity) and `044` (mobile permission seeds).
 - Polymorphic links in approvals/tasks use `entity_type` plus `entity_id`; they are not database foreign keys to domain tables.
 
@@ -145,6 +150,29 @@ Columns marked `FK` include their target. Composite association tables use all l
 | `email_template_mappings` | Event-to-template selection | `id`, `event_code`, `template_id`, `is_enabled`, timestamps | `id` | Template CASCADE | Unique/indexed event |
 | `email_logs` | Delivery outcome history | `id`, `event_code`, `to_email`, `subject`, `body`, `status`, `error_message`, `created_at` | `id` | None | Event, recipient, and time indexes |
 
+### Warehouse Master and Operations
+
+| Table | Purpose | Key relationships / constraints |
+|---|---|---|
+| `warehouses` | Plant-linked warehouse identity | `plant_id -> org_units.id`; unique/indexed `warehouse_code` |
+| `storage_locations` | Logical stock locations within a warehouse | `warehouse_id -> warehouses.id`; unique (`warehouse_id`, `storage_location_code`) |
+| `storage_types` | Storage categories within a storage location | `storage_location_id -> storage_locations.id`; unique (`storage_location_id`, `storage_type_code`) |
+| `bins` | Lowest-level addressable storage bins | `storage_type_id -> storage_types.id`; indexed `bin_code` |
+| `materials` | Canonical material master for warehouse flows | unique/indexed `material_code` |
+| `material_batches` | Batch identity per material | `material_id -> materials.id`; unique (`material_id`, `batch_code`) |
+| `suppliers` | Supplier reference for inbound/return flows | unique/indexed `supplier_code` |
+| `storage_units` | Handling/storage units (`SUNo`) | `warehouse_id -> warehouses.id`; `current_bin_id -> bins.id`; unique/indexed `su_no` |
+| `movement_types` | Warehouse/IM movement catalog | unique/indexed `movement_code` |
+| `inventory_quants` | Current on-hand stock by plant/location/type/bin/material/batch/SU | FKs to hierarchy, material, batch, SU, supplier; unique grain on bin/material/batch/SU/stock qualifiers |
+| `inventory_transactions` | Immutable warehouse stock movement ledger | References movement type, hierarchy, source/destination bin/SU, material, batch, and acting user |
+| `warehouse_documents` | Normalized warehouse business document headers | FKs to plant, warehouse, supplier, requested/approved user; unique/indexed `document_no` |
+| `warehouse_document_items` | Normalized document line items | `document_id -> warehouse_documents.id`; material/batch/SU/bin/plant movement context; unique (`document_id`, `line_no`) |
+| `warehouse_tasks` | Executable warehouse work items | Optional links to document/document line, warehouse, bins, material, batch, SU, assignee, confirmer |
+| `warehouse_task_scans` | Scan audit for warehouse task execution | `task_id -> warehouse_tasks.id`; scanned-by user |
+| `warehouse_labels` | Label and reprint state for warehouse lines/SUs | Optional links to document/document line/SU; unique/indexed `label_no` |
+| `physical_inventory_documents` | Physical inventory count document headers | `plant_id -> org_units.id`; `warehouse_id -> warehouses.id`; created/verified users |
+| `physical_inventory_items` | Physical inventory count lines | `document_id -> physical_inventory_documents.id`; links to bin/material/batch/SU with count/verify state |
+
 ## Active Relationship Diagram
 
 ```mermaid
@@ -202,6 +230,15 @@ Asset, asset-master, physical-order, and verification tables created by migratio
 | Permissions | `permissions.view`, `permissions.create`, `permissions.update`, `permissions.delete` |
 | Settings | `settings.view`, `settings.create`, `settings.update`, `settings.delete` |
 | Features | `features.view`, `features.create`, `features.update`, `features.delete` |
+| Warehouses | `warehouse.view`, `warehouse.create`, `warehouse.update`, `warehouse.activate`, `warehouse.deactivate` |
+| Storage locations | `storage_location.view`, `storage_location.create`, `storage_location.update`, `storage_location.activate`, `storage_location.deactivate` |
+| Storage types | `storage_type.view`, `storage_type.create`, `storage_type.update`, `storage_type.activate`, `storage_type.deactivate` |
+| Bins | `bin.view`, `bin.create`, `bin.update`, `bin.activate`, `bin.deactivate` |
+| Warehouse inventory ops | `warehouse_ops.inventory.view`, `warehouse_ops.inventory.export` |
+| Storage unit ops | `warehouse_ops.storage_units.view` |
+| Label ops | `warehouse_ops.labels.view`, `warehouse_ops.labels.print`, `warehouse_ops.labels.reprint` |
+| Warehouse task ops | `warehouse_ops.tasks.view`, `warehouse_ops.tasks.scan`, `warehouse_ops.tasks.confirm` |
+| Physical inventory ops | `warehouse_ops.physical_inventory.view`, `warehouse_ops.physical_inventory.count`, `warehouse_ops.physical_inventory.verify` |
 | Approvals | `approval.view`, `approval.act`, `approval.manage` |
 | Tasks | `task.view`, `task.create`, `task.assign`, `task.act`, `task.close` |
 | Reports | `report.view`, `report.export` |
@@ -217,22 +254,26 @@ The seeded `mobile.asset.*` and `mobile.order.*` permissions are legacy because 
 - Canonical form: `module.action` for a module's primary tab.
 - Multi-tab form: `module.tab.action`.
 - Normalize names to lowercase snake case.
-- Standard CRUD actions: `view`, `create`, `update`, `delete`.
+- Platform admin modules mostly use `view`, `create`, `update`, `delete`; warehouse masters use `activate`/`deactivate`, and warehouse operations use task verbs such as `print`, `scan`, `confirm`, `count`, `verify`, and `export`.
 - Workflow actions should describe authority: `approve`, `act`, `assign`, `execute`, `close`, `export`, `manage`.
 - Legacy `module:action` is accepted only for backward compatibility at the first separator.
 - A permission belongs to one `features` row and is unique by both code and (`feature_id`, `action`).
 
-Recommended examples:
+Current warehouse examples:
 
 - `warehouse.view`
-- `warehouse.create`
-- `warehouse.update`
-- `inventory.view`
-- `inventory.adjust`
-- `putaway.execute`
-- `stock_transfer.approve`
-- `report.warehouse_stock.export` if report-level granularity is needed
-- `mobile.warehouse.access`, `mobile.putaway.execute`, `mobile.inventory.scan`
+- `storage_location.activate`
+- `storage_type.deactivate`
+- `bin.update`
+- `warehouse_ops.inventory.view`
+- `warehouse_ops.labels.print`
+- `warehouse_ops.tasks.confirm`
+- `warehouse_ops.physical_inventory.verify`
+
+Future mobile or finer-grained execution examples, if later introduced:
+
+- `mobile.warehouse.access`
+- `mobile.inventory.scan`
 
 Do not create a generic `warehouse.manage` unless its implied operations are explicitly documented and consistently checked.
 
@@ -478,62 +519,62 @@ The following inventory covers every application JSON file and every distinct na
 | `Reservation1` | Reservation/order receipt headers | Reservations / Goods Receipt | `reservations` |
 | `Reservation1.items` | Reserved material lines | Reservations | `reservation_items` |
 | `tableMaterial` | Material with batch and permitted storage locations | Material Storage | `material_storage_rules` plus `material_batches` |
-| `putAwayData` | Goods-receipt headers awaiting putaway | Putaway | `putaway_tasks` |
-| `GetPutawayHrdItem` | Putaway source items | Putaway | `putaway_task_items` |
-| `ListSourceBinSet`, `ListOfSourceBinSet` | Source storage type/bin lookup | Bin Master / Stock Transfer | `storage_bins` |
-| `createInventoryMaterial` | Material selection for inventory document | Inventory Count | `inventory_count_items` |
+| `putAwayData` | Goods-receipt headers awaiting putaway | Putaway | `warehouse_documents` filtered to `GOODS_RECEIPT`, plus `warehouse_document_items` and `warehouse_tasks` for execution |
+| `GetPutawayHrdItem` | Putaway source items | Putaway | `warehouse_document_items` plus related `warehouse_tasks` |
+| `ListSourceBinSet`, `ListOfSourceBinSet` | Source storage type/bin lookup | Bin Master / Stock Transfer | `bins` |
+| `createInventoryMaterial` | Material selection for inventory document | Inventory Count | `physical_inventory_documents`, `physical_inventory_items` |
 | `ListOfWarehouseSet` | Warehouse lookup | Warehouse Master | `warehouses` |
 | `ListPlantSet` | Plant lookup | Org Unit / Plant | existing `org_units` with type `PLANT` |
 | `ListMoveTypeSet` | Movement type catalog | Inventory Movements | `movement_types` |
 | `ListSpecialStockSet` | Special-stock catalog | Inventory Reference | `special_stock_types` |
-| `ListMaterial` | Stock by plant/location/type/bin/material | Inventory | `inventory_balances` |
-| `Bin_ValidateSet` | Validate material availability in bin | Inventory / Bin Validation | query/view over `inventory_balances` |
+| `ListMaterial` | Stock by plant/location/type/bin/material | Inventory | `inventory_quants` |
+| `Bin_ValidateSet` | Validate material availability in bin | Inventory / Bin Validation | query/view over `inventory_quants` |
 | `storageType` | Storage-type and optional bin/stock lookup | Storage Type Master | `storage_types` |
-| `MaterialStorDest` | Source/destination material-bin quantities | Stock Transfer | `stock_transfer_items` |
-| `barcodeData` | Gate entry, transport, material and quantity label payload | Barcode / Inbound Logistics | `barcode_labels` or generated projection |
+| `MaterialStorDest` | Source/destination material-bin quantities | Stock Transfer | `inventory_quants` plus `warehouse_documents` / `warehouse_document_items` for transfer intent |
+| `barcodeData` | Gate entry, transport, material and quantity label payload | Barcode / Inbound Logistics | `warehouse_labels` |
 | `barcodeData.EntTime` | OData time representation | Integration DTO | No table; normalize to a time/timestamp |
-| `GETRSRVHeaderSet` | Goods issue/receipt reservation header with cost object | Reservations | `reservations` |
-| `GETRSRVItemsSet` | Reservation material items and issue quantity | Reservations | `reservation_items` |
-| `GETRSRVItemsSet.StorageLoc` | Allowed storage locations per reservation item | Allocation | `reservation_item_storage_locations` if rules must persist |
-| `GETRSRVItemsSet.typeBin` | Allowed storage type/material combinations | Material Storage | `material_storage_rules` |
-| `MatBinDltSet` | Detailed material stock by bin | Inventory | `inventory_balances` |
-| `MaterialStogareLocSet` | Material stock by storage location | Inventory | aggregate query/view, not a new base table |
+| `GETRSRVHeaderSet` | Goods issue/receipt reservation header with cost object | Reservations | `warehouse_documents` when normalized as reservation-based warehouse documents |
+| `GETRSRVItemsSet` | Reservation material items and issue quantity | Reservations | `warehouse_document_items` |
+| `GETRSRVItemsSet.StorageLoc` | Allowed storage locations per reservation item | Allocation | Derived from `inventory_quants` and active hierarchy; no dedicated base table currently |
+| `GETRSRVItemsSet.typeBin` | Allowed storage type/material combinations | Material Storage | Derived from `inventory_quants`; optional future rule table if explicit restrictions are needed |
+| `MatBinDltSet` | Detailed material stock by bin | Inventory | `inventory_quants` |
+| `MaterialStogareLocSet` | Material stock by storage location | Inventory | aggregate query over `inventory_quants` |
 
 ### Transaction-Specific JSON
 
 | File / object | Business purpose | Future module | Suggested table |
 |---|---|---|---|
-| `dataBin.json: Item` | Bin transfer source/destination, available quantity, dock/carrier context | Stock Transfer | `stock_transfers`, `stock_transfer_items` |
+| `dataBin.json: Item` | Bin transfer source/destination, available quantity, dock/carrier context | Stock Transfer | `warehouse_documents` / `warehouse_document_items` with `BIN_TRANSFER`, plus `warehouse_tasks` for execution |
 | `EmptyBins.json` | Empty object placeholder for empty-bin inquiry | Bin Availability | Query/view; no base table |
-| `IAR.json: ReservationItemsSet` | Issue against reservation | Reservation Issue | `reservation_issues` |
-| `IAR.json: ReservationItemsSet.items` | Storage-unit/bin allocations for issue | Reservation Issue | `reservation_issue_items` |
-| `IssueOrder.json: ReservationItemsSet` | Issue against production/order demand | Order Issue | `material_issues` |
-| `IssueOrder.json: items` | Candidate stock/storage units | Allocation | `material_issue_allocations` |
-| `IssueOrder.json: bins` | Candidate bins | Bin Master | `storage_bins` |
-| `ReturnOrder.json: ReservationItemsSet` | Return against order | Material Return | `material_returns` |
-| `ReturnOrder.json: items` | Returned storage-unit/material lines | Material Return | `material_return_items` |
-| `ReturnOrder.json: bins` | Destination-bin options | Bin Master | `storage_bins` |
-| `RAR.json: ReservationItemsSet` | Return against reservation | Reservation Return | `reservation_returns` |
-| `RAR.json: items` | Returned stock/storage-unit lines | Reservation Return | `reservation_return_items` |
-| `supplierReturn.json: supReturn` | Return material to supplier against receipt/PO | Supplier Return | `supplier_returns` |
-| `supplierReturn.json: items` | Source storage-unit/bin stock | Supplier Return | `supplier_return_items` |
-| `plantToPlant.json: plantToPlant` | Inter-plant stock transfer | Stock Transfer | `stock_transfers` |
-| `plantToPlant.json: items` | Source stock/storage units | Stock Transfer | `stock_transfer_items` |
-| `PutAway.json: PutAway` | Putaway document from GR/source storage | Putaway | `putaway_tasks` |
-| `PutAway.json: items` | Storage-unit and destination details | Putaway | `putaway_task_items` |
-| `physicalInvData.json: allItems` | Physical/cycle inventory document lines and count status | Inventory Count | `inventory_counts`, `inventory_count_items` |
-| `physicalInvData.json: items` | Present but empty sample list | Inventory Count | `inventory_count_items` |
+| `IAR.json: ReservationItemsSet` | Issue against reservation | Reservation Issue | `warehouse_documents` with `ISSUE_RESERVATION` |
+| `IAR.json: ReservationItemsSet.items` | Storage-unit/bin allocations for issue | Reservation Issue | `warehouse_document_items` and related `warehouse_tasks` |
+| `IssueOrder.json: ReservationItemsSet` | Issue against production/order demand | Order Issue | `warehouse_documents` with `ISSUE_ORDER` |
+| `IssueOrder.json: items` | Candidate stock/storage units | Allocation | `inventory_quants` |
+| `IssueOrder.json: bins` | Candidate bins | Bin Master | `bins` |
+| `ReturnOrder.json: ReservationItemsSet` | Return against order | Material Return | `warehouse_documents` with `RETURN_ORDER` |
+| `ReturnOrder.json: items` | Returned storage-unit/material lines | Material Return | `warehouse_document_items` and related `warehouse_tasks` |
+| `ReturnOrder.json: bins` | Destination-bin options | Bin Master | `bins` |
+| `RAR.json: ReservationItemsSet` | Return against reservation | Reservation Return | `warehouse_documents` with `RETURN_RESERVATION` |
+| `RAR.json: items` | Returned stock/storage-unit lines | Reservation Return | `warehouse_document_items` and related `warehouse_tasks` |
+| `supplierReturn.json: supReturn` | Return material to supplier against receipt/PO | Supplier Return | `warehouse_documents` with `SUPPLIER_RETURN` |
+| `supplierReturn.json: items` | Source storage-unit/bin stock | Supplier Return | `warehouse_document_items` and related `warehouse_tasks` |
+| `plantToPlant.json: plantToPlant` | Inter-plant stock transfer | Stock Transfer | `warehouse_documents` with `PLANT_TRANSFER` |
+| `plantToPlant.json: items` | Source stock/storage units | Stock Transfer | `warehouse_document_items` |
+| `PutAway.json: PutAway` | Putaway document from GR/source storage | Putaway | `warehouse_documents` with `GOODS_RECEIPT`, executed through `warehouse_tasks` |
+| `PutAway.json: items` | Storage-unit and destination details | Putaway | `warehouse_document_items` and `warehouse_tasks` |
+| `physicalInvData.json: allItems` | Physical/cycle inventory document lines and count status | Inventory Count | `physical_inventory_documents`, `physical_inventory_items` |
+| `physicalInvData.json: items` | Present but empty sample list | Inventory Count | `physical_inventory_items` |
 | `physicalInvData.json: selectedListItem` | UI selection state | UI only | No table |
 
 ### Printing, Labels, Navigation, and Mock Objects
 
 | File / object | Business purpose | Future module | Suggested table |
 |---|---|---|---|
-| `Print.json: GRItemsSet` | Goods-receipt material labels | Barcode / Label Printing | `barcode_labels` or generated projection |
-| `Print.json: SUTOSet` | Storage-unit transfer-order labels/status | Putaway / Transfer | `warehouse_transfer_orders`, `warehouse_transfer_order_items` |
-| `Reprint.json: GRItemsSet` | Reprint candidate and reason | Label Reprint | `label_print_events` |
-| `Reprint.json: SUTOSet` | Transfer-order reprint context | Label Reprint | `label_print_events` |
-| `Mock.json` | Single goods-receipt label/reprint mock | Barcode / Label Printing | Same normalized label/event tables |
+| `Print.json: GRItemsSet` | Goods-receipt material labels | Barcode / Label Printing | `warehouse_labels` |
+| `Print.json: SUTOSet` | Storage-unit transfer-order labels/status | Putaway / Transfer | `warehouse_labels`, `storage_units`, and related `warehouse_tasks` |
+| `Reprint.json: GRItemsSet` | Reprint candidate and reason | Label Reprint | `warehouse_labels` |
+| `Reprint.json: SUTOSet` | Transfer-order reprint context | Label Reprint | `warehouse_labels` |
+| `Mock.json` | Single goods-receipt label/reprint mock | Barcode / Label Printing | `warehouse_labels` |
 | `mainMenus.json: menus` | SAPUI5 menu metadata | Navigation configuration | Prefer code/permission configuration; optional `navigation_items` |
 | `manifest.json` | SAPUI5 routes, targets, models, and app metadata | Reference application shell | No business table |
 | `Fragment/manifest.json` | Fragment-level metadata | UI reference | No business table |
@@ -657,18 +698,66 @@ Before module delivery:
 
 ## Recommended Sequence
 
-| # | Module | Purpose | Dependencies | Suggested permissions | Reusable components |
+The delivery order below is restated against the live backend: rows 1-4 are complete, the warehouse operations foundation is partially active, and the remaining items are the most important gaps.
+
+| # | Module | Purpose | Dependencies | Suggested permissions | Current state |
 |---|---|---|---|---|---|
-| 1 | Warehouse Master | Define warehouse identity, code, plant relationship, status | Org units/Plant | `warehouse.view/create/update/delete` | CRUD panel, audit, RBAC |
-| 2 | Storage Location Master | Define plant/warehouse inventory locations | Warehouse, Plant | `storage_location.view/create/update/delete` | Hierarchical master UI, org scope |
-| 3 | Storage Type Master | Define logical/physical storage categories | Warehouse | `storage_type.view/create/update/delete` | Master CRUD, audit |
-| 4 | Bin Master | Define addressable bins, section, capacity, status, barcode | Storage type/location | `bin.view/create/update/delete`, `bin.label` | Hierarchical UI, report exporter |
-| 5 | Material Master | Define material, UOM, batch/serial rules, allowed storage | Plant/location/type | `material.view/create/update/delete`, `material.import` | CRUD/import patterns, approvals if needed |
-| 6 | Inventory | Balance by material/batch/bin and immutable movement ledger | All masters | `inventory.view`, `inventory.adjust`, `inventory.count`, `inventory.approve` | Approval, audit, reports, tasks |
-| 7 | Putaway | Move received stock from interim/source bins to destination bins | Inventory, material rules, bins | `putaway.view`, `putaway.create`, `putaway.assign`, `putaway.execute`, `putaway.override` | Tasks, mobile, audit |
-| 8 | Stock Transfer | Bin-to-bin, location-to-location, and plant-to-plant movement | Inventory, bins | `stock_transfer.view/create/assign/execute/approve/cancel` | Approval mapping, tasks, mobile |
-| 9 | Reservation | Reserve, allocate, issue, release, and return stock | Inventory, material, org scope | `reservation.view/create/update/release/issue/return/approve` | Approval, tasks, audit |
-| 10 | Warehouse Reports | Operational and compliance exports | Stable transactional schema | `report.view`, `report.export`; optional report-specific codes | Existing catalog, tiles, XLSX/PDF |
+| 1 | Warehouse Master | Define warehouse identity, code, plant relationship, status | Org units/Plant | `warehouse.view`, `warehouse.create`, `warehouse.update`, `warehouse.activate`, `warehouse.deactivate` | Active |
+| 2 | Storage Location Master | Define plant/warehouse inventory locations | Warehouse, Plant | `storage_location.view`, `storage_location.create`, `storage_location.update`, `storage_location.activate`, `storage_location.deactivate` | Active |
+| 3 | Storage Type Master | Define logical/physical storage categories | Warehouse | `storage_type.view`, `storage_type.create`, `storage_type.update`, `storage_type.activate`, `storage_type.deactivate` | Active |
+| 4 | Bin Master | Define addressable bins, section, capacity, status, barcode | Storage type/location | `bin.view`, `bin.create`, `bin.update`, `bin.activate`, `bin.deactivate` | Active |
+| 5 | Warehouse Operations Foundation | Inventory inquiry, labels, document views, task execution, and physical inventory workflows | Hierarchy plus operational reference data | `warehouse_ops.inventory.view/export`, `warehouse_ops.storage_units.view`, `warehouse_ops.labels.view/print/reprint`, `warehouse_ops.tasks.view/scan/confirm`, `warehouse_ops.physical_inventory.view/count/verify` | Partially active |
+| 6 | Material / Batch / Supplier / Movement Type Admin | Maintain operational reference masters already present in the schema | Plant and warehouse context | Future `material.*`, `supplier.*`, `movement_type.*` families | Pending admin APIs/UI |
+| 7 | Inventory Posting and Adjustments | Controlled balance corrections and formal movement posting against the ledger | All masters, movement types | Future `inventory.adjust`, `inventory.post`, `inventory.approve` or equivalent | Pending |
+| 8 | Returns and Transfers Execution | Full create/post flows for bin transfer, plant transfer, supplier return, and order/reservation returns | Inventory, tasks, approvals | Extend current `warehouse_ops.tasks.*` or introduce dedicated `transfer.*` / `return.*` permissions | Partial read/query APIs only |
+| 9 | ERP Integration / Import Pipelines | Synchronize goods receipts, issues, returns, and count documents from source systems | Stable operational schema | Integration-specific controls | Pending |
+| 10 | Warehouse Web / Mobile Clients | Replace legacy SAPUI5/mobile surfaces with supported clients using current APIs | Stable APIs and RBAC | Reuse current warehouse and `warehouse_ops.*` permissions | Pending |
+
+## Approved Manual End-to-End Warehouse Flow
+
+The approved manual flow for the supported Warehouse client is:
+
+1. User Login
+   - User logs in to the WMS application using valid credentials.
+2. Main Menu
+   - User selects the required warehouse operation from the main menu.
+3. Print / GR List
+   - Goods Receipt items are displayed after GR is posted against PO.
+   - Movement type `101` is used for Goods Receipt.
+   - User selects the GR item and prints the label.
+4. Reprint
+   - Reprint is optional.
+   - It is used only when the original label is lost, damaged, or not printed properly.
+5. PutAway
+   - User scans the Storage Unit label.
+   - User selects or scans the destination bin.
+   - User confirms PutAway.
+   - Material is moved from the GR area to the actual warehouse bin.
+6. Stock Available in Bin
+   - After PutAway, stock becomes available in the warehouse bin.
+7. Warehouse Transfer Operations
+   - Bin to Bin Transfer: stock moves from one bin to another bin.
+   - Plant to Plant Transfer: stock moves from one plant to another plant.
+   - Storage Location to Storage Location Transfer: stock moves from one storage location to another.
+8. Issue Process
+   - Issue Against Reservation: stock is issued against reservation.
+   - Issue Against Order: stock is issued against order or production requirement.
+9. Return Process
+   - Return Against Reservation: previously issued reservation stock is returned.
+   - Return Against Order: previously issued order stock is returned.
+   - Supplier Return: received stock is returned back to vendor.
+10. Physical Inventory
+   - User counts actual physical stock.
+   - System compares counted quantity with system quantity.
+   - Difference can be reviewed or posted as per business process.
+
+Short flow:
+
+`Login -> Main Menu -> GR List / Print -> Label Print -> PutAway -> Stock Available in Bin -> Transfer Operations -> Issue Operations -> Return Operations -> Physical Inventory`
+
+Current backend note:
+
+- The business flow includes Storage Location to Storage Location Transfer, but the live backend currently exposes transfer APIs only for bin-to-bin and plant-to-plant document inquiry.
 
 ## Follow-On Modules from `www/`
 
@@ -1022,7 +1111,18 @@ Plants remain the top-level organizational entity.
 
 ### Status
 
-The Warehouse Management implementation has started and the foundational warehouse hierarchy has been established.
+The warehouse master hierarchy is complete and the warehouse operations foundation is partially active.
+
+Current backend coverage includes:
+
+* Administrative APIs for `warehouses`, `storage_locations`, `storage_types`, and `bins`
+* Read and execution APIs for inventory inquiry, empty-bin inquiry, and storage-unit lookup
+* Warehouse document APIs for goods receipts, issue orders, issue reservations, return orders, return reservations, supplier returns, bin transfers, and plant transfers
+* Label APIs for pending print, list/detail, print, and reprint
+* Task APIs for putaway and picking workflows, including scan and confirm operations
+* Physical inventory APIs for document creation, item generation, counting, and verification
+
+No rebuilt React/Vite warehouse UI or supported mobile warehouse client is active yet; the current analysis reflects backend capability.
 
 ---
 
@@ -1235,7 +1335,7 @@ Storage Location
 GET /admin/storage-types/by-storage-location/{storage_location_id}
 ```
 
-This structure enables dependent dropdowns and hierarchy navigation in Web and Mobile applications.
+This structure exposes the hierarchy for backend consumers and future web/mobile clients; no rebuilt warehouse client currently consumes it.
 
 ---
 
@@ -1247,12 +1347,14 @@ Applied migrations:
 048_warehouse_master.py
 049_storage_location_master.py
 050_storage_type_master.py
+051_bin_master.py
+052_warehouse_operations_foundation.py
 ```
 
 Current migration head:
 
 ```text
-050 (head)
+052 (head)
 ```
 
 ## 4. Bin Master
@@ -1427,7 +1529,7 @@ Storage Type
 GET /admin/bins/by-storage-type/{storage_type_id}
 ```
 
-These APIs support dependent dropdowns in Web and Mobile applications.
+These APIs expose dependent-dropdown data for backend consumers and future web/mobile clients; no rebuilt warehouse client is active yet.
 
 ---
 
@@ -1438,6 +1540,20 @@ warehouses
 storage_locations
 storage_types
 bins
+materials
+material_batches
+suppliers
+storage_units
+movement_types
+inventory_quants
+inventory_transactions
+warehouse_documents
+warehouse_document_items
+warehouse_tasks
+warehouse_task_scans
+warehouse_labels
+physical_inventory_documents
+physical_inventory_items
 ```
 
 ---
@@ -1458,6 +1574,35 @@ storage_types
         │
         ▼
 bins
+
+materials ──► material_batches
+suppliers
+storage_units ── current_bin_id ──► bins
+movement_types
+
+inventory_quants
+  ├─► org_units (PLANT)
+  ├─► warehouses / storage_locations / storage_types / bins
+  ├─► materials / material_batches
+  ├─► storage_units
+  └─► suppliers
+
+warehouse_documents
+  └─► warehouse_document_items
+         ├─► materials / material_batches
+         ├─► storage_units
+         ├─► bins
+         └─► movement_types
+
+warehouse_tasks
+  ├─► warehouse_documents / warehouse_document_items
+  └─► warehouse_task_scans
+
+warehouse_labels
+  └─► warehouse_documents / warehouse_document_items / storage_units
+
+physical_inventory_documents
+  └─► physical_inventory_items
 ```
 
 ---
@@ -1470,6 +1615,8 @@ bins
 | Storage Location Master | Completed |
 | Storage Type Master     | Completed |
 | Bin Master              | Completed |
+| Warehouse Operations Foundation | Partial |
+| Operational reference tables (`materials`, `material_batches`, `suppliers`, `storage_units`, `movement_types`) | Schema only / internal use |
 
 ---
 
@@ -1482,19 +1629,20 @@ Applied Warehouse migrations:
 049_storage_location_master.py
 050_storage_type_master.py
 051_bin_master.py
+052_warehouse_operations_foundation.py
 ```
 
 Current migration head:
 
 ```text
-051 (head)
+052 (head)
 ```
 
 ---
 
 ## Warehouse Foundation Status
 
-The complete warehouse master hierarchy has been implemented and validated.
+The warehouse master hierarchy is implemented and validated, and the warehouse operations foundation is partially implemented on top of it.
 
 Implemented structure:
 
@@ -1506,7 +1654,7 @@ Plant
                 └── Bin
 ```
 
-This hierarchy serves as the foundation for future Warehouse Management modules including Inventory, Material Master, Putaway, Stock Transfer, Reservation, Inbound Processing, and Reporting.
+This hierarchy now supports the active warehouse operations schema for inventory inquiry, labels, tasks, warehouse documents, and physical inventory. The largest remaining gaps are admin APIs for operational reference masters, posting/integration logic, and supported warehouse clients.
 
 # Excel Import / Export Framework (Completed)
 
@@ -1516,7 +1664,7 @@ Completed and validated.
 
 A reusable Excel Import / Export framework has been implemented for Warehouse Management master data.
 
-The framework is generic and designed to be reused by all future Warehouse modules.
+The framework is generic and can be reused by both current warehouse masters and future warehouse modules.
 
 ---
 
@@ -1737,8 +1885,20 @@ Plant
 └── Storage Type
 └── Bin
 
-Import / Export framework established and reusable for all future Warehouse modules.
+Partially active on top of that foundation:
 
-Next target module:
+Warehouse operations schema and APIs
+├── Materials / batches / suppliers / storage units / movement types
+├── Inventory quants and transaction ledger
+├── Warehouse documents and document items
+├── Warehouse tasks and task scans
+├── Warehouse labels
+└── Physical inventory documents and items
 
-Material Master
+Import / Export framework established and reusable for warehouse master data.
+
+Highest-priority next targets:
+
+Material / batch / supplier / movement-type administration
+Warehouse posting and ERP integration flows
+Supported web and mobile warehouse clients

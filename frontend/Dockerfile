@@ -2,28 +2,20 @@ FROM node:20-alpine AS build
 
 WORKDIR /app/frontend
 
-COPY frontend/package.json frontend/package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY frontend ./
+COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
+COPY src ./src
 
 ARG VITE_API_URL=/api
-ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
 
 RUN npm run build
 
 FROM nginx:1.27-alpine
 
-# Must match backend BACKEND_PORT in the compose file (9005 by default).
-ARG BACKEND_UPSTREAM_PORT=9005
-
-RUN apk add --no-cache curl
-
-COPY frontend/nginx.conf /tmp/default.conf
-RUN sed "s/__BACKEND_PORT__/${BACKEND_UPSTREAM_PORT}/" /tmp/default.conf > /etc/nginx/conf.d/default.conf
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 
 EXPOSE 80
-
-HEALTHCHECK --interval=20s --timeout=5s --retries=10 \
-    CMD curl -fsS http://127.0.0.1/ > /dev/null || exit 1

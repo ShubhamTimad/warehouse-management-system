@@ -1,290 +1,281 @@
-import * as React from "react"
-import { z } from "zod"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
-import { toast } from "sonner"
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom"
-import { ShieldCheck } from "lucide-react"
+import { FormEvent, useMemo, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/auth-context";
+import {
+  getLoginRoute,
+  type LoginTarget,
+  resolveAppRouteForUser,
+} from "../lib/login-target";
 
-import { AuthFormShell } from "@/components/auth/auth-form-shell"
-import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { PasswordInput } from "@/components/ui/password-input"
-import { getJson, postJson } from "@/lib/api"
-import { loginRequestFields, validateLoginIdentifier } from "@/lib/login-identifier"
-import { persistAuthFromMe } from "@/lib/permissions"
+const PROJECT_NAME = "Warehouse Management System";
+const PRODUCT_CODE = "WMSD";
 
-const loginSchema = z.object({
-  identifier: z
-    .string()
-    .min(1, "Email or username is required")
-    .superRefine((val, ctx) => {
-      const err = validateLoginIdentifier(val)
-      if (err) ctx.addIssue({ code: "custom", message: err })
-    }),
-  password: z.string().min(1, "Password is required"),
-})
+const LOGIN_COPY: Record<
+  LoginTarget,
+  {
+    roleLabel: string;
+    panelTitle: string;
+    submitLabel: string;
+    helperLabel: string;
+    helperHref: string;
+    showcaseTitle: string;
+    showcaseBody: string;
+  }
+> = {
+  admin: {
+    roleLabel: "Admin Login",
+    panelTitle: "Administrator Sign In",
+    submitLabel: "Sign In",
+    helperLabel: "Warehouse User Sign-In",
+    helperHref: getLoginRoute("workspace"),
+    showcaseTitle: "Control warehouse masters, security, and process design from one blue command center.",
+    showcaseBody:
+      "Configure users, plants, warehouses, bins, and policies with the same visual system used across operations.",
+  },
+  workspace: {
+    roleLabel: "User Login",
+    panelTitle: "Warehouse Sign In",
+    submitLabel: "Sign In",
+    helperLabel: "Administrator Sign-In",
+    helperHref: getLoginRoute("admin"),
+    showcaseTitle: "Run receiving, label print, putaway, issue, and stock movements in one warehouse workspace.",
+    showcaseBody:
+      "Keep GR, putaway, transfer, issue, and inventory count flows on a clean white-blue interface built for daily operations.",
+  },
+};
 
-type LoginValues = z.infer<typeof loginSchema>
-
-type LoginResponse = {
-  access_token?: string
-  refresh_token?: string
-  token_type?: string
-  mfa_required?: boolean
-  setup_required?: boolean
-  setup_token?: string
-  challenge_token?: string
-  [k: string]: unknown
-}
-
-type PublicAuthPolicy = {
-  password_enabled: boolean
-  mfa_enabled: boolean
-  captcha_enabled: boolean
-  mfa_enforced: boolean
-}
-
-export type LoginPageProps = {
-  onLoggedIn?: (tokens: { accessToken: string; refreshToken?: string }) => void
-}
-
-export function LoginPage({ onLoggedIn }: LoginPageProps) {
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const legacyReset = (searchParams.get("reset_token") ?? "").trim()
-
-  const [serverError, setServerError] = React.useState<string | null>(null)
-  const [mfaChallenge, setMfaChallenge] = React.useState<string | null>(null)
-  const [otp, setOtp] = React.useState("")
-  const [policy, setPolicy] = React.useState<PublicAuthPolicy | null>(null)
-  const [captchaToken, setCaptchaToken] = React.useState("")
-
-  const form = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: "", password: "" },
-    mode: "onSubmit",
-  })
-
-  const isSubmitting = form.formState.isSubmitting
-
-  if (legacyReset) {
-    return <Navigate to={`/reset-password?token=${encodeURIComponent(legacyReset)}&returnTo=%2Fadmin%2Flogin`} replace />
+function readMessage(state: unknown): string | null {
+  if (!state || typeof state !== "object" || !("message" in state)) {
+    return null;
   }
 
-  React.useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const p = await getJson<PublicAuthPolicy>("/auth/policy")
-        if (!cancelled) setPolicy(p)
-      } catch {
-        if (!cancelled) setPolicy(null)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  return typeof state.message === "string" ? state.message : null;
+}
 
-  async function onSubmit(values: LoginValues) {
-    setServerError(null)
-    toast.loading("Signing in…", { id: "login" })
+function LoginFormPage({ target }: { target: LoginTarget }) {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const copy = LOGIN_COPY[target];
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-    try {
-      const res = await postJson<LoginResponse>("/login", {
-        ...loginRequestFields(values.identifier, values.password),
-        captcha_token: policy?.captcha_enabled ? (captchaToken.trim() || undefined) : undefined,
-      })
+  const message = useMemo(() => readMessage(location.state), [location.state]);
 
-      if (res.mfa_required === true) {
-        if (res.setup_required === true && typeof res.setup_token === "string") {
-          toast.dismiss("login")
-          navigate(`/mfa/setup?token=${encodeURIComponent(res.setup_token)}`)
-          return
-        }
-        if (typeof res.challenge_token === "string") {
-          setMfaChallenge(res.challenge_token)
-          toast.dismiss("login")
-          return
-        }
-      }
-
-      const accessToken = typeof res.access_token === "string" ? res.access_token : ""
-      const refreshToken = typeof res.refresh_token === "string" ? res.refresh_token : undefined
-      if (!accessToken) {
-        throw new Error("Login succeeded but no access token was returned.")
-      }
-
-      localStorage.setItem("access_token", accessToken)
-      if (refreshToken) localStorage.setItem("refresh_token", refreshToken)
-
-      const me = await getJson<{
-        is_superuser?: boolean
-        permissions?: string[]
-      }>("/me")
-      persistAuthFromMe(me)
-
-      toast.success("Signed in", { id: "login" })
-      onLoggedIn?.({ accessToken, refreshToken })
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Login failed"
-      setServerError(message)
-      toast.error(message, { id: "login" })
-    }
+  if (auth.status === "loading") {
+    return (
+      <main className="screen-center">
+        <div className="loading-panel">
+          <span className="dot-pulse" />
+          <p>Preparing sign-in...</p>
+        </div>
+      </main>
+    );
   }
 
-  async function submitOtp(e: React.FormEvent) {
-    e.preventDefault()
-    if (!mfaChallenge) return
-    setServerError(null)
-    toast.loading("Verifying…", { id: "mfa" })
+  if (auth.status === "authenticated" && auth.user) {
+    return <Navigate to={resolveAppRouteForUser(auth.user, target)} replace />;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError(null);
+
     try {
-      const res = await postJson<LoginResponse>("/auth/mfa/verify", {
-        challenge_token: mfaChallenge,
-        otp: otp.trim(),
-      })
-      const accessToken = typeof res.access_token === "string" ? res.access_token : ""
-      const refreshToken = typeof res.refresh_token === "string" ? res.refresh_token : undefined
-      if (!accessToken) throw new Error("No access token")
-      localStorage.setItem("access_token", accessToken)
-      if (refreshToken) localStorage.setItem("refresh_token", refreshToken)
-      const me = await getJson<{ is_superuser?: boolean; permissions?: string[] }>("/me")
-      persistAuthFromMe(me)
-      toast.success("Signed in", { id: "mfa" })
-      onLoggedIn?.({ accessToken, refreshToken })
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Verification failed"
-      setServerError(message)
-      toast.error(message, { id: "mfa" })
+      const result = await auth.login(identifier.trim(), password);
+
+      if (result.kind === "authenticated") {
+        navigate(resolveAppRouteForUser(result.user, target), { replace: true });
+        return;
+      }
+
+      if (result.kind === "mfa-challenge") {
+        navigate(
+          `/mfa?mode=verify&target=${target}&challenge=${encodeURIComponent(result.challengeToken)}&expires=${result.expiresIn}`,
+        );
+        return;
+      }
+
+      navigate(`/mfa?mode=setup&target=${target}&setup=${encodeURIComponent(result.setupToken)}&expires=${result.expiresIn}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to sign in.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <AppAuthMarketingLayout variant="admin">
-      <AuthFormShell
-        title={mfaChallenge ? "Authenticator code" : "Admin sign in"}
-        description={
-          mfaChallenge
-            ? "Enter the code from your authenticator app."
-            : "Superadmin access to platform settings, users, and workflows."
-        }
-        footer={
-          !mfaChallenge ? (
-            <span className="inline-flex items-center justify-center gap-1.5">
-              <ShieldCheck className="size-3.5 shrink-0 text-primary/80" aria-hidden />
-              Restricted to platform administrators
-            </span>
-          ) : undefined
-        }
-      >
-        {serverError ? (
-          <Alert variant="destructive">
-            <AlertTitle>Couldn&apos;t sign in</AlertTitle>
-            <AlertDescription>{serverError}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {mfaChallenge ? (
-          <form className="space-y-4" onSubmit={submitOtp}>
-            <div className="app-form-field">
-              <Label htmlFor="otp">6-digit code</Label>
-              <Input
-                id="otp"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                placeholder="000000"
-                className="h-11 text-center font-mono text-lg tracking-[0.35em]"
-              />
+    <main className={`login-shell login-shell--${target}`}>
+      <section className={`login-showcase login-showcase--${target}`}>
+        <div className="login-showcase-inner">
+          <div className="login-brand-lockup">
+            <div className="login-project-mark">WM</div>
+            <div className="login-brand-copy">
+              <strong>{PRODUCT_CODE}</strong>
+              <span>{PROJECT_NAME}</span>
             </div>
-            <Button type="submit" className="h-11 w-full text-sm font-semibold">
-              Continue
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 w-full"
-              onClick={() => {
-                setMfaChallenge(null)
-                setOtp("")
-                setServerError(null)
-              }}
-            >
-              Back to sign in
-            </Button>
-          </form>
-        ) : (
-          <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="app-form-field">
-              <Label htmlFor="identifier">Email or username</Label>
-              <Input
-                id="identifier"
-                type="text"
+          </div>
+
+          <div className="login-showcase-copy">
+            <span className="login-showcase-pill">{copy.roleLabel}</span>
+            <h1>{copy.showcaseTitle}</h1>
+            <p>{copy.showcaseBody}</p>
+          </div>
+
+          <div className="login-showcase-grid">
+            <article className="login-showcase-card">
+              <span>Goods Receipt</span>
+              <strong>GR to Putaway</strong>
+              <p>Receive material, print labels, and hand off directly into putaway tasks.</p>
+            </article>
+            <article className="login-showcase-card">
+              <span>Warehouse Control</span>
+              <strong>Live Bin Operations</strong>
+              <p>Track transfers, issue movements, and inventory counts from the same workspace shell.</p>
+            </article>
+            <article className="login-showcase-card">
+              <span>Master Data</span>
+              <strong>Plants to Bins</strong>
+              <p>Maintain warehouses, storage structures, and users with a common app theme.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="login-card-wrap">
+        <div className="login-card">
+          <div className="login-card-brand">
+            <span className="login-role-pill">{copy.roleLabel}</span>
+            <strong>{copy.panelTitle}</strong>
+            <h2>Sign in to continue into the {target === "admin" ? "administration console" : "warehouse workspace"}.</h2>
+          </div>
+
+          {message ? <div className="inline-note">{message}</div> : null}
+          {error ? <div className="form-error">{error}</div> : null}
+
+          <form className="auth-form login-form" onSubmit={handleSubmit}>
+            <label>
+              <span>Email or Username</span>
+              <input
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
+                placeholder="you@example.com or username"
                 autoComplete="username"
-                placeholder="admin@example.com"
-                aria-invalid={!!form.formState.errors.identifier}
-                className="h-11"
-                {...form.register("identifier")}
+                required
               />
-              {form.formState.errors.identifier?.message ? (
-                <p className="text-xs text-destructive">{form.formState.errors.identifier.message}</p>
-              ) : null}
-            </div>
+            </label>
 
-            <div className="app-form-field">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="password">Password</Label>
-                <Link
-                  to="/forgot-password?returnTo=%2Fadmin%2Flogin"
-                  className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-                  tabIndex={-1}
-                >
-                  Forgot password?
-                </Link>
+            <label>
+              <div className="login-label-row">
+                <span>Password</span>
               </div>
-              <PasswordInput
-                id="password"
-                autoComplete="current-password"
-                aria-invalid={!!form.formState.errors.password}
-                className="h-11"
-                {...form.register("password")}
-              />
-              {form.formState.errors.password?.message ? (
-                <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
-              ) : null}
-            </div>
-
-            {policy?.captcha_enabled ? (
-              <div className="app-form-field">
-                <Label htmlFor="captcha_token">Captcha token</Label>
-                <Input
-                  id="captcha_token"
-                  autoComplete="off"
-                  value={captchaToken}
-                  onChange={(e) => setCaptchaToken(e.target.value)}
-                  placeholder="e.g. captcha-ok"
-                  className="h-11"
+              <div className="login-password-field">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  required
                 />
+                <button
+                  type="button"
+                  className="login-visibility-button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
               </div>
-            ) : null}
+            </label>
 
-            <Button type="submit" className="h-11 w-full text-sm font-semibold" disabled={isSubmitting}>
-              {isSubmitting ? "Signing in…" : "Sign in"}
-            </Button>
-
-            <p className="text-center text-sm text-muted-foreground">
-              <Link to="/login" className="font-medium text-primary underline-offset-2 hover:underline">
-                Workspace sign in
-              </Link>
-            </p>
+            <button type="submit" className="primary-button login-submit-button" disabled={submitting}>
+              {submitting ? "Signing in..." : copy.submitLabel}
+            </button>
           </form>
-        )}
-      </AuthFormShell>
-    </AppAuthMarketingLayout>
-  )
+
+          <div className="login-card-footer">
+            <Link className="login-switch-link" to={copy.helperHref}>
+              {copy.helperLabel}
+            </Link>
+            <Link className="login-switch-link" to="/login">
+              Change Sign-In Type
+            </Link>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+export function LoginChooserPage() {
+  const auth = useAuth();
+
+  if (auth.status === "loading") {
+    return (
+      <main className="screen-center">
+        <div className="loading-panel">
+          <span className="dot-pulse" />
+          <p>Preparing sign-in...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (auth.status === "authenticated" && auth.user) {
+    return <Navigate to={resolveAppRouteForUser(auth.user)} replace />;
+  }
+
+  return (
+    <main className="login-shell login-shell--chooser">
+      <section className="login-showcase login-showcase--chooser">
+        <div className="login-showcase-inner">
+          <div className="login-brand-lockup">
+            <div className="login-project-mark">WM</div>
+            <div className="login-brand-copy">
+              <strong>{PRODUCT_CODE}</strong>
+              <span>{PROJECT_NAME}</span>
+            </div>
+          </div>
+
+          <div className="login-showcase-copy">
+            <span className="login-showcase-pill">Select Sign-In</span>
+            <h1>One product theme for warehouse operations and administration.</h1>
+            <p>Use the same white-blue interface for daily warehouse execution and master-data control.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="login-card-wrap">
+        <div className="login-card login-card--chooser">
+          <div className="login-card-brand">
+            <span className="login-role-pill">Select Sign-In</span>
+            <strong>{PROJECT_NAME}</strong>
+            <h2>Choose Sign-In Method</h2>
+          </div>
+
+          <div className="login-choice-stack">
+            <Link className="primary-button login-submit-button" to={getLoginRoute("workspace")}>
+              Warehouse User Sign-In
+            </Link>
+            <Link className="secondary-button login-choice-secondary" to={getLoginRoute("admin")}>
+              Admin Sign-In
+            </Link>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+export function AdminLoginPage() {
+  return <LoginFormPage target="admin" />;
+}
+
+export function WorkspaceLoginPage() {
+  return <LoginFormPage target="workspace" />;
 }

@@ -1,1 +1,0 @@
-(function(){var _open = XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open = function(){_open.apply(this, arguments);var sUrl = arguments[1];if(sUrl && sUrl.indexOf("/apihub_sandbox/") > -1 ) {this.setRequestHeader("APIKey", "9m5nI6zBeqa5ICHNp8zPDk8tBE9jqriS");}};}());

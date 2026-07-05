@@ -1,0 +1,510 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload, selectinload
+
+from modules.errors import ConflictError, NotFoundError
+from modules.platform.bin.model import Bin
+from modules.warehouse.model import (
+    InventoryQuant,
+    InventoryTransaction,
+    Material,
+    StorageUnit,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+    WarehouseTask,
+    WarehouseTaskScan,
+)
+from modules.warehouse.schema import MatchedEntityPublic, WarehouseTaskPublic
+from modules.warehouse.service import (
+    ISSUE_DOCUMENT_TYPES,
+    PUTAWAY_DOCUMENT_TYPES,
+    InvalidWarehouseOperationError,
+    _utcnow,
+)
+
+if TYPE_CHECKING:
+    from modules.warehouse.service import WarehouseOpsService
+
+
+def sync_putaway_tasks(
+    service: WarehouseOpsService,
+    *,
+    assigned_to_user_id: int | None = None,
+    limit: int = 500,
+) -> list[WarehouseTaskPublic]:
+    documents = service._db.scalars(
+        select(WarehouseDocument)
+        .options(
+            joinedload(WarehouseDocument.warehouse),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
+        )
+        .where(
+            WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES),
+            WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
+        )
+        .order_by(WarehouseDocument.created_at.desc())
+        .limit(limit)
+    ).all()
+
+    changed = False
+    for document in documents:
+        for item in document.items:
+            if item.status not in {"OPEN", "IN_PROGRESS"}:
+                continue
+            task = service._ensure_putaway_task(
+                document=document,
+                item=item,
+                assigned_to_user_id=assigned_to_user_id,
+            )
+            if task is not None:
+                changed = True
+
+    if changed:
+        service._db.commit()
+
+    stmt = (
+        select(WarehouseTask)
+        .options(
+            joinedload(WarehouseTask.document),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
+            joinedload(WarehouseTask.warehouse),
+            joinedload(WarehouseTask.from_bin),
+            joinedload(WarehouseTask.to_bin),
+            joinedload(WarehouseTask.material),
+            joinedload(WarehouseTask.batch),
+            joinedload(WarehouseTask.storage_unit),
+            selectinload(WarehouseTask.scans),
+        )
+        .where(WarehouseTask.task_type == "PUTAWAY")
+        .order_by(WarehouseTask.created_at.desc())
+        .limit(limit)
+    )
+    return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
+
+
+def create_issue_tasks(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    *,
+    assigned_to_user_id: int | None = None,
+    priority: str = "MEDIUM",
+    due_at: datetime | None = None,
+) -> list[WarehouseTaskPublic]:
+    document = service._get_document_by_types(document_id, ISSUE_DOCUMENT_TYPES)
+    active_task_item_ids = set(
+        service._db.scalars(
+            select(WarehouseTask.document_item_id).where(
+                WarehouseTask.document_id == document.id,
+                WarehouseTask.task_type == "PICK",
+                WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+                WarehouseTask.document_item_id.is_not(None),
+            )
+        ).all()
+    )
+
+    created_tasks: list[WarehouseTask] = []
+    for item in sorted(document.items, key=lambda row: row.line_no):
+        remaining_qty = service._remaining_document_quantity(item)
+        if remaining_qty <= 0 or item.id in active_task_item_ids:
+            continue
+        task = WarehouseTask(
+            task_no=service._generate_number("WHTASK"),
+            task_type="PICK",
+            status="OPEN",
+            document_id=document.id,
+            document_item_id=item.id,
+            warehouse_id=document.warehouse_id,
+            from_bin_id=item.from_bin_id,
+            material_id=item.material_id,
+            batch_id=item.batch_id,
+            storage_unit_id=item.storage_unit_id,
+            planned_qty=remaining_qty,
+            confirmed_qty=Decimal("0"),
+            uom=item.uom,
+            assigned_to_user_id=assigned_to_user_id,
+            priority=priority,
+            due_at=due_at,
+        )
+        service._db.add(task)
+        created_tasks.append(task)
+
+    if not created_tasks:
+        raise InvalidWarehouseOperationError(
+            "No open issue lines are available to generate pick tasks."
+        )
+
+    service._db.flush()
+    created_task_ids = [task.id for task in created_tasks]
+    service._db.commit()
+    stmt = (
+        select(WarehouseTask)
+        .options(
+            joinedload(WarehouseTask.document),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
+            joinedload(WarehouseTask.warehouse),
+            joinedload(WarehouseTask.from_bin),
+            joinedload(WarehouseTask.to_bin),
+            joinedload(WarehouseTask.material),
+            joinedload(WarehouseTask.batch),
+            joinedload(WarehouseTask.storage_unit),
+        )
+        .where(WarehouseTask.id.in_(created_task_ids))
+        .order_by(WarehouseTask.created_at.asc())
+    )
+    return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
+
+
+def scan_task(
+    service: WarehouseOpsService,
+    *,
+    task_id: uuid.UUID,
+    scan_type: str,
+    scan_value: str,
+    actor_user_id: int,
+) -> tuple[bool, MatchedEntityPublic | None, str, WarehouseTaskPublic]:
+    task = service._get_task(task_id)
+    normalized_type = scan_type.strip().upper()
+    normalized_value = scan_value.strip()
+
+    is_valid = False
+    matched: MatchedEntityPublic | None = None
+    message = "No matching entity found"
+
+    if normalized_type == "SU":
+        stmt = select(StorageUnit).where(StorageUnit.su_no == normalized_value.upper())
+        storage_unit = service._db.scalar(stmt)
+        if storage_unit is not None:
+            is_valid = True
+            matched = MatchedEntityPublic(
+                type="storage_unit",
+                id=str(storage_unit.id),
+                code=storage_unit.su_no,
+                description=storage_unit.status,
+            )
+    elif normalized_type == "BIN":
+        stmt = select(Bin).where(Bin.bin_code == normalized_value.upper())
+        bin_ = service._db.scalar(stmt)
+        if bin_ is not None:
+            if task.task_type == "PUTAWAY" and task.warehouse_id is not None:
+                if bin_.storage_type.storage_location.warehouse_id != task.warehouse_id:
+                    message = "Destination bin must belong to the same warehouse as the selected GR."
+                else:
+                    is_valid = True
+            else:
+                is_valid = True
+            if is_valid:
+                matched = MatchedEntityPublic(
+                    type="bin",
+                    id=str(bin_.id),
+                    code=bin_.bin_code,
+                    description=bin_.bin_name,
+                )
+    elif normalized_type == "MATERIAL":
+        stmt = select(Material).where(Material.material_code == normalized_value.upper())
+        material = service._db.scalar(stmt)
+        if material is not None:
+            is_valid = True
+            matched = MatchedEntityPublic(
+                type="material",
+                id=str(material.id),
+                code=material.material_code,
+                description=material.material_name,
+            )
+    elif normalized_type == "DOCUMENT":
+        stmt = select(WarehouseDocument).where(WarehouseDocument.document_no == normalized_value.upper())
+        document = service._db.scalar(stmt)
+        if document is not None:
+            is_valid = True
+            matched = MatchedEntityPublic(
+                type="warehouse_document",
+                id=str(document.id),
+                code=document.document_no,
+                description=document.document_type,
+            )
+    elif normalized_type == "MATERIAL_QR":
+        is_valid, matched, message = service._validate_putaway_material_scan(task, normalized_value)
+    elif normalized_type == "SERIAL_QR":
+        is_valid, matched, message = service._validate_putaway_serial_scan(task, normalized_value)
+
+    if matched is not None and normalized_type in {"SU", "BIN", "MATERIAL", "DOCUMENT"}:
+        message = f"{matched.type.replace('_', ' ').title()} validated"
+
+    scan = WarehouseTaskScan(
+        task_id=task.id,
+        scan_type=normalized_type,
+        scan_value=normalized_value,
+        is_valid=is_valid,
+        message=message,
+        scanned_by_user_id=actor_user_id,
+    )
+    service._db.add(scan)
+    service._db.commit()
+    return is_valid, matched, message, service._serialize_task(service._get_task(task.id))
+
+
+def confirm_putaway_task(
+    service: WarehouseOpsService,
+    *,
+    task_id: uuid.UUID,
+    destination_bin_id: uuid.UUID,
+    storage_unit_id: uuid.UUID | None,
+    confirmed_qty: Decimal,
+    actor_user_id: int,
+) -> WarehouseTaskPublic:
+    task = service._get_task(task_id)
+    if task.task_type != "PUTAWAY":
+        raise InvalidWarehouseOperationError("Only PUTAWAY tasks can be confirmed through this endpoint.")
+
+    destination = service._get_bin_context(destination_bin_id)
+    item = task.document_item
+    material = task.material or (item.material if item else None)
+    material_id = task.material_id or (item.material_id if item else None)
+    if material_id is None:
+        raise InvalidWarehouseOperationError("Task is missing material context.")
+    if task.warehouse_id is not None and destination.warehouse.id != task.warehouse_id:
+        raise InvalidWarehouseOperationError(
+            "PutAway destination bin must belong to the same warehouse as the selected GR line."
+        )
+
+    valid_material_scans, valid_serial_scans, valid_bin_scans = service._get_task_scan_summary(task)
+    if destination.bin.bin_code.upper() not in valid_bin_scans:
+        raise InvalidWarehouseOperationError("Validate the destination bin before confirming PutAway.")
+
+    is_serial_managed = bool(material.is_serial_managed) if material is not None else False
+    if is_serial_managed:
+        if confirmed_qty != confirmed_qty.to_integral_value():
+            raise InvalidWarehouseOperationError(
+                "Serial-managed PutAway must be confirmed in whole-number quantities."
+            )
+        scanned_total_required = service._get_putaway_required_scan_count(task)
+        if scanned_total_required is None:
+            raise InvalidWarehouseOperationError(
+                "Serial-managed PutAway requires a whole-number GR quantity."
+            )
+        confirmed_total = int(Decimal(task.confirmed_qty) + confirmed_qty)
+        if len(valid_serial_scans) < confirmed_total:
+            raise InvalidWarehouseOperationError(
+                "Scan each serial QR one by one before confirming the selected PutAway quantity."
+            )
+    elif len(valid_material_scans) < 1:
+        raise InvalidWarehouseOperationError(
+            "Scan the material or batch QR before confirming PutAway."
+        )
+
+    batch_id = task.batch_id or (item.batch_id if item else None)
+    target_storage_unit_id = storage_unit_id or task.storage_unit_id or (item.storage_unit_id if item else None)
+    storage_unit = None
+    if target_storage_unit_id is not None:
+        storage_unit = service._db.get(StorageUnit, target_storage_unit_id)
+        if storage_unit is None:
+            raise NotFoundError("StorageUnit", str(target_storage_unit_id))
+
+    remaining_qty = Decimal(task.planned_qty) - Decimal(task.confirmed_qty)
+    if confirmed_qty > remaining_qty:
+        raise ConflictError("Confirmed quantity exceeds remaining planned quantity.")
+
+    source_quant = service._find_source_quant(
+        task=task,
+        material_id=material_id,
+        batch_id=batch_id,
+        storage_unit_id=target_storage_unit_id,
+    )
+    if source_quant is not None:
+        if Decimal(source_quant.available_qty) < confirmed_qty:
+            raise ConflictError("Source stock does not have enough available quantity for put away.")
+        source_quant.available_qty = Decimal(source_quant.available_qty) - confirmed_qty
+
+    document = task.document
+    supplier_id = document.supplier_id if document is not None else None
+    destination_quant = service._get_or_create_quant(
+        context=destination,
+        material_id=material_id,
+        batch_id=batch_id,
+        storage_unit_id=target_storage_unit_id,
+        supplier_id=supplier_id,
+        uom=task.uom,
+    )
+    destination_quant.available_qty = Decimal(destination_quant.available_qty) + confirmed_qty
+    destination_quant.last_inventory_date = date.today()
+
+    transaction = InventoryTransaction(
+        transaction_no=service._generate_number("WHTXN"),
+        movement_type_id=item.movement_type_id if item is not None else None,
+        transaction_type="PUTAWAY_CONFIRM",
+        reference_document_type=document.document_type if document is not None else None,
+        reference_document_no=document.document_no if document is not None else None,
+        reference_item_no=str(item.line_no) if item is not None else None,
+        plant_id=destination.plant.id,
+        warehouse_id=destination.warehouse.id,
+        from_bin_id=source_quant.bin_id if source_quant is not None else task.from_bin_id,
+        to_bin_id=destination.bin.id,
+        from_storage_unit_id=target_storage_unit_id,
+        to_storage_unit_id=target_storage_unit_id,
+        material_id=material_id,
+        batch_id=batch_id,
+        quantity=confirmed_qty,
+        uom=task.uom,
+        posting_date=_utcnow(),
+        performed_by=actor_user_id,
+        status="POSTED",
+        remarks="Put away confirmed via warehouse task",
+    )
+    service._db.add(transaction)
+
+    task.to_bin_id = destination.bin.id
+    task.storage_unit_id = target_storage_unit_id
+    task.confirmed_qty = Decimal(task.confirmed_qty) + confirmed_qty
+    task.status = "COMPLETED" if Decimal(task.confirmed_qty) >= Decimal(task.planned_qty) else "IN_PROGRESS"
+    task.confirmed_at = _utcnow()
+    task.confirmed_by_user_id = actor_user_id
+
+    if storage_unit is not None:
+        storage_unit.current_bin_id = destination.bin.id
+        storage_unit.warehouse_id = destination.warehouse.id
+        storage_unit.status = "STORED"
+        storage_unit.last_inventory_date = date.today()
+
+    if item is not None:
+        item.to_bin_id = destination.bin.id
+        item.storage_unit_id = target_storage_unit_id
+        item.processed_quantity = Decimal(item.processed_quantity) + confirmed_qty
+        service._set_item_status_from_progress(item)
+
+    if document is not None and document.items:
+        service._set_document_status_from_items(document)
+
+    service._db.commit()
+    service._db.refresh(task)
+    return service._serialize_task(service._get_task(task.id))
+
+
+def confirm_pick_task(
+    service: WarehouseOpsService,
+    *,
+    task_id: uuid.UUID,
+    source_bin_id: uuid.UUID,
+    storage_unit_id: uuid.UUID | None,
+    confirmed_qty: Decimal,
+    actor_user_id: int,
+) -> WarehouseTaskPublic:
+    task = service._get_task(task_id)
+    if task.task_type != "PICK":
+        raise InvalidWarehouseOperationError(
+            "Only PICK tasks can be confirmed through this endpoint."
+        )
+
+    document = task.document
+    item = task.document_item
+    if document is None or item is None:
+        raise InvalidWarehouseOperationError(
+            "Pick task is missing the warehouse document context."
+        )
+    if document.document_type not in ISSUE_DOCUMENT_TYPES:
+        raise InvalidWarehouseOperationError(
+            "Pick confirmation is currently supported for issue documents only."
+        )
+
+    material_id = task.material_id or item.material_id
+    batch_id = task.batch_id or item.batch_id
+    target_storage_unit_id = storage_unit_id or task.storage_unit_id or item.storage_unit_id
+    remaining_qty = service._remaining_task_quantity(task)
+    if confirmed_qty > remaining_qty:
+        raise ConflictError("Confirmed quantity exceeds remaining planned quantity.")
+
+    source_context = service._get_bin_context(source_bin_id)
+    stmt = select(InventoryQuant).where(
+        InventoryQuant.bin_id == source_bin_id,
+        InventoryQuant.material_id == material_id,
+    )
+    if task.warehouse_id is not None:
+        stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
+    if batch_id is None:
+        stmt = stmt.where(InventoryQuant.batch_id.is_(None))
+    else:
+        stmt = stmt.where(InventoryQuant.batch_id == batch_id)
+    if target_storage_unit_id is not None:
+        stmt = stmt.where(InventoryQuant.storage_unit_id == target_storage_unit_id)
+
+    source_quant = service._db.scalar(stmt.order_by(InventoryQuant.updated_at.desc()))
+    if source_quant is None:
+        raise InvalidWarehouseOperationError(
+            "No matching source stock was found for the selected bin/storage unit."
+        )
+    if Decimal(source_quant.available_qty) < confirmed_qty:
+        raise ConflictError(
+            "Source stock does not have enough available quantity for pick confirmation."
+        )
+
+    source_quant.available_qty = Decimal(source_quant.available_qty) - confirmed_qty
+    source_quant.last_inventory_date = date.today()
+
+    transaction = InventoryTransaction(
+        transaction_no=service._generate_number("WHTXN"),
+        movement_type_id=item.movement_type_id,
+        transaction_type="PICK_CONFIRM",
+        reference_document_type=document.document_type,
+        reference_document_no=document.document_no,
+        reference_item_no=str(item.line_no),
+        plant_id=source_context.plant.id,
+        warehouse_id=source_context.warehouse.id,
+        from_bin_id=source_bin_id,
+        to_bin_id=None,
+        from_storage_unit_id=target_storage_unit_id,
+        to_storage_unit_id=None,
+        material_id=material_id,
+        batch_id=batch_id,
+        quantity=confirmed_qty,
+        uom=task.uom,
+        posting_date=_utcnow(),
+        performed_by=actor_user_id,
+        status="POSTED",
+        remarks="Pick confirmed via warehouse task",
+    )
+    service._db.add(transaction)
+
+    task.from_bin_id = source_bin_id
+    task.storage_unit_id = target_storage_unit_id
+    task.confirmed_qty = Decimal(task.confirmed_qty) + confirmed_qty
+    task.status = (
+        "COMPLETED"
+        if Decimal(task.confirmed_qty) >= Decimal(task.planned_qty)
+        else "IN_PROGRESS"
+    )
+    task.confirmed_at = _utcnow()
+    task.confirmed_by_user_id = actor_user_id
+
+    item.from_bin_id = source_bin_id
+    if target_storage_unit_id is not None:
+        item.storage_unit_id = target_storage_unit_id
+    item.processed_quantity = Decimal(item.processed_quantity) + confirmed_qty
+    service._set_item_status_from_progress(item)
+    service._set_document_status_from_items(document)
+
+    if target_storage_unit_id is not None:
+        storage_unit = service._db.get(StorageUnit, target_storage_unit_id)
+        if storage_unit is not None:
+            remaining_su_qty = service._db.scalar(
+                select(
+                    func.coalesce(func.sum(InventoryQuant.available_qty), 0)
+                ).where(InventoryQuant.storage_unit_id == target_storage_unit_id)
+            )
+            if Decimal(remaining_su_qty or 0) <= 0:
+                storage_unit.status = "PICKED"
+            storage_unit.last_inventory_date = date.today()
+
+    service._db.commit()
+    service._db.refresh(task)
+    return service._serialize_task(service._get_task(task.id))

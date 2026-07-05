@@ -33,7 +33,7 @@ end
 # Unset irrelevant variables.
 deactivate nondestructive
 
-set -gx VIRTUAL_ENV "/Users/shubhambharambe/Desktop/TAKELA/Takeda-Att/engin"
+set -gx VIRTUAL_ENV "/Users/shubhambharambe/Desktop/INV-3/warehouse-management-system/engin"
 
 set -gx _OLD_VIRTUAL_PATH $PATH
 set -gx PATH "$VIRTUAL_ENV/bin" $PATH

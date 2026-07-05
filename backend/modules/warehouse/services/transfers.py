@@ -1,0 +1,631 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import func, select
+
+from modules.errors import ConflictError
+from modules.platform.imports.validation import normalize_code
+from modules.warehouse.model import (
+    InventoryQuant,
+    InventoryTransaction,
+    StorageUnit,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+)
+from modules.warehouse.schema import (
+    BinTransferConfirmRequest,
+    BinTransferCreateRequest,
+    PlantTransferConfirmRequest,
+    PlantTransferCreateRequest,
+    WarehouseDocumentPublic,
+)
+from modules.warehouse.service import InvalidWarehouseOperationError
+
+if TYPE_CHECKING:
+    from modules.warehouse.service import WarehouseOpsService
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def create_bin_transfer_document(
+    service: WarehouseOpsService,
+    payload: BinTransferCreateRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    movement_code = payload.movement_code or "WMSD-311"
+    movement_type = service._get_movement_type_by_code(movement_code)
+    if movement_type.direction != "TRANSFER" or movement_type.reference_type not in (
+        None,
+        "TRANSFER",
+    ):
+        raise InvalidWarehouseOperationError(
+            f"movement_code {movement_type.movement_code} is not valid for bin-to-bin transfer."
+        )
+
+    document_no = payload.document_no or service._generate_number("BTR")
+    existing = service._db.scalar(
+        select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+    )
+    if existing is not None:
+        raise ConflictError("A bin transfer document with this number already exists.")
+
+    requested_warehouse = (
+        service._get_warehouse_by_code(payload.warehouse_code)
+        if payload.warehouse_code is not None
+        else None
+    )
+    posting_date = payload.posting_date or date.today()
+    document_date = payload.document_date or posting_date
+
+    document: WarehouseDocument | None = None
+    document_plant_id: int | None = None
+    document_warehouse_id: uuid.UUID | None = None
+
+    for line_no, row in enumerate(payload.items, start=1):
+        material = service._get_material_by_code(row.material_code)
+        from_bin = service._get_bin_by_code(row.from_bin_code)
+        to_bin = service._get_bin_by_code(row.to_bin_code)
+        if from_bin.id == to_bin.id:
+            raise InvalidWarehouseOperationError(
+                "Source bin and destination bin must be different."
+            )
+
+        source_context = service._get_bin_context(from_bin.id)
+        destination_context = service._get_bin_context(to_bin.id)
+        if source_context.plant.id != destination_context.plant.id:
+            raise InvalidWarehouseOperationError(
+                "Bin-to-bin transfer must remain within the same plant."
+            )
+        if source_context.warehouse.id != destination_context.warehouse.id:
+            raise InvalidWarehouseOperationError(
+                "Bin-to-bin transfer must remain within the same warehouse."
+            )
+        if requested_warehouse is not None and requested_warehouse.id != source_context.warehouse.id:
+            raise InvalidWarehouseOperationError(
+                "The selected bins do not belong to the provided warehouse_code."
+            )
+
+        batch = (
+            service._get_material_batch_by_code(
+                material_id=material.id,
+                batch_code=row.batch_code,
+            )
+            if row.batch_code is not None
+            else None
+        )
+        storage_unit = (
+            service._get_storage_unit_by_no(row.su_no)
+            if row.su_no is not None
+            else None
+        )
+        if storage_unit is not None and storage_unit.current_bin_id not in (
+            None,
+            source_context.bin.id,
+        ):
+            raise InvalidWarehouseOperationError(
+                f"Storage unit {storage_unit.su_no} is not currently located in source bin {source_context.bin.bin_code}."
+            )
+
+        source_quant = service._resolve_bin_transfer_source_quant(
+            source_bin_id=source_context.bin.id,
+            warehouse_id=source_context.warehouse.id,
+            material_id=material.id,
+            batch_id=batch.id if batch is not None else None,
+            storage_unit_id=storage_unit.id if storage_unit is not None else None,
+        )
+        if Decimal(source_quant.available_qty) < row.quantity:
+            raise ConflictError(
+                "Source stock does not have enough available quantity for this transfer line."
+            )
+        if normalize_code(source_quant.uom) != row.uom:
+            raise InvalidWarehouseOperationError(
+                f"Transfer line UOM {row.uom} does not match source stock UOM {source_quant.uom}."
+            )
+
+        resolved_batch_id = batch.id if batch is not None else source_quant.batch_id
+        resolved_storage_unit_id = (
+            storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
+        )
+
+        if document is None:
+            document = WarehouseDocument(
+                document_no=document_no,
+                document_type="BIN_TRANSFER",
+                status="OPEN",
+                plant_id=source_context.plant.id,
+                warehouse_id=source_context.warehouse.id,
+                source_system="INTERNAL",
+                external_reference_no=payload.external_reference_no,
+                posting_date=posting_date,
+                document_date=document_date,
+                requested_by_user_id=actor_user_id,
+                remarks=payload.remarks,
+                meta_json={"operation": "bin_to_bin_transfer"},
+            )
+            service._db.add(document)
+            document_plant_id = source_context.plant.id
+            document_warehouse_id = source_context.warehouse.id
+        elif (
+            document_plant_id != source_context.plant.id
+            or document_warehouse_id != source_context.warehouse.id
+        ):
+            raise InvalidWarehouseOperationError(
+                "All bin transfer items must belong to the same plant and warehouse."
+            )
+
+        service._db.add(
+            WarehouseDocumentItem(
+                document=document,
+                line_no=line_no,
+                material_id=material.id,
+                batch_id=resolved_batch_id,
+                storage_unit_id=resolved_storage_unit_id,
+                from_bin_id=source_context.bin.id,
+                to_bin_id=destination_context.bin.id,
+                from_plant_id=source_context.plant.id,
+                to_plant_id=destination_context.plant.id,
+                quantity=row.quantity,
+                open_quantity=row.quantity,
+                processed_quantity=Decimal("0"),
+                uom=row.uom,
+                movement_type_id=movement_type.id,
+                item_text=row.item_text,
+                status="OPEN",
+                meta_json={"created_via": "bin_transfer_api"},
+            )
+        )
+
+    assert document is not None
+    service._db.commit()
+    return service.get_document_public(
+        document.id,
+        allowed_types=("BIN_TRANSFER",),
+    )
+
+
+def confirm_bin_transfer_document(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    payload: BinTransferConfirmRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    document = service._get_document_by_types(document_id, ("BIN_TRANSFER",))
+    document_item_ids = {item.id for item in document.items}
+    requested_item_ids = set(payload.item_ids)
+    if requested_item_ids - document_item_ids:
+        raise InvalidWarehouseOperationError(
+            "One or more item_ids do not belong to the selected bin transfer document."
+        )
+
+    items = [
+        item
+        for item in sorted(document.items, key=lambda row: row.line_no)
+        if not requested_item_ids or item.id in requested_item_ids
+    ]
+    if not items:
+        raise InvalidWarehouseOperationError(
+            "No matching bin transfer items were found for confirmation."
+        )
+
+    processed_any = False
+    remarks = payload.remarks or "Bin-to-bin transfer confirmed"
+    for item in items:
+        remaining_qty = service._remaining_document_quantity(item)
+        if remaining_qty <= 0:
+            continue
+        if item.from_bin_id is None or item.to_bin_id is None:
+            raise InvalidWarehouseOperationError(
+                "Bin transfer item is missing source or destination bin information."
+            )
+
+        source_context = service._get_bin_context(item.from_bin_id)
+        destination_context = service._get_bin_context(item.to_bin_id)
+        source_quant = service._resolve_bin_transfer_source_quant(
+            source_bin_id=item.from_bin_id,
+            warehouse_id=source_context.warehouse.id,
+            material_id=item.material_id,
+            batch_id=item.batch_id,
+            storage_unit_id=item.storage_unit_id,
+        )
+        if Decimal(source_quant.available_qty) < remaining_qty:
+            raise ConflictError(
+                "Source stock does not have enough available quantity to confirm this transfer."
+            )
+
+        source_quant.available_qty = Decimal(source_quant.available_qty) - remaining_qty
+        source_quant.last_inventory_date = date.today()
+
+        destination_quant = service._get_or_create_quant(
+            context=destination_context,
+            material_id=item.material_id,
+            batch_id=item.batch_id,
+            storage_unit_id=item.storage_unit_id,
+            supplier_id=source_quant.supplier_id,
+            uom=item.uom,
+        )
+        destination_quant.available_qty = Decimal(destination_quant.available_qty) + remaining_qty
+        destination_quant.last_inventory_date = date.today()
+
+        service._db.add(
+            InventoryTransaction(
+                transaction_no=service._generate_number("WHTXN"),
+                movement_type_id=item.movement_type_id,
+                transaction_type="BIN_TRANSFER_CONFIRM",
+                reference_document_type=document.document_type,
+                reference_document_no=document.document_no,
+                reference_item_no=str(item.line_no),
+                plant_id=source_context.plant.id,
+                warehouse_id=source_context.warehouse.id,
+                from_bin_id=item.from_bin_id,
+                to_bin_id=item.to_bin_id,
+                from_storage_unit_id=item.storage_unit_id,
+                to_storage_unit_id=item.storage_unit_id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                quantity=remaining_qty,
+                uom=item.uom,
+                posting_date=_utcnow(),
+                performed_by=actor_user_id,
+                status="POSTED",
+                remarks=remarks,
+            )
+        )
+
+        item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
+        service._set_item_status_from_progress(item)
+        processed_any = True
+
+        if item.storage_unit_id is not None:
+            storage_unit = service._db.get(StorageUnit, item.storage_unit_id)
+            if storage_unit is not None:
+                remaining_su_qty_in_source = service._db.scalar(
+                    select(func.coalesce(func.sum(InventoryQuant.available_qty), 0)).where(
+                        InventoryQuant.storage_unit_id == item.storage_unit_id,
+                        InventoryQuant.bin_id == item.from_bin_id,
+                    )
+                )
+                if Decimal(remaining_su_qty_in_source or 0) <= 0:
+                    storage_unit.current_bin_id = item.to_bin_id
+                storage_unit.warehouse_id = destination_context.warehouse.id
+                storage_unit.status = "STORED"
+                storage_unit.last_inventory_date = date.today()
+
+    if not processed_any:
+        raise InvalidWarehouseOperationError(
+            "No open bin transfer items are available to confirm."
+        )
+
+    document.approved_by_user_id = actor_user_id
+    if payload.remarks is not None:
+        document.remarks = payload.remarks
+    service._set_document_status_from_items(document)
+    service._db.commit()
+    return service.get_document_public(
+        document.id,
+        allowed_types=("BIN_TRANSFER",),
+    )
+
+
+def create_plant_transfer_document(
+    service: WarehouseOpsService,
+    payload: PlantTransferCreateRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    movement_code = payload.movement_code or "WMSD-351"
+    movement_type = service._get_movement_type_by_code(movement_code)
+    if movement_type.direction != "TRANSFER" or movement_type.reference_type not in (
+        None,
+        "TRANSFER",
+    ):
+        raise InvalidWarehouseOperationError(
+            f"movement_code {movement_type.movement_code} is not valid for plant-to-plant transfer."
+        )
+
+    document_no = payload.document_no or service._generate_number("PTR")
+    existing = service._db.scalar(
+        select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+    )
+    if existing is not None:
+        raise ConflictError("A plant transfer document with this number already exists.")
+
+    requested_source_warehouse = (
+        service._get_warehouse_by_code(payload.source_warehouse_code)
+        if payload.source_warehouse_code is not None
+        else None
+    )
+    requested_destination_warehouse = (
+        service._get_warehouse_by_code(payload.destination_warehouse_code)
+        if payload.destination_warehouse_code is not None
+        else None
+    )
+    posting_date = payload.posting_date or date.today()
+    document_date = payload.document_date or posting_date
+
+    document: WarehouseDocument | None = None
+    source_plant_id: int | None = None
+    source_warehouse_id: uuid.UUID | None = None
+    destination_plant_id: int | None = None
+    destination_warehouse_id: uuid.UUID | None = None
+
+    for line_no, row in enumerate(payload.items, start=1):
+        material = service._get_material_by_code(row.material_code)
+        from_bin = service._get_bin_by_code(row.from_bin_code)
+        to_bin = service._get_bin_by_code(row.to_bin_code)
+        if from_bin.id == to_bin.id:
+            raise InvalidWarehouseOperationError(
+                "Source bin and destination bin must be different."
+            )
+
+        source_context = service._get_bin_context(from_bin.id)
+        destination_context = service._get_bin_context(to_bin.id)
+        if source_context.plant.id == destination_context.plant.id:
+            raise InvalidWarehouseOperationError(
+                "Plant-to-plant transfer must move stock to a different plant."
+            )
+        if (
+            requested_source_warehouse is not None
+            and requested_source_warehouse.id != source_context.warehouse.id
+        ):
+            raise InvalidWarehouseOperationError(
+                "The selected source bin does not belong to the provided source_warehouse_code."
+            )
+        if (
+            requested_destination_warehouse is not None
+            and requested_destination_warehouse.id != destination_context.warehouse.id
+        ):
+            raise InvalidWarehouseOperationError(
+                "The selected destination bin does not belong to the provided destination_warehouse_code."
+            )
+
+        batch = (
+            service._get_material_batch_by_code(
+                material_id=material.id,
+                batch_code=row.batch_code,
+            )
+            if row.batch_code is not None
+            else None
+        )
+        storage_unit = (
+            service._get_storage_unit_by_no(row.su_no)
+            if row.su_no is not None
+            else None
+        )
+        if storage_unit is not None and storage_unit.current_bin_id not in (
+            None,
+            source_context.bin.id,
+        ):
+            raise InvalidWarehouseOperationError(
+                f"Storage unit {storage_unit.su_no} is not currently located in source bin {source_context.bin.bin_code}."
+            )
+
+        source_quant = service._resolve_bin_transfer_source_quant(
+            source_bin_id=source_context.bin.id,
+            warehouse_id=source_context.warehouse.id,
+            material_id=material.id,
+            batch_id=batch.id if batch is not None else None,
+            storage_unit_id=storage_unit.id if storage_unit is not None else None,
+        )
+        if Decimal(source_quant.available_qty) < row.quantity:
+            raise ConflictError(
+                "Source stock does not have enough available quantity for this transfer line."
+            )
+        if normalize_code(source_quant.uom) != row.uom:
+            raise InvalidWarehouseOperationError(
+                f"Transfer line UOM {row.uom} does not match source stock UOM {source_quant.uom}."
+            )
+
+        resolved_batch_id = batch.id if batch is not None else source_quant.batch_id
+        resolved_storage_unit_id = (
+            storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
+        )
+
+        if document is None:
+            document = WarehouseDocument(
+                document_no=document_no,
+                document_type="PLANT_TRANSFER",
+                status="OPEN",
+                plant_id=source_context.plant.id,
+                warehouse_id=source_context.warehouse.id,
+                source_system="INTERNAL",
+                external_reference_no=payload.external_reference_no,
+                posting_date=posting_date,
+                document_date=document_date,
+                requested_by_user_id=actor_user_id,
+                remarks=payload.remarks,
+                meta_json={
+                    "operation": "plant_to_plant_transfer",
+                    "destination_plant_code": destination_context.plant.code,
+                    "destination_plant_name": destination_context.plant.name,
+                    "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                    "destination_warehouse_name": destination_context.warehouse.warehouse_name,
+                },
+            )
+            service._db.add(document)
+            source_plant_id = source_context.plant.id
+            source_warehouse_id = source_context.warehouse.id
+            destination_plant_id = destination_context.plant.id
+            destination_warehouse_id = destination_context.warehouse.id
+        elif (
+            source_plant_id != source_context.plant.id
+            or source_warehouse_id != source_context.warehouse.id
+        ):
+            raise InvalidWarehouseOperationError(
+                "All plant transfer items must belong to the same source plant and warehouse."
+            )
+        elif (
+            destination_plant_id != destination_context.plant.id
+            or destination_warehouse_id != destination_context.warehouse.id
+        ):
+            raise InvalidWarehouseOperationError(
+                "All plant transfer items must belong to the same destination plant and warehouse."
+            )
+
+        service._db.add(
+            WarehouseDocumentItem(
+                document=document,
+                line_no=line_no,
+                material_id=material.id,
+                batch_id=resolved_batch_id,
+                storage_unit_id=resolved_storage_unit_id,
+                from_bin_id=source_context.bin.id,
+                to_bin_id=destination_context.bin.id,
+                from_plant_id=source_context.plant.id,
+                to_plant_id=destination_context.plant.id,
+                quantity=row.quantity,
+                open_quantity=row.quantity,
+                processed_quantity=Decimal("0"),
+                uom=row.uom,
+                movement_type_id=movement_type.id,
+                item_text=row.item_text,
+                status="OPEN",
+                meta_json={
+                    "created_via": "plant_transfer_api",
+                    "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                },
+            )
+        )
+
+    assert document is not None
+    service._db.commit()
+    return service.get_document_public(
+        document.id,
+        allowed_types=("PLANT_TRANSFER",),
+    )
+
+
+def confirm_plant_transfer_document(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    payload: PlantTransferConfirmRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    document = service._get_document_by_types(document_id, ("PLANT_TRANSFER",))
+    document_item_ids = {item.id for item in document.items}
+    requested_item_ids = set(payload.item_ids)
+    if requested_item_ids - document_item_ids:
+        raise InvalidWarehouseOperationError(
+            "One or more item_ids do not belong to the selected plant transfer document."
+        )
+
+    items = [
+        item
+        for item in sorted(document.items, key=lambda row: row.line_no)
+        if not requested_item_ids or item.id in requested_item_ids
+    ]
+    if not items:
+        raise InvalidWarehouseOperationError(
+            "No matching plant transfer items were found for confirmation."
+        )
+
+    processed_any = False
+    remarks = payload.remarks or "Plant-to-plant transfer confirmed"
+    for item in items:
+        remaining_qty = service._remaining_document_quantity(item)
+        if remaining_qty <= 0:
+            continue
+        if item.from_bin_id is None or item.to_bin_id is None:
+            raise InvalidWarehouseOperationError(
+                "Plant transfer item is missing source or destination bin information."
+            )
+
+        source_context = service._get_bin_context(item.from_bin_id)
+        destination_context = service._get_bin_context(item.to_bin_id)
+        if source_context.plant.id == destination_context.plant.id:
+            raise InvalidWarehouseOperationError(
+                "Plant transfer confirmation requires source and destination bins in different plants."
+            )
+
+        source_quant = service._resolve_bin_transfer_source_quant(
+            source_bin_id=item.from_bin_id,
+            warehouse_id=source_context.warehouse.id,
+            material_id=item.material_id,
+            batch_id=item.batch_id,
+            storage_unit_id=item.storage_unit_id,
+        )
+        if Decimal(source_quant.available_qty) < remaining_qty:
+            raise ConflictError(
+                "Source stock does not have enough available quantity to confirm this plant transfer."
+            )
+
+        source_quant.available_qty = Decimal(source_quant.available_qty) - remaining_qty
+        source_quant.last_inventory_date = date.today()
+
+        destination_quant = service._get_or_create_quant(
+            context=destination_context,
+            material_id=item.material_id,
+            batch_id=item.batch_id,
+            storage_unit_id=item.storage_unit_id,
+            supplier_id=source_quant.supplier_id,
+            uom=item.uom,
+        )
+        destination_quant.available_qty = Decimal(destination_quant.available_qty) + remaining_qty
+        destination_quant.last_inventory_date = date.today()
+
+        service._db.add(
+            InventoryTransaction(
+                transaction_no=service._generate_number("WHTXN"),
+                movement_type_id=item.movement_type_id,
+                transaction_type="PLANT_TRANSFER_CONFIRM",
+                reference_document_type=document.document_type,
+                reference_document_no=document.document_no,
+                reference_item_no=str(item.line_no),
+                plant_id=source_context.plant.id,
+                warehouse_id=source_context.warehouse.id,
+                from_bin_id=item.from_bin_id,
+                to_bin_id=item.to_bin_id,
+                from_storage_unit_id=item.storage_unit_id,
+                to_storage_unit_id=item.storage_unit_id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                quantity=remaining_qty,
+                uom=item.uom,
+                posting_date=_utcnow(),
+                performed_by=actor_user_id,
+                status="POSTED",
+                remarks=remarks,
+            )
+        )
+
+        item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
+        service._set_item_status_from_progress(item)
+        processed_any = True
+
+        if item.storage_unit_id is not None:
+            storage_unit = service._db.get(StorageUnit, item.storage_unit_id)
+            if storage_unit is not None:
+                remaining_su_qty_in_source = service._db.scalar(
+                    select(func.coalesce(func.sum(InventoryQuant.available_qty), 0)).where(
+                        InventoryQuant.storage_unit_id == item.storage_unit_id,
+                        InventoryQuant.bin_id == item.from_bin_id,
+                    )
+                )
+                if Decimal(remaining_su_qty_in_source or 0) <= 0:
+                    storage_unit.current_bin_id = item.to_bin_id
+                storage_unit.warehouse_id = destination_context.warehouse.id
+                storage_unit.status = "STORED"
+                storage_unit.last_inventory_date = date.today()
+
+    if not processed_any:
+        raise InvalidWarehouseOperationError(
+            "No open plant transfer items are available to confirm."
+        )
+
+    document.approved_by_user_id = actor_user_id
+    if payload.remarks is not None:
+        document.remarks = payload.remarks
+    service._set_document_status_from_items(document)
+    service._db.commit()
+    return service.get_document_public(
+        document.id,
+        allowed_types=("PLANT_TRANSFER",),
+    )

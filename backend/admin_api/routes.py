@@ -18,6 +18,7 @@ from modules.platform.warehouse.router import router as warehouse_router
 from modules.platform.storage_location.router import router as storage_location_router
 from modules.platform.storage_type.router import router as storage_type_router
 from modules.platform.bin.router import router as bin_router
+from modules.platform.purchase_orders.router import router as purchase_order_router
 
 
 _admin_dependencies = []
@@ -32,6 +33,7 @@ router.include_router(warehouse_router)
 router.include_router(storage_location_router)
 router.include_router(storage_type_router)
 router.include_router(bin_router)
+router.include_router(purchase_order_router)
 router.include_router(features_router)
 router.include_router(approval_workflows_router)
 router.include_router(workflow_mappings_router)
@@ -39,5 +41,4 @@ router.include_router(email_templates_router)
 router.include_router(permissions_router)
 router.include_router(roles_router)
 router.include_router(settings_router)
-
 

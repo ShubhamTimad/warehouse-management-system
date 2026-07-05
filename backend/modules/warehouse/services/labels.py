@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+from sqlalchemy import select
+from sqlalchemy.orm import joinedload
+
+from modules.warehouse.label_settings import (
+    get_default_label_technology,
+    get_reprint_policy_for_label_technology,
+    normalize_label_technology,
+    normalize_reprint_policy,
+)
+from modules.warehouse.model import WarehouseLabel
+from modules.warehouse.schema import WarehouseLabelPublic
+from modules.warehouse.service import InvalidWarehouseOperationError, _utcnow
+
+if TYPE_CHECKING:
+    from modules.warehouse.service import WarehouseOpsService
+
+
+ACTIVE_LABEL_STATUS = "ACTIVE"
+CANCELLED_LABEL_STATUS = "CANCELLED"
+
+
+def _mutable_payload(label: WarehouseLabel) -> dict:
+    if isinstance(label.qr_payload, dict):
+        return dict(label.qr_payload)
+    return {}
+
+
+def _load_labels(
+    service: WarehouseOpsService,
+    label_ids: list[uuid.UUID],
+) -> list[WarehouseLabelPublic]:
+    stmt = (
+        select(WarehouseLabel)
+        .options(
+            joinedload(WarehouseLabel.document),
+            joinedload(WarehouseLabel.document_item),
+            joinedload(WarehouseLabel.storage_unit),
+            joinedload(WarehouseLabel.material),
+            joinedload(WarehouseLabel.batch),
+        )
+        .where(WarehouseLabel.id.in_(label_ids))
+        .order_by(WarehouseLabel.created_at.asc())
+    )
+    return [service._serialize_label(label) for label in service._db.scalars(stmt).all()]
+
+
+def _resolve_label_technology(
+    label: WarehouseLabel | None = None,
+    *,
+    requested_label_technology: str | None = None,
+) -> str:
+    if requested_label_technology is not None:
+        return normalize_label_technology(requested_label_technology)
+    if label is not None:
+        payload = _mutable_payload(label)
+        if payload.get("label_technology") is not None:
+            return normalize_label_technology(str(payload["label_technology"]))
+    return get_default_label_technology()
+
+
+def _ensure_active_label(label: WarehouseLabel, *, action: str) -> None:
+    if str(label.status).strip().upper() != ACTIVE_LABEL_STATUS:
+        raise InvalidWarehouseOperationError(
+            f"Only active labels can be {action}. Current status is {label.status}."
+        )
+
+
+def print_labels(
+    service: WarehouseOpsService,
+    *,
+    document_id: uuid.UUID,
+    item_ids: list[uuid.UUID],
+    copies: int,
+    printer_name: str | None,
+    actor_user_id: int,
+    label_technology: str | None = None,
+) -> list[WarehouseLabelPublic]:
+    document = service._get_document(document_id)
+    selected_ids = set(item_ids)
+    items = [item for item in document.items if not selected_ids or item.id in selected_ids]
+    if not items:
+        raise InvalidWarehouseOperationError("No matching document items found for label printing.")
+
+    resolved_label_technology = _resolve_label_technology(
+        requested_label_technology=label_technology,
+    )
+    printed_labels: list[WarehouseLabel] = []
+    timestamp = _utcnow()
+    for item in items:
+        for _ in range(copies):
+            label = WarehouseLabel(
+                label_no=service._generate_number("LBL"),
+                document_id=document.id,
+                document_item_id=item.id,
+                storage_unit_id=item.storage_unit_id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                quantity=item.quantity,
+                uom=item.uom,
+                print_count=1,
+                last_printed_at=timestamp,
+                last_printed_by_user_id=actor_user_id,
+                qr_payload={
+                    "label_no": None,
+                    "document_no": document.document_no,
+                    "line_no": item.line_no,
+                    "material_code": item.material.material_code,
+                    "material_name": item.material.material_name,
+                    "printer_name": printer_name,
+                    "label_technology": resolved_label_technology,
+                },
+            )
+            label.qr_payload["label_no"] = label.label_no
+            printed_labels.append(label)
+            service._db.add(label)
+
+        service._ensure_putaway_task(
+            document=document,
+            item=item,
+            assigned_to_user_id=actor_user_id,
+        )
+
+    service._db.commit()
+    return _load_labels(service, [label.id for label in printed_labels])
+
+
+def reprint_label(
+    service: WarehouseOpsService,
+    *,
+    label_no: str,
+    reason: str,
+    copies: int,
+    actor_user_id: int,
+    reprint_policy: str | None = None,
+) -> list[WarehouseLabelPublic]:
+    label = service._get_label(label_no.strip().upper())
+    _ensure_active_label(label, action="reprinted")
+
+    label_technology = _resolve_label_technology(label)
+    configured_policy = get_reprint_policy_for_label_technology(label_technology)
+    effective_policy = normalize_reprint_policy(reprint_policy, fallback=configured_policy)
+
+    if effective_policy == "KEEP_SAME_CODE":
+        label.print_count += copies
+        label.last_printed_at = _utcnow()
+        label.last_printed_by_user_id = actor_user_id
+        label.last_reprint_reason = reason
+        payload = _mutable_payload(label)
+        payload["label_technology"] = label_technology
+        payload["reprint_policy"] = effective_policy
+        label.qr_payload = payload
+        service._db.commit()
+        service._db.refresh(label)
+        return [service._serialize_label(label)]
+
+    if copies != 1:
+        raise InvalidWarehouseOperationError(
+            "RFID replacement reprint supports copies=1 because each replacement tag must receive a new label number."
+        )
+
+    timestamp = _utcnow()
+    old_payload = _mutable_payload(label)
+    new_payload = {
+        "label_no": None,
+        "document_no": label.document.document_no if label.document else old_payload.get("document_no"),
+        "line_no": label.document_item.line_no if label.document_item else old_payload.get("line_no"),
+        "material_code": label.material.material_code if label.material else old_payload.get("material_code"),
+        "material_name": label.material.material_name if label.material else old_payload.get("material_name"),
+        "printer_name": old_payload.get("printer_name"),
+        "label_technology": label_technology,
+        "replaces_label_no": label.label_no,
+    }
+
+    replacement = WarehouseLabel(
+        label_no=service._generate_number("LBL"),
+        document_id=label.document_id,
+        document_item_id=label.document_item_id,
+        storage_unit_id=label.storage_unit_id,
+        material_id=label.material_id,
+        batch_id=label.batch_id,
+        quantity=label.quantity,
+        uom=label.uom,
+        print_count=1,
+        last_printed_at=timestamp,
+        last_printed_by_user_id=actor_user_id,
+        last_reprint_reason=reason,
+        status=ACTIVE_LABEL_STATUS,
+        qr_payload=new_payload,
+    )
+    replacement.qr_payload["label_no"] = replacement.label_no
+
+    old_payload.update(
+        {
+            "label_technology": label_technology,
+            "reprint_policy": effective_policy,
+            "cancel_reason": reason,
+            "cancelled_at": timestamp.isoformat(),
+            "cancelled_by_user_id": actor_user_id,
+            "replacement_label_no": replacement.label_no,
+        }
+    )
+    label.status = CANCELLED_LABEL_STATUS
+    label.last_printed_at = timestamp
+    label.last_printed_by_user_id = actor_user_id
+    label.last_reprint_reason = reason
+    label.qr_payload = old_payload
+
+    service._db.add(replacement)
+    service._db.commit()
+    return _load_labels(service, [replacement.id])
+
+
+def cancel_label(
+    service: WarehouseOpsService,
+    *,
+    label_no: str,
+    reason: str,
+    actor_user_id: int,
+) -> WarehouseLabelPublic:
+    label = service._get_label(label_no.strip().upper())
+    _ensure_active_label(label, action="cancelled")
+
+    timestamp = _utcnow()
+    payload = _mutable_payload(label)
+    payload.update(
+        {
+            "label_technology": _resolve_label_technology(label),
+            "cancel_reason": reason,
+            "cancelled_at": timestamp.isoformat(),
+            "cancelled_by_user_id": actor_user_id,
+        }
+    )
+    label.status = CANCELLED_LABEL_STATUS
+    label.last_reprint_reason = reason
+    label.qr_payload = payload
+    service._db.commit()
+    service._db.refresh(label)
+    return service._serialize_label(label)

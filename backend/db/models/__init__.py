@@ -21,12 +21,21 @@ from modules.rbac_association import role_org_unit, role_permission, user_org_un
 from modules.platform.roles.model import Role
 from modules.platform.settings.model import Setting
 from modules.platform.users.model import User
-from modules.asset_masters.model import (
-    ActualLocationMaster,
-    CostCenterMaster,
-    FunctionalLocationMaster,
-    ProfitCenterMaster,
-    TagColorMaster,
+from modules.warehouse.model import (
+    InventoryQuant,
+    InventoryTransaction,
+    Material,
+    MaterialBatch,
+    MovementType,
+    PhysicalInventoryDocument,
+    PhysicalInventoryItem,
+    StorageUnit,
+    Supplier,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+    WarehouseLabel,
+    WarehouseTask,
+    WarehouseTaskScan,
 )
 
 __all__ = [
@@ -52,15 +61,19 @@ __all__ = [
     "UserMfa",
     "MfaChallenge",
     "MfaSetupToken",
+    "Material",
+    "MaterialBatch",
+    "Supplier",
+    "StorageUnit",
+    "MovementType",
+    "InventoryQuant",
+    "InventoryTransaction",
+    "WarehouseDocument",
+    "WarehouseDocumentItem",
+    "WarehouseTask",
+    "WarehouseTaskScan",
+    "WarehouseLabel",
+    "PhysicalInventoryDocument",
+    "PhysicalInventoryItem",
     "role_permission",
-    "PhysicalOrder",
-    "PhysicalOrderItem",
-    "PhysicalOrderAudit",
-    "CostCenterMaster",
-    "FunctionalLocationMaster",
-    "ActualLocationMaster",
-    "ProfitCenterMaster",
-    "TagColorMaster",
-    "AssetMaster",
-    "AssetCategory",
 ]

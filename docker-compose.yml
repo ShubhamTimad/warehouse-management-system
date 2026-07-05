@@ -1,29 +1,24 @@
-# Full stack: PostgreSQL + FastAPI backend + React/nginx frontend.
-#
-#   cp .env.docker.example .env.docker   # edit secrets and URLs first
-#   docker compose --env-file .env.docker up -d --build
-#
-# Or: ./scripts/docker-deploy.sh
-#
-name: takeda_att
-
 services:
   db:
-    image: postgres:15-alpine
+    image: postgres:16
+    container_name: warehouse-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-takeda}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-      POSTGRES_DB: ${POSTGRES_DB:-takeda_att}
+      POSTGRES_DB: ${POSTGRES_DB:-warehouse_management}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin}
     volumes:
-      - takeda_att_db_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-takeda} -d ${POSTGRES_DB:-takeda_att}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-warehouse_management}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks:
-      - takeda_att_network
+      start_period: 10s
 
   backend:
     build:
@@ -34,69 +29,47 @@ services:
       db:
         condition: service_healthy
     env_file:
-      - .env.docker
+      - ${ENV_FILE:-./.env.docker}
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-takeda}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-takeda_att}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-before-deploy}
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
-      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
-      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
-      PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: ${PASSWORD_RESET_TOKEN_EXPIRE_MINUTES:-30}
-      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:8083}
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8083}
-      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:8083/admin}
-      ENFORCE_SUPERUSER_ON_ADMIN: ${ENFORCE_SUPERUSER_ON_ADMIN:-false}
-      SYNC_MODULES_ON_STARTUP: ${SYNC_MODULES_ON_STARTUP:-true}
-      SEED_SYSTEM_EMAIL_TEMPLATES: ${SEED_SYSTEM_EMAIL_TEMPLATES:-true}
-      BOOTSTRAP_SUPERUSER_EMAIL: ${BOOTSTRAP_SUPERUSER_EMAIL:-}
-      BOOTSTRAP_SUPERUSER_PASSWORD: ${BOOTSTRAP_SUPERUSER_PASSWORD:-}
-      BOOTSTRAP_SUPERUSER_FULL_NAME: ${BOOTSTRAP_SUPERUSER_FULL_NAME:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
-      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
-      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Takeda Workspace}
-      BACKEND_PORT: ${BACKEND_PORT:-9005}
-    expose:
-      - "${BACKEND_PORT:-9005}"
-    volumes:
-      - takeda_att_uploads:/app/backend/uploads
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-admin}@db:5432/${POSTGRES_DB:-warehouse_management}
+      BACKEND_PORT: ${BACKEND_PORT:-9006}
+      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:3111}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3111}
+      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:3111/admin}
+    ports:
+      - ${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${BACKEND_PORT:-9005}/docs > /dev/null || exit 1"]
-      interval: 20s
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:${BACKEND_PORT:-9006}/docs >/dev/null || exit 1",
+        ]
+      interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 90s
-    networks:
-      - takeda_att_network
+      start_period: 20s
 
   frontend:
     build:
-      context: .
-      dockerfile: frontend/Dockerfile
+      context: ./frontend
+      dockerfile: Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-/api}
-        BACKEND_UPSTREAM_PORT: ${BACKEND_PORT:-9005}
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      NGINX_BACKEND_HOST: backend
+      BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
-      - "${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-8083}:80"
+      - ${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-3111}:80
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ > /dev/null || exit 1"]
-      interval: 20s
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
       timeout: 5s
       retries: 10
-    networks:
-      - takeda_att_network
+      start_period: 10s
 
 volumes:
-  takeda_att_db_data:
-  takeda_att_uploads:
-
-networks:
-  takeda_att_network:
-    driver: bridge
+  postgres_data:

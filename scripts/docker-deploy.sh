@@ -13,6 +13,7 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 ENV_FILE="${ENV_FILE:-.env.docker}"
+export ENV_FILE
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "Missing $ENV_FILE — copy .env.docker.example and edit secrets:" >&2
@@ -50,5 +51,5 @@ echo "==> Service status"
 docker compose --env-file "$ENV_FILE" ps
 
 echo ""
-echo "==> App: http://<server-ip>:${APP_PORT:-8083}/login"
+echo "==> App: http://<server-ip>:${APP_PORT:-3111}/login"
 echo "    Logs: docker compose --env-file $ENV_FILE logs -f backend"

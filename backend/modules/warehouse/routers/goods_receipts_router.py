@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import uuid
+from io import BytesIO
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, UploadFile, Query, status
+from fastapi.responses import StreamingResponse
+
+from core.auth import CurrentUser, get_current_user
+from core.permissions import require_permission
+from modules.errors import ConflictError, NotFoundError
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.schemas import ImportResult
+from modules.warehouse.routers.common import (
+    GOODS_RECEIPT_DOCUMENT_TYPES,
+    get_actor_user_id,
+    get_warehouse_ops_service,
+    translate_warehouse_error,
+)
+from modules.warehouse.schema import (
+    GoodsReceiptCreateRequest,
+    GoodsReceiptFormOptionsPublic,
+    WarehouseDocumentItemPublic,
+    WarehouseDocumentPublic,
+)
+from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
+
+router = APIRouter(tags=["goods-receipts"])
+
+
+@router.get("/goods-receipts", response_model=list[WarehouseDocumentPublic])
+def list_goods_receipts(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    status_filter: str | None = Query(default=None, alias="status"),
+    plant_id: int | None = Query(default=None, ge=1),
+    warehouse_id: uuid.UUID | None = Query(default=None),
+    document_no: str | None = Query(default=None),
+    external_reference_no: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[WarehouseDocumentPublic]:
+    return svc.list_documents(
+        document_types=GOODS_RECEIPT_DOCUMENT_TYPES,
+        status_filter=status_filter,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        document_no=document_no,
+        external_reference_no=external_reference_no,
+        material_code=material_code,
+        limit=limit,
+    )
+
+
+@router.get("/goods-receipts/form-options", response_model=GoodsReceiptFormOptionsPublic)
+def goods_receipt_form_options(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> GoodsReceiptFormOptionsPublic:
+    return svc.build_goods_receipt_form_options()
+
+
+@router.post("/goods-receipts", response_model=WarehouseDocumentPublic, status_code=status.HTTP_201_CREATED)
+def create_goods_receipt(
+    payload: GoodsReceiptCreateRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_goods_receipt(payload, actor_user_id=get_actor_user_id(current))
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/goods-receipts/import-template")
+def download_goods_receipt_import_template(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+):
+    content = svc.build_goods_receipt_import_template()
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="goods_receipt_import_template.xlsx"'},
+    )
+
+
+@router.post("/goods-receipts/import", response_model=ImportResult)
+def import_goods_receipts(
+    file: UploadFile = File(...),
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
+    current: Annotated[CurrentUser, Depends(get_current_user)] = None,
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))] = None,
+) -> ImportResult:
+    if not (file.filename or "").lower().endswith(".xlsx"):
+        raise translate_warehouse_error(
+            ValueError("Upload an .xlsx file generated from the GR import template.")
+        )
+
+    tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+    try:
+        content = file.file.read()
+        tmp.write(content)
+        tmp.close()
+        rows = read_excel(tmp.name)
+    except Exception as exc:
+        raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
+    finally:
+        if os.path.exists(tmp.name):
+            os.remove(tmp.name)
+
+    try:
+        return svc.import_goods_receipts(rows, actor_user_id=get_actor_user_id(current))
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/goods-receipts/{document_id}", response_model=WarehouseDocumentPublic)
+def get_goods_receipt(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.get_document_public(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/goods-receipts/{document_id}/items", response_model=list[WarehouseDocumentItemPublic])
+def list_goods_receipt_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+

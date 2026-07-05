@@ -213,8 +213,19 @@ Notes:
 From repo root:
 
 ```bash
-source venv/bin/activate
-uvicorn app.main:app --reload --app-dir backend --port 8000
+cp .env.example .env
+./scripts/run_backend.sh
+```
+
+Edit `.env` before first start and set at least:
+
+- `DATABASE_URL`
+- `JWT_SECRET_KEY`
+
+If you prefer to run the command manually, use `python -m uvicorn ...` instead of bare `uvicorn` so you do not accidentally use a global executable:
+
+```bash
+<your-venv>/bin/python -m uvicorn app.main:app --reload --app-dir backend --port 8000
 ```
 
 Useful URLs:
@@ -419,7 +430,6 @@ All pages are under `http://localhost:5173/*`:
 From repo root:
 
 ```bash
-source venv/bin/activate
 python create_superuser.py --email admin@admin.com --password "Admin123!"
 ```
 
@@ -427,6 +437,7 @@ Notes:
 
 - Password is validated using the **DB-backed password policy**.
 - The script imports `db.models` so SQLAlchemy relationships are registered before DB queries.
+- Use the same interpreter/environment you use for the backend. If you are not in an activated env, run it as `<your-venv>/bin/python create_superuser.py ...`.
 
 ---
 
@@ -441,6 +452,30 @@ JWT_SECRET_KEY="your-long-random-secret"
 ```
 
 Restart uvicorn.
+
+### `RuntimeError: DATABASE_URL is required`
+
+Create the repo root `.env` first, then set a valid connection string:
+
+```bash
+cp .env.example .env
+```
+
+The backend reads `.env` from the repository root, so starting `uvicorn` from `backend/` will not fix a missing root `.env`.
+
+### `ModuleNotFoundError: No module named 'reportlab'`
+
+This usually means the shell launched a global `uvicorn` instead of the Python interpreter from your project env. Start the backend with:
+
+```bash
+./scripts/run_backend.sh
+```
+
+or:
+
+```bash
+<your-venv>/bin/python -m uvicorn app.main:app --reload --app-dir backend --port 8000
+```
 
 ### `OPTIONS /login 405 Method Not Allowed`
 

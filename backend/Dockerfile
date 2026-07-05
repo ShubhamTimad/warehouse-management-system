@@ -1,29 +1,22 @@
 FROM python:3.11-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PYTHONPATH=/app/backend \
-    BACKEND_PORT=9005
-
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libpq-dev curl \
-    && rm -rf /var/lib/apt/lists/*
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app/backend
 
-COPY requirements.txt ./requirements.txt
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN apt-get update && apt-get install -y build-essential curl && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
-COPY create_superuser.py ./create_superuser.py
 COPY scripts ./scripts
 
-RUN mkdir -p /app/backend/uploads && chmod +x /app/backend/docker-entrypoint.sh
+RUN chmod +x /app/backend/docker-entrypoint.sh
 
-EXPOSE 9005
+EXPOSE 9006
 
-HEALTHCHECK --interval=20s --timeout=5s --start-period=60s --retries=10 \
-    CMD curl -fsS "http://127.0.0.1:${BACKEND_PORT}/docs" > /dev/null || exit 1
-
-CMD ["/app/backend/docker-entrypoint.sh"]
+ENTRYPOINT ["/app/backend/docker-entrypoint.sh"]

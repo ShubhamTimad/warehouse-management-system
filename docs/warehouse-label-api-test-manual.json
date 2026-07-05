@@ -1,0 +1,361 @@
+{
+  "name": "Warehouse Label API Test Manual",
+  "version": "1.0",
+  "purpose": "Single JSON manual for testing warehouse label print, reprint, cancel, and scan-validation flows with seeded demo data.",
+  "project": "warehouse-management-system",
+  "api_base_urls": {
+    "recommended_for_docker_compose": "http://localhost:3111/api",
+    "why": "docker-compose.yml exposes the frontend on port 3111 and the frontend proxies /api to the backend."
+  },
+  "demo_credentials": {
+    "shared_password": "ChangeMe@123",
+    "recommended_user_for_label_flow": {
+      "email": "operator@demo.com",
+      "username": "wmsoperator",
+      "full_name": "WMS Demo Operator",
+      "permissions_needed": [
+        "warehouse_ops.labels.view",
+        "warehouse_ops.labels.print",
+        "warehouse_ops.labels.reprint",
+        "warehouse_ops.tasks.view",
+        "warehouse_ops.tasks.scan"
+      ]
+    },
+    "other_seeded_users": [
+      {
+        "email": "wms.admin@demo.com",
+        "username": "wmsadmin",
+        "full_name": "WMS Demo Admin"
+      },
+      {
+        "email": "supervisor@demo.com",
+        "username": "wmssupervisor",
+        "full_name": "WMS Demo Supervisor"
+      },
+      {
+        "email": "viewer@demo.com",
+        "username": "wmsviewer",
+        "full_name": "WMS Demo Viewer"
+      }
+    ]
+  },
+  "seeded_references": {
+    "plant_code": "TAKEDA",
+    "warehouse_code": "WMSD-WH1",
+    "supplier_code": "WMSD-SUP-001",
+    "goods_receipts": [
+      "WMSD-GR-0001",
+      "WMSD-GR-0002"
+    ],
+    "known_seeded_labels": [
+      "WMSD-LBL-0001",
+      "WMSD-LBL-0002"
+    ],
+    "known_putaway_tasks": [
+      "WMSD-TASK-PUT-0001",
+      "WMSD-TASK-PUT-0002"
+    ],
+    "material_codes": [
+      "WMSD-MAT-001",
+      "WMSD-MAT-002",
+      "WMSD-MAT-003"
+    ],
+    "recommended_target_bins": [
+      "WMSD-RACK-03",
+      "WMSD-PICK-02",
+      "WMSD-RET-01"
+    ]
+  },
+  "config_reference": {
+    "default_label_technology_setting_key": "warehouse.labels.default_technology",
+    "reprint_policy_setting_keys": {
+      "scanner_code": "warehouse.labels.reprint_policy.scanner_code",
+      "rfid": "warehouse.labels.reprint_policy.rfid"
+    },
+    "supported_label_technology_values": [
+      "SCANNER_CODE",
+      "RFID"
+    ],
+    "supported_reprint_policy_values": [
+      "KEEP_SAME_CODE",
+      "REPLACE_WITH_NEW_CODE"
+    ],
+    "current_backend_defaults": {
+      "SCANNER_CODE": "KEEP_SAME_CODE",
+      "RFID": "REPLACE_WITH_NEW_CODE"
+    },
+    "notes": [
+      "If a label already carries label_technology inside qr_payload, that value drives the default reprint behavior.",
+      "If an old label has no label_technology in qr_payload, backend falls back to warehouse.labels.default_technology.",
+      "Request payload can override reprint policy by sending reprint_policy in POST /warehouse/labels/reprint.",
+      "POST /warehouse/labels/cancel currently uses warehouse_ops.labels.reprint permission."
+    ]
+  },
+  "variables_to_fill_during_test": {
+    "access_token": "Save from step 1 response.access_token",
+    "pending_document_id": "Save from step 2 first row document_id",
+    "pending_item_id": "Save from step 2 first row item_id",
+    "pending_putaway_task_id": "From step 3 choose the PUTAWAY task whose document_item_id matches pending_item_id",
+    "scanner_label_no": "Save from step 4 response.items[0].label_no",
+    "rfid_label_no": "Save from step 8 response.items[0].label_no",
+    "rfid_replacement_label_no": "Save from step 9 response.items[0].label_no"
+  },
+  "pre_test_notes": [
+    "Use Authorization header value: Bearer {{access_token}} after login.",
+    "If /warehouse/labels/pending-print returns empty, reseed warehouse demo data or create a fresh goods receipt before testing print flow.",
+    "Old seeded labels such as WMSD-LBL-0001 may return label_technology as null until they are reprinted or replaced by the new flow.",
+    "RFID replacement reprint supports copies = 1 only."
+  ],
+  "flows": [
+    {
+      "step": 1,
+      "name": "Login as WMS operator",
+      "method": "POST",
+      "path": "/login",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "email": "operator@demo.com",
+        "password": "ChangeMe@123",
+        "client_type": "web"
+      },
+      "save_from_response": {
+        "access_token": "response.access_token",
+        "refresh_token": "response.refresh_token"
+      },
+      "expected": [
+        "200 OK",
+        "Response contains access_token, refresh_token, token_type"
+      ]
+    },
+    {
+      "step": 2,
+      "name": "Get first pending label-print item",
+      "method": "GET",
+      "path": "/warehouse/labels/pending-print?limit=20",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}"
+      },
+      "save_from_response": {
+        "pending_document_id": "response[0].document_id",
+        "pending_item_id": "response[0].item_id",
+        "pending_material_code": "response[0].material_code"
+      },
+      "expected": [
+        "200 OK",
+        "At least one row with document_id and item_id for print testing"
+      ]
+    },
+    {
+      "step": 3,
+      "name": "Get PUTAWAY task list and map task to pending item",
+      "method": "GET",
+      "path": "/warehouse/tasks?task_type=PUTAWAY&limit=200",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}"
+      },
+      "manual_match_rule": "Pick the task where response[*].document_item_id equals {{pending_item_id}}. Save its id as {{pending_putaway_task_id}}.",
+      "expected": [
+        "200 OK",
+        "One PUTAWAY task should match the pending print item"
+      ]
+    },
+    {
+      "step": 4,
+      "name": "Print a new scanner-code label",
+      "method": "POST",
+      "path": "/warehouse/labels/print",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "document_id": "{{pending_document_id}}",
+        "item_ids": [
+          "{{pending_item_id}}"
+        ],
+        "copies": 1,
+        "printer_name": "Zebra Scanner Printer 01",
+        "label_technology": "SCANNER_CODE"
+      },
+      "save_from_response": {
+        "scanner_label_no": "response.items[0].label_no"
+      },
+      "expected": [
+        "201 Created",
+        "response.items[0].status = ACTIVE",
+        "response.items[0].label_technology = SCANNER_CODE"
+      ]
+    },
+    {
+      "step": 5,
+      "name": "Reprint scanner-code label with same code",
+      "method": "POST",
+      "path": "/warehouse/labels/reprint",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "label_no": "{{scanner_label_no}}",
+        "reason": "Scanner label faded during handling",
+        "copies": 1
+      },
+      "expected": [
+        "200 OK",
+        "Returned label_no remains the same",
+        "status stays ACTIVE",
+        "print_count increases"
+      ]
+    },
+    {
+      "step": 6,
+      "name": "Cancel scanner-code label",
+      "method": "POST",
+      "path": "/warehouse/labels/cancel",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "label_no": "{{scanner_label_no}}",
+        "reason": "Scanner label damaged and withdrawn"
+      },
+      "expected": [
+        "200 OK",
+        "Returned label status = CANCELLED"
+      ]
+    },
+    {
+      "step": 7,
+      "name": "Prove cancelled scanner label is blocked during putaway scan validation",
+      "method": "POST",
+      "path": "/warehouse/tasks/{{pending_putaway_task_id}}/scan",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "scan_type": "MATERIAL_QR",
+        "scan_value": "{{scanner_label_no}}"
+      },
+      "expected": [
+        "200 OK",
+        "response.valid = false",
+        "response.message mentions the label is cancelled"
+      ]
+    },
+    {
+      "step": 8,
+      "name": "Print a new RFID label",
+      "method": "POST",
+      "path": "/warehouse/labels/print",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "document_id": "{{pending_document_id}}",
+        "item_ids": [
+          "{{pending_item_id}}"
+        ],
+        "copies": 1,
+        "printer_name": "RFID Printer 01",
+        "label_technology": "RFID"
+      },
+      "save_from_response": {
+        "rfid_label_no": "response.items[0].label_no"
+      },
+      "expected": [
+        "201 Created",
+        "response.items[0].status = ACTIVE",
+        "response.items[0].label_technology = RFID"
+      ]
+    },
+    {
+      "step": 9,
+      "name": "Reprint RFID label and force new code generation",
+      "method": "POST",
+      "path": "/warehouse/labels/reprint",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "label_no": "{{rfid_label_no}}",
+        "reason": "RFID tag replaced after tag swap",
+        "copies": 1
+      },
+      "save_from_response": {
+        "rfid_replacement_label_no": "response.items[0].label_no"
+      },
+      "expected": [
+        "200 OK",
+        "Returned label_no is a new label number",
+        "Returned label stays ACTIVE",
+        "Old RFID label should be moved to CANCELLED"
+      ]
+    },
+    {
+      "step": 10,
+      "name": "Check old RFID label status",
+      "method": "GET",
+      "path": "/warehouse/labels/{{rfid_label_no}}",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}"
+      },
+      "expected": [
+        "200 OK",
+        "status = CANCELLED"
+      ]
+    },
+    {
+      "step": 11,
+      "name": "Check replacement RFID label status",
+      "method": "GET",
+      "path": "/warehouse/labels/{{rfid_replacement_label_no}}",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}"
+      },
+      "expected": [
+        "200 OK",
+        "status = ACTIVE",
+        "label_technology = RFID"
+      ]
+    },
+    {
+      "step": 12,
+      "name": "List seeded labels for quick demo verification",
+      "method": "GET",
+      "path": "/warehouse/labels?label_no=WMSD-LBL-&limit=20",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}"
+      },
+      "expected": [
+        "200 OK",
+        "Seeded demo labels should include WMSD-LBL-0001 and WMSD-LBL-0002 unless they were changed by earlier tests"
+      ]
+    },
+    {
+      "step": 13,
+      "name": "Optional override example: force replacement policy on any label",
+      "method": "POST",
+      "path": "/warehouse/labels/reprint",
+      "headers": {
+        "Authorization": "Bearer {{access_token}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "label_no": "WMSD-LBL-0002",
+        "reason": "Manual override test for replacement behavior",
+        "copies": 1,
+        "reprint_policy": "REPLACE_WITH_NEW_CODE"
+      },
+      "expected": [
+        "200 OK",
+        "A new replacement label is returned even if the original seeded label had no label_technology in qr_payload"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 
@@ -11,6 +11,15 @@ from modules.platform.auth.session_idle_middleware import SessionIdleMiddleware
 
 from db.session import SessionLocal
 from modules.rbac_sync import sync_all_modules_to_db
+
+
+def _normalized_forwarded_prefix(raw: str | None) -> str:
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    path = raw if raw.startswith("/") else f"/{raw}"
+    return path.rstrip("/")
+
 
 app = FastAPI()
 app.add_middleware(AdminAuditMiddleware)
@@ -24,6 +33,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def apply_forwarded_prefix(request: Request, call_next):
+    prefix = _normalized_forwarded_prefix(request.headers.get("x-forwarded-prefix"))
+    if prefix:
+        request.scope["root_path"] = prefix
+        request.scope["app_root_path"] = prefix
+    return await call_next(request)
 
 
 def _env_flag(name: str, default: bool) -> bool:

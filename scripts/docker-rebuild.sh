@@ -14,6 +14,7 @@ cd "$ROOT"
 
 ENV_FILE="${ENV_FILE:-.env.docker}"
 SERVICE="${1:-}"
+export ENV_FILE
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "Missing $ENV_FILE — run: cp .env.docker.example .env.docker" >&2
