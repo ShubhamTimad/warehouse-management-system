@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   View,
   Text,
@@ -6,38 +6,59 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
+  ActivityIndicator,
 } from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
+
+import PutawayService from '../api/putawayService';
 
 export default function PutawayScreen({navigation}: any) {
   const [searchText, setSearchText] = useState('');
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const grList = [
-    {
-      grNo: '5000009822',
-      material: '940038736',
-      description: 'Cement Opc 43 Grade 50 Kg Bag',
-      supplier: 'TEST VENDOR FE7',
-      qty: '14',
-      uom: 'BAG',
-      postingDate: '12-09-2020',
-    },
-    {
-      grNo: '5000009823',
-      material: '940038738',
-      description: 'BIBO UNIT,3170CFM DRL WMS DEMO APP',
-      supplier: 'TEST VENDOR FE7',
-      qty: '8',
-      uom: 'EA',
-      postingDate: '12-09-2020',
-    },
-  ];
+  useFocusEffect(
+    useCallback(() => {
+      loadPendingPutaway();
+    }, []),
+  );
 
-  const filteredData = grList.filter(
+  const loadPendingPutaway = async () => {
+    try {
+      setLoading(true);
+
+      const response =
+        await PutawayService.getPending();
+
+      console.log(
+        'Pending Putaway Response:',
+        response,
+      );
+
+      setData(response);
+    } catch (error) {
+      console.log(
+        'Pending Putaway Error:',
+        error,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredData = data.filter(
     item =>
-      item.grNo.includes(searchText) ||
-      item.material.includes(searchText) ||
-      item.description
-        .toLowerCase()
+      item.document_no
+        ?.toLowerCase()
+        .includes(searchText.toLowerCase()) ||
+      item.material_code
+        ?.toLowerCase()
+        .includes(searchText.toLowerCase()) ||
+      item.material_name
+        ?.toLowerCase()
+        .includes(searchText.toLowerCase()) ||
+      item.su_no
+        ?.toLowerCase()
         .includes(searchText.toLowerCase()),
   );
 
@@ -46,42 +67,53 @@ export default function PutawayScreen({navigation}: any) {
       style={styles.card}
       onPress={() =>
         navigation.navigate('PutawayDetail', {
-          grData: item,
+          item,
         })
       }>
       <View style={styles.row}>
         <Text style={styles.grNumber}>
-          GR# {item.grNo}
+          {item.document_no}
         </Text>
 
         <Text style={styles.date}>
-          {item.postingDate}
+          {item.status}
         </Text>
       </View>
 
       <Text style={styles.material}>
-        {item.material} - {item.description}
+        {item.material_code} - {item.material_name}
       </Text>
 
       <Text style={styles.supplier}>
-        {item.supplier}
+        SU : {item.su_no}
       </Text>
 
       <Text style={styles.quantity}>
-        Received Qty {item.qty} {item.uom}
+        Qty : {item.quantity} {item.uom}
       </Text>
     </TouchableOpacity>
   );
 
+  if (loading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator
+          size="large"
+          color="#1976D2"
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.header}>
-        Put Away - GR List
+        Pending Putaway
       </Text>
 
       <TextInput
         style={styles.searchInput}
-        placeholder="Search GR Number / Material"
+        placeholder="Search Document / Material / SU"
         value={searchText}
         onChangeText={setSearchText}
       />
@@ -89,10 +121,16 @@ export default function PutawayScreen({navigation}: any) {
       <FlatList
         data={filteredData}
         renderItem={renderItem}
-        keyExtractor={(item, index) =>
-          index.toString()
-        }
+        keyExtractor={item => item.item_id}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: 20,
+        }}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            No pending putaway found.
+          </Text>
+        }
       />
     </View>
   );
@@ -103,6 +141,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F5F6FA',
     padding: 15,
+  },
+
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   header: {
@@ -126,8 +170,6 @@ const styles = StyleSheet.create({
     padding: 15,
     marginBottom: 12,
     borderRadius: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DDD',
     elevation: 2,
   },
 
@@ -139,12 +181,13 @@ const styles = StyleSheet.create({
   grNumber: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#4A2E8C',
+    color: '#1976D2',
   },
 
   date: {
-    fontSize: 16,
-    color: '#888',
+    fontSize: 14,
+    color: '#666',
+    fontWeight: '600',
   },
 
   material: {
@@ -154,15 +197,22 @@ const styles = StyleSheet.create({
   },
 
   supplier: {
-    marginTop: 4,
+    marginTop: 5,
     fontSize: 15,
-    color: '#777',
+    color: '#666',
   },
 
   quantity: {
     marginTop: 8,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600',
     color: '#222',
+  },
+
+  emptyText: {
+    marginTop: 40,
+    textAlign: 'center',
+    color: '#777',
+    fontSize: 16,
   },
 });

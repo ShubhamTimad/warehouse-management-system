@@ -9,6 +9,8 @@ import {
   Alert,
 } from 'react-native';
 
+import LabelService from '../api/labelService';
+
 export default function ReprintScreen({navigation}: any) {
   const [suNumber, setSuNumber] = useState('');
   const [showData, setShowData] = useState(false);
@@ -18,29 +20,53 @@ export default function ReprintScreen({navigation}: any) {
 
   const [labelData, setLabelData] = useState<any>(null);
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (!suNumber.trim()) {
       Alert.alert('Validation', 'Please enter SU Number');
       return;
     }
 
-    setLabelData({
-      destinationSU: '410000000455',
-      material: '940038736',
-      description: 'Cement Opc 43 Grade 50 Kg Bag',
-      supplier: 'TEST VENDOR FE7',
-      grNumber: '5000009822',
-      quantity: '14 BAG',
-      warehouse: 'FE7',
-    });
+    try {
+      const response = await LabelService.getLabels({
+        su_no: suNumber,
+      });
 
-    setShowData(true);
+      console.log('Search Response:', response);
+
+      if (response.length === 0) {
+        Alert.alert('Not Found', 'No label found.');
+        setShowData(false);
+        return;
+      }
+
+      setLabelData(response[0]);
+      setShowData(true);
+    } catch (error) {
+      console.log('Search Error:', error);
+
+      Alert.alert(
+        'Error',
+        'Unable to fetch label details.',
+      );
+    }
   };
 
   const handleReprint = () => {
     Alert.alert(
       'Success',
       `${labelCount} label(s) sent to printer`,
+      [
+        {
+          text: 'OK',
+          onPress: () => {
+            setSuNumber('');
+            setShowData(false);
+            setLabelData(null);
+            setLabelSize('75x50');
+            setLabelCount('1');
+          },
+        },
+      ],
     );
   };
 
@@ -56,6 +82,7 @@ export default function ReprintScreen({navigation}: any) {
           placeholder="Enter SU Number"
           value={suNumber}
           onChangeText={setSuNumber}
+          autoCapitalize="none"
         />
 
         <TouchableOpacity
@@ -68,41 +95,51 @@ export default function ReprintScreen({navigation}: any) {
       {showData && (
         <>
           <View style={styles.card}>
-            <Text style={styles.label}>Destination SU</Text>
+            <Text style={styles.label}>Label Number</Text>
             <Text style={styles.value}>
-              {labelData.destinationSU}
+              {labelData.label_no}
+            </Text>
+
+            <Text style={styles.label}>SU Number</Text>
+            <Text style={styles.value}>
+              {labelData.su_no}
             </Text>
 
             <Text style={styles.label}>Material Code</Text>
             <Text style={styles.value}>
-              {labelData.material}
+              {labelData.material_code}
             </Text>
 
             <Text style={styles.label}>
               Material Description
             </Text>
             <Text style={styles.value}>
-              {labelData.description}
+              {labelData.material_name}
             </Text>
 
-            <Text style={styles.label}>Supplier</Text>
+            <Text style={styles.label}>Document Number</Text>
             <Text style={styles.value}>
-              {labelData.supplier}
+              {labelData.document_no}
             </Text>
 
-            <Text style={styles.label}>GR Number</Text>
+            <Text style={styles.label}>Batch</Text>
             <Text style={styles.value}>
-              {labelData.grNumber}
+              {labelData.batch_code ?? '-'}
             </Text>
 
             <Text style={styles.label}>Quantity</Text>
             <Text style={styles.value}>
-              {labelData.quantity}
+              {labelData.quantity} {labelData.uom}
             </Text>
 
-            <Text style={styles.label}>Warehouse</Text>
+            <Text style={styles.label}>Print Count</Text>
             <Text style={styles.value}>
-              {labelData.warehouse}
+              {labelData.print_count}
+            </Text>
+
+            <Text style={styles.label}>Status</Text>
+            <Text style={styles.value}>
+              {labelData.status}
             </Text>
           </View>
 
@@ -179,6 +216,7 @@ export default function ReprintScreen({navigation}: any) {
             style={styles.previewButton}
             onPress={() =>
               navigation.navigate('QRPrint', {
+                labelData,
                 labelSize,
                 labelCount:
                   Number(labelCount) || 1,

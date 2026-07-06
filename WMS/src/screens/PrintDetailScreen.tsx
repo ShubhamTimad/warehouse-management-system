@@ -6,19 +6,46 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
+  Alert,
 } from 'react-native';
 
-export default function PrintDetailScreen({navigation}: any) {
+import LabelService from '../api/labelService';
+
+export default function PrintDetailScreen({
+  navigation,
+  route,
+}: any) {
+  const {item} = route.params;
+
   const [labelSize, setLabelSize] = useState('75x50');
   const [labelCount, setLabelCount] = useState('1');
 
-  const grData = {
-    grNo: '50001234',
-    material: 'MAT001',
-    description: 'RFID Reader',
-    supplier: 'ABC Ltd',
-    quantity: '10 EA',
-    warehouse: 'WH01',
+  const handlePrint = async () => {
+    try {
+      const response = await LabelService.print({
+        document_id: item.document_id,
+        item_ids: [item.item_id],
+        copies: Number(labelCount) || 1,
+        printer_name: 'Demo Printer',
+        label_technology: 'SCANNER_CODE',
+      });
+
+      console.log('Print Response:', response);
+
+      Alert.alert(
+        'Success',
+        'Label printed successfully.',
+      );
+
+      navigation.goBack();
+    } catch (error: any) {
+      console.log('Print Error:', error);
+
+      Alert.alert(
+        'Error',
+        'Unable to print label.',
+      );
+    }
   };
 
   return (
@@ -26,23 +53,35 @@ export default function PrintDetailScreen({navigation}: any) {
       <Text style={styles.header}>Print Detail</Text>
 
       <View style={styles.card}>
-        <Text style={styles.label}>GR Number</Text>
-        <Text style={styles.value}>{grData.grNo}</Text>
+        <Text style={styles.label}>Document Number</Text>
+        <Text style={styles.value}>{item.document_no}</Text>
 
         <Text style={styles.label}>Material Code</Text>
-        <Text style={styles.value}>{grData.material}</Text>
+        <Text style={styles.value}>{item.material_code}</Text>
 
         <Text style={styles.label}>Material Description</Text>
-        <Text style={styles.value}>{grData.description}</Text>
+        <Text style={styles.value}>{item.material_name}</Text>
 
-        <Text style={styles.label}>Supplier</Text>
-        <Text style={styles.value}>{grData.supplier}</Text>
+        <Text style={styles.label}>Storage Unit</Text>
+        <Text style={styles.value}>{item.su_no}</Text>
 
-        <Text style={styles.label}>Warehouse</Text>
-        <Text style={styles.value}>{grData.warehouse}</Text>
+        <Text style={styles.label}>Batch</Text>
+        <Text style={styles.value}>
+          {item.batch_code ?? '-'}
+        </Text>
 
-        <Text style={styles.label}>Received Quantity</Text>
-        <Text style={styles.value}>{grData.quantity}</Text>
+        <Text style={styles.label}>Quantity</Text>
+        <Text style={styles.value}>
+          {item.quantity} {item.uom}
+        </Text>
+
+        <Text style={styles.label}>Printed Labels</Text>
+        <Text style={styles.value}>
+          {item.printed_labels}
+        </Text>
+
+        <Text style={styles.label}>Status</Text>
+        <Text style={styles.value}>{item.status}</Text>
       </View>
 
       <View style={styles.card}>
@@ -96,16 +135,18 @@ export default function PrintDetailScreen({navigation}: any) {
         </View>
 
         <View style={styles.counterContainer}>
-            <Text style={styles.sectionTitle}>Number of Labels</Text>
+          <Text style={styles.sectionTitle}>
+            Number of Labels
+          </Text>
 
-            <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={labelCount}
-                onChangeText={setLabelCount}
-                placeholder="Enter number of labels"
-                maxLength={4}
-            />
+          <TextInput
+            style={styles.input}
+            keyboardType="numeric"
+            value={labelCount}
+            onChangeText={setLabelCount}
+            placeholder="Enter number of labels"
+            maxLength={4}
+          />
         </View>
       </View>
 
@@ -113,15 +154,17 @@ export default function PrintDetailScreen({navigation}: any) {
         <Text style={styles.sectionTitle}>Preview</Text>
 
         <Text style={styles.previewText}>
-          Label Size: {labelSize} mm
+          Label Size: {labelSize}
         </Text>
 
         <Text style={styles.previewText}>
-            Labels Count: {labelCount || '1'}
+          Labels Count: {labelCount}
         </Text>
       </View>
 
-      <TouchableOpacity style={styles.printButton}>
+      <TouchableOpacity
+        style={styles.printButton}
+        onPress={handlePrint}>
         <Text style={styles.buttonText}>PRINT LABEL</Text>
       </TouchableOpacity>
 
@@ -129,6 +172,7 @@ export default function PrintDetailScreen({navigation}: any) {
         style={styles.qrButton}
         onPress={() =>
           navigation.navigate('QRPrint', {
+            item,
             labelSize,
             labelCount: Number(labelCount) || 1,
           })
@@ -209,34 +253,6 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
 
-  counterRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10,
-  },
-
-  counterButton: {
-    width: 45,
-    height: 45,
-    borderRadius: 8,
-    backgroundColor: '#1976D2',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  counterText: {
-    color: '#FFF',
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-
-  counterValue: {
-    marginHorizontal: 25,
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-
   previewText: {
     fontSize: 15,
     marginBottom: 8,
@@ -274,6 +290,5 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 16,
     backgroundColor: '#FFF',
-    },
-
+  },
 });

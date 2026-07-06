@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
   View,
   Text,
@@ -6,85 +6,128 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 
-const dummyData = [
-  {
-    id: '1',
-    grNo: '50001234',
-    material: 'MAT001',
-    description: 'RFID Reader',
-    quantity: 10,
-    supplier: 'ABC Ltd',
-  },
-  {
-    id: '2',
-    grNo: '50001235',
-    material: 'MAT002',
-    description: 'Thermal Printer',
-    quantity: 5,
-    supplier: 'XYZ Ltd',
-  },
-  {
-    id: '3',
-    grNo: '50001236',
-    material: 'MAT003',
-    description: 'Barcode Scanner',
-    quantity: 15,
-    supplier: 'PQR Ltd',
-  },
-];
+import {useFocusEffect} from '@react-navigation/native';
+
+import LabelService from '../api/labelService';
 
 export default function PrintScreen({navigation}: any) {
   const [search, setSearch] = useState('');
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const filteredData = dummyData.filter(
+  useFocusEffect(
+    useCallback(() => {
+      loadPendingPrint();
+    }, []),
+  );
+
+  const loadPendingPrint = async () => {
+    try {
+      setLoading(true);
+
+      const response = await LabelService.getPendingPrint();
+
+      console.log('Pending Print Response:', response);
+
+      setData(response);
+    } catch (error) {
+      console.log('Pending Print Error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredData = data.filter(
     item =>
-      item.grNo.toLowerCase().includes(search.toLowerCase()) ||
-      item.material.toLowerCase().includes(search.toLowerCase()) ||
-      item.description.toLowerCase().includes(search.toLowerCase()),
+      item.document_no
+        ?.toLowerCase()
+        .includes(search.toLowerCase()) ||
+      item.material_code
+        ?.toLowerCase()
+        .includes(search.toLowerCase()) ||
+      item.material_name
+        ?.toLowerCase()
+        .includes(search.toLowerCase()) ||
+      item.su_no
+        ?.toLowerCase()
+        .includes(search.toLowerCase()),
   );
 
   const renderItem = ({item}: any) => (
     <TouchableOpacity
       style={styles.card}
-      onPress={() => navigation.navigate('PrintDetail')}>
-      <Text style={styles.grNo}>GR: {item.grNo}</Text>
-
-      <Text style={styles.label}>
-        Material: <Text style={styles.value}>{item.material}</Text>
+      onPress={() => navigation.navigate('PrintDetail', {item})}>
+      <Text style={styles.grNo}>
+        GR: {item.document_no}
       </Text>
 
       <Text style={styles.label}>
-        Description: <Text style={styles.value}>{item.description}</Text>
+        Material:
+        <Text style={styles.value}> {item.material_code}</Text>
       </Text>
 
       <Text style={styles.label}>
-        Quantity: <Text style={styles.value}>{item.quantity}</Text>
+        Description:
+        <Text style={styles.value}> {item.material_name}</Text>
       </Text>
 
       <Text style={styles.label}>
-        Supplier: <Text style={styles.value}>{item.supplier}</Text>
+        SU No:
+        <Text style={styles.value}> {item.su_no}</Text>
+      </Text>
+
+      <Text style={styles.label}>
+        Quantity:
+        <Text style={styles.value}>
+          {' '}
+          {item.quantity} {item.uom}
+        </Text>
+      </Text>
+
+      <Text style={styles.label}>
+        Printed Labels:
+        <Text style={styles.value}> {item.printed_labels}</Text>
+      </Text>
+
+      <Text style={styles.label}>
+        Status:
+        <Text style={styles.value}> {item.status}</Text>
       </Text>
     </TouchableOpacity>
   );
 
+  if (loading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color="#1976D2" />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Print Labels</Text>
+      <Text style={styles.title}>Pending Label Print</Text>
 
       <TextInput
         style={styles.searchInput}
-        placeholder="Search GR / Material"
+        placeholder="Search Document / Material / SU"
         value={search}
         onChangeText={setSearch}
       />
 
       <FlatList
         data={filteredData}
-        keyExtractor={item => item.id}
+        keyExtractor={item => item.item_id}
         renderItem={renderItem}
         contentContainerStyle={{paddingBottom: 20}}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            No pending labels found.
+          </Text>
+        }
       />
     </View>
   );
@@ -95,6 +138,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F5F6FA',
     padding: 15,
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   title: {
     fontSize: 22,
@@ -131,5 +179,11 @@ const styles = StyleSheet.create({
   value: {
     fontWeight: '600',
     color: '#222',
+  },
+  emptyText: {
+    textAlign: 'center',
+    marginTop: 40,
+    color: '#777',
+    fontSize: 16,
   },
 });

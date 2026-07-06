@@ -5,14 +5,45 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  Alert,
 } from 'react-native';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import AuthService from '../api/authService';
 
 export default function LoginScreen({navigation}: any) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
-  const handleLogin = () => {
-    navigation.replace('Dashboard');
+  const handleLogin = async () => {
+    try {
+      const response = await AuthService.login({
+        email: username,
+        password: password,
+      });
+
+      console.log('Login Response:', response);
+
+      // Store tokens
+      await AsyncStorage.setItem(
+        'access_token',
+        response.access_token,
+      );
+
+      await AsyncStorage.setItem(
+        'refresh_token',
+        response.refresh_token,
+      );
+
+      navigation.replace('Dashboard');
+    } catch (error: any) {
+      console.log('Login Error:', error);
+
+      Alert.alert(
+        'Login Failed',
+        'Invalid username or password.',
+      );
+    }
   };
 
   return (
@@ -24,6 +55,7 @@ export default function LoginScreen({navigation}: any) {
         style={styles.input}
         value={username}
         onChangeText={setUsername}
+        autoCapitalize="none"
       />
 
       <TextInput
@@ -34,7 +66,9 @@ export default function LoginScreen({navigation}: any) {
         onChangeText={setPassword}
       />
 
-      <TouchableOpacity style={styles.button} onPress={handleLogin}>
+      <TouchableOpacity
+        style={styles.button}
+        onPress={handleLogin}>
         <Text style={styles.buttonText}>LOGIN</Text>
       </TouchableOpacity>
     </View>
@@ -72,5 +106,6 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#fff',
     fontWeight: 'bold',
+    fontSize: 16,
   },
 });
