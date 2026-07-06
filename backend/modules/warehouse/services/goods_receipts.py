@@ -530,7 +530,7 @@ def import_goods_receipts(
                     )
                 )
                 material_name = service._clean_optional_text(
-                    service._coalesce_row_value(row, "material_name")
+                    service._coalesce_row_value(row, "material", "material_name")
                 )
                 material_description = service._clean_optional_text(
                     service._coalesce_row_value(row, "material_description")
@@ -586,7 +586,7 @@ def import_goods_receipts(
                 except NotFoundError:
                     material = Material(
                         material_code=material_code,
-                        material_name=required_field(material_name, "material_name"),
+                        material_name=required_field(material_name, "material"),
                         material_description=material_description,
                         base_uom=base_uom,
                         material_group=material_group,
