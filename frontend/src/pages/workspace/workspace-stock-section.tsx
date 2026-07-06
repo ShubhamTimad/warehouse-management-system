@@ -60,6 +60,8 @@ export function WorkspaceStockSection({
 }: WorkspaceStockSectionProps) {
   const [stockFilters, setStockFilters] = useState<StockFilters>(DEFAULT_STOCK_FILTERS);
   const [emptyBinFilters, setEmptyBinFilters] = useState<EmptyBinFilters>(DEFAULT_EMPTY_BIN_FILTERS);
+  const [isStockFilterOpen, setIsStockFilterOpen] = useState(false);
+  const [isEmptyBinFilterOpen, setIsEmptyBinFilterOpen] = useState(false);
 
   const stockPlantOptions = useMemo(
     () => distinctValues(inventoryQuants.map((quant) => quant.plant_code)),
@@ -169,7 +171,7 @@ export function WorkspaceStockSection({
 
   return activePage === "stock-view" ? (
     <div className="stacked-blocks workspace-stage">
-      <section className="gr-filter-shell">
+      <section className={`gr-filter-shell${isStockFilterOpen ? "" : " gr-filter-shell--collapsed"}`}>
         <div className="panel-head gr-filter-shell__head">
           <div>
             <h3>Bin Stock</h3>
@@ -184,93 +186,105 @@ export function WorkspaceStockSection({
             <span className="table-caption">
               {stockActiveFilterCount > 0 ? `${stockActiveFilterCount} active filters` : "All stock visible"}
             </span>
+            <button
+              type="button"
+              className="secondary-button secondary-button--compact gr-filter-shell__toggle"
+              onClick={() => setIsStockFilterOpen((current) => !current)}
+              aria-expanded={isStockFilterOpen}
+            >
+              {isStockFilterOpen ? "Collapse Filters" : "Expand Filters"}
+            </button>
           </div>
         </div>
 
-        <div className="gr-filter-grid">
-          <label>
-            <span>Search</span>
-            <input
-              type="search"
-              value={stockFilters.search}
-              onChange={(event) =>
-                setStockFilters((current) => ({
-                  ...current,
-                  search: event.target.value,
-                }))
-              }
-              placeholder="Search material, bin, batch, or storage unit"
-            />
-          </label>
-          <label>
-            <span>Plant</span>
-            <select
-              value={stockFilters.plant}
-              onChange={(event) =>
-                setStockFilters((current) => ({
-                  ...current,
-                  plant: event.target.value,
-                }))
-              }
-            >
-              <option value="">All plants</option>
-              {stockPlantOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Warehouse</span>
-            <select
-              value={stockFilters.warehouse}
-              onChange={(event) =>
-                setStockFilters((current) => ({
-                  ...current,
-                  warehouse: event.target.value,
-                }))
-              }
-            >
-              <option value="">All warehouses</option>
-              {stockWarehouseOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Storage Type</span>
-            <select
-              value={stockFilters.storageType}
-              onChange={(event) =>
-                setStockFilters((current) => ({
-                  ...current,
-                  storageType: event.target.value,
-                }))
-              }
-            >
-              <option value="">All storage types</option>
-              {stockStorageTypeOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {isStockFilterOpen ? (
+          <>
+            <div className="gr-filter-grid">
+              <label>
+                <span>Search</span>
+                <input
+                  type="search"
+                  value={stockFilters.search}
+                  onChange={(event) =>
+                    setStockFilters((current) => ({
+                      ...current,
+                      search: event.target.value,
+                    }))
+                  }
+                  placeholder="Search material, bin, batch, or storage unit"
+                />
+              </label>
+              <label>
+                <span>Plant</span>
+                <select
+                  value={stockFilters.plant}
+                  onChange={(event) =>
+                    setStockFilters((current) => ({
+                      ...current,
+                      plant: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All plants</option>
+                  {stockPlantOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Warehouse</span>
+                <select
+                  value={stockFilters.warehouse}
+                  onChange={(event) =>
+                    setStockFilters((current) => ({
+                      ...current,
+                      warehouse: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All warehouses</option>
+                  {stockWarehouseOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Storage Type</span>
+                <select
+                  value={stockFilters.storageType}
+                  onChange={(event) =>
+                    setStockFilters((current) => ({
+                      ...current,
+                      storageType: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All storage types</option>
+                  {stockStorageTypeOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-        <div className="gr-filter-actions">
-          <button
-            type="button"
-            className="secondary-button secondary-button--compact"
-            onClick={() => setStockFilters(DEFAULT_STOCK_FILTERS)}
-            disabled={stockActiveFilterCount === 0}
-          >
-            Reset
-          </button>
-        </div>
+            <div className="gr-filter-actions">
+              <button
+                type="button"
+                className="secondary-button secondary-button--compact"
+                onClick={() => setStockFilters(DEFAULT_STOCK_FILTERS)}
+                disabled={stockActiveFilterCount === 0}
+              >
+                Reset
+              </button>
+            </div>
+          </>
+        ) : null}
       </section>
 
       <section className="gr-table-shell">
@@ -335,7 +349,7 @@ export function WorkspaceStockSection({
     </div>
   ) : (
     <div className="stacked-blocks workspace-stage">
-      <section className="gr-filter-shell">
+      <section className={`gr-filter-shell${isEmptyBinFilterOpen ? "" : " gr-filter-shell--collapsed"}`}>
         <div className="panel-head gr-filter-shell__head">
           <div>
             <h3>Empty Bins</h3>
@@ -350,112 +364,124 @@ export function WorkspaceStockSection({
             <span className="table-caption">
               {emptyBinActiveFilterCount > 0 ? `${emptyBinActiveFilterCount} active filters` : "All empty bins visible"}
             </span>
+            <button
+              type="button"
+              className="secondary-button secondary-button--compact gr-filter-shell__toggle"
+              onClick={() => setIsEmptyBinFilterOpen((current) => !current)}
+              aria-expanded={isEmptyBinFilterOpen}
+            >
+              {isEmptyBinFilterOpen ? "Collapse Filters" : "Expand Filters"}
+            </button>
           </div>
         </div>
 
-        <div className="gr-filter-grid">
-          <label>
-            <span>Search</span>
-            <input
-              type="search"
-              value={emptyBinFilters.search}
-              onChange={(event) =>
-                setEmptyBinFilters((current) => ({
-                  ...current,
-                  search: event.target.value,
-                }))
-              }
-              placeholder="Search bin, warehouse, or storage type"
-            />
-          </label>
-          <label>
-            <span>Plant</span>
-            <select
-              value={emptyBinFilters.plant}
-              onChange={(event) =>
-                setEmptyBinFilters((current) => ({
-                  ...current,
-                  plant: event.target.value,
-                }))
-              }
-            >
-              <option value="">All plants</option>
-              {emptyBinPlantOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Warehouse</span>
-            <select
-              value={emptyBinFilters.warehouse}
-              onChange={(event) =>
-                setEmptyBinFilters((current) => ({
-                  ...current,
-                  warehouse: event.target.value,
-                }))
-              }
-            >
-              <option value="">All warehouses</option>
-              {emptyBinWarehouseOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Storage Type</span>
-            <select
-              value={emptyBinFilters.storageType}
-              onChange={(event) =>
-                setEmptyBinFilters((current) => ({
-                  ...current,
-                  storageType: event.target.value,
-                }))
-              }
-            >
-              <option value="">All storage types</option>
-              {emptyBinStorageTypeOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Storage Location</span>
-            <select
-              value={emptyBinFilters.storageLocation}
-              onChange={(event) =>
-                setEmptyBinFilters((current) => ({
-                  ...current,
-                  storageLocation: event.target.value,
-                }))
-              }
-            >
-              <option value="">All storage locations</option>
-              {emptyBinStorageLocationOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {isEmptyBinFilterOpen ? (
+          <>
+            <div className="gr-filter-grid">
+              <label>
+                <span>Search</span>
+                <input
+                  type="search"
+                  value={emptyBinFilters.search}
+                  onChange={(event) =>
+                    setEmptyBinFilters((current) => ({
+                      ...current,
+                      search: event.target.value,
+                    }))
+                  }
+                  placeholder="Search bin, warehouse, or storage type"
+                />
+              </label>
+              <label>
+                <span>Plant</span>
+                <select
+                  value={emptyBinFilters.plant}
+                  onChange={(event) =>
+                    setEmptyBinFilters((current) => ({
+                      ...current,
+                      plant: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All plants</option>
+                  {emptyBinPlantOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Warehouse</span>
+                <select
+                  value={emptyBinFilters.warehouse}
+                  onChange={(event) =>
+                    setEmptyBinFilters((current) => ({
+                      ...current,
+                      warehouse: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All warehouses</option>
+                  {emptyBinWarehouseOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Storage Type</span>
+                <select
+                  value={emptyBinFilters.storageType}
+                  onChange={(event) =>
+                    setEmptyBinFilters((current) => ({
+                      ...current,
+                      storageType: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All storage types</option>
+                  {emptyBinStorageTypeOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Storage Location</span>
+                <select
+                  value={emptyBinFilters.storageLocation}
+                  onChange={(event) =>
+                    setEmptyBinFilters((current) => ({
+                      ...current,
+                      storageLocation: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">All storage locations</option>
+                  {emptyBinStorageLocationOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-        <div className="gr-filter-actions">
-          <button
-            type="button"
-            className="secondary-button secondary-button--compact"
-            onClick={() => setEmptyBinFilters(DEFAULT_EMPTY_BIN_FILTERS)}
-            disabled={emptyBinActiveFilterCount === 0}
-          >
-            Reset
-          </button>
-        </div>
+            <div className="gr-filter-actions">
+              <button
+                type="button"
+                className="secondary-button secondary-button--compact"
+                onClick={() => setEmptyBinFilters(DEFAULT_EMPTY_BIN_FILTERS)}
+                disabled={emptyBinActiveFilterCount === 0}
+              >
+                Reset
+              </button>
+            </div>
+          </>
+        ) : null}
       </section>
 
       <section className="gr-table-shell">

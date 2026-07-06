@@ -18,8 +18,8 @@ const LOGIN_COPY: Record<
     submitLabel: string;
     helperLabel: string;
     helperHref: string;
-    showcaseTitle: string;
-    showcaseBody: string;
+    // showcaseTitle: string;
+    // showcaseBody: string;
   }
 > = {
   admin: {
@@ -28,9 +28,9 @@ const LOGIN_COPY: Record<
     submitLabel: "Sign In",
     helperLabel: "Warehouse User Sign-In",
     helperHref: getLoginRoute("workspace"),
-    showcaseTitle: "Control warehouse masters, security, and process design from one blue command center.",
-    showcaseBody:
-      "Configure users, plants, warehouses, bins, and policies with the same visual system used across operations.",
+    // showcaseTitle: "Control warehouse masters, security, and process design from one blue command center.",
+    // showcaseBody:
+      // "Configure users, plants, warehouses, bins, and policies with the same visual system used across operations.",
   },
   workspace: {
     roleLabel: "User Login",
@@ -38,9 +38,9 @@ const LOGIN_COPY: Record<
     submitLabel: "Sign In",
     helperLabel: "Administrator Sign-In",
     helperHref: getLoginRoute("admin"),
-    showcaseTitle: "Run receiving, label print, putaway, issue, and stock movements in one warehouse workspace.",
-    showcaseBody:
-      "Keep GR, putaway, transfer, issue, and inventory count flows on a clean white-blue interface built for daily operations.",
+    // showcaseTitle: "Run receiving, label print, putaway, issue, and stock movements in one warehouse workspace.",
+    // showcaseBody:
+      // "Keep GR, putaway, transfer, issue, and inventory count flows on a clean white-blue interface built for daily operations.",
   },
 };
 
@@ -122,25 +122,25 @@ function LoginFormPage({ target }: { target: LoginTarget }) {
 
           <div className="login-showcase-copy">
             <span className="login-showcase-pill">{copy.roleLabel}</span>
-            <h1>{copy.showcaseTitle}</h1>
-            <p>{copy.showcaseBody}</p>
+            {/* <h1>{copy.showcaseTitle}</h1> */}
+            {/* <p>{copy.showcaseBody}</p> */}
           </div>
 
           <div className="login-showcase-grid">
             <article className="login-showcase-card">
               <span>Goods Receipt</span>
               <strong>GR to Putaway</strong>
-              <p>Receive material, print labels, and hand off directly into putaway tasks.</p>
+              {/* <p>Receive material, print labels, and hand off directly into putaway tasks.</p> */}
             </article>
             <article className="login-showcase-card">
               <span>Warehouse Control</span>
               <strong>Live Bin Operations</strong>
-              <p>Track transfers, issue movements, and inventory counts from the same workspace shell.</p>
+              {/* <p>Track transfers, issue movements, and inventory counts from the same workspace shell.</p> */}
             </article>
             <article className="login-showcase-card">
               <span>Master Data</span>
               <strong>Plants to Bins</strong>
-              <p>Maintain warehouses, storage structures, and users with a common app theme.</p>
+              {/* <p>Maintain warehouses, storage structures, and users with a common app theme.</p> */}
             </article>
           </div>
         </div>
@@ -244,8 +244,8 @@ export function LoginChooserPage() {
 
           <div className="login-showcase-copy">
             <span className="login-showcase-pill">Select Sign-In</span>
-            <h1>One product theme for warehouse operations and administration.</h1>
-            <p>Use the same white-blue interface for daily warehouse execution and master-data control.</p>
+            {/* <h1>One product theme for warehouse operations and administration.</h1>
+            <p>Use the same white-blue interface for daily warehouse execution and master-data control.</p> */}
           </div>
         </div>
       </section>

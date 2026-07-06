@@ -107,7 +107,7 @@ GOODS_RECEIPT_IMPORT_HEADERS = [
     "po_reference_no",
     "line_no",
     "material_code",
-    "material_name",
+    "material",
     "material_description",
     "base_uom",
     "material_group",
@@ -142,7 +142,7 @@ GOODS_RECEIPT_IMPORT_SAMPLE_ROWS = [
         "No",
         "WMSD-BATCH-0101",
         "WMSD-SU-0101",
-        "WMSD-GR-01",
+        "",
         120,
         "EA",
         "WMSD-101",
@@ -167,7 +167,7 @@ GOODS_RECEIPT_IMPORT_SAMPLE_ROWS = [
         "No",
         "WMSD-BATCH-0102",
         "WMSD-SU-0102",
-        "WMSD-GR-01",
+        "",
         60,
         "EA",
         "WMSD-101",
@@ -186,7 +186,7 @@ GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
     ("po_reference_no", "Yes", "PO or external reference number shown in the GR list.", "PO-WMSD-0101"),
     ("line_no", "Yes", "Unique line number within the document.", "10"),
     ("material_code", "Yes", "Material master code. Existing materials are linked; new codes can be auto-created from this file.", "WMSD-MAT-001"),
-    ("material_name", "Required for new material", "Material name used when material_code does not already exist.", "Demo Raw Material A"),
+    ("material", "Required for new material", "Material name used when material_code does not already exist. Older files may still use material_name.", "Demo Raw Material A"),
     ("material_description", "No", "Optional material description for new material creation.", "New material can be created from GR import"),
     ("base_uom", "Required for new material", "Base UOM for a new material. Defaults to the row uom when blank.", "EA"),
     ("material_group", "No", "Optional material group for new material creation.", "RAW"),
@@ -194,7 +194,12 @@ GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
     ("is_serial_managed", "No", "Use Yes/No, True/False, or 1/0 when creating a new material.", "No"),
     ("batch_code", "Conditional", "Required for batch-managed materials. New batch codes are created automatically.", "WMSD-BATCH-0101"),
     ("su_no", "No", "Storage unit number. New SU numbers are created automatically when missing.", "WMSD-SU-0101"),
-    ("from_bin_code", "No", "Receiving or staging bin. Must belong to the warehouse when provided.", "WMSD-GR-01"),
+    (
+        "from_bin_code",
+        "No",
+        "Optional source receiving bin. Leave blank for fresh GR import so the process continues through label print and putaway. Use it only when stock is already staged in a known receiving bin.",
+        "",
+    ),
     ("quantity", "Yes", "Received quantity. Must be greater than zero.", "120"),
     ("uom", "Yes", "Unit of measure for the quantity.", "EA"),
     ("movement_code", "No", "Movement type code. Defaults to WMSD-101 when blank.", "WMSD-101"),
@@ -1540,6 +1545,20 @@ class WarehouseOpsService:
     ) -> WarehouseDocumentPublic:
         return goods_receipts.create_goods_receipt(
             self,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def update_goods_receipt(
+        self,
+        document_id: uuid.UUID,
+        payload: GoodsReceiptCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        return goods_receipts.update_goods_receipt(
+            self,
+            document_id,
             payload,
             actor_user_id=actor_user_id,
         )

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { RootRedirect, RequireAdmin, RequireWorkspace } from "./components/route-guards";
 import { AdminLoginPage, LoginChooserPage, WorkspaceLoginPage } from "./pages/login";
 
@@ -38,6 +38,22 @@ function LazyRoute({ children }: { children: ReactNode }) {
   return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
 }
 
+function LegacyDashboardRedirect() {
+  const location = useLocation();
+  const suffix = location.pathname.replace(/^\/dashboard\/?/, "");
+  const params = new URLSearchParams(location.search);
+  const taskMatch = suffix.match(/^tasks\/(\d+)\/?$/);
+
+  if (taskMatch) {
+    params.set("taskId", taskMatch[1]);
+  } else if (suffix) {
+    params.set("legacyPath", suffix);
+  }
+
+  const nextSearch = params.toString();
+  return <Navigate to={nextSearch ? `/workspace?${nextSearch}` : "/workspace"} replace />;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -45,6 +61,8 @@ export default function App() {
       <Route path="/login" element={<LoginChooserPage />} />
       <Route path="/admin/login" element={<AdminLoginPage />} />
       <Route path="/workspace/login" element={<WorkspaceLoginPage />} />
+      <Route path="/dashboard" element={<LegacyDashboardRedirect />} />
+      <Route path="/dashboard/*" element={<LegacyDashboardRedirect />} />
       <Route
         path="/mfa"
         element={

@@ -76,6 +76,24 @@ def create_goods_receipt(
         raise translate_warehouse_error(exc) from exc
 
 
+@router.put("/goods-receipts/{document_id}", response_model=WarehouseDocumentPublic)
+def update_goods_receipt(
+    document_id: uuid.UUID,
+    payload: GoodsReceiptCreateRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.update_goods_receipt(
+            document_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
 @router.get("/goods-receipts/import-template")
 def download_goods_receipt_import_template(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -141,4 +159,3 @@ def list_goods_receipt_items(
         return svc.list_document_items(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc
-

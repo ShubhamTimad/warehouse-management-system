@@ -20,6 +20,7 @@ import db.models  # noqa: F401,E402
 
 
 OUTPUT_PATH = ROOT / "docs" / "warehouse_db_diagram.png"
+JPG_OUTPUT_PATH = ROOT / "docs" / "warehouse_db_diagram.jpg"
 
 CANVAS_BG = (249, 250, 252, 255)
 TABLE_BG = (255, 255, 255, 255)
@@ -142,7 +143,7 @@ SECTIONS: list[SectionSpec] = [
     SectionSpec(
         key="master",
         title="3. LOCATION HIERARCHY & WAREHOUSE MASTER",
-        subtitle="Plant, warehouse, storage structure and master data",
+        subtitle="Plant, warehouse, storage structure, supplier and purchase-order master data",
         note="Plant is not a separate table: plant records are stored in org_units where type = 'PLANT'.",
         x=MARGIN_X,
         y=TOP_Y + 1180 + SECTION_GAP,
@@ -155,7 +156,7 @@ SECTIONS: list[SectionSpec] = [
             ["org_units", "warehouses", "storage_locations"],
             ["role_org_units", "user_org_units", "storage_types", "bins"],
             ["materials", "material_batches", "movement_types"],
-            ["suppliers", "storage_units"],
+            ["suppliers", "storage_units", "purchase_orders", "purchase_order_items"],
         ],
     ),
     SectionSpec(
@@ -373,7 +374,7 @@ def draw_arrow(draw: ImageDraw.ImageDraw, end: tuple[int, int], previous: tuple[
             draw.polygon([(ex, ey), (ex + size, ey - size), (ex + size, ey + size)], fill=fill)
 
 
-def render_diagram(output_path: Path) -> Path:
+def render_diagram(output_path: Path) -> list[Path]:
     metadata = Base.metadata
     layout, section_lookup = build_layout()
 
@@ -503,7 +504,14 @@ def render_diagram(output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     rgb_image = image.convert("RGB")
     rgb_image.save(output_path)
-    return output_path
+
+    generated_paths = [output_path]
+    jpg_path = JPG_OUTPUT_PATH if output_path.suffix.lower() == ".png" else output_path.with_suffix(".jpg")
+    rgb_image.save(jpg_path, quality=92)
+    if jpg_path != output_path:
+        generated_paths.append(jpg_path)
+
+    return generated_paths
 
 
 def main() -> int:
@@ -511,7 +519,8 @@ def main() -> int:
     parser.add_argument("--output", default=str(OUTPUT_PATH), help="Output image path")
     args = parser.parse_args()
     generated = render_diagram(Path(args.output).resolve())
-    print(generated)
+    for path in generated:
+        print(path)
     return 0
 
 

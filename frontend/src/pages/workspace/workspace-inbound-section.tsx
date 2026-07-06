@@ -26,6 +26,7 @@ interface WorkspaceInboundSectionProps {
   goodsReceiptImportResult: ImportResult | null;
   goodsReceiptItems: WarehouseDocumentItemPublic[];
   goodsReceipts: WarehouseDocumentPublic[];
+  isGoodsReceiptDetailsOpen: boolean;
   labels: WarehouseLabelPublic[];
   pendingPrintItems: PendingLabelItemPublic[];
   printCopies: number;
@@ -48,12 +49,15 @@ interface WorkspaceInboundSectionProps {
   selectedLabel: WarehouseLabelPublic | null;
   selectedPutawayBin: EmptyBinPublic | null;
   working: string | null;
+  onCloseGoodsReceiptDetails: () => void;
   onDownloadGoodsReceiptTemplate: () => void;
   onConfirmPutawayTask: () => void;
+  onEditGoodsReceipt: (document: WarehouseDocumentPublic) => void;
   onGoodsReceiptImportFileChange: (file: File | null) => void;
   onHandleImportGoodsReceipts: () => void;
   onHandleOpenGoodsReceipt: (document: WarehouseDocumentPublic) => void;
   onHandleReprintLabel: () => void;
+  onOpenGoodsReceiptDetails: (document: WarehouseDocumentPublic) => void;
   onOpenGoodsReceiptCreateModal: () => void;
   onOpenLabelPreview: () => void;
   onOpenLabelPrintPage: () => void;
@@ -273,6 +277,7 @@ export function WorkspaceInboundSection({
   goodsReceiptImportResult,
   goodsReceiptItems,
   goodsReceipts,
+  isGoodsReceiptDetailsOpen,
   labels,
   pendingPrintItems,
   printCopies,
@@ -295,12 +300,15 @@ export function WorkspaceInboundSection({
   selectedLabel,
   selectedPutawayBin,
   working,
+  onCloseGoodsReceiptDetails,
   onConfirmPutawayTask,
   onDownloadGoodsReceiptTemplate,
+  onEditGoodsReceipt,
   onGoodsReceiptImportFileChange,
   onHandleImportGoodsReceipts,
   onHandleOpenGoodsReceipt,
   onHandleReprintLabel,
+  onOpenGoodsReceiptDetails,
   onOpenGoodsReceiptCreateModal,
   onOpenLabelPreview,
   onOpenLabelPrintPage,
@@ -850,7 +858,7 @@ export function WorkspaceInboundSection({
             <div className="gr-page-head">
               <div>
                 <h3>Goods Receipt List</h3>
-                <p className="muted-copy">GR No wise list with filters, movement summary, and warehouse follow-up.</p>
+                {/* <p className="muted-copy">GR No wise list with filters, movement summary, and warehouse follow-up.</p> */}
               </div>
               <div className="panel-actions gr-page-head__actions">
                 <button
@@ -889,11 +897,11 @@ export function WorkspaceInboundSection({
               </div>
             </div>
 
-            <div className="inline-note workspace-import-note">
+            {/* <div className="inline-note workspace-import-note">
               Plant, warehouse, supplier, and bin masters should already exist. Use `Create GR` for manual entry, or
               use the Excel import for bulk receipt rows. If a material code is new, fill material name and base UOM
               so the material can be created during GR creation.
-            </div>
+            </div> */}
 
             <section className="gr-kpi-row" aria-label="Goods receipt summary">
               <article className="gr-kpi-card gr-kpi-card--blue">
@@ -1066,15 +1074,12 @@ export function WorkspaceInboundSection({
                 </>
               ) : (
                 <div className="gr-filter-summary">
-                  {goodsReceiptActiveFilterBadges.length > 0 ? (
+                  {goodsReceiptActiveFilterBadges.length > 0 &&
                     goodsReceiptActiveFilterBadges.map((badge) => (
                       <span key={badge} className="gr-filter-summary__chip">
                         {badge}
                       </span>
-                    ))
-                  ) : (
-                    <span className="muted-copy">All GR documents are currently visible.</span>
-                  )}
+                    ))}
                 </div>
               )}
             </section>
@@ -1144,7 +1149,7 @@ export function WorkspaceInboundSection({
                         <tr
                           key={document.id}
                           className={selectedGoodsReceipt?.id === document.id ? "selected-row" : ""}
-                          onClick={() => onHandleOpenGoodsReceipt(document)}
+                          onClick={() => onOpenGoodsReceiptDetails(document)}
                         >
                           <td>
                             <strong>{document.document_no}</strong>
@@ -1163,7 +1168,7 @@ export function WorkspaceInboundSection({
                               className="primary-button primary-button--compact"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                onHandleOpenGoodsReceipt(document);
+                                onOpenGoodsReceiptDetails(document);
                               }}
                             >
                               View Lines
@@ -1224,74 +1229,96 @@ export function WorkspaceInboundSection({
             </section>
           </article>
 
-          <article className="desktop-panel gr-lines-panel">
+        </>
+      ) : null}
+
+      {canViewLabels && activePage === "goods-receipts" && isGoodsReceiptDetailsOpen && selectedGoodsReceipt ? (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="goods-receipt-details-title"
+        >
+          <div className="modal-card goods-receipt-details-modal">
             <div className="panel-head">
               <div>
-                <h3>Selected GR Lines</h3>
-                <p className="muted-copy">Review line items, then move the selected GR line into the putaway process.</p>
+                <h3 id="goods-receipt-details-title">Goods receipt details</h3>
+                <p className="muted-copy">Review the GR header and line items in one popup before editing.</p>
               </div>
-              <div className="panel-actions">
-                <span className="table-caption">{selectedGoodsReceipt?.document_no ?? "No GR selected"}</span>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={onOpenLabelPrintPage}
-                  disabled={!selectedGoodsReceiptItem}
-                >
-                  Go to Label Print
-                </button>
-                {canViewTasks ? (
+              <div className="action-row modal-actions">
+                {canPrintLabels ? (
                   <button
                     type="button"
-                    className="primary-button"
-                    onClick={() => {
-                      if (selectedGoodsReceiptItemPutawayTask) {
-                        onOpenPutawayTaskPage(selectedGoodsReceiptItemPutawayTask);
-                      }
-                    }}
-                    disabled={!selectedGoodsReceiptItemPutawayTask}
+                    className="secondary-button"
+                    onClick={() => onEditGoodsReceipt(selectedGoodsReceipt)}
+                    disabled={working === "goods-receipt-form-options" || working === "goods-receipt-update"}
                   >
-                    Open Putaway Process
+                    Edit GR
                   </button>
                 ) : null}
+                <button type="button" className="ghost-button" onClick={onCloseGoodsReceiptDetails}>
+                  Close
+                </button>
               </div>
             </div>
 
-            {selectedGoodsReceipt ? (
-              <div className="gr-lines-shell">
-                <div className="kv-grid">
+            <div className="detail-stack goods-receipt-details-body">
+              <div className="label-flow-card">
+                <div className="label-flow-selected-grid goods-receipt-details-grid">
                   <div>
                     <span>GR No</span>
                     <strong>{selectedGoodsReceipt.document_no}</strong>
+                  </div>
+                  <div>
+                    <span>Status</span>
+                    <StatusBadge status={selectedGoodsReceipt.status} />
                   </div>
                   <div>
                     <span>Posting Date</span>
                     <strong>{formatDate(selectedGoodsReceipt.posting_date)}</strong>
                   </div>
                   <div>
-                    <span>Supplier</span>
-                    <strong>{selectedGoodsReceipt.supplier_name ?? selectedGoodsReceipt.supplier_code ?? "-"}</strong>
+                    <span>Document Date</span>
+                    <strong>{formatDate(selectedGoodsReceipt.document_date)}</strong>
+                  </div>
+                  <div>
+                    <span>Plant</span>
+                    <strong>{selectedGoodsReceipt.plant_code ?? "-"}</strong>
                   </div>
                   <div>
                     <span>Warehouse</span>
                     <strong>{selectedGoodsReceipt.warehouse_code ?? "-"}</strong>
                   </div>
                   <div>
-                    <span>PO Reference</span>
+                    <span>Supplier</span>
+                    <strong>{selectedGoodsReceipt.supplier_name || selectedGoodsReceipt.supplier_code || "-"}</strong>
+                  </div>
+                  <div>
+                    <span>Reference No</span>
                     <strong>{selectedGoodsReceipt.external_reference_no ?? "-"}</strong>
+                  </div>
+                  <div>
+                    <span>Total Items</span>
+                    <strong>{selectedGoodsReceipt.item_count}</strong>
                   </div>
                   <div>
                     <span>Total Qty</span>
                     <strong>{formatQuantityDisplay(selectedGoodsReceipt.total_quantity, selectedGoodsReceipt.quantity_uom)}</strong>
                   </div>
+                </div>
+
+                {selectedGoodsReceipt.remarks ? (
+                  <div className="inline-note">{selectedGoodsReceipt.remarks}</div>
+                ) : null}
+              </div>
+
+              <div className="label-flow-card">
+                <div className="panel-head panel-head--compact">
                   <div>
-                    <span>Movement Codes</span>
-                    <strong>{selectedGoodsReceipt.movement_codes.join(", ") || "WMSD-101"}</strong>
+                    <h3>GR Line Items</h3>
+                    <p className="muted-copy">Select a line to inspect its detailed values.</p>
                   </div>
-                  <div>
-                    <span>Status</span>
-                    <strong>{selectedGoodsReceipt.status}</strong>
-                  </div>
+                  <span className="table-caption">{goodsReceiptItems.length} loaded line(s)</span>
                 </div>
 
                 <div className="data-table compact-table">
@@ -1300,14 +1327,11 @@ export function WorkspaceInboundSection({
                       <tr>
                         <th>Line</th>
                         <th>Material</th>
-                        <th>Management</th>
                         <th>Batch / SU</th>
+                        <th>Receiving Bin</th>
                         <th>Quantity</th>
-                        <th>Open Quantity</th>
-                        <th>Movement</th>
                         <th>Status</th>
-                        <th>Label Module</th>
-                        {canViewTasks ? <th>Putaway</th> : null}
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1323,74 +1347,85 @@ export function WorkspaceInboundSection({
                               <strong>{item.material_code}</strong>
                               <div>{item.material_name}</div>
                             </td>
-                            <td>
-                              <span className={managementTypeClassName(item)}>{managementTypeLabel(item)}</span>
-                            </td>
                             <td>{item.batch_code ?? item.su_no ?? "-"}</td>
-                            <td>
-                              {item.quantity} {item.uom}
-                            </td>
-                            <td>
-                              {item.open_quantity ?? item.quantity} {item.uom}
-                            </td>
-                            <td>{item.movement_code ?? "WMSD-101"}</td>
-                            <td>
-                              <StatusBadge status={item.status} />
-                            </td>
+                            <td>{item.from_bin_code ?? "-"}</td>
+                            <td>{formatItemQuantity(item)}</td>
+                            <td><StatusBadge status={item.status} /></td>
                             <td>
                               <button
                                 type="button"
                                 className="secondary-button secondary-button--compact"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  onStartLabelPrintForItem(item);
+                                  onSelectGoodsReceiptItem(item);
                                 }}
                               >
-                                Open
+                                Select
                               </button>
                             </td>
-                            {canViewTasks ? (
-                              <td>
-                                {putawayTaskByItemId.get(item.id) ? (
-                                  <div className="gr-line-action">
-                                    <StatusBadge status={putawayTaskByItemId.get(item.id)?.status ?? "OPEN"} />
-                                    <button
-                                      type="button"
-                                      className="secondary-button secondary-button--compact"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        openPutawayTaskForItem(item);
-                                      }}
-                                    >
-                                      Putaway
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <span className="table-caption">No open task</span>
-                                )}
-                              </td>
-                            ) : null}
                           </tr>
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={canViewTasks ? 10 : 9}>No GR lines are loaded for the selected document yet.</td>
+                          <td colSpan={7}>No GR line items are available for this document.</td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
-
-                <div className="inline-note">
-                  Select a GR line, then use `Putaway` or `Open Putaway Process` to jump directly into the bin
-                  allocation screen. Use `Go to Label Print` to continue the GR-based label printing flow.
-                </div>
               </div>
-            ) : (
-              <p className="muted-copy">Select a goods receipt from the list to inspect its received line items.</p>
-            )}
-          </article>
-        </>
+
+              {selectedGoodsReceiptItem ? (
+                <div className="label-flow-card">
+                  <div className="panel-head panel-head--compact">
+                    <div>
+                      <h3>Selected Line</h3>
+                      <p className="muted-copy">Detailed values for the currently selected GR line.</p>
+                    </div>
+                    <span className={managementTypeClassName(selectedGoodsReceiptItem)}>
+                      {managementTypeLabel(selectedGoodsReceiptItem)}
+                    </span>
+                  </div>
+
+                  <div className="label-flow-selected-grid">
+                    <div>
+                      <span>Material Code</span>
+                      <strong>{selectedGoodsReceiptItem.material_code}</strong>
+                    </div>
+                    <div>
+                      <span>Material Name</span>
+                      <strong>{selectedGoodsReceiptItem.material_name}</strong>
+                    </div>
+                    <div>
+                      <span>Movement Code</span>
+                      <strong>{selectedGoodsReceiptItem.movement_code ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Quantity</span>
+                      <strong>{formatItemQuantity(selectedGoodsReceiptItem)}</strong>
+                    </div>
+                    <div>
+                      <span>Batch Code</span>
+                      <strong>{selectedGoodsReceiptItem.batch_code ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Storage Unit</span>
+                      <strong>{selectedGoodsReceiptItem.su_no ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Receiving Bin</span>
+                      <strong>{selectedGoodsReceiptItem.from_bin_code ?? "-"}</strong>
+                    </div>
+                    <div>
+                      <span>Item Text</span>
+                      <strong>{selectedGoodsReceiptItem.item_text ?? "-"}</strong>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {canViewLabels && activePage === "label-print" ? (
@@ -1589,7 +1624,7 @@ export function WorkspaceInboundSection({
                       </span>
                     ))
                   ) : (
-                    <span className="muted-copy">All GR documents are currently visible.</span>
+                    <span className="muted-copy"></span>
                   )}
                 </div>
               )}
