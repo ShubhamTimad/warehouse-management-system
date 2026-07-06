@@ -1,103 +1,76 @@
-import type { EmptyBinPublic, WorkspaceDashboardSummary } from "../../types/api";
+import { Fragment } from "react";
+import type {
+  EmptyBinPublic,
+  WarehouseDocumentPublic,
+  WorkspaceDashboardSummary,
+} from "../../types/api";
+import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icons";
+import { formatDate, StatusBadge } from "./workspace-shared";
 import type { OccupiedBinSummary } from "./workspace-types";
 
 interface WorkspaceOverviewSectionProps {
   canViewInventory: boolean;
   dashboardSummary: WorkspaceDashboardSummary | null;
   emptyBins: EmptyBinPublic[];
+  goodsReceipts: WarehouseDocumentPublic[];
   occupiedBinCount: number;
   occupiedBinSummaries: OccupiedBinSummary[];
   pendingPrintItemsCount: number;
   putawayTasksCount: number;
 }
 
-interface DashboardCard {
+interface OverviewMetricCard {
   key: string;
-  badge: string;
-  eyebrow: string;
-  title: string;
+  icon: WorkspaceIconName;
+  label: string;
   value: number | string;
-  detail: string;
-  tone: "blue" | "teal" | "amber" | "rose" | "slate";
+  tone: "blue" | "green" | "amber" | "violet";
 }
 
-interface DashboardSection {
-  title: string;
-  subtitle: string;
-  meta?: string;
-  cards: DashboardCard[];
-}
+const FLOW_STEPS = [
+  { step: "1", label: "Goods Receipt", detail: "Receive items", tone: "blue" as const, icon: "goods-receipt" as const },
+  { step: "2", label: "Label Print", detail: "Print labels", tone: "blue" as const, icon: "label-print" as const },
+  { step: "3", label: "Putaway", detail: "Put items in bin", tone: "blue" as const, icon: "putaway" as const },
+  { step: "4", label: "Stock Available", detail: "Available in bin", tone: "blue" as const, icon: "cube" as const },
+  {
+    step: "5",
+    label: "Transfer / Issue / Return",
+    detail: "Move or issue stock",
+    tone: "blue" as const,
+    icon: "bin-transfer" as const,
+  },
+];
 
-function formatCardValue(value: number | string): string {
-  return typeof value === "number" ? value.toLocaleString() : value;
-}
-
-function formatGeneratedAt(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
+function formatMetricValue(value: number | string): string {
+  if (typeof value === "number") {
+    return value.toLocaleString();
   }
-  return parsed.toLocaleString();
+
+  const parsed = Number.parseFloat(value);
+  if (Number.isFinite(parsed)) {
+    return Number.isInteger(parsed)
+      ? parsed.toLocaleString()
+      : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  }
+
+  return value;
 }
 
-function renderFallbackMetrics(
-  canViewInventory: boolean,
-  emptyBins: EmptyBinPublic[],
-  occupiedBinCount: number,
-  pendingPrintItemsCount: number,
-  putawayTasksCount: number,
-) {
-  return (
-    <>
-      <div className="inline-note">
-        Live dashboard summary is still loading. Showing counters from the workspace panels already fetched.
-      </div>
-
-      <section className="wms-kpi-row" aria-label="Warehouse dashboard metrics">
-        <article className="wms-kpi-card">
-          <div className="wms-kpi-card__head">
-            <span className="wms-kpi-icon">GR</span>
-            <span>Pending Labels</span>
-          </div>
-          <strong>{pendingPrintItemsCount}</strong>
-          <small>GR items waiting for label print</small>
-        </article>
-
-        <article className="wms-kpi-card">
-          <div className="wms-kpi-card__head">
-            <span className="wms-kpi-icon">PA</span>
-            <span>Putaway Tasks</span>
-          </div>
-          <strong>{putawayTasksCount}</strong>
-          <small>Open putaway movements</small>
-        </article>
-
-        <article className="wms-kpi-card">
-          <div className="wms-kpi-card__head">
-            <span className="wms-kpi-icon">EB</span>
-            <span>Empty Bins</span>
-          </div>
-          <strong>{canViewInventory ? emptyBins.length : "-"}</strong>
-          <small>Ready to receive stock</small>
-        </article>
-
-        <article className="wms-kpi-card">
-          <div className="wms-kpi-card__head">
-            <span className="wms-kpi-icon">SB</span>
-            <span>Bins In Use</span>
-          </div>
-          <strong>{canViewInventory ? occupiedBinCount : "-"}</strong>
-          <small>Currently stocked bins</small>
-        </article>
-      </section>
-    </>
-  );
+function sortRecentGoodsReceipts(rows: WarehouseDocumentPublic[]): WarehouseDocumentPublic[] {
+  return [...rows]
+    .sort((left, right) => {
+      const leftDate = Date.parse(left.posting_date ?? left.created_at);
+      const rightDate = Date.parse(right.posting_date ?? right.created_at);
+      return rightDate - leftDate;
+    })
+    .slice(0, 4);
 }
 
 export function WorkspaceOverviewSection({
   canViewInventory,
   dashboardSummary,
   emptyBins,
+  goodsReceipts,
   occupiedBinCount,
   occupiedBinSummaries,
   pendingPrintItemsCount,
@@ -105,435 +78,275 @@ export function WorkspaceOverviewSection({
 }: WorkspaceOverviewSectionProps) {
   const emptyBinTotal = dashboardSummary?.hierarchy.empty_bins_total ?? emptyBins.length;
   const occupiedBinTotal = dashboardSummary?.hierarchy.occupied_bins_total ?? occupiedBinCount;
+  const storageUnitStockTotal = canViewInventory
+    ? dashboardSummary?.stock.storage_units_in_stock_total ?? "-"
+    : dashboardSummary?.master_data.storage_units_total ?? "-";
+  const pendingPutawayTotal = dashboardSummary?.operations.putaway_tasks_open ?? putawayTasksCount;
+  const recentGoodsReceiptRows = sortRecentGoodsReceipts(goodsReceipts);
 
-  const openQueueTotal = dashboardSummary
-    ? dashboardSummary.operations.open_goods_receipts_total
-      + dashboardSummary.operations.putaway_tasks_open
-      + dashboardSummary.operations.issue_tasks_open
-      + dashboardSummary.operations.transfer_documents_open
-      + dashboardSummary.operations.return_documents_open
-      + dashboardSummary.operations.inventory_counts_open
-    : pendingPrintItemsCount + putawayTasksCount;
-
-  const heroCards: DashboardCard[] = dashboardSummary
-    ? [
-        {
-          key: "hero-warehouses",
-          badge: "WH",
-          eyebrow: "Structure",
-          title: "Active Warehouses",
-          value: `${dashboardSummary.hierarchy.warehouses_active} / ${dashboardSummary.hierarchy.warehouses_total}`,
-          detail: "Warehouses active across your internal structure.",
-          tone: "blue",
-        },
-        {
-          key: "hero-bins",
-          badge: "BIN",
-          eyebrow: "Capacity",
-          title: canViewInventory ? "Empty Bins Ready" : "Active Bins",
-          value: canViewInventory ? emptyBinTotal : `${dashboardSummary.hierarchy.bins_active} / ${dashboardSummary.hierarchy.bins_total}`,
-          detail: canViewInventory
-            ? `${occupiedBinTotal} bins currently holding stock.`
-            : "Bin-level stock visibility is hidden for this role.",
-          tone: "teal",
-        },
-        {
-          key: "hero-stock",
-          badge: canViewInventory ? "QTY" : "MAT",
-          eyebrow: canViewInventory ? "Stock" : "Master Data",
-          title: canViewInventory ? "Available Quantity" : "Active Materials",
-          value: canViewInventory
-            ? dashboardSummary.stock.available_qty_total
-            : `${dashboardSummary.master_data.materials_active} / ${dashboardSummary.master_data.materials_total}`,
-          detail: canViewInventory
-            ? `${dashboardSummary.stock.allocated_qty_total} allocated and ${dashboardSummary.stock.blocked_qty_total} blocked.`
-            : "Materials available in the internal master list.",
-          tone: "amber",
-        },
-        {
-          key: "hero-queue",
-          badge: "OPS",
-          eyebrow: "Operations",
-          title: "Open Warehouse Queue",
-          value: openQueueTotal,
-          detail: `${dashboardSummary.operations.pending_labels_total} label items and ${dashboardSummary.operations.inventory_counts_open} open inventory counts.`,
-          tone: "rose",
-        },
-      ]
-    : [];
-
-  const structureCards: DashboardCard[] = dashboardSummary
-    ? [
-        {
-          key: "structure-warehouses",
-          badge: "WH",
-          eyebrow: "Structure",
-          title: "Warehouses",
-          value: dashboardSummary.hierarchy.warehouses_total,
-          detail: `${dashboardSummary.hierarchy.warehouses_active} active warehouses.`,
-          tone: "blue",
-        },
-        {
-          key: "structure-locations",
-          badge: "SL",
-          eyebrow: "Structure",
-          title: "Storage Locations",
-          value: dashboardSummary.hierarchy.storage_locations_total,
-          detail: `${dashboardSummary.hierarchy.storage_locations_active} active locations.`,
-          tone: "teal",
-        },
-        {
-          key: "structure-types",
-          badge: "ST",
-          eyebrow: "Structure",
-          title: "Storage Types",
-          value: dashboardSummary.hierarchy.storage_types_total,
-          detail: `${dashboardSummary.hierarchy.storage_types_active} active storage types.`,
-          tone: "amber",
-        },
-        {
-          key: "structure-bins",
-          badge: "BN",
-          eyebrow: "Structure",
-          title: "Bins",
-          value: dashboardSummary.hierarchy.bins_total,
-          detail: `${dashboardSummary.hierarchy.bins_active} bins active for operations.`,
-          tone: "slate",
-        },
-      ]
-    : [];
-
-  const masterDataCards: DashboardCard[] = dashboardSummary
-    ? [
-        {
-          key: "master-users",
-          badge: "USR",
-          eyebrow: "Master Data",
-          title: "Users",
-          value: dashboardSummary.master_data.users_total,
-          detail: `${dashboardSummary.master_data.users_active} active internal users.`,
-          tone: "blue",
-        },
-        {
-          key: "master-materials",
-          badge: "MAT",
-          eyebrow: "Master Data",
-          title: "Materials",
-          value: dashboardSummary.master_data.materials_total,
-          detail: `${dashboardSummary.master_data.materials_active} active materials.`,
-          tone: "teal",
-        },
-        {
-          key: "master-suppliers",
-          badge: "SUP",
-          eyebrow: "Master Data",
-          title: "Suppliers",
-          value: dashboardSummary.master_data.suppliers_total,
-          detail: `${dashboardSummary.master_data.suppliers_active} active suppliers.`,
-          tone: "amber",
-        },
-        {
-          key: "master-su",
-          badge: "SU",
-          eyebrow: "Master Data",
-          title: "Storage Units",
-          value: dashboardSummary.master_data.storage_units_total,
-          detail: `${dashboardSummary.master_data.storage_units_locked} currently locked.`,
-          tone: "rose",
-        },
-      ]
-    : [];
-
-  const stockCards: DashboardCard[] = dashboardSummary && canViewInventory
-    ? [
-        {
-          key: "stock-positions",
-          badge: "POS",
-          eyebrow: "Stock",
-          title: "Stock Positions",
-          value: dashboardSummary.stock.stock_positions_total,
-          detail: `${dashboardSummary.stock.materials_in_stock_total} materials currently in stock.`,
-          tone: "blue",
-        },
-        {
-          key: "stock-available",
-          badge: "AVL",
-          eyebrow: "Stock",
-          title: "Available Qty",
-          value: dashboardSummary.stock.available_qty_total,
-          detail: `${dashboardSummary.stock.allocated_qty_total} allocated quantity.`,
-          tone: "teal",
-        },
-        {
-          key: "stock-batches",
-          badge: "BAT",
-          eyebrow: "Stock",
-          title: "Batches In Stock",
-          value: dashboardSummary.stock.batches_in_stock_total,
-          detail: `${dashboardSummary.stock.storage_units_in_stock_total} storage units carrying stock.`,
-          tone: "amber",
-        },
-        {
-          key: "stock-blocked",
-          badge: "BLK",
-          eyebrow: "Stock",
-          title: "Blocked Qty",
-          value: dashboardSummary.stock.blocked_qty_total,
-          detail: "Inventory currently blocked or reserved from use.",
-          tone: "rose",
-        },
-      ]
-    : [];
-
-  const operationsCards: DashboardCard[] = dashboardSummary
-    ? [
-        {
-          key: "ops-labels",
-          badge: "LBL",
-          eyebrow: "Operations",
-          title: "Pending Labels",
-          value: dashboardSummary.operations.pending_labels_total,
-          detail: "GR and putaway items waiting for print.",
-          tone: "amber",
-        },
-        {
-          key: "ops-gr",
-          badge: "GR",
-          eyebrow: "Operations",
-          title: "Goods Receipts",
-          value: dashboardSummary.operations.goods_receipts_total,
-          detail: `${dashboardSummary.operations.open_goods_receipts_total} goods receipt documents still open.`,
-          tone: "blue",
-        },
-        {
-          key: "ops-putaway",
-          badge: "PA",
-          eyebrow: "Operations",
-          title: "Putaway Tasks",
-          value: dashboardSummary.operations.putaway_tasks_open,
-          detail: "Open inbound movements waiting for bin confirmation.",
-          tone: "teal",
-        },
-        {
-          key: "ops-issue",
-          badge: "ISS",
-          eyebrow: "Operations",
-          title: "Issue Tasks",
-          value: dashboardSummary.operations.issue_tasks_open,
-          detail: "Open outbound picks and issue confirmations.",
-          tone: "slate",
-        },
-        {
-          key: "ops-transfer",
-          badge: "TRN",
-          eyebrow: "Operations",
-          title: "Transfers Open",
-          value: dashboardSummary.operations.transfer_documents_open,
-          detail: "Bin and plant transfer documents needing action.",
-          tone: "blue",
-        },
-        {
-          key: "ops-returns",
-          badge: "RET",
-          eyebrow: "Operations",
-          title: "Returns Open",
-          value: dashboardSummary.operations.return_documents_open,
-          detail: "Order, reservation, and supplier returns in process.",
-          tone: "rose",
-        },
-        {
-          key: "ops-counts",
-          badge: "PIC",
-          eyebrow: "Operations",
-          title: "Inventory Counts",
-          value: dashboardSummary.operations.inventory_counts_open,
-          detail: "Inventory count sessions still open for counting or verification.",
-          tone: "teal",
-        },
-      ]
-    : [];
-
-  const sections: DashboardSection[] = dashboardSummary
-    ? [
-        {
-          title: "Structure",
-          subtitle: "Warehouse hierarchy currently available to operations.",
-          meta: `Live at ${formatGeneratedAt(dashboardSummary.generated_at)}`,
-          cards: structureCards,
-        },
-        {
-          title: "Master Data",
-          subtitle: "Internal warehouse master records used by the user workspace.",
-          cards: masterDataCards,
-        },
-        ...(canViewInventory
-          ? [
-              {
-                title: "Stock Snapshot",
-                subtitle: "Live internal stock positions across bins, batches, and storage units.",
-                cards: stockCards,
-              },
-            ]
-          : []),
-        {
-          title: "Operations Queue",
-          subtitle: "Live warehouse documents and tasks that still need action.",
-          cards: operationsCards,
-        },
-      ]
-    : [];
+  const metricCards: OverviewMetricCard[] = [
+    {
+      key: "empty-bins",
+      icon: "empty-bin",
+      label: "Empty Bins",
+      value: canViewInventory ? emptyBinTotal : "-",
+      tone: "blue",
+    },
+    {
+      key: "bins-in-use",
+      icon: "bins-in-use",
+      label: "Bins In Use",
+      value: canViewInventory ? occupiedBinTotal : "-",
+      tone: "green",
+    },
+    {
+      key: "total-stock",
+      icon: "cube",
+      label: "Total Stock (SU)",
+      value: storageUnitStockTotal,
+      tone: "amber",
+    },
+    {
+      key: "pending-putaway",
+      icon: "physical-inventory",
+      label: "Pending Putaway",
+      value: pendingPutawayTotal,
+      tone: "violet",
+    },
+  ];
 
   return (
     <div className="wms-overview">
-      {dashboardSummary ? (
-        <>
-          <section className="wms-dashboard-hero" aria-label="Warehouse summary highlights">
-            {heroCards.map((card) => (
-              <article key={card.key} className={`wms-hero-card wms-tone-${card.tone}`}>
-                <span className="wms-card-badge">{card.badge}</span>
-                <span className="wms-card-eyebrow">{card.eyebrow}</span>
-                <h3>{card.title}</h3>
-                <strong>{formatCardValue(card.value)}</strong>
-                <p>{card.detail}</p>
-              </article>
-            ))}
-          </section>
-
-          <div className="wms-dashboard-sections">
-            {sections.map((section) => (
-              <section key={section.title} className="desktop-panel wms-dashboard-panel">
-                <div className="panel-head wms-dashboard-panel__head">
-                  <div>
-                    <h3>{section.title}</h3>
-                    <p className="muted-copy">{section.subtitle}</p>
-                  </div>
-                  {section.meta ? <span className="table-caption">{section.meta}</span> : null}
-                </div>
-
-                <div className="wms-dashboard-card-grid">
-                  {section.cards.map((card) => (
-                    <article key={card.key} className={`wms-stat-card wms-tone-${card.tone}`}>
-                      <div className="wms-stat-card__head">
-                        <span className="wms-card-badge">{card.badge}</span>
-                        <span className="wms-card-eyebrow">{card.eyebrow}</span>
-                      </div>
-                      <h4>{card.title}</h4>
-                      <strong>{formatCardValue(card.value)}</strong>
-                      <p>{card.detail}</p>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        </>
-      ) : (
-        renderFallbackMetrics(
-          canViewInventory,
-          emptyBins,
-          occupiedBinCount,
-          pendingPrintItemsCount,
-          putawayTasksCount,
-        )
-      )}
-
-      {!canViewInventory ? (
+      {!dashboardSummary ? (
         <div className="inline-note">
-          Inventory visibility is hidden for this role. Enable `warehouse_ops.inventory.view` to show bin availability,
-          stock quantities, and stock-position cards.
+          Live dashboard summary is still loading. Showing the workspace counters already available in this session.
         </div>
       ) : null}
 
-      <section className="wms-overview-grid">
-        <article className="desktop-panel wms-table-panel">
-          <div className="panel-head">
-            <div>
-              <h3>Empty Bin Preview</h3>
-              <p className="muted-copy">Bins available for putaway or transfer.</p>
-            </div>
-            <span className="table-caption">{emptyBinTotal} available</span>
-          </div>
+      {!canViewInventory ? (
+        <div className="inline-note">
+          Inventory visibility is hidden for this role. Stock and bin cards show only the values allowed by current permissions.
+        </div>
+      ) : null}
 
-          {canViewInventory ? (
+      <section className="desktop-panel wms-journey-panel" aria-label="Warehouse process flow">
+        <div className="wms-flow-track">
+          {FLOW_STEPS.map((step, index) => (
+            <Fragment key={step.step}>
+              <article
+                className={
+                  index === 0
+                    ? `wms-flow-step wms-flow-step--${step.tone} is-active`
+                    : `wms-flow-step wms-flow-step--${step.tone}`
+                }
+              >
+                <span className="wms-flow-step__count">{step.step}</span>
+                <span className="wms-flow-step__icon">
+                  <WorkspaceIcon name={step.icon} />
+                </span>
+                <div className="wms-flow-step__copy">
+                  <strong>{step.label}</strong>
+                  <small>{step.detail}</small>
+                </div>
+              </article>
+              {index < FLOW_STEPS.length - 1 ? (
+                <span className="wms-flow-step__divider" aria-hidden="true">
+                  <WorkspaceIcon name="arrow-right" />
+                </span>
+              ) : null}
+            </Fragment>
+          ))}
+        </div>
+      </section>
+
+      <section className="wms-dashboard-kpis" aria-label="Warehouse KPI cards">
+        {metricCards.map((card) => (
+          <article key={card.key} className={`wms-dashboard-kpi wms-dashboard-kpi--${card.tone}`}>
+            <span className="wms-dashboard-kpi__icon">
+              <WorkspaceIcon name={card.icon} />
+            </span>
+            <div className="wms-dashboard-kpi__copy">
+              <strong>{formatMetricValue(card.value)}</strong>
+              <span>{card.label}</span>
+              <small className="wms-inline-link">
+                View details
+                <WorkspaceIcon name="arrow-right" />
+              </small>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="wms-overview-layout">
+        <div className="wms-overview-layout__main">
+          <article className="desktop-panel wms-table-panel">
+            <div className="panel-head wms-panel-head">
+              <div className="wms-panel-heading">
+                <span className="wms-panel-heading__icon">
+                  <WorkspaceIcon name="empty-bin" />
+                </span>
+                <div>
+                  <h3>Empty Bin Preview</h3>
+                </div>
+              </div>
+              <span className="table-caption">{canViewInventory ? `${emptyBinTotal} available` : "Hidden"}</span>
+            </div>
+
+            {canViewInventory ? (
+              <div className="data-table compact-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Bin</th>
+                      <th>Storage Type</th>
+                      <th>Warehouse</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {emptyBins.length > 0 ? (
+                      emptyBins.slice(0, 5).map((bin) => (
+                        <tr key={bin.bin_id}>
+                          <td>
+                            <strong>{bin.bin_code}</strong>
+                            <div>{bin.bin_name}</div>
+                          </td>
+                          <td>{bin.storage_type_code}</td>
+                          <td>{bin.warehouse_code}</td>
+                          <td>
+                            <span className="wms-inline-pill wms-inline-pill--success">Empty</span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4}>No empty bins are currently visible.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted-copy">Inventory visibility is hidden for this role.</p>
+            )}
+            <div className="wms-table-panel__footer">
+              <span className="wms-inline-link">
+                View all empty bins
+                <WorkspaceIcon name="arrow-right" />
+              </span>
+            </div>
+          </article>
+
+          <article className="desktop-panel wms-table-panel">
+            <div className="panel-head wms-panel-head">
+              <div className="wms-panel-heading">
+                <span className="wms-panel-heading__icon">
+                  <WorkspaceIcon name="issue-document" />
+                </span>
+                <div>
+                  <h3>Recent Goods Receipts</h3>
+                </div>
+              </div>
+              <span className="wms-inline-link">
+                View all
+                <WorkspaceIcon name="arrow-right" />
+              </span>
+            </div>
+
             <div className="data-table compact-table">
               <table>
                 <thead>
                   <tr>
-                    <th>Bin</th>
-                    <th>Storage Type</th>
-                    <th>Warehouse</th>
+                    <th>GR No.</th>
+                    <th>Supplier</th>
+                    <th>Receipt Date</th>
+                    <th>Items (SU)</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {emptyBins.length ? (
-                    emptyBins.slice(0, 5).map((bin) => (
-                      <tr key={bin.bin_id}>
+                  {recentGoodsReceiptRows.length > 0 ? (
+                    recentGoodsReceiptRows.map((document) => (
+                      <tr key={document.id}>
                         <td>
-                          <strong>{bin.bin_code}</strong>
-                          <div>{bin.bin_name}</div>
+                          <strong className="wms-linkish">{document.document_no}</strong>
                         </td>
-                        <td>{bin.storage_type_code}</td>
-                        <td>{bin.warehouse_code}</td>
+                        <td>{document.supplier_name ?? document.supplier_code ?? "-"}</td>
+                        <td>{formatDate(document.posting_date)}</td>
+                        <td>{formatMetricValue(document.total_quantity || String(document.item_count))}</td>
+                        <td>
+                          <StatusBadge status={document.status} />
+                        </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={3}>No empty bins are currently visible.</td>
+                      <td colSpan={5}>No goods receipt documents are loaded yet.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <p className="muted-copy">Inventory visibility is hidden for this role.</p>
-          )}
-        </article>
+          </article>
+        </div>
 
-        <article className="desktop-panel wms-table-panel">
-          <div className="panel-head">
-            <div>
-              <h3>Bins Currently in Use</h3>
-              <p className="muted-copy">Occupied bins with material positions.</p>
+        <div className="wms-overview-layout__side">
+          <article className="desktop-panel wms-table-panel wms-table-panel--tall">
+            <div className="panel-head wms-panel-head">
+              <div className="wms-panel-heading">
+                <span className="wms-panel-heading__icon">
+                  <WorkspaceIcon name="bins-in-use" />
+                </span>
+                <div>
+                  <h3>Bins Currently in Use</h3>
+                </div>
+              </div>
+              <span className="table-caption">{canViewInventory ? `${occupiedBinTotal} stocked` : "Hidden"}</span>
             </div>
-            <span className="table-caption">{occupiedBinTotal} stocked</span>
-          </div>
 
-          {canViewInventory ? (
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Bin</th>
-                    <th>Warehouse</th>
-                    <th>Materials</th>
-                    <th>Positions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {occupiedBinSummaries.length ? (
-                    occupiedBinSummaries.slice(0, 5).map((bin) => (
-                      <tr key={bin.key}>
-                        <td>
-                          <strong>{bin.binCode}</strong>
-                          <div>{bin.storageTypeCode}</div>
-                        </td>
-                        <td>{bin.warehouseCode}</td>
-                        <td>{bin.materialCount}</td>
-                        <td>{bin.stockPositions}</td>
-                      </tr>
-                    ))
-                  ) : (
+            {canViewInventory ? (
+              <div className="data-table compact-table">
+                <table>
+                  <thead>
                     <tr>
-                      <td colSpan={4}>No occupied bins are currently visible.</td>
+                      <th>Bin</th>
+                      <th>Warehouse</th>
+                      <th>Materials (SU)</th>
+                      <th>Positions</th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {occupiedBinSummaries.length > 0 ? (
+                      occupiedBinSummaries.slice(0, 6).map((bin) => (
+                        <tr key={bin.key}>
+                          <td>
+                            <strong>{bin.binCode}</strong>
+                            <div>{bin.storageTypeCode}</div>
+                          </td>
+                          <td>{bin.warehouseCode}</td>
+                          <td>{bin.materialCount}</td>
+                          <td>{bin.stockPositions}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4}>No occupied bins are currently visible.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted-copy">Inventory visibility is hidden for this role.</p>
+            )}
+            <div className="wms-table-panel__footer">
+              <span className="wms-inline-link">
+                View all bins in use
+                <WorkspaceIcon name="arrow-right" />
+              </span>
             </div>
-          ) : (
-            <p className="muted-copy">Inventory visibility is hidden for this role.</p>
-          )}
-        </article>
+          </article>
+        </div>
       </section>
     </div>
   );

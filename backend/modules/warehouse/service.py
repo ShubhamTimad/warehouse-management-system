@@ -1544,6 +1544,20 @@ class WarehouseOpsService:
             actor_user_id=actor_user_id,
         )
 
+    def update_goods_receipt(
+        self,
+        document_id: uuid.UUID,
+        payload: GoodsReceiptCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        return goods_receipts.update_goods_receipt(
+            self,
+            document_id,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
     def import_goods_receipts(
         self,
         rows: list[dict[str, object]],

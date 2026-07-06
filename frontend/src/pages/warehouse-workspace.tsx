@@ -4,6 +4,7 @@ import { useAuth } from "../context/auth-context";
 import { ApiError, api } from "../lib/api";
 import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "../lib/permissions";
 import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
+import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
 import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
 import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
@@ -70,6 +71,7 @@ type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
 type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical";
 type FlashState = { type: "success" | "error"; text: string } | null;
 type MenuGroupKey = "overview" | Exclude<WorkspaceTab, "overview">;
+type GoodsReceiptFormMode = "create" | "edit";
 
 interface WorkspaceMenuItem {
   key: WorkspacePageKey;
@@ -86,6 +88,12 @@ interface WorkspaceMenuGroup {
   hint: string;
   visible: boolean;
   badge?: number | string;
+  items: WorkspaceMenuItem[];
+}
+
+interface WorkspaceSidebarSection {
+  key: string;
+  label: string;
   items: WorkspaceMenuItem[];
 }
 
@@ -276,6 +284,19 @@ function initialsFromName(value: string | null | undefined): string {
   return initials || "WU";
 }
 
+function titleCaseWords(value: string | null | undefined): string {
+  if (!value) {
+    return "-";
+  }
+
+  return value
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 function formatTime(value: string | null): string {
   if (!value) {
     return "-";
@@ -428,6 +449,58 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function workspaceNavIconName(pageKey: WorkspacePageKey): WorkspaceIconName {
+  switch (pageKey) {
+    case "overview":
+      return "dashboard";
+    case "goods-receipts":
+      return "goods-receipt";
+    case "label-print":
+      return "label-print";
+    case "reprint":
+      return "reprint";
+    case "putaway":
+      return "putaway";
+    case "stock-view":
+      return "bin-stock";
+    case "empty-bins":
+      return "empty-bin";
+    case "bin-transfer":
+      return "bin-transfer";
+    case "plant-transfer":
+      return "plant-transfer";
+    case "storage-location-transfer":
+      return "storage-transfer";
+    case "issue-documents":
+      return "issue-document";
+    case "issue-execution":
+      return "issue-execution";
+    case "return-reservation":
+      return "return";
+    case "return-order":
+      return "return";
+    case "supplier-return":
+      return "return";
+    case "physical-documents":
+      return "physical-inventory";
+    case "physical-counts":
+      return "physical-inventory";
+    default:
+      return "dashboard";
+  }
+}
+
+function firstDefinedText(
+  ...values: Array<string | null | undefined>
+): string | null {
+  for (const value of values) {
+    if (value && value.trim()) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
 function normalizeStatus(status: string | null | undefined): string {
   if (!status) {
     return "Unknown";
@@ -511,11 +584,16 @@ function createGoodsReceiptFormState(): GoodsReceiptFormState {
 
 export function WarehouseWorkspacePage() {
   const auth = useAuth();
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = auth.permissions;
   const [flash, setFlash] = useState<FlashState>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<string | null>(null);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileShell, setIsMobileShell] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   const [goodsReceipts, setGoodsReceipts] = useState<WarehouseDocumentPublic[]>([]);
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState<WarehouseDocumentPublic | null>(null);
@@ -525,6 +603,9 @@ export function WarehouseWorkspacePage() {
   const [goodsReceiptImportResult, setGoodsReceiptImportResult] = useState<ImportResult | null>(null);
   const [goodsReceiptImportInputKey, setGoodsReceiptImportInputKey] = useState(0);
   const [isGoodsReceiptCreateOpen, setIsGoodsReceiptCreateOpen] = useState(false);
+  const [isGoodsReceiptDetailsOpen, setIsGoodsReceiptDetailsOpen] = useState(false);
+  const [goodsReceiptFormMode, setGoodsReceiptFormMode] = useState<GoodsReceiptFormMode>("create");
+  const [editingGoodsReceiptId, setEditingGoodsReceiptId] = useState<string | null>(null);
   const [goodsReceiptFormOptions, setGoodsReceiptFormOptions] = useState<GoodsReceiptFormOptionsPublic | null>(null);
   const [goodsReceiptForm, setGoodsReceiptForm] = useState<GoodsReceiptFormState>(() => createGoodsReceiptFormState());
   const [pendingPrintItems, setPendingPrintItems] = useState<PendingLabelItemPublic[]>([]);
@@ -1144,10 +1225,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setFlash(null);
 
     try {
-      const options = await api.get<GoodsReceiptFormOptionsPublic>(
-        "/warehouse/goods-receipts/form-options",
-        { auth: true },
-      );
+      const options = await loadGoodsReceiptFormOptions();
       const defaultPlant = options.plants[0]?.code ?? "";
       const defaultWarehouse =
         options.warehouses.find((warehouse) => warehouse.plant_code === defaultPlant)?.warehouse_code ?? "";
@@ -1155,7 +1233,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         options.bins.find((bin) => bin.plant_code === defaultPlant && bin.warehouse_code === defaultWarehouse)?.bin_code
         ?? "";
 
-      setGoodsReceiptFormOptions(options);
+      setGoodsReceiptFormMode("create");
+      setEditingGoodsReceiptId(null);
       setGoodsReceiptForm({
         ...createGoodsReceiptFormState(),
         plant_code: defaultPlant,
@@ -1179,9 +1258,48 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     }
   }
 
-  function closeGoodsReceiptCreateModal() {
+  function closeGoodsReceiptFormModal() {
     setIsGoodsReceiptCreateOpen(false);
+    setGoodsReceiptFormMode("create");
+    setEditingGoodsReceiptId(null);
     setGoodsReceiptForm(createGoodsReceiptFormState());
+  }
+
+  async function openGoodsReceiptDetailsModal(document: WarehouseDocumentPublic) {
+    const items = await handleOpenGoodsReceipt(document);
+    if (!items) {
+      return;
+    }
+    setIsGoodsReceiptDetailsOpen(true);
+  }
+
+  async function openGoodsReceiptEditModal(document: WarehouseDocumentPublic) {
+    setWorking("goods-receipt-form-options");
+    setFlash(null);
+
+    try {
+      const items =
+        selectedGoodsReceipt?.id === document.id && goodsReceiptItems.length > 0
+          ? goodsReceiptItems
+          : await handleOpenGoodsReceipt(document);
+      if (!items) {
+        return;
+      }
+
+      const options = await loadGoodsReceiptFormOptions();
+      setGoodsReceiptFormMode("edit");
+      setEditingGoodsReceiptId(document.id);
+      setGoodsReceiptForm(buildGoodsReceiptFormStateFromDocument(document, items, options));
+      setIsGoodsReceiptDetailsOpen(false);
+      setIsGoodsReceiptCreateOpen(true);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to load the goods receipt edit form."),
+      });
+    } finally {
+      setWorking(null);
+    }
   }
   interface ParsedWarehouseQr {
   raw: string;
@@ -1224,6 +1342,68 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
         (bin) => bin.plant_code === plantCode && bin.warehouse_code === warehouseCode,
       )?.bin_code ?? ""
     );
+  }
+
+  function buildGoodsReceiptFormStateFromDocument(
+    document: WarehouseDocumentPublic,
+    items: WarehouseDocumentItemPublic[],
+    options: GoodsReceiptFormOptionsPublic,
+  ): GoodsReceiptFormState {
+    const today = todayInputValue();
+    const materialMap = new Map(options.materials.map((material) => [material.material_code, material]));
+    const fallbackBin =
+      options.bins.find(
+        (bin) => bin.plant_code === document.plant_code && bin.warehouse_code === document.warehouse_code,
+      )?.bin_code ?? "";
+
+    return {
+      purchase_order_id: "",
+      document_no: document.document_no,
+      posting_date: document.posting_date?.slice(0, 10) ?? today,
+      document_date: document.document_date?.slice(0, 10) ?? document.posting_date?.slice(0, 10) ?? today,
+      plant_code: document.plant_code ?? "",
+      warehouse_code: document.warehouse_code ?? "",
+      supplier_code: document.supplier_code ?? "",
+      po_reference_no: document.external_reference_no ?? "",
+      remarks: document.remarks ?? "",
+      items: items.length > 0
+        ? items.map((item, index) => {
+            const matchedMaterial = materialMap.get(item.material_code);
+            return {
+              rowKey: `edit-${document.id}-${item.id}-${index + 1}`,
+              po_item_id: "",
+              material_code: item.material_code,
+              material_name: item.material_name,
+              material_description: matchedMaterial?.material_description ?? "",
+              base_uom: matchedMaterial?.base_uom ?? item.uom,
+              material_group: matchedMaterial?.material_group ?? "",
+              is_batch_managed: item.is_batch_managed,
+              is_serial_managed: item.is_serial_managed,
+              batch_code: item.batch_code ?? "",
+              su_no: item.su_no ?? "",
+              from_bin_code: item.from_bin_code ?? fallbackBin,
+              quantity: item.quantity,
+              uom: item.uom,
+              movement_code: item.movement_code ?? "WMSD-101",
+              item_text: item.item_text ?? "",
+            };
+          })
+        : [
+            {
+              ...createGoodsReceiptLine(`edit-${document.id}-line-1`),
+              from_bin_code: fallbackBin,
+            },
+          ],
+    };
+  }
+
+  async function loadGoodsReceiptFormOptions() {
+    const options = await api.get<GoodsReceiptFormOptionsPublic>(
+      "/warehouse/goods-receipts/form-options",
+      { auth: true },
+    );
+    setGoodsReceiptFormOptions(options);
+    return options;
   }
 
   function applyPurchaseOrderToGoodsReceiptForm(purchaseOrderId: string) {
@@ -1531,13 +1711,13 @@ function CameraQrModal({
     }));
   }
 
-  async function handleCreateGoodsReceipt() {
+  function buildGoodsReceiptPayload(): GoodsReceiptCreateRequest | null {
     if (!goodsReceiptForm.plant_code || !goodsReceiptForm.warehouse_code || !goodsReceiptForm.supplier_code) {
       setFlash({
         type: "error",
-        text: "Plant, warehouse, and supplier are required for GR creation.",
+        text: "Plant, warehouse, and supplier are required for the goods receipt.",
       });
-      return;
+      return null;
     }
 
     if (!goodsReceiptForm.items.some((item) => item.material_code.trim() && item.quantity.trim())) {
@@ -1545,10 +1725,10 @@ function CameraQrModal({
         type: "error",
         text: "Add at least one GR line with material code and quantity.",
       });
-      return;
+      return null;
     }
 
-    const payload: GoodsReceiptCreateRequest = {
+    return {
       document_no: goodsReceiptForm.document_no.trim() || null,
       posting_date: goodsReceiptForm.posting_date,
       document_date: goodsReceiptForm.document_date || null,
@@ -1560,50 +1740,72 @@ function CameraQrModal({
       items: goodsReceiptForm.items
         .filter((item) => item.material_code.trim() && item.quantity.trim())
         .map((item) => ({
-        po_item_id: item.po_item_id || null,
-        material_code: item.material_code.trim().toUpperCase(),
-        material_name: item.material_name.trim() || null,
-        material_description: item.material_description.trim() || null,
-        base_uom: item.base_uom.trim().toUpperCase() || null,
-        material_group: item.material_group.trim().toUpperCase() || null,
-        is_batch_managed: item.is_batch_managed,
-        is_serial_managed: item.is_serial_managed,
-        batch_code: item.batch_code.trim().toUpperCase() || null,
-        su_no: item.su_no.trim().toUpperCase() || null,
-        from_bin_code: item.from_bin_code.trim().toUpperCase() || null,
-        quantity: item.quantity,
-        uom: item.uom.trim().toUpperCase(),
-        movement_code: item.movement_code.trim().toUpperCase() || "WMSD-101",
-        item_text: item.item_text.trim() || null,
-      })),
+          po_item_id: item.po_item_id || null,
+          material_code: item.material_code.trim().toUpperCase(),
+          material_name: item.material_name.trim() || null,
+          material_description: item.material_description.trim() || null,
+          base_uom: item.base_uom.trim().toUpperCase() || null,
+          material_group: item.material_group.trim().toUpperCase() || null,
+          is_batch_managed: item.is_batch_managed,
+          is_serial_managed: item.is_serial_managed,
+          batch_code: item.batch_code.trim().toUpperCase() || null,
+          su_no: item.su_no.trim().toUpperCase() || null,
+          from_bin_code: item.from_bin_code.trim().toUpperCase() || null,
+          quantity: item.quantity,
+          uom: item.uom.trim().toUpperCase(),
+          movement_code: item.movement_code.trim().toUpperCase() || "WMSD-101",
+          item_text: item.item_text.trim() || null,
+        })),
     };
+  }
 
-    setWorking("goods-receipt-create");
+  async function handleSaveGoodsReceipt() {
+    const payload = buildGoodsReceiptPayload();
+    if (!payload) {
+      return;
+    }
+
+    const isEditing = goodsReceiptFormMode === "edit" && editingGoodsReceiptId;
+    setWorking(isEditing ? "goods-receipt-update" : "goods-receipt-create");
     setFlash(null);
 
     try {
-      const created = await api.post<WarehouseDocumentPublic>(
-        "/warehouse/goods-receipts",
-        payload,
-        { auth: true },
-      );
+      const saved = isEditing
+        ? await api.put<WarehouseDocumentPublic>(
+            `/warehouse/goods-receipts/${editingGoodsReceiptId}`,
+            payload,
+            { auth: true },
+          )
+        : await api.post<WarehouseDocumentPublic>(
+            "/warehouse/goods-receipts",
+            payload,
+            { auth: true },
+          );
       await loadLabelData();
       const refreshed = await api.get<WarehouseDocumentItemPublic[]>(
-        `/warehouse/goods-receipts/${created.id}/items`,
+        `/warehouse/goods-receipts/${saved.id}/items`,
         { auth: true },
       );
-      setSelectedGoodsReceipt(created);
+      setSelectedGoodsReceipt(saved);
       setGoodsReceiptItems(refreshed);
       setSelectedGoodsReceiptItem(refreshed[0] ?? null);
       setFlash({
         type: "success",
-        text: `${created.document_no} created successfully.`,
+        text: isEditing
+          ? `${saved.document_no} updated successfully.`
+          : `${saved.document_no} created successfully.`,
       });
-      closeGoodsReceiptCreateModal();
+      closeGoodsReceiptFormModal();
+      if (isEditing) {
+        setIsGoodsReceiptDetailsOpen(true);
+      }
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderError(caught, "Unable to create the goods receipt."),
+        text: renderError(
+          caught,
+          isEditing ? "Unable to update the goods receipt." : "Unable to create the goods receipt.",
+        ),
       });
     } finally {
       setWorking(null);
@@ -2519,21 +2721,21 @@ function handleBinTransferBinScan(scannedValue: string) {
       setSelectedGoodsReceipt(document);
       setGoodsReceiptItems(items);
       setSelectedGoodsReceiptItem(items[0] ?? null);
-      return true;
+      return items;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load goods receipt items."),
       });
-      return false;
+      return null;
     } finally {
       setWorking(null);
     }
   }
 
   async function openLabelPrintForDocument(document: WarehouseDocumentPublic) {
-    const loaded = await handleOpenGoodsReceipt(document);
-    if (!loaded) {
+    const loadedItems = await handleOpenGoodsReceipt(document);
+    if (!loadedItems) {
       return false;
     }
     openWorkspacePage("label-print");
@@ -3192,6 +3394,42 @@ function handleBinTransferBinScan(scannedValue: string) {
     ],
     [menuGroups],
   );
+  const sidebarSections = useMemo<WorkspaceSidebarSection[]>(
+    () => {
+      const groupMap = new Map(menuGroups.map((group) => [group.key, group]));
+
+      return [
+        {
+          key: "receiving",
+          label: "Receiving",
+          items: groupMap.get("inbound")?.items ?? [],
+        },
+        {
+          key: "inventory",
+          label: "Inventory",
+          items: [
+            ...(groupMap.get("stock")?.items ?? []),
+            ...(groupMap.get("physical")?.items ?? []).map((item) =>
+              item.pageKey === "physical-documents"
+                ? { ...item, label: "Physical Inventory" }
+                : item,
+            ),
+          ],
+        },
+        {
+          key: "transfers",
+          label: "Transfers",
+          items: groupMap.get("transfer")?.items ?? [],
+        },
+        {
+          key: "issue-return",
+          label: "Issue & Return",
+          items: [...(groupMap.get("issue")?.items ?? []), ...(groupMap.get("return")?.items ?? [])],
+        },
+      ].filter((section) => section.items.length > 0);
+    },
+    [menuGroups],
+  );
 
   const pageParam = searchParams.get("page");
   const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
@@ -3199,13 +3437,106 @@ function handleBinTransferBinScan(scannedValue: string) {
   const activePageMeta = WORKSPACE_PAGE_META[activePage];
   const activeTab = activePageMeta.groupKey;
   const activeModule = activeTab === "overview" ? null : availableModules.find((module) => module.key === activeTab) ?? null;
-  const activeGroupLabel = menuGroups.find((group) => group.key === activeTab)?.label ?? "Overview";
+  const activeGroupLabel =
+    activePage === "overview"
+      ? "Overview"
+      : sidebarSections.find((section) => section.items.some((item) => item.pageKey === activePage))?.label ??
+        "Overview";
   const pageHeading = activePage === "overview" ? "Dashboard" : activePageMeta.title;
   const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
   const workspaceUserRole = auth.user?.role ?? "Warehouse operator";
   const workspaceOrgUnit = auth.user?.org_unit ?? "TAKEDA";
+  const workspacePlantName = titleCaseWords(workspaceOrgUnit);
   const workspaceUserInitials = initialsFromName(workspaceUserName);
+  const workspaceWarehouseCode =
+    firstDefinedText(
+      selectedGoodsReceipt?.warehouse_code,
+      activePutawayTask?.warehouse_code,
+      inventoryQuants[0]?.warehouse_code,
+      emptyBins[0]?.warehouse_code,
+      goodsReceipts[0]?.warehouse_code,
+    ) ?? "WMSD-WH1";
   const stockMaterialCount = new Set(inventoryQuants.map((quant) => quant.material_code)).size;
+  const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
+  const showSidebarMenuIcons = isDesktopSidebarCollapsed;
+
+  useEffect(() => {
+    if (!isUserMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (userMenuRef.current?.contains(event.target as Node)) {
+        return;
+      }
+
+      setIsUserMenuOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsUserMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isUserMenuOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia("(max-width: 1360px)");
+    const syncMobileShell = (matches: boolean) => {
+      setIsMobileShell(matches);
+      if (!matches) {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    const handleChange = () => {
+      syncMobileShell(mediaQuery.matches);
+    };
+
+    syncMobileShell(mediaQuery.matches);
+
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleChange);
+      return () => {
+        mediaQuery.removeEventListener("change", handleChange);
+      };
+    }
+
+    mediaQuery.addListener(handleChange);
+    return () => {
+      mediaQuery.removeListener(handleChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileShell || !isMobileSidebarOpen) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileShell, isMobileSidebarOpen]);
+
+  useEffect(() => {
+    setIsUserMenuOpen(false);
+    setIsMobileSidebarOpen(false);
+  }, [activePage]);
+
   useEffect(() => {
     if (requestedPage === activePage) {
       return;
@@ -3221,6 +3552,11 @@ function handleBinTransferBinScan(scannedValue: string) {
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
   function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
+    setIsGoodsReceiptDetailsOpen(false);
+    if (isMobileShell) {
+      setIsMobileSidebarOpen(false);
+    }
+
     if (pageKey === "putaway") {
       setPutawayEntryStage(options?.putawayStage ?? "list");
     }
@@ -3247,68 +3583,217 @@ function handleBinTransferBinScan(scannedValue: string) {
 
   return (
     <main className="workspace-web-shell">
-      <div className="shell-layout workspace-shell-layout">
-        <aside className="shell-sidebar workspace-sidebar workspace-shell-sidebar">
-          <div>
+      <div
+        className={
+          isDesktopSidebarCollapsed
+            ? "shell-layout workspace-shell-layout workspace-shell-layout--collapsed"
+            : "shell-layout workspace-shell-layout"
+        }
+      >
+        <aside
+          className={
+            [
+              "shell-sidebar",
+              "workspace-sidebar",
+              "workspace-shell-sidebar",
+              isDesktopSidebarCollapsed ? "workspace-shell-sidebar--collapsed" : "",
+              isMobileShell ? "workspace-shell-sidebar--mobile" : "",
+              isMobileShell && !isMobileSidebarOpen ? "workspace-shell-sidebar--mobile-hidden" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          }
+        >
+          <div className="workspace-sidebar-main">
             <div className="sidebar-brand">
               <span className="workspace-brand-mark">WM</span>
               <div>
                 <strong>WMSD</strong>
-                {/* <p>Warehouse Management System</p> */}
+                {!isDesktopSidebarCollapsed ? <p>Warehouse Management</p> : null}
               </div>
             </div>
 
-            <span className="sidebar-section-label">Operations</span>
-
             <nav className="workspace-menu">
-              {visibleMenuItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={activePage === item.pageKey ? "workspace-submenu-item workspace-menu-item active" : "workspace-submenu-item workspace-menu-item"}
-                  onClick={() => openWorkspacePage(item.pageKey)}
-                >
-                  <span>{item.label}</span>
-                </button>
+              <button
+                type="button"
+                className={activePage === "overview" ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
+                onClick={() => openWorkspacePage("overview")}
+                title="Dashboard"
+              >
+                {showSidebarMenuIcons ? (
+                  <span className="workspace-nav-item__icon">
+                    <WorkspaceIcon name={workspaceNavIconName("overview")} />
+                  </span>
+                ) : null}
+                {!isDesktopSidebarCollapsed ? (
+                  <span className="workspace-nav-item__copy">
+                    <span>Dashboard</span>
+                  </span>
+                ) : null}
+              </button>
+
+              {sidebarSections.map((group) => (
+                <section key={group.key} className="workspace-nav-section">
+                  {!isDesktopSidebarCollapsed ? (
+                    <span className="sidebar-section-label">{group.label}</span>
+                  ) : null}
+                  <div className="workspace-nav-section__items">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={activePage === item.pageKey ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
+                        onClick={() => openWorkspacePage(item.pageKey)}
+                        title={item.label}
+                      >
+                        {showSidebarMenuIcons ? (
+                          <span className="workspace-nav-item__icon">
+                            <WorkspaceIcon name={workspaceNavIconName(item.pageKey)} />
+                          </span>
+                        ) : null}
+                        {!isDesktopSidebarCollapsed ? (
+                          <>
+                            <span className="workspace-nav-item__copy">
+                              <span>{item.label}</span>
+                            </span>
+                          </>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </nav>
           </div>
 
           <div className="sidebar-footer">
-            <div className="user-mini-card">
-              <strong>{auth.user?.full_name ?? "Warehouse user"}</strong>
-              <span>{auth.user?.role ?? "Warehouse operator"}</span>
-              <span>{auth.user?.org_unit ?? "Takeda"}</span>
-            </div>
-            {auth.canOpenAdmin ? (
-              <Link className="secondary-button sidebar-link" to="/admin">
+            {!isDesktopSidebarCollapsed && auth.canOpenAdmin ? (
+              <Link className="sidebar-utility-link" to="/admin">
                 Open admin panel
               </Link>
             ) : null}
-            <button type="button" className="secondary-button sidebar-action" onClick={() => void loadWorkspaceData()}>
-              Refresh data
-            </button>
-            <button type="button" className="ghost-button sidebar-action" onClick={() => auth.logout()}>
-              Sign out
+            <button type="button" className="workspace-nav-item workspace-nav-item--logout" onClick={() => auth.logout()}>
+              {showSidebarMenuIcons ? (
+                <span className="workspace-nav-item__icon">
+                  <WorkspaceIcon name="logout" />
+                </span>
+              ) : null}
+              {!isDesktopSidebarCollapsed ? <span className="workspace-nav-item__copy"><span>Log Out</span></span> : null}
             </button>
           </div>
         </aside>
 
+        {isMobileShell && isMobileSidebarOpen ? (
+          <button
+            type="button"
+            className="workspace-shell-backdrop"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            aria-label="Close navigation"
+          />
+        ) : null}
+
         <section className="shell-content workspace-content-shell">
           <header className="workspace-page-bar">
-            <div className="workspace-page-bar-copy">
-              <span className="workspace-page-kicker">{activeGroupLabel}</span>
-              <h1>{pageHeading}</h1>
+            <div className="workspace-page-bar-leading">
+              <button
+                type="button"
+                className="workspace-sidebar-toggle"
+                onClick={() => {
+                  if (isMobileShell) {
+                    setIsMobileSidebarOpen((current) => !current);
+                    return;
+                  }
+
+                  setIsSidebarCollapsed((current) => !current);
+                }}
+                aria-label={
+                  isMobileShell
+                    ? isMobileSidebarOpen
+                      ? "Close navigation"
+                      : "Open navigation"
+                    : isDesktopSidebarCollapsed
+                      ? "Expand navigation"
+                      : "Collapse navigation"
+                }
+                aria-expanded={isMobileShell ? isMobileSidebarOpen : !isDesktopSidebarCollapsed}
+              >
+                <WorkspaceIcon name="menu" />
+              </button>
+              <div className="workspace-page-bar-copy">
+                <span className="workspace-page-kicker">{activeGroupLabel}</span>
+                <h1>{pageHeading}</h1>
+              </div>
             </div>
             <div className="workspace-page-bar-meta">
-              <span className="workspace-page-chip workspace-page-chip--primary">Plant: {workspaceOrgUnit}</span>
-              <span className="workspace-page-chip workspace-page-chip--ghost">{workspaceUserRole}</span>
-              <div className="workspace-page-identity">
-                <span className="workspace-page-avatar">{workspaceUserInitials}</span>
-                <div>
-                  <strong>{workspaceUserName}</strong>
-                  <span>{workspaceUserRole}</span>
-                </div>
+              <div className="workspace-user-menu" ref={userMenuRef}>
+                <button
+                  type="button"
+                  className="workspace-user-menu__trigger"
+                  onClick={() => setIsUserMenuOpen((current) => !current)}
+                  aria-expanded={isUserMenuOpen}
+                  aria-haspopup="menu"
+                >
+                  <span className="workspace-page-avatar">{workspaceUserInitials}</span>
+                  <span className="workspace-user-menu__name">{workspaceUserName}</span>
+                  <span className="workspace-page-identity__chevron">
+                    <WorkspaceIcon name="chevron-down" />
+                  </span>
+                </button>
+
+                {isUserMenuOpen ? (
+                  <div className="workspace-user-menu__panel" role="menu">
+                    <div className="workspace-user-menu__summary">
+                      <strong>{workspaceUserName}</strong>
+                      <span>{workspaceUserRole}</span>
+                    </div>
+
+                    <div className="workspace-user-menu__details">
+                      <div className="workspace-user-menu__detail">
+                        <span className="workspace-user-menu__detail-icon">
+                          <WorkspaceIcon name="plant" />
+                        </span>
+                        <div>
+                          <small>Plant</small>
+                          <strong>{workspacePlantName}</strong>
+                        </div>
+                      </div>
+                      <div className="workspace-user-menu__detail">
+                        <span className="workspace-user-menu__detail-icon">
+                          <WorkspaceIcon name="warehouse" />
+                        </span>
+                        <div>
+                          <small>Warehouse</small>
+                          <strong>{workspaceWarehouseCode}</strong>
+                        </div>
+                      </div>
+                      <div className="workspace-user-menu__detail">
+                        <span className="workspace-user-menu__detail-icon">
+                          <WorkspaceIcon name="role" />
+                        </span>
+                        <div>
+                          <small>Role</small>
+                          <strong>{workspaceUserRole}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="workspace-user-menu__actions">
+                      {auth.canOpenAdmin ? (
+                        <Link className="workspace-user-menu__action workspace-user-menu__action--link" to="/admin">
+                          Open admin panel
+                        </Link>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="workspace-user-menu__action"
+                        onClick={() => auth.logout()}
+                      >
+                        <WorkspaceIcon name="logout" />
+                        <span>Log Out</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           </header>
@@ -3331,6 +3816,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             canViewInventory={canViewInventory}
             dashboardSummary={dashboardSummary}
             emptyBins={emptyBins}
+            goodsReceipts={goodsReceipts}
             occupiedBinCount={occupiedBinCount}
             occupiedBinSummaries={occupiedBinSummaries}
             pendingPrintItemsCount={pendingPrintItems.length}
@@ -3354,6 +3840,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             goodsReceiptImportResult={goodsReceiptImportResult}
             goodsReceiptItems={goodsReceiptItems}
             goodsReceipts={goodsReceipts}
+            isGoodsReceiptDetailsOpen={isGoodsReceiptDetailsOpen}
             labels={labels}
             pendingPrintItems={pendingPrintItems}
             printCopies={printCopies}
@@ -3376,11 +3863,14 @@ function handleBinTransferBinScan(scannedValue: string) {
             selectedLabel={selectedLabel}
             selectedPutawayBin={selectedPutawayBin}
             working={working}
+            onCloseGoodsReceiptDetails={() => setIsGoodsReceiptDetailsOpen(false)}
             onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
             onDownloadGoodsReceiptTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onEditGoodsReceipt={(document) => void openGoodsReceiptEditModal(document)}
             onGoodsReceiptImportFileChange={(file) => setGoodsReceiptImportFile(file)}
             onHandleImportGoodsReceipts={() => void handleImportGoodsReceipts()}
             onHandleOpenGoodsReceipt={(document) => void handleOpenGoodsReceipt(document)}
+            onOpenGoodsReceiptDetails={(document) => void openGoodsReceiptDetailsModal(document)}
             onHandleReprintLabel={() => void handleReprintLabel()}
             onOpenGoodsReceiptCreateModal={() => void openGoodsReceiptCreateModal()}
             onOpenLabelPreview={openLabelPreview}
@@ -3567,12 +4057,14 @@ function handleBinTransferBinScan(scannedValue: string) {
               className="modal-overlay"
               role="dialog"
               aria-modal="true"
-              aria-labelledby="goods-receipt-create-title"
+              aria-labelledby="goods-receipt-form-title"
             >
               <div className="modal-card goods-receipt-create-modal">
                 <div className="panel-head">
                   <div>
-                    <h3 id="goods-receipt-create-title">Create goods receipt</h3>
+                    <h3 id="goods-receipt-form-title">
+                      {goodsReceiptFormMode === "edit" ? "Edit goods receipt" : "Create goods receipt"}
+                    </h3>
                     <p className="muted-copy">
                       Use existing plant, warehouse, supplier, and receiving-bin masters. Add material lines directly here instead of only using Excel import.
                     </p>
@@ -3581,18 +4073,24 @@ function handleBinTransferBinScan(scannedValue: string) {
                     <button
                       type="button"
                       className="ghost-button"
-                      onClick={() => closeGoodsReceiptCreateModal()}
-                      disabled={working === "goods-receipt-create"}
+                      onClick={() => closeGoodsReceiptFormModal()}
+                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
                     >
                       Close
                     </button>
                     <button
                       type="button"
                       className="primary-button"
-                      onClick={() => void handleCreateGoodsReceipt()}
-                      disabled={working === "goods-receipt-create"}
+                      onClick={() => void handleSaveGoodsReceipt()}
+                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
                     >
-                      {working === "goods-receipt-create" ? "Creating..." : "Create GR"}
+                      {working === "goods-receipt-create"
+                        ? "Creating..."
+                        : working === "goods-receipt-update"
+                          ? "Saving..."
+                          : goodsReceiptFormMode === "edit"
+                            ? "Save changes"
+                            : "Create GR"}
                     </button>
                   </div>
                 </div>

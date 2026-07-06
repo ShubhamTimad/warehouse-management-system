@@ -6,7 +6,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.error_report import build_import_result
@@ -15,6 +15,7 @@ from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
+from modules.platform.purchase_orders.model import PurchaseOrder
 from modules.platform.purchase_orders.service import PurchaseOrderService
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.storage_type.model import StorageType
@@ -26,6 +27,8 @@ from modules.warehouse.model import (
     Supplier,
     WarehouseDocument,
     WarehouseDocumentItem,
+    WarehouseLabel,
+    WarehouseTask,
 )
 from modules.warehouse.schema import (
     GoodsReceiptCreateRequest,
@@ -110,47 +113,13 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
     )
 
 
-def create_goods_receipt(
+def _replace_goods_receipt_items(
     service: WarehouseOpsService,
+    document: WarehouseDocument,
     payload: GoodsReceiptCreateRequest,
     *,
     actor_user_id: int,
-) -> WarehouseDocumentPublic:
-    document_no = payload.document_no or service._generate_number("GR")
-    existing_document = service._db.scalar(
-        select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
-    )
-    if existing_document is not None:
-        raise ConflictError(f"Goods receipt document {document_no} already exists.")
-
-    plant = service._get_plant_by_code(payload.plant_code)
-    warehouse = service._get_warehouse_by_code(payload.warehouse_code)
-    if warehouse.plant_id != plant.id:
-        raise InvalidWarehouseOperationError(
-            "warehouse_code does not belong to the selected plant_code"
-        )
-
-    supplier = service._get_supplier_by_code(payload.supplier_code)
-    document_date = payload.document_date or payload.posting_date
-
-    document = WarehouseDocument(
-        document_no=document_no,
-        document_type="GOODS_RECEIPT",
-        status="OPEN",
-        plant_id=plant.id,
-        warehouse_id=warehouse.id,
-        source_system="MANUAL",
-        external_reference_no=payload.po_reference_no,
-        posting_date=payload.posting_date,
-        document_date=document_date,
-        supplier_id=supplier.id,
-        requested_by_user_id=actor_user_id,
-        remarks=payload.remarks,
-        meta_json={"source": "goods_receipt_popup"},
-    )
-    service._db.add(document)
-    service._db.flush()
-
+) -> list[tuple[uuid.UUID | None, uuid.UUID, Decimal]]:
     used_line_numbers: set[int] = set()
     purchase_order_receipts: list[tuple[uuid.UUID | None, uuid.UUID, Decimal]] = []
 
@@ -204,7 +173,7 @@ def create_goods_receipt(
         from_bin = None
         if row.from_bin_code is not None:
             from_bin = service._get_bin_by_code(row.from_bin_code)
-            if from_bin.storage_type.storage_location.warehouse_id != warehouse.id:
+            if from_bin.storage_type.storage_location.warehouse_id != document.warehouse_id:
                 raise InvalidWarehouseOperationError(
                     "from_bin_code does not belong to the selected warehouse_code"
                 )
@@ -235,20 +204,20 @@ def create_goods_receipt(
                 storage_unit = StorageUnit(
                     su_no=row.su_no,
                     storage_unit_type="PALLET",
-                    warehouse_id=warehouse.id,
+                    warehouse_id=document.warehouse_id,
                     current_bin_id=from_bin.id if from_bin is not None else None,
                     status="CREATED",
                     is_locked=False,
                 )
                 service._db.add(storage_unit)
                 service._db.flush()
-            elif storage_unit.warehouse_id not in (None, warehouse.id):
+            elif storage_unit.warehouse_id not in (None, document.warehouse_id):
                 raise InvalidWarehouseOperationError(
                     f"su_no {row.su_no} already belongs to another warehouse"
                 )
             else:
                 if storage_unit.warehouse_id is None:
-                    storage_unit.warehouse_id = warehouse.id
+                    storage_unit.warehouse_id = document.warehouse_id
                 if storage_unit.current_bin_id is None and from_bin is not None:
                     storage_unit.current_bin_id = from_bin.id
 
@@ -267,15 +236,70 @@ def create_goods_receipt(
             external_item_ref=str(line_no),
             item_text=row.item_text,
             status="OPEN",
-            meta_json={"source": "goods_receipt_popup"},
+            meta_json={
+                "source": "goods_receipt_popup",
+                "po_item_id": str(row.po_item_id) if row.po_item_id is not None else None,
+            },
         )
         service._db.add(item)
+        service._db.flush()
         service._ensure_putaway_task(
             document=document,
             item=item,
             assigned_to_user_id=actor_user_id,
         )
         purchase_order_receipts.append((row.po_item_id, material.id, row.quantity))
+
+    return purchase_order_receipts
+
+
+def create_goods_receipt(
+    service: WarehouseOpsService,
+    payload: GoodsReceiptCreateRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    document_no = payload.document_no or service._generate_number("GR")
+    existing_document = service._db.scalar(
+        select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no)
+    )
+    if existing_document is not None:
+        raise ConflictError(f"Goods receipt document {document_no} already exists.")
+
+    plant = service._get_plant_by_code(payload.plant_code)
+    warehouse = service._get_warehouse_by_code(payload.warehouse_code)
+    if warehouse.plant_id != plant.id:
+        raise InvalidWarehouseOperationError(
+            "warehouse_code does not belong to the selected plant_code"
+        )
+
+    supplier = service._get_supplier_by_code(payload.supplier_code)
+    document_date = payload.document_date or payload.posting_date
+
+    document = WarehouseDocument(
+        document_no=document_no,
+        document_type="GOODS_RECEIPT",
+        status="OPEN",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        source_system="MANUAL",
+        external_reference_no=payload.po_reference_no,
+        posting_date=payload.posting_date,
+        document_date=document_date,
+        supplier_id=supplier.id,
+        requested_by_user_id=actor_user_id,
+        remarks=payload.remarks,
+        meta_json={"source": "goods_receipt_popup"},
+    )
+    service._db.add(document)
+    service._db.flush()
+
+    purchase_order_receipts = _replace_goods_receipt_items(
+        service,
+        document,
+        payload,
+        actor_user_id=actor_user_id,
+    )
 
     if purchase_order_receipts and payload.po_reference_no:
         PurchaseOrderService(service._db).apply_goods_receipt(
@@ -286,6 +310,128 @@ def create_goods_receipt(
     service._db.commit()
     created = service._get_document(document.id)
     return service._serialize_document(created)
+
+
+def update_goods_receipt(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    payload: GoodsReceiptCreateRequest,
+    *,
+    actor_user_id: int,
+) -> WarehouseDocumentPublic:
+    document = service._get_document_by_types(document_id, ("GOODS_RECEIPT",))
+    if document.status != "OPEN":
+        raise InvalidWarehouseOperationError(
+            f"Goods receipt {document.document_no} can only be edited while status is OPEN."
+        )
+
+    if document.external_reference_no:
+        linked_purchase_order = service._db.scalar(
+            select(PurchaseOrder.id).where(
+                PurchaseOrder.po_number == normalize_code(document.external_reference_no)
+            )
+        )
+        if linked_purchase_order is not None:
+            raise InvalidWarehouseOperationError(
+                "Goods receipts linked to a purchase order cannot be edited after creation. Create a new GR instead."
+            )
+
+    current_item_ids = [item.id for item in document.items]
+    has_labels = service._db.scalar(
+        select(WarehouseLabel.id)
+        .where(
+            (WarehouseLabel.document_id == document.id)
+            | WarehouseLabel.document_item_id.in_(current_item_ids)
+        )
+        .limit(1)
+    )
+    if has_labels is not None:
+        raise InvalidWarehouseOperationError(
+            "Goods receipt details cannot be edited after labels have been generated for this document."
+        )
+
+    tasks = service._db.scalars(
+        select(WarehouseTask)
+        .options(selectinload(WarehouseTask.scans))
+        .where(WarehouseTask.document_id == document.id)
+    ).all()
+    if any(
+        task.task_type != "PUTAWAY"
+        or Decimal(task.confirmed_qty) > Decimal("0")
+        or bool(task.scans)
+        or str(task.status).strip().upper() != "OPEN"
+        for task in tasks
+    ):
+        raise InvalidWarehouseOperationError(
+            "Goods receipt details cannot be edited after putaway activity has started."
+        )
+
+    if any(
+        Decimal(item.processed_quantity) > Decimal("0")
+        or str(item.status).strip().upper() != "OPEN"
+        or (
+            item.open_quantity is not None
+            and Decimal(item.open_quantity) != Decimal(item.quantity)
+        )
+        for item in document.items
+    ):
+        raise InvalidWarehouseOperationError(
+            "Goods receipt details cannot be edited after line progress has started."
+        )
+
+    document_no = payload.document_no or document.document_no
+    existing_document = service._db.scalar(
+        select(WarehouseDocument.id).where(
+            WarehouseDocument.document_no == document_no,
+            WarehouseDocument.id != document.id,
+        )
+    )
+    if existing_document is not None:
+        raise ConflictError(f"Goods receipt document {document_no} already exists.")
+
+    plant = service._get_plant_by_code(payload.plant_code)
+    warehouse = service._get_warehouse_by_code(payload.warehouse_code)
+    if warehouse.plant_id != plant.id:
+        raise InvalidWarehouseOperationError(
+            "warehouse_code does not belong to the selected plant_code"
+        )
+
+    supplier = service._get_supplier_by_code(payload.supplier_code)
+    document_date = payload.document_date or payload.posting_date
+
+    document.document_no = document_no
+    document.plant_id = plant.id
+    document.warehouse_id = warehouse.id
+    document.external_reference_no = payload.po_reference_no
+    document.posting_date = payload.posting_date
+    document.document_date = document_date
+    document.supplier_id = supplier.id
+    document.remarks = payload.remarks
+    document.meta_json = {
+        "source": "goods_receipt_popup",
+        "updated_from": "goods_receipt_popup",
+    }
+
+    for task in tasks:
+        service._db.delete(task)
+    document.items.clear()
+    service._db.flush()
+
+    purchase_order_receipts = _replace_goods_receipt_items(
+        service,
+        document,
+        payload,
+        actor_user_id=actor_user_id,
+    )
+    if purchase_order_receipts and payload.po_reference_no:
+        PurchaseOrderService(service._db).apply_goods_receipt(
+            po_number=payload.po_reference_no,
+            items=purchase_order_receipts,
+        )
+
+    service._db.commit()
+    updated = service._get_document(document.id)
+    return service._serialize_document(updated)
 
 
 def import_goods_receipts(

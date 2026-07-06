@@ -9,10 +9,10 @@ Files:
 
 Coverage:
 
-- All `49` SQLAlchemy tables currently registered on `Base.metadata`
+- All `51` SQLAlchemy tables currently registered on `Base.metadata`
 - Platform / RBAC / authentication
 - Approval workflow
-- Location hierarchy and warehouse master
+- Location hierarchy, warehouse master, and purchase orders
 - Warehouse execution
 - Inventory and physical count
 - Communications / notifications
