@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
@@ -65,6 +66,7 @@ import {
   flattenPermissionCatalog,
   renderAdminError,
 } from "../features/admin/utils";
+import { canAccessAdminTab, isAdminTab } from "@/lib/admin-nav";
 import type {
   AuthPolicyPublic,
   BinResponse,
@@ -87,9 +89,18 @@ import type {
   WarehouseCodeSettingsPublic,
 } from "../types/api";
 
-export function AdminPortalPage() {
+export type AdminPortalPageProps = {
+  embedded?: boolean;
+  forcedTab?: AdminTab;
+};
+
+export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPageProps = {}) {
   const auth = useAuth();
-  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    embedded && forcedTab ? forcedTab : isAdminTab(tabParam) ? tabParam : "overview",
+  );
   const [flash, setFlash] = useState<FlashState>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<string | null>(null);
@@ -173,6 +184,47 @@ export function AdminPortalPage() {
     scanner_reprint_policy: "KEEP_SAME_CODE",
     rfid_reprint_policy: "REPLACE_WITH_NEW_CODE",
   });
+
+  const visibleAdminTabs = useMemo(
+    () =>
+      (["overview", "masters", "materials", "users", "roles", "permissions", "settings"] as AdminTab[]).filter(
+        (tab) => canAccessAdminTab(auth.permissions, auth.user?.is_superuser ?? false, tab),
+      ),
+    [auth.permissions, auth.user?.is_superuser],
+  );
+
+  useEffect(() => {
+    if (embedded && forcedTab && forcedTab !== activeTab) {
+      setActiveTab(forcedTab);
+    }
+  }, [activeTab, embedded, forcedTab]);
+
+  useEffect(() => {
+    if (embedded) {
+      return;
+    }
+
+    if (isAdminTab(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+  }, [activeTab, embedded, tabParam]);
+
+  useEffect(() => {
+    if (embedded || !visibleAdminTabs.length) {
+      return;
+    }
+
+    if (!visibleAdminTabs.includes(activeTab)) {
+      const fallbackTab = visibleAdminTabs[0];
+      setActiveTab(fallbackTab);
+      setSearchParams({ tab: fallbackTab }, { replace: true });
+    }
+  }, [activeTab, embedded, setSearchParams, visibleAdminTabs]);
+
+  function navigateAdminTab(tab: AdminTab) {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  }
 
   const permissionRows = useMemo(
     () => flattenPermissionCatalog(permissionCatalog.modules),
@@ -892,6 +944,10 @@ export function AdminPortalPage() {
   }
 
   if (loading) {
+    if (embedded) {
+      return <p className="text-sm text-muted-foreground">Loading...</p>;
+    }
+
     return (
       <main className="screen-center">
         <div className="loading-panel">
@@ -902,16 +958,8 @@ export function AdminPortalPage() {
     );
   }
 
-  return (
-    <WmsAdminLayout
-      activeTab={activeTab}
-      onNavigate={setActiveTab}
-      userName={auth.user?.full_name ?? "Admin user"}
-      userRole={auth.user?.role ?? "Administrator"}
-      userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
-      onSignOut={() => auth.logout()}
-    >
-      <AdminPage fullWidth viewportFill={activeTab === "masters" || activeTab === "materials"}>
+  const portalContent = (
+    <AdminPage fullWidth viewportFill={activeTab === "masters" || activeTab === "materials"}>
           {activeTab === "overview" ? (
             <OverviewSection
               usersCount={users.length}
@@ -1053,7 +1101,25 @@ export function AdminPortalPage() {
               onSaveWarehouseCodeSettings={() => void handleSaveWarehouseCodeSettings()}
             />
           ) : null}
-      </AdminPage>
+    </AdminPage>
+  );
+
+  if (embedded) {
+    return portalContent;
+  }
+
+  return (
+    <WmsAdminLayout
+      activeTab={activeTab}
+      onNavigate={navigateAdminTab}
+      visibleTabs={visibleAdminTabs}
+      canOpenWorkspace={auth.canOpenWorkspace}
+      userName={auth.user?.full_name ?? "Admin user"}
+      userRole={auth.user?.role ?? "Administrator"}
+      userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
+      onSignOut={() => auth.logout()}
+    >
+      {portalContent}
     </WmsAdminLayout>
   );
 }

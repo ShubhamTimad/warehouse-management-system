@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
   ChevronDown,
@@ -55,6 +56,8 @@ export type WmsAdminLayoutProps = {
   children: ReactNode;
   activeTab: AdminTab;
   onNavigate: (tab: AdminTab) => void;
+  visibleTabs?: AdminTab[];
+  canOpenWorkspace?: boolean;
   userName: string;
   userRole: string;
   userContact: string;
@@ -75,6 +78,8 @@ export function WmsAdminLayout({
   children,
   activeTab,
   onNavigate,
+  visibleTabs,
+  canOpenWorkspace,
   userName,
   userRole,
   userContact,
@@ -82,18 +87,25 @@ export function WmsAdminLayout({
 }: WmsAdminLayoutProps) {
   const initials = useMemo(() => initialsFromName(userName), [userName]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const visibleTabSet = useMemo(() => new Set(visibleTabs ?? NAV_GROUPS.flatMap((group) => group.items.map((item) => item.id))), [visibleTabs]);
 
   const sidebarHeader = <AppBrandMark onDark size="md" />;
 
   const renderNav = () => (
     <nav className="space-y-5 p-3">
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.map((group) => {
+        const items = group.items.filter((item) => visibleTabSet.has(item.id));
+        if (!items.length) {
+          return null;
+        }
+
+        return (
         <div key={group.label} className="space-y-1">
           <p className="px-2 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
             {group.label}
           </p>
           <ul className="flex flex-col gap-0.5">
-            {group.items.map((item) => {
+            {items.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -123,7 +135,8 @@ export function WmsAdminLayout({
             })}
           </ul>
         </div>
-      ))}
+        );
+      })}
     </nav>
   );
 
@@ -209,6 +222,16 @@ export function WmsAdminLayout({
                 <div className="truncate text-xs text-muted-foreground">{userRole}</div>
                 <div className="truncate text-xs text-muted-foreground">{userContact}</div>
               </DropdownMenuLabel>
+              {canOpenWorkspace ? (
+                <>
+                  <DropdownMenuItem asChild className="h-10 cursor-pointer gap-2 rounded-lg">
+                    <Link to="/workspace">
+                      <Warehouse className="size-4" />
+                      Open warehouse workspace
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               <DropdownMenuItem
                 className="h-10 cursor-pointer justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground focus:bg-primary/90 focus:text-primary-foreground"
                 onSelect={(event) => {

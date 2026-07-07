@@ -6,20 +6,8 @@ export function hasAnyPermission(permissions: string[], required: string[]): boo
   return required.some((permission) => permissions.includes(permission));
 }
 
-export function canAccessAdmin(permissions: string[], isSuperuser: boolean): boolean {
-  if (isSuperuser) {
-    return true;
-  }
-
-  return hasAnyPermission(permissions, [
-    "users.view",
-    "roles.view",
-    "permissions.view",
-    "settings.view",
-    "settings.update",
-    "auth_policy.view",
-    "auth_policy.update",
-  ]);
+export function canAccessAdmin(_permissions: string[], isSuperuser: boolean): boolean {
+  return isSuperuser;
 }
 
 export function canAccessWarehouse(permissions: string[], isSuperuser: boolean): boolean {

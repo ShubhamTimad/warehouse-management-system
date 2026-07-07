@@ -3,12 +3,16 @@ import {
   ArrowLeftRight,
   ClipboardList,
   FileText,
+  KeyRound,
   LayoutDashboard,
   Package,
   Printer,
   Repeat,
   ScanLine,
+  Settings,
+  Shield,
   Truck,
+  Users,
   Warehouse,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +39,11 @@ const ICONS: Record<string, LucideIcon> = {
   "physical-documents": ClipboardList,
   "physical-counts": ClipboardList,
   "material-master": Package,
+  "admin-masters": Warehouse,
+  "admin-users": Users,
+  "admin-roles": Shield,
+  "admin-permissions": KeyRound,
+  "admin-settings": Settings,
 };
 
 export function workspaceLucideIcon(pageKey: string): LucideIcon {
@@ -53,10 +62,17 @@ type NavGroup = {
   items: NavItem[];
 };
 
+type AdminNavItem = {
+  key: string;
+  label: string;
+  pageKey: string;
+};
+
 type WorkspaceSidebarNavProps = {
   activePage: string;
   operationItems?: NavItem[];
   groups: NavGroup[];
+  adminNavItems?: AdminNavItem[];
   onNavigate: (pageKey: string) => void;
 };
 
@@ -104,6 +120,7 @@ export function WorkspaceSidebarNav({
   activePage,
   operationItems = [],
   groups,
+  adminNavItems = [],
   onNavigate,
 }: WorkspaceSidebarNavProps) {
   return (
@@ -138,6 +155,23 @@ export function WorkspaceSidebarNav({
           {renderNavItems(group.items, activePage, onNavigate)}
         </div>
       ))}
+
+      {adminNavItems.length > 0 ? (
+        <div className="space-y-1">
+          <p className="px-2 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
+            Administration
+          </p>
+          {renderNavItems(
+            adminNavItems.map((item) => ({
+              key: item.key,
+              label: item.label,
+              pageKey: item.pageKey,
+            })),
+            activePage,
+            onNavigate,
+          )}
+        </div>
+      ) : null}
     </nav>
   );
 }

@@ -26,12 +26,12 @@ export function resolveAppRouteForUser(
     return "/workspace";
   }
 
-  if (canAdmin) {
-    return "/admin";
-  }
-
   if (canWorkspace) {
     return "/workspace";
+  }
+
+  if (canAdmin) {
+    return "/admin";
   }
 
   return "/unauthorized";

@@ -8,6 +8,8 @@ import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, api } from "@/lib/api";
 import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permissions";
+import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
+import { AdminPortalPage } from "@/pages/admin-portal";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
 import { GoodsReceiptListSection, type GoodsReceiptView } from "@/features/goods-receipts/goods-receipt-list-section";
 import {
@@ -94,6 +96,11 @@ const WORKSPACE_PAGE_KEYS = [
   "physical-documents",
   "physical-counts",
   "material-master",
+  "admin-masters",
+  "admin-users",
+  "admin-roles",
+  "admin-permissions",
+  "admin-settings",
 ] as const;
 
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
@@ -250,6 +257,31 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     groupKey: "masters",
     title: "Material Master",
     description: "",
+  },
+  "admin-masters": {
+    groupKey: "masters",
+    title: "Master Setup",
+    description: "Configure plants, warehouses, storage locations, bins, and purchase orders.",
+  },
+  "admin-users": {
+    groupKey: "masters",
+    title: "Users",
+    description: "Create and manage warehouse user accounts and role assignments.",
+  },
+  "admin-roles": {
+    groupKey: "masters",
+    title: "Roles",
+    description: "Define roles and assign permissions for workspace access.",
+  },
+  "admin-permissions": {
+    groupKey: "masters",
+    title: "Permissions",
+    description: "Review the permission catalog and sync module permissions.",
+  },
+  "admin-settings": {
+    groupKey: "masters",
+    title: "Settings",
+    description: "Manage authentication, password policy, session, and warehouse code settings.",
   },
 };
 
@@ -3473,9 +3505,17 @@ function handleBinTransferBinScan(scannedValue: string) {
     ],
   );
 
+  const adminSidebarNavItems = useMemo(
+    () => getVisibleAdminNavItems(auth.permissions, auth.user?.is_superuser ?? false),
+    [auth.permissions, auth.user?.is_superuser],
+  );
   const visiblePageKeys = useMemo<WorkspacePageKey[]>(
-    () => ["overview", ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey))],
-    [menuGroups],
+    () => [
+      "overview",
+      ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey)),
+      ...adminSidebarNavItems.map((item) => item.pageKey as WorkspacePageKey),
+    ],
+    [adminSidebarNavItems, menuGroups],
   );
   const visibleMenuItems = useMemo<WorkspaceMenuItem[]>(
     () => [
@@ -3494,7 +3534,6 @@ function handleBinTransferBinScan(scannedValue: string) {
     () => menuGroups.find((group) => group.key === "masters")?.items ?? [],
     [menuGroups],
   );
-
   const sidebarSections = useMemo<WorkspaceSidebarSection[]>(
     () => {
       const groupMap = new Map(menuGroups.map((group) => [group.key, group]));
@@ -3535,6 +3574,7 @@ function handleBinTransferBinScan(scannedValue: string) {
   const pageParam = searchParams.get("page");
   const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
   const activePage = visiblePageKeys.includes(requestedPage) ? requestedPage : "overview";
+  const embeddedAdminTab = adminTabForWorkspacePage(activePage);
   const activePageMeta = WORKSPACE_PAGE_META[activePage];
   const activeTab = activePageMeta.groupKey;
   const activeModule = activeTab === "overview" ? null : availableModules.find((module) => module.key === activeTab) ?? null;
@@ -3724,17 +3764,17 @@ function handleBinTransferBinScan(scannedValue: string) {
           activePage={activePage}
           operationItems={sidebarOperationItems}
           groups={sidebarSections}
+          adminNavItems={adminSidebarNavItems}
           onNavigate={(pageKey) => openWorkspacePage(pageKey as WorkspacePageKey)}
         />
       }
       userName={workspaceUserName}
       userRole={workspaceUserRole}
       userContact={workspacePlantName}
-      canOpenAdmin={auth.canOpenAdmin}
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
-        {activeTab !== "masters" ? (
+        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) ? (
           <ListPageHeader
             title={activePageMeta.title}
             description={activePageMeta.description || undefined}
@@ -4006,6 +4046,10 @@ function handleBinTransferBinScan(scannedValue: string) {
             onVerifyItem={() => void handleVerifyItem()}
             onVerifyRemarksChange={setVerifyRemarks}
           />
+        ) : null}
+
+        {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
+          <AdminPortalPage embedded forcedTab={embeddedAdminTab} />
         ) : null}
 
         {activePage === "material-master" ? (

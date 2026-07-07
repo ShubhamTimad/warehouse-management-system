@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { ChevronDown, LogOut, Menu, Settings } from "lucide-react";
+import { ChevronDown, LogOut, Menu } from "lucide-react";
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -10,7 +9,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -23,7 +21,6 @@ export type WmsAppShellLayoutProps = {
   userName: string;
   userRole: string;
   userContact?: string;
-  canOpenAdmin?: boolean;
   onSignOut?: () => void;
   className?: string;
 };
@@ -45,7 +42,6 @@ export function WmsAppShellLayout({
   userName,
   userRole,
   userContact,
-  canOpenAdmin,
   onSignOut,
   className,
 }: WmsAppShellLayoutProps) {
@@ -136,17 +132,6 @@ export function WmsAppShellLayout({
                 <div className="truncate text-xs text-muted-foreground">{userRole}</div>
                 {userContact ? <div className="truncate text-xs text-muted-foreground">{userContact}</div> : null}
               </DropdownMenuLabel>
-              {canOpenAdmin ? (
-                <>
-                  <DropdownMenuItem asChild className="h-10 cursor-pointer gap-2 rounded-lg">
-                    <Link to="/admin">
-                      <Settings className="size-4" />
-                      Open admin panel
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
               <DropdownMenuItem
                 className="h-10 cursor-pointer justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground focus:bg-primary/90 focus:text-primary-foreground"
                 onSelect={(event) => {
