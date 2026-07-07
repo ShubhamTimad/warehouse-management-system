@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   EmptyBinPublic,
-  ImportResult,
   PendingLabelItemPublic,
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
@@ -12,7 +11,7 @@ import { formatDate, parseQuantityValue, StatusBadge } from "./workspace-shared"
 import type { FlashState, LabelPrintTarget } from "./workspace-types";
 
 interface WorkspaceInboundSectionProps {
-  activePage: "goods-receipts" | "label-print" | "reprint" | "putaway";
+  activePage: "label-print" | "reprint" | "putaway";
   activePutawayTask: WarehouseTaskPublic | null;
   availablePutawayBins: EmptyBinPublic[];
   canConfirmTasks: boolean;
@@ -21,12 +20,8 @@ interface WorkspaceInboundSectionProps {
   canScanTasks: boolean;
   canViewLabels: boolean;
   canViewTasks: boolean;
-  goodsReceiptImportFile: File | null;
-  goodsReceiptImportInputKey: number;
-  goodsReceiptImportResult: ImportResult | null;
   goodsReceiptItems: WarehouseDocumentItemPublic[];
   goodsReceipts: WarehouseDocumentPublic[];
-  isGoodsReceiptDetailsOpen: boolean;
   labels: WarehouseLabelPublic[];
   pendingPrintItems: PendingLabelItemPublic[];
   printCopies: number;
@@ -49,16 +44,9 @@ interface WorkspaceInboundSectionProps {
   selectedLabel: WarehouseLabelPublic | null;
   selectedPutawayBin: EmptyBinPublic | null;
   working: string | null;
-  onCloseGoodsReceiptDetails: () => void;
-  onDownloadGoodsReceiptTemplate: () => void;
   onConfirmPutawayTask: () => void;
-  onEditGoodsReceipt: (document: WarehouseDocumentPublic) => void;
-  onGoodsReceiptImportFileChange: (file: File | null) => void;
-  onHandleImportGoodsReceipts: () => void;
   onHandleOpenGoodsReceipt: (document: WarehouseDocumentPublic) => void;
   onHandleReprintLabel: () => void;
-  onOpenGoodsReceiptDetails: (document: WarehouseDocumentPublic) => void;
-  onOpenGoodsReceiptCreateModal: () => void;
   onOpenLabelPreview: () => void;
   onOpenLabelPrintPage: () => void;
   onOpenPutawayTaskPage: (task: WarehouseTaskPublic) => void;
@@ -272,12 +260,8 @@ export function WorkspaceInboundSection({
   canScanTasks,
   canViewLabels,
   canViewTasks,
-  goodsReceiptImportFile,
-  goodsReceiptImportInputKey,
-  goodsReceiptImportResult,
   goodsReceiptItems,
   goodsReceipts,
-  isGoodsReceiptDetailsOpen,
   labels,
   pendingPrintItems,
   printCopies,
@@ -300,16 +284,9 @@ export function WorkspaceInboundSection({
   selectedLabel,
   selectedPutawayBin,
   working,
-  onCloseGoodsReceiptDetails,
   onConfirmPutawayTask,
-  onDownloadGoodsReceiptTemplate,
-  onEditGoodsReceipt,
-  onGoodsReceiptImportFileChange,
-  onHandleImportGoodsReceipts,
   onHandleOpenGoodsReceipt,
   onHandleReprintLabel,
-  onOpenGoodsReceiptDetails,
-  onOpenGoodsReceiptCreateModal,
   onOpenLabelPreview,
   onOpenLabelPrintPage,
   onOpenPutawayTaskPage,
@@ -346,10 +323,8 @@ export function WorkspaceInboundSection({
   const [selectedPutawayDocumentKey, setSelectedPutawayDocumentKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activePage === "goods-receipts" || activePage === "label-print") {
-      setIsGoodsReceiptFilterOpen(false);
-    }
     if (activePage === "label-print") {
+      setIsGoodsReceiptFilterOpen(false);
       setLabelPrintStage("list");
     }
     if (activePage === "reprint") {
@@ -852,583 +827,6 @@ export function WorkspaceInboundSection({
 
   return (
     <div className="desktop-stack">
-      {canViewLabels && activePage === "goods-receipts" ? (
-        <>
-          <article className="desktop-panel gr-list-panel">
-            <div className="gr-page-head">
-              <div>
-                <h3>Goods Receipt List</h3>
-                {/* <p className="muted-copy">GR No wise list with filters, movement summary, and warehouse follow-up.</p> */}
-              </div>
-              <div className="panel-actions gr-page-head__actions">
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={onOpenGoodsReceiptCreateModal}
-                  disabled={!canPrintLabels || working === "goods-receipt-form-options" || working === "goods-receipt-create"}
-                >
-                  {working === "goods-receipt-form-options" ? "Loading..." : "Create GR"}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={onDownloadGoodsReceiptTemplate}
-                  disabled={working === "goods-receipt-template"}
-                >
-                  {working === "goods-receipt-template" ? "Preparing..." : "Download Template"}
-                </button>
-                <label className="file-picker">
-                  <span>{goodsReceiptImportFile?.name ?? "Choose GR Excel file"}</span>
-                  <input
-                    key={goodsReceiptImportInputKey}
-                    type="file"
-                    accept=".xlsx"
-                    onChange={(event) => onGoodsReceiptImportFileChange(event.target.files?.[0] ?? null)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={onHandleImportGoodsReceipts}
-                  disabled={!canPrintLabels || !goodsReceiptImportFile || working === "goods-receipt-import"}
-                >
-                  {working === "goods-receipt-import" ? "Importing..." : "Import GR Excel"}
-                </button>
-              </div>
-            </div>
-
-            {/* <div className="inline-note workspace-import-note">
-              Plant, warehouse, supplier, and bin masters should already exist. Use `Create GR` for manual entry, or
-              use the Excel import for bulk receipt rows. If a material code is new, fill material name and base UOM
-              so the material can be created during GR creation.
-            </div> */}
-
-            <section className="gr-kpi-row" aria-label="Goods receipt summary">
-              <article className="gr-kpi-card gr-kpi-card--blue">
-                <span className="gr-kpi-card__icon">GR</span>
-                <div>
-                  <span className="gr-kpi-card__label">Total GRs</span>
-                  <strong>{goodsReceiptSummary.total}</strong>
-                  <small>All loaded goods receipt documents.</small>
-                </div>
-              </article>
-              <article className="gr-kpi-card gr-kpi-card--amber">
-                <span className="gr-kpi-card__icon">LB</span>
-                <div>
-                  <span className="gr-kpi-card__label">Pending Labels</span>
-                  <strong>{goodsReceiptSummary.pendingLabels}</strong>
-                  <small>Receipt lines still waiting for label print.</small>
-                </div>
-              </article>
-              <article className="gr-kpi-card gr-kpi-card--green">
-                <span className="gr-kpi-card__icon">OK</span>
-                <div>
-                  <span className="gr-kpi-card__label">Completed</span>
-                  <strong>{goodsReceiptSummary.completed}</strong>
-                  <small>GR documents already completed.</small>
-                </div>
-              </article>
-            </section>
-
-            <section
-              className={`gr-filter-shell${isGoodsReceiptFilterOpen ? "" : " gr-filter-shell--collapsed"}`}
-            >
-              <div className="panel-head gr-filter-shell__head">
-                <div>
-                  <h3>Filters</h3>
-                  <p className="muted-copy">Filter by GR number, plant, supplier, warehouse, movement, and status.</p>
-                </div>
-                <div className="gr-filter-shell__meta">
-                  <span className="table-caption">
-                    {goodsReceiptActiveFilterBadges.length > 0
-                      ? `${goodsReceiptActiveFilterBadges.length} active filters`
-                      : "No active filters"}
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary-button secondary-button--compact gr-filter-shell__toggle"
-                    onClick={() => setIsGoodsReceiptFilterOpen((current) => !current)}
-                    aria-expanded={isGoodsReceiptFilterOpen}
-                  >
-                    {isGoodsReceiptFilterOpen ? "Collapse Filters" : "Expand Filters"}
-                  </button>
-                </div>
-              </div>
-
-              {isGoodsReceiptFilterOpen ? (
-                <>
-                  <div className="gr-filter-grid">
-                    <label>
-                      <span>Search</span>
-                      <input
-                        value={goodsReceiptFilters.search}
-                        onChange={(event) => updateGoodsReceiptFilter("search", event.target.value)}
-                        placeholder="Search GR No / PO No / Supplier / Material"
-                      />
-                    </label>
-                    <label>
-                      <span>GR No</span>
-                      <select
-                        value={goodsReceiptFilters.grNo}
-                        onChange={(event) => updateGoodsReceiptFilter("grNo", event.target.value)}
-                      >
-                        <option value="">Select GR No</option>
-                        {grNumberOptions.map((documentNo) => (
-                          <option key={documentNo} value={documentNo}>
-                            {documentNo}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Posting Date</span>
-                      <input
-                        type="date"
-                        value={goodsReceiptFilters.postingDate}
-                        onChange={(event) => updateGoodsReceiptFilter("postingDate", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Plant</span>
-                      <select
-                        value={goodsReceiptFilters.plant}
-                        onChange={(event) => updateGoodsReceiptFilter("plant", event.target.value)}
-                      >
-                        <option value="">Select Plant</option>
-                        {plantOptions.map((plant) => (
-                          <option key={plant.code} value={plant.code}>
-                            {plant.code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Warehouse</span>
-                      <select
-                        value={goodsReceiptFilters.warehouse}
-                        onChange={(event) => updateGoodsReceiptFilter("warehouse", event.target.value)}
-                      >
-                        <option value="">Select Warehouse</option>
-                        {warehouseOptions.map((warehouse) => (
-                          <option key={warehouse.code} value={warehouse.code}>
-                            {warehouse.code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Supplier</span>
-                      <select
-                        value={goodsReceiptFilters.supplier}
-                        onChange={(event) => updateGoodsReceiptFilter("supplier", event.target.value)}
-                      >
-                        <option value="">Select Supplier</option>
-                        {supplierOptions.map((supplier) => (
-                          <option key={supplier.code} value={supplier.code}>
-                            {supplier.code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Movement Code</span>
-                      <select
-                        value={goodsReceiptFilters.movementCode}
-                        onChange={(event) => updateGoodsReceiptFilter("movementCode", event.target.value)}
-                      >
-                        <option value="">Select Movement Code</option>
-                        {movementCodeOptions.map((movementCode) => (
-                          <option key={movementCode} value={movementCode}>
-                            {movementCode}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Status</span>
-                      <select
-                        value={goodsReceiptFilters.status}
-                        onChange={(event) => updateGoodsReceiptFilter("status", event.target.value)}
-                      >
-                        <option value="">Select Status</option>
-                        {statusOptions.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="gr-filter-actions">
-                    <button type="button" className="primary-button" onClick={applyGoodsReceiptFilters}>
-                      Apply
-                    </button>
-                    <button type="button" className="secondary-button" onClick={resetGoodsReceiptFilters}>
-                      Reset
-                    </button>
-                    <button type="button" className="secondary-button" onClick={exportGoodsReceipts}>
-                      Export
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="gr-filter-summary">
-                  {goodsReceiptActiveFilterBadges.length > 0 &&
-                    goodsReceiptActiveFilterBadges.map((badge) => (
-                      <span key={badge} className="gr-filter-summary__chip">
-                        {badge}
-                      </span>
-                    ))}
-                </div>
-              )}
-            </section>
-
-            {goodsReceiptImportResult ? (
-              <div className="import-result-card">
-                <div className="import-result-grid">
-                  <div>
-                    <span>Total rows</span>
-                    <strong>{goodsReceiptImportResult.summary.total_rows}</strong>
-                  </div>
-                  <div>
-                    <span>Imported</span>
-                    <strong>{goodsReceiptImportResult.summary.success_count}</strong>
-                  </div>
-                  <div>
-                    <span>Failed</span>
-                    <strong>{goodsReceiptImportResult.summary.failed_count}</strong>
-                  </div>
-                </div>
-
-                {goodsReceiptImportResult.errors.length > 0 ? (
-                  <div className="import-error-list">
-                    {goodsReceiptImportResult.errors.slice(0, 8).map((error, index) => (
-                      <div key={`${error.row}-${index}`} className="import-error-row">
-                        <strong>Row {error.row}</strong>
-                        <span>{error.message}</span>
-                      </div>
-                    ))}
-                    {goodsReceiptImportResult.errors.length > 8 ? (
-                      <p className="muted-copy">
-                        Showing first 8 validation errors out of {goodsReceiptImportResult.errors.length}.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            <section className="gr-table-shell">
-              <div className="panel-head">
-                <div>
-                  <h3>GR List</h3>
-                  <p className="muted-copy">Compact goods receipt document list for receipt review.</p>
-                </div>
-                <span className="table-caption">
-                  Showing {goodsReceiptShowingFrom} to {goodsReceiptShowingTo} of {filteredGoodsReceipts.length} entries
-                </span>
-              </div>
-
-              <div className="data-table compact-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>GR Number</th>
-                      <th>GR Date</th>
-                      <th>Supplier</th>
-                      <th>PO No</th>
-                      <th>Total Items</th>
-                      <th>Total Qty</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedGoodsReceipts.length > 0 ? (
-                      pagedGoodsReceipts.map((document) => (
-                        <tr
-                          key={document.id}
-                          className={selectedGoodsReceipt?.id === document.id ? "selected-row" : ""}
-                          onClick={() => onOpenGoodsReceiptDetails(document)}
-                        >
-                          <td>
-                            <strong>{document.document_no}</strong>
-                            <div>{document.warehouse_code ?? document.plant_code ?? "Warehouse not mapped"}</div>
-                          </td>
-                          <td>{formatDate(document.posting_date)}</td>
-                          <td>{document.supplier_name || document.supplier_code || "-"}</td>
-                          <td>{document.external_reference_no ?? "-"}</td>
-                          <td>{document.item_count}</td>
-                          <td>{formatQuantityDisplay(document.total_quantity, document.quantity_uom)}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="primary-button primary-button--compact"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onOpenGoodsReceiptDetails(document);
-                              }}
-                            >
-                              View Lines
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={8}>No goods receipt documents match the selected filters.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="gr-table-footer">
-                <label className="gr-table-footer__size">
-                  <span>Show</span>
-                  <select
-                    value={goodsReceiptPageSize}
-                    onChange={(event) => {
-                      setGoodsReceiptPageSize(Number(event.target.value));
-                      setGoodsReceiptPage(1);
-                    }}
-                  >
-                    {[10, 20, 50].map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </select>
-                  <span>entries</span>
-                </label>
-
-                <div className="gr-pagination">
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setGoodsReceiptPage((current) => Math.max(1, current - 1))}
-                    disabled={currentGoodsReceiptPage <= 1}
-                  >
-                    Previous
-                  </button>
-                  <span className="gr-pagination__current">
-                    {currentGoodsReceiptPage} / {goodsReceiptTotalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setGoodsReceiptPage((current) => Math.min(goodsReceiptTotalPages, current + 1))}
-                    disabled={currentGoodsReceiptPage >= goodsReceiptTotalPages}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            </section>
-          </article>
-
-        </>
-      ) : null}
-
-      {canViewLabels && activePage === "goods-receipts" && isGoodsReceiptDetailsOpen && selectedGoodsReceipt ? (
-        <div
-          className="modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="goods-receipt-details-title"
-        >
-          <div className="modal-card goods-receipt-details-modal">
-            <div className="panel-head">
-              <div>
-                <h3 id="goods-receipt-details-title">Goods receipt details</h3>
-                <p className="muted-copy">Review the GR header and line items in one popup before editing.</p>
-              </div>
-              <div className="action-row modal-actions">
-                {canPrintLabels ? (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => onEditGoodsReceipt(selectedGoodsReceipt)}
-                    disabled={working === "goods-receipt-form-options" || working === "goods-receipt-update"}
-                  >
-                    Edit GR
-                  </button>
-                ) : null}
-                <button type="button" className="ghost-button" onClick={onCloseGoodsReceiptDetails}>
-                  Close
-                </button>
-              </div>
-            </div>
-
-            <div className="detail-stack goods-receipt-details-body">
-              <div className="label-flow-card">
-                <div className="label-flow-selected-grid goods-receipt-details-grid">
-                  <div>
-                    <span>GR No</span>
-                    <strong>{selectedGoodsReceipt.document_no}</strong>
-                  </div>
-                  <div>
-                    <span>Status</span>
-                    <StatusBadge status={selectedGoodsReceipt.status} />
-                  </div>
-                  <div>
-                    <span>Posting Date</span>
-                    <strong>{formatDate(selectedGoodsReceipt.posting_date)}</strong>
-                  </div>
-                  <div>
-                    <span>Document Date</span>
-                    <strong>{formatDate(selectedGoodsReceipt.document_date)}</strong>
-                  </div>
-                  <div>
-                    <span>Plant</span>
-                    <strong>{selectedGoodsReceipt.plant_code ?? "-"}</strong>
-                  </div>
-                  <div>
-                    <span>Warehouse</span>
-                    <strong>{selectedGoodsReceipt.warehouse_code ?? "-"}</strong>
-                  </div>
-                  <div>
-                    <span>Supplier</span>
-                    <strong>{selectedGoodsReceipt.supplier_name || selectedGoodsReceipt.supplier_code || "-"}</strong>
-                  </div>
-                  <div>
-                    <span>PO No</span>
-                    <strong>{selectedGoodsReceipt.external_reference_no ?? "-"}</strong>
-                  </div>
-                  <div>
-                    <span>Total Items</span>
-                    <strong>{selectedGoodsReceipt.item_count}</strong>
-                  </div>
-                  <div>
-                    <span>Total Qty</span>
-                    <strong>{formatQuantityDisplay(selectedGoodsReceipt.total_quantity, selectedGoodsReceipt.quantity_uom)}</strong>
-                  </div>
-                </div>
-
-                {selectedGoodsReceipt.remarks ? (
-                  <div className="inline-note">{selectedGoodsReceipt.remarks}</div>
-                ) : null}
-              </div>
-
-              <div className="label-flow-card">
-                <div className="panel-head panel-head--compact">
-                  <div>
-                    <h3>GR Line Items</h3>
-                    <p className="muted-copy">Select a line to inspect its detailed values.</p>
-                  </div>
-                  <span className="table-caption">{goodsReceiptItems.length} loaded line(s)</span>
-                </div>
-
-                <div className="data-table compact-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Line</th>
-                        <th>Material</th>
-                        <th>Batch / SU</th>
-                        <th>Receiving Bin</th>
-                        <th>Quantity</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {goodsReceiptItems.length > 0 ? (
-                        goodsReceiptItems.map((item) => (
-                          <tr
-                            key={item.id}
-                            className={selectedGoodsReceiptItem?.id === item.id ? "selected-row" : ""}
-                            onClick={() => onSelectGoodsReceiptItem(item)}
-                          >
-                            <td>{item.line_no}</td>
-                            <td>
-                              <strong>{item.material_code}</strong>
-                              <div>{item.material_name}</div>
-                            </td>
-                            <td>{item.batch_code ?? item.su_no ?? "-"}</td>
-                            <td>{item.from_bin_code ?? "-"}</td>
-                            <td>{formatItemQuantity(item)}</td>
-                            <td><StatusBadge status={item.status} /></td>
-                            <td>
-                              <button
-                                type="button"
-                                className="secondary-button secondary-button--compact"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  onSelectGoodsReceiptItem(item);
-                                }}
-                              >
-                                Select
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={7}>No GR line items are available for this document.</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {selectedGoodsReceiptItem ? (
-                <div className="label-flow-card">
-                  <div className="panel-head panel-head--compact">
-                    <div>
-                      <h3>Selected Line</h3>
-                      <p className="muted-copy">Detailed values for the currently selected GR line.</p>
-                    </div>
-                    <span className={managementTypeClassName(selectedGoodsReceiptItem)}>
-                      {managementTypeLabel(selectedGoodsReceiptItem)}
-                    </span>
-                  </div>
-
-                  <div className="label-flow-selected-grid">
-                    <div>
-                      <span>Material Code</span>
-                      <strong>{selectedGoodsReceiptItem.material_code}</strong>
-                    </div>
-                    <div>
-                      <span>Material Name</span>
-                      <strong>{selectedGoodsReceiptItem.material_name}</strong>
-                    </div>
-                    <div>
-                      <span>Movement Code</span>
-                      <strong>{selectedGoodsReceiptItem.movement_code ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Quantity</span>
-                      <strong>{formatItemQuantity(selectedGoodsReceiptItem)}</strong>
-                    </div>
-                    <div>
-                      <span>Batch Code</span>
-                      <strong>{selectedGoodsReceiptItem.batch_code ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Storage Unit</span>
-                      <strong>{selectedGoodsReceiptItem.su_no ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Receiving Bin</span>
-                      <strong>{selectedGoodsReceiptItem.from_bin_code ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Item Text</span>
-                      <strong>{selectedGoodsReceiptItem.item_text ?? "-"}</strong>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {canViewLabels && activePage === "label-print" ? (
         labelPrintStage === "list" ? (

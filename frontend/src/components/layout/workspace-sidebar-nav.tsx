@@ -18,7 +18,7 @@ export type WorkspaceNavPageKey = string;
 
 const ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
-  "goods-receipts": Package,
+  "goods-receipts": ClipboardList,
   "label-print": Printer,
   reprint: Repeat,
   putaway: Warehouse,

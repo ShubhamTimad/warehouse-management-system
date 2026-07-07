@@ -9,6 +9,13 @@ import { useAuth } from "@/context/auth-context";
 import { ApiError, api } from "@/lib/api";
 import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permissions";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import { GoodsReceiptListSection, type GoodsReceiptView } from "@/features/goods-receipts/goods-receipt-list-section";
+import {
+  createGoodsReceiptFormState,
+  createGoodsReceiptLine,
+  type GoodsReceiptFormState,
+  type GoodsReceiptLineDraft,
+} from "@/features/goods-receipts/goods-receipt-types";
 import { EMPTY_MATERIAL_FORM, type MaterialFormState } from "@/features/admin/types";
 import {
   createMaterial,
@@ -86,7 +93,6 @@ type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
 type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical" | "masters";
 type FlashState = { type: "success" | "error"; text: string } | null;
 type MenuGroupKey = "overview" | Exclude<WorkspaceTab, "overview">;
-type GoodsReceiptFormMode = "create" | "edit";
 
 interface WorkspaceMenuItem {
   key: WorkspacePageKey;
@@ -116,37 +122,6 @@ interface WorkspacePageMeta {
   groupKey: MenuGroupKey;
   title: string;
   description: string;
-}
-
-interface GoodsReceiptLineDraft {
-  rowKey: string;
-  po_item_id: string;
-  material_code: string;
-  material_name: string;
-  material_description: string;
-  base_uom: string;
-  material_group: string;
-  is_batch_managed: boolean;
-  is_serial_managed: boolean;
-  batch_code: string;
-  su_no: string;
-  from_bin_code: string;
-  quantity: string;
-  uom: string;
-  movement_code: string;
-  item_text: string;
-}
-
-interface GoodsReceiptFormState {
-  document_no: string;
-  posting_date: string;
-  document_date: string;
-  plant_code: string;
-  warehouse_code: string;
-  supplier_code: string;
-  po_reference_no: string;
-  remarks: string;
-  items: GoodsReceiptLineDraft[];
 }
 
 interface OccupiedBinSummary {
@@ -185,9 +160,9 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     description: "Use the collapsible sidebar to open each warehouse page directly based on role permissions.",
   },
   "goods-receipts": {
-    groupKey: "inbound",
-    title: "Goods Received List",
-    description: "Review movement type 101 GR documents before label print and PutAway.",
+    groupKey: "masters",
+    title: "Goods Receipt List",
+    description: "",
   },
   "label-print": {
     groupKey: "inbound",
@@ -564,42 +539,6 @@ function todayInputValue(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function createGoodsReceiptLine(rowKey: string): GoodsReceiptLineDraft {
-  return {
-    rowKey,
-    po_item_id: "",
-    material_code: "",
-    material_name: "",
-    material_description: "",
-    base_uom: "",
-    material_group: "",
-    is_batch_managed: false,
-    is_serial_managed: false,
-    batch_code: "",
-    su_no: "",
-    from_bin_code: "",
-    quantity: "",
-    uom: "EA",
-    movement_code: "WMSD-101",
-    item_text: "",
-  };
-}
-
-function createGoodsReceiptFormState(): GoodsReceiptFormState {
-  const today = todayInputValue();
-  return {
-    document_no: "",
-    posting_date: today,
-    document_date: today,
-    plant_code: "",
-    warehouse_code: "",
-    supplier_code: "",
-    po_reference_no: "",
-    remarks: "",
-    items: [createGoodsReceiptLine(`line-${Date.now()}`)],
-  };
-}
-
 export function WarehouseWorkspacePage() {
   const auth = useAuth();
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -620,9 +559,9 @@ export function WarehouseWorkspacePage() {
   const [goodsReceiptImportFile, setGoodsReceiptImportFile] = useState<File | null>(null);
   const [goodsReceiptImportResult, setGoodsReceiptImportResult] = useState<ImportResult | null>(null);
   const [goodsReceiptImportInputKey, setGoodsReceiptImportInputKey] = useState(0);
-  const [isGoodsReceiptCreateOpen, setIsGoodsReceiptCreateOpen] = useState(false);
-  const [isGoodsReceiptDetailsOpen, setIsGoodsReceiptDetailsOpen] = useState(false);
-  const [goodsReceiptFormMode, setGoodsReceiptFormMode] = useState<GoodsReceiptFormMode>("create");
+  const [goodsReceiptFormMode, setGoodsReceiptFormMode] = useState<"create" | "edit" | null>(null);
+  const [goodsReceiptView, setGoodsReceiptView] = useState<GoodsReceiptView>("list");
+  const [goodsReceiptDetailLoading, setGoodsReceiptDetailLoading] = useState(false);
   const [editingGoodsReceiptId, setEditingGoodsReceiptId] = useState<string | null>(null);
   const [goodsReceiptFormOptions, setGoodsReceiptFormOptions] = useState<GoodsReceiptFormOptionsPublic | null>(null);
   const [goodsReceiptForm, setGoodsReceiptForm] = useState<GoodsReceiptFormState>(() => createGoodsReceiptFormState());
@@ -1321,6 +1260,12 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     }
   }
 
+  function handleCloseGoodsReceipt() {
+    setSelectedGoodsReceipt(null);
+    setGoodsReceiptItems([]);
+    setSelectedGoodsReceiptItem(null);
+  }
+
   function handleCloseMaterial() {
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
@@ -1414,30 +1359,26 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
           },
         ],
       });
-      setIsGoodsReceiptCreateOpen(true);
+      setGoodsReceiptFormMode("create");
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load the GR creation form."),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
   }
 
-  function closeGoodsReceiptFormModal() {
-    setIsGoodsReceiptCreateOpen(false);
-    setGoodsReceiptFormMode("create");
+  function closeGoodsReceiptForm() {
+    setGoodsReceiptFormMode(null);
     setEditingGoodsReceiptId(null);
     setGoodsReceiptForm(createGoodsReceiptFormState());
   }
 
-  async function openGoodsReceiptDetailsModal(document: WarehouseDocumentPublic) {
-    const items = await handleOpenGoodsReceipt(document);
-    if (!items) {
-      return;
-    }
-    setIsGoodsReceiptDetailsOpen(true);
+  async function openGoodsReceiptDetail(document: WarehouseDocumentPublic) {
+    await handleOpenGoodsReceipt(document);
   }
 
   async function openGoodsReceiptEditModal(document: WarehouseDocumentPublic) {
@@ -1457,13 +1398,13 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       setGoodsReceiptFormMode("edit");
       setEditingGoodsReceiptId(document.id);
       setGoodsReceiptForm(buildGoodsReceiptFormStateFromDocument(document, items, options));
-      setIsGoodsReceiptDetailsOpen(false);
-      setIsGoodsReceiptCreateOpen(true);
+      setGoodsReceiptFormMode("edit");
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load the goods receipt edit form."),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1764,15 +1705,17 @@ function CameraQrModal({
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
+            const normalizedUom =
+              matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT"
+                ? "UNIT"
+                : matchedMaterial.base_uom;
             nextItem.material_name = matchedMaterial.material_name;
             nextItem.material_description = matchedMaterial.material_description ?? "";
             nextItem.base_uom = matchedMaterial.base_uom;
             nextItem.material_group = matchedMaterial.material_group ?? "";
             nextItem.is_batch_managed = matchedMaterial.is_batch_managed;
             nextItem.is_serial_managed = matchedMaterial.is_serial_managed;
-            if (!nextItem.uom) {
-              nextItem.uom = matchedMaterial.base_uom;
-            }
+            nextItem.uom = normalizedUom;
           }
         }
 
@@ -1902,10 +1845,7 @@ function CameraQrModal({
           ? `${saved.document_no} updated successfully.`
           : `${saved.document_no} created successfully.`,
       });
-      closeGoodsReceiptFormModal();
-      if (isEditing) {
-        setIsGoodsReceiptDetailsOpen(true);
-      }
+      closeGoodsReceiptForm();
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1914,6 +1854,7 @@ function CameraQrModal({
           isEditing ? "Unable to update the goods receipt." : "Unable to create the goods receipt.",
         ),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -2818,6 +2759,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
   async function handleOpenGoodsReceipt(document: WarehouseDocumentPublic) {
     setWorking(`goods-receipt-${document.id}`);
+    setGoodsReceiptDetailLoading(true);
     setFlash(null);
 
     try {
@@ -2836,6 +2778,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       });
       return null;
     } finally {
+      setGoodsReceiptDetailLoading(false);
       setWorking(null);
     }
   }
@@ -3268,18 +3211,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "inbound",
         label: "Inbound Process",
-        hint: "GR list, label print, reprint, and PutAway",
+        hint: "Label print, reprint, and PutAway",
         visible: canViewLabels || canViewTasks,
-        badge: goodsReceipts.length,
+        badge: pendingPrintItems.length + putawayTasks.length,
         items: [
-          {
-            key: "goods-receipts",
-            label: "Goods Received List",
-            hint: "Goods received entries",
-            pageKey: "goods-receipts",
-            visible: canViewLabels,
-            badge: goodsReceipts.length,
-          },
           {
             key: "label-print",
             label: "Label Print",
@@ -3429,10 +3364,18 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "masters",
         label: "Operations",
-        hint: "Material master and daily warehouse operations",
-        visible: canViewMaterials,
-        badge: materials.length,
+        hint: "Goods receipt list, material master, and daily warehouse operations",
+        visible: canViewMaterials || canViewLabels,
+        badge: materials.length + goodsReceipts.length,
         items: [
+          {
+            key: "goods-receipts",
+            label: "Goods Receipt List",
+            hint: "Goods received documents",
+            pageKey: "goods-receipts",
+            visible: canViewLabels,
+            badge: goodsReceipts.length,
+          },
           {
             key: "material-master",
             label: "Material Master",
@@ -3598,8 +3541,20 @@ function handleBinTransferBinScan(scannedValue: string) {
         return selectedMaterial.material_name;
       }
     }
+    if (activePage === "goods-receipts") {
+      if (goodsReceiptView === "create") {
+        return "Create Goods Receipt";
+      }
+      if (goodsReceiptView === "edit") {
+        return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt";
+      }
+      if (goodsReceiptView === "detail" && selectedGoodsReceipt) {
+        return selectedGoodsReceipt.document_no;
+      }
+      return "Goods Receipt List";
+    }
     return activePageMeta.title;
-  }, [activePage, activePageMeta.title, materialMasterView, selectedMaterial]);
+  }, [activePage, activePageMeta.title, goodsReceiptForm.document_no, goodsReceiptView, materialMasterView, selectedGoodsReceipt, selectedMaterial]);
   const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
   const showSidebarMenuIcons = isDesktopSidebarCollapsed;
 
@@ -3699,7 +3654,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       setMaterialMasterView("list");
       handleCloseMaterial();
     }
-    setIsGoodsReceiptDetailsOpen(false);
+    if (pageKey !== "goods-receipts") {
+      handleCloseGoodsReceipt();
+      closeGoodsReceiptForm();
+    }
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
     }
@@ -3769,9 +3727,47 @@ function handleBinTransferBinScan(scannedValue: string) {
           />
         ) : null}
 
+        {activePage === "goods-receipts" ? (
+          <GoodsReceiptListSection
+            embedded
+            working={working}
+            goodsReceipts={goodsReceipts}
+            goodsReceiptItems={goodsReceiptItems}
+            selectedGoodsReceipt={selectedGoodsReceipt}
+            detailLoading={goodsReceiptDetailLoading}
+            formMode={goodsReceiptFormMode}
+            form={goodsReceiptForm}
+            formLoadingOptions={working === "goods-receipt-form-options"}
+            plants={goodsReceiptPlants}
+            warehouses={goodsReceiptWarehouses}
+            suppliers={goodsReceiptSuppliers}
+            materials={goodsReceiptMaterials}
+            bins={goodsReceiptBins}
+            getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
+            importFile={goodsReceiptImportFile}
+            importInputKey={goodsReceiptImportInputKey}
+            importResult={goodsReceiptImportResult}
+            canCreate={canPrintLabels}
+            onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
+            onCloseDocument={handleCloseGoodsReceipt}
+            onStartEdit={(document) => openGoodsReceiptEditModal(document)}
+            onStartCreate={() => openGoodsReceiptCreateModal()}
+            onCloseForm={closeGoodsReceiptForm}
+            onSaveForm={() => handleSaveGoodsReceipt()}
+            onUpdateForm={updateGoodsReceiptForm}
+            onUpdateLine={updateGoodsReceiptLine}
+            onAddLine={addGoodsReceiptLine}
+            onRemoveLine={removeGoodsReceiptLine}
+            onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
+            onImport={() => void handleImportGoodsReceipts()}
+            onViewChange={setGoodsReceiptView}
+          />
+        ) : null}
+
         {activeTab === "inbound" ? (
           <WorkspaceInboundSection
-            activePage={activePage as "goods-receipts" | "label-print" | "reprint" | "putaway"}
+            activePage={activePage as "label-print" | "reprint" | "putaway"}
             activePutawayTask={activePutawayTask}
             availablePutawayBins={availablePutawayBins}
             canConfirmTasks={canConfirmTasks}
@@ -3780,12 +3776,8 @@ function handleBinTransferBinScan(scannedValue: string) {
             canScanTasks={canScanTasks}
             canViewLabels={canViewLabels}
             canViewTasks={canViewTasks}
-            goodsReceiptImportFile={goodsReceiptImportFile}
-            goodsReceiptImportInputKey={goodsReceiptImportInputKey}
-            goodsReceiptImportResult={goodsReceiptImportResult}
             goodsReceiptItems={goodsReceiptItems}
             goodsReceipts={goodsReceipts}
-            isGoodsReceiptDetailsOpen={isGoodsReceiptDetailsOpen}
             labels={labels}
             pendingPrintItems={pendingPrintItems}
             printCopies={printCopies}
@@ -3808,16 +3800,9 @@ function handleBinTransferBinScan(scannedValue: string) {
             selectedLabel={selectedLabel}
             selectedPutawayBin={selectedPutawayBin}
             working={working}
-            onCloseGoodsReceiptDetails={() => setIsGoodsReceiptDetailsOpen(false)}
             onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
-            onDownloadGoodsReceiptTemplate={() => void handleDownloadGoodsReceiptTemplate()}
-            onEditGoodsReceipt={(document) => void openGoodsReceiptEditModal(document)}
-            onGoodsReceiptImportFileChange={(file) => setGoodsReceiptImportFile(file)}
-            onHandleImportGoodsReceipts={() => void handleImportGoodsReceipts()}
             onHandleOpenGoodsReceipt={(document) => void handleOpenGoodsReceipt(document)}
-            onOpenGoodsReceiptDetails={(document) => void openGoodsReceiptDetailsModal(document)}
             onHandleReprintLabel={() => void handleReprintLabel()}
-            onOpenGoodsReceiptCreateModal={() => void openGoodsReceiptCreateModal()}
             onOpenLabelPreview={openLabelPreview}
             onOpenLabelPrintPage={() => openWorkspacePage("label-print")}
             onOpenPutawayTaskPage={openPutawayTaskPage}
@@ -3996,7 +3981,7 @@ function handleBinTransferBinScan(scannedValue: string) {
           />
         ) : null}
 
-        {activeTab === "masters" ? (
+        {activePage === "material-master" ? (
           <MaterialMasterSection
             embedded
             working={working}
@@ -4017,345 +4002,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             onViewChange={setMaterialMasterView}
           />
         ) : null}
-
-          {isGoodsReceiptCreateOpen ? (
-            <div
-              className="modal-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="goods-receipt-form-title"
-            >
-              <div className="modal-card goods-receipt-create-modal">
-                <div className="panel-head">
-                  <div>
-                    <h3 id="goods-receipt-form-title">
-                      {goodsReceiptFormMode === "edit" ? "Edit goods receipt" : "Create goods receipt"}
-                    </h3>
-                    <p className="muted-copy">
-                      Use existing plant, warehouse, supplier, and receiving-bin masters. Add material lines directly here instead of only using Excel import.
-                    </p>
-                  </div>
-                  <div className="action-row modal-actions">
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={() => closeGoodsReceiptFormModal()}
-                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
-                    >
-                      Close
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void handleSaveGoodsReceipt()}
-                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
-                    >
-                      {working === "goods-receipt-create"
-                        ? "Creating..."
-                        : working === "goods-receipt-update"
-                          ? "Saving..."
-                          : goodsReceiptFormMode === "edit"
-                            ? "Save changes"
-                            : "Create GR"}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="goods-receipt-create-body">
-                  <div className="inline-note">
-                    Material code can be an existing material or a new one. Reference no. is optional and manual. If
-                    the code is new, fill material name and base UOM in that line.
-                  </div>
-
-                  <div className="form-grid goods-receipt-create-grid">
-                    <label>
-                      <span>GR number</span>
-                      <input
-                        value={goodsReceiptForm.document_no}
-                        onChange={(event) => updateGoodsReceiptForm("document_no", event.target.value.toUpperCase())}
-                        placeholder="Leave blank for auto number"
-                      />
-                    </label>
-                    <label>
-                      <span>Posting date</span>
-                      <input
-                        type="date"
-                        value={goodsReceiptForm.posting_date}
-                        onChange={(event) => updateGoodsReceiptForm("posting_date", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Document date</span>
-                      <input
-                        type="date"
-                        value={goodsReceiptForm.document_date}
-                        onChange={(event) => updateGoodsReceiptForm("document_date", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Plant</span>
-                      <select
-                        value={goodsReceiptForm.plant_code}
-                        onChange={(event) => updateGoodsReceiptForm("plant_code", event.target.value)}
-                      >
-                        <option value="">Select plant</option>
-                        {goodsReceiptPlants.map((plant) => (
-                          <option key={plant.id} value={plant.code}>
-                            {plant.code} - {plant.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Warehouse</span>
-                      <select
-                        value={goodsReceiptForm.warehouse_code}
-                        onChange={(event) => updateGoodsReceiptForm("warehouse_code", event.target.value)}
-                      >
-                        <option value="">Select warehouse</option>
-                        {goodsReceiptWarehouses.map((warehouse) => (
-                          <option key={warehouse.id} value={warehouse.warehouse_code}>
-                            {warehouse.warehouse_code} - {warehouse.warehouse_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Supplier</span>
-                      <select
-                        value={goodsReceiptForm.supplier_code}
-                        onChange={(event) => updateGoodsReceiptForm("supplier_code", event.target.value)}
-                      >
-                        <option value="">Select supplier</option>
-                        {goodsReceiptSuppliers.map((supplier) => (
-                          <option key={supplier.id} value={supplier.supplier_code}>
-                            {supplier.supplier_code} - {supplier.supplier_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>PO No. (optional)</span>
-                      <input
-                        value={goodsReceiptForm.po_reference_no}
-                        onChange={(event) => updateGoodsReceiptForm("po_reference_no", event.target.value)}
-                        placeholder="Enter PO no. if available"
-                      />
-                    </label>
-                    <label className="full-span">
-                      <span>Remarks</span>
-                      <textarea
-                        rows={2}
-                        value={goodsReceiptForm.remarks}
-                        onChange={(event) => updateGoodsReceiptForm("remarks", event.target.value)}
-                        placeholder="Optional GR remarks"
-                      />
-                    </label>
-                  </div>
-
-                  <datalist id="gr-material-codes">
-                    {goodsReceiptMaterials.map((material) => (
-                      <option key={material.id} value={material.material_code}>
-                        {material.material_name}
-                      </option>
-                    ))}
-                  </datalist>
-                  <datalist id="gr-bin-codes">
-                    {goodsReceiptBins.map((bin) => (
-                      <option key={bin.id} value={bin.bin_code}>
-                        {bin.bin_name}
-                      </option>
-                    ))}
-                  </datalist>
-
-                  <div className="panel-head panel-head--nested">
-                    <div>
-                      <h4>GR line items</h4>
-                      <p className="muted-copy">Add material rows that belong to this goods receipt document.</p>
-                    </div>
-                    <button type="button" className="secondary-button" onClick={() => addGoodsReceiptLine()}>
-                      Add line
-                    </button>
-                  </div>
-
-                  <div className="goods-receipt-line-stack">
-                    {goodsReceiptForm.items.map((item, index) => {
-                      const matchedMaterial = goodsReceiptMaterialMap.get(item.material_code);
-
-                      return (
-                        <section key={item.rowKey} className="goods-receipt-line-card">
-                          <div className="panel-head panel-head--nested">
-                            <div>
-                              <h4>Line {index + 1}</h4>
-                              <p className="muted-copy">
-                                {matchedMaterial
-                                  ? `Existing material: ${matchedMaterial.material_name}`
-                                  : "Enter a new or existing material code."}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              className="ghost-button"
-                              onClick={() => removeGoodsReceiptLine(item.rowKey)}
-                              disabled={goodsReceiptForm.items.length === 1}
-                            >
-                              Remove
-                            </button>
-                          </div>
-
-                          <div className="form-grid goods-receipt-line-grid">
-                            <label>
-                              <span>Material code</span>
-                              <input
-                                list="gr-material-codes"
-                                value={item.material_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_code", event.target.value)
-                                }
-                                placeholder="WMSD-MAT-001"
-                              />
-                            </label>
-                            <label>
-                              <span>Material name</span>
-                              <input
-                                value={item.material_name}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_name", event.target.value)
-                                }
-                                placeholder="Required only for new material"
-                              />
-                            </label>
-                            <label>
-                              <span>Quantity</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.001"
-                                value={item.quantity}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "quantity", event.target.value)
-                                }
-                                placeholder="0"
-                              />
-                            </label>
-                            <label>
-                              <span>UOM</span>
-                              <input
-                                value={item.uom}
-                                onChange={(event) => updateGoodsReceiptLine(item.rowKey, "uom", event.target.value)}
-                                placeholder="EA"
-                              />
-                            </label>
-                            <label>
-                              <span>Base UOM</span>
-                              <input
-                                value={item.base_uom}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "base_uom", event.target.value)
-                                }
-                                placeholder="EA"
-                              />
-                            </label>
-                            <label>
-                              <span>Material group</span>
-                              <input
-                                value={item.material_group}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_group", event.target.value)
-                                }
-                                placeholder="RAW"
-                              />
-                            </label>
-                            <label>
-                              <span>Batch code</span>
-                              <input
-                                value={item.batch_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "batch_code", event.target.value)
-                                }
-                                placeholder="Optional or required for batch-managed"
-                              />
-                            </label>
-                            <label>
-                              <span>Storage unit</span>
-                              <input
-                                value={item.su_no}
-                                onChange={(event) => updateGoodsReceiptLine(item.rowKey, "su_no", event.target.value)}
-                                placeholder="SU / pallet number"
-                              />
-                            </label>
-                            <label>
-                              <span>Receiving bin</span>
-                              <input
-                                list="gr-bin-codes"
-                                value={item.from_bin_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "from_bin_code", event.target.value)
-                                }
-                                placeholder="Receiving / staging bin"
-                              />
-                            </label>
-                            <label>
-                              <span>Movement code</span>
-                              <input
-                                value={item.movement_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "movement_code", event.target.value)
-                                }
-                                placeholder="WMSD-101"
-                              />
-                            </label>
-                            <label className="goods-receipt-line-toggle">
-                              <input
-                                type="checkbox"
-                                checked={item.is_batch_managed}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "is_batch_managed", event.target.checked)
-                                }
-                              />
-                              <span>Batch managed</span>
-                            </label>
-                            <label className="goods-receipt-line-toggle">
-                              <input
-                                type="checkbox"
-                                checked={item.is_serial_managed}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "is_serial_managed", event.target.checked)
-                                }
-                              />
-                              <span>Serial managed</span>
-                            </label>
-                            <label className="full-span">
-                              <span>Material description</span>
-                              <textarea
-                                rows={2}
-                                value={item.material_description}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_description", event.target.value)
-                                }
-                                placeholder="Optional material description"
-                              />
-                            </label>
-                            <label className="full-span">
-                              <span>Item text</span>
-                              <textarea
-                                rows={2}
-                                value={item.item_text}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "item_text", event.target.value)
-                                }
-                                placeholder="Optional line text"
-                              />
-                            </label>
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
 
           {isLabelPreviewOpen && printTarget ? (
             <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="label-preview-title">

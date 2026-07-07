@@ -27,14 +27,24 @@ export function MasterFieldSelect({
   options,
   placeholder = "Select option",
   disabled = false,
+  showLabelOnly = false,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   options: MasterSelectOption[];
   placeholder?: string;
   disabled?: boolean;
+  showLabelOnly?: boolean;
 }) {
   const selected = options.find((option) => option.value === value);
+
+  const triggerLabel = selected
+    ? showLabelOnly
+      ? selected.label
+      : selected.value
+        ? `${selected.value} · ${selected.label}`
+        : selected.label
+    : placeholder;
 
   return (
     <DropdownMenu>
@@ -49,13 +59,7 @@ export function MasterFieldSelect({
             !selected && "text-muted-foreground",
           )}
         >
-          <span className="truncate">
-            {selected
-              ? selected.value
-                ? `${selected.value} · ${selected.label}`
-                : selected.label
-              : placeholder}
-          </span>
+          <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -71,8 +75,17 @@ export function MasterFieldSelect({
               className="cursor-pointer rounded-md py-2 pl-2 pr-8"
             >
               <div className="min-w-0">
-                <span className="font-medium text-foreground">{option.value || "—"}</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">{option.label}</span>
+                {showLabelOnly ? (
+                  <>
+                    <span className="font-medium text-foreground">{option.label}</span>
+                    <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{option.value}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium text-foreground">{option.value || "—"}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{option.label}</span>
+                  </>
+                )}
               </div>
             </DropdownMenuRadioItem>
           ))}
