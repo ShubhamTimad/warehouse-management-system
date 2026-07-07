@@ -5,6 +5,7 @@ import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
 import { useAuth } from "@/context/auth-context";
 import {
   createBin,
+  createMaterial,
   createPlant,
   createPurchaseOrder,
   createStorageLocation,
@@ -12,6 +13,9 @@ import {
   createWarehouse,
   loadAdminMasterData,
   loadAdminPortalData,
+  loadAllInventoryQuants,
+  loadMaterialInventoryQuants,
+  loadMaterials,
   loadPermissionCatalog,
   loadAdminRoles,
   loadAdminUsers,
@@ -19,6 +23,7 @@ import {
   resendWelcome,
   saveAuthPolicy,
   saveFinancialYear,
+  updateMaterial,
   savePasswordPolicy,
   saveRole,
   saveSessionIdle,
@@ -27,6 +32,7 @@ import {
   syncPermissionCatalog,
 } from "../features/admin/api/admin-portal-api";
 import { MasterSetupSection } from "../features/admin/sections/master-setup-section";
+import { MaterialMasterSection } from "../features/admin/sections/material-master-section";
 import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
 import { RolesSection } from "../features/admin/sections/roles-section";
@@ -35,6 +41,7 @@ import { UsersSection } from "../features/admin/sections/users-section";
 import {
   createPurchaseOrderFormState,
   EMPTY_BIN_FORM,
+  EMPTY_MATERIAL_FORM,
   EMPTY_PLANT_FORM,
   EMPTY_ROLE_FORM,
   EMPTY_STORAGE_LOCATION_FORM,
@@ -44,6 +51,7 @@ import {
   type AdminTab,
   type BinFormState,
   type FlashState,
+  type MaterialFormState,
   type PlantFormState,
   type PurchaseOrderFormState,
   type RoleFormState,
@@ -60,6 +68,8 @@ import type {
   AuthPolicyPublic,
   BinResponse,
   FinancialYearSettingsPublic,
+  InventoryQuantPublic,
+  MaterialPublic,
   OrgUnitPublic,
   PasswordPolicyPublic,
   PermissionCatalogPublic,
@@ -103,6 +113,11 @@ export function AdminPortalPage() {
     suppliers: [],
     materials: [],
   });
+  const [materials, setMaterials] = useState<MaterialPublic[]>([]);
+  const [inventoryQuants, setInventoryQuants] = useState<InventoryQuantPublic[]>([]);
+  const [selectedMaterial, setSelectedMaterial] = useState<MaterialPublic | null>(null);
+  const [selectedMaterialQuants, setSelectedMaterialQuants] = useState<InventoryQuantPublic[]>([]);
+  const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
 
   const [plantForm, setPlantForm] = useState<PlantFormState>(EMPTY_PLANT_FORM);
   const [warehouseForm, setWarehouseForm] = useState<WarehouseFormState>(EMPTY_WAREHOUSE_FORM);
@@ -111,6 +126,7 @@ export function AdminPortalPage() {
   const [storageTypeForm, setStorageTypeForm] = useState<StorageTypeFormState>(EMPTY_STORAGE_TYPE_FORM);
   const [binForm, setBinForm] = useState<BinFormState>(EMPTY_BIN_FORM);
   const [purchaseOrderForm, setPurchaseOrderForm] = useState<PurchaseOrderFormState>(createPurchaseOrderFormState());
+  const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
 
   const [passwordPolicy, setPasswordPolicy] = useState<PasswordPolicyPublic>({
     min_length: 8,
@@ -156,6 +172,15 @@ export function AdminPortalPage() {
     () => flattenPermissionCatalog(permissionCatalog.modules),
     [permissionCatalog.modules],
   );
+
+  const inventoryByMaterialCode = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const quant of inventoryQuants) {
+      const current = totals.get(quant.material_code) ?? 0;
+      totals.set(quant.material_code, current + Number(quant.available_qty));
+    }
+    return totals;
+  }, [inventoryQuants]);
 
   const sortedPlants = useMemo(
     () => [...plants].sort((left, right) => left.code.localeCompare(right.code)),
@@ -266,6 +291,28 @@ export function AdminPortalPage() {
     setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
   }
 
+  async function refreshMaterialsData() {
+    const [nextMaterials, nextInventoryQuants] = await Promise.all([
+      loadMaterials(),
+      loadAllInventoryQuants(),
+    ]);
+    setMaterials(nextMaterials);
+    setInventoryQuants(nextInventoryQuants);
+    setPurchaseOrderFormOptions((current) => ({
+      ...current,
+      materials: nextMaterials.map((material) => ({
+        id: material.id,
+        material_code: material.material_code,
+        material_name: material.material_name,
+        material_description: material.material_description,
+        base_uom: material.base_uom,
+        material_group: material.material_group,
+        is_batch_managed: material.is_batch_managed,
+        is_serial_managed: material.is_serial_managed,
+      })),
+    }));
+  }
+
   async function loadAdminData() {
     setLoading(true);
     setFlash(null);
@@ -282,6 +329,14 @@ export function AdminPortalPage() {
       setBins(data.bins);
       setPurchaseOrders(data.purchaseOrders);
       setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
+      try {
+        await refreshMaterialsData();
+      } catch (caught) {
+        setFlash({
+          type: "error",
+          text: renderAdminError(caught, "Admin loaded, but materials could not be fetched."),
+        });
+      }
       setPasswordPolicy(data.passwordPolicy);
       setAuthPolicy(data.authPolicy);
       setSessionIdle(data.sessionIdle);
@@ -488,6 +543,112 @@ export function AdminPortalPage() {
     } finally {
       setWorking(null);
     }
+  }
+
+  async function handleCreateMaterial() {
+    if (!materialForm.material_code.trim() || !materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Material number, description, and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("create-material");
+    setFlash(null);
+
+    try {
+      await createMaterial(materialForm);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material created." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to create the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleUpdateMaterial() {
+    if (!selectedMaterial) {
+      return;
+    }
+
+    if (!materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Description and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("update-material");
+    setFlash(null);
+
+    try {
+      const updated = await updateMaterial(selectedMaterial.material_code, materialForm);
+      setSelectedMaterial(updated);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material updated." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to update the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleOpenMaterial(material: MaterialPublic) {
+    setSelectedMaterial(material);
+    setMaterialDetailLoading(true);
+    setSelectedMaterialQuants([]);
+
+    try {
+      const quants = await loadMaterialInventoryQuants(material.material_code);
+      setSelectedMaterialQuants(quants);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to load material inventory."),
+      });
+    } finally {
+      setMaterialDetailLoading(false);
+    }
+  }
+
+  function handleCloseMaterial() {
+    setSelectedMaterial(null);
+    setSelectedMaterialQuants([]);
+  }
+
+  function handleExportMaterials() {
+    const rows = [
+      ["Material Number", "Material Description", "Base Unit of Measure", "Inventory"],
+      ...materials.map((material) => [
+        material.material_code,
+        material.material_name,
+        material.base_uom,
+        String(inventoryByMaterialCode.get(material.material_code) ?? 0),
+      ]),
+    ];
+    const csv = rows
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "materials.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   function pickUser(user: UserPublic) {
@@ -736,7 +897,7 @@ export function AdminPortalPage() {
       userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
       onSignOut={() => auth.logout()}
     >
-      <AdminPage fullWidth viewportFill={activeTab === "masters"}>
+      <AdminPage fullWidth viewportFill={activeTab === "masters" || activeTab === "materials"}>
           {activeTab === "overview" ? (
             <OverviewSection
               usersCount={users.length}
@@ -797,6 +958,25 @@ export function AdminPortalPage() {
               onCreateBin={() => void handleCreateBin()}
               onCreatePurchaseOrder={() => void handleCreatePurchaseOrder()}
               onResetPurchaseOrderForm={() => setPurchaseOrderForm(createPurchaseOrderFormState())}
+            />
+          ) : null}
+
+          {activeTab === "materials" ? (
+            <MaterialMasterSection
+              working={working}
+              materials={materials}
+              inventoryByMaterialCode={inventoryByMaterialCode}
+              materialForm={materialForm}
+              emptyMaterialForm={EMPTY_MATERIAL_FORM}
+              selectedMaterial={selectedMaterial}
+              selectedMaterialQuants={selectedMaterialQuants}
+              detailLoading={materialDetailLoading}
+              setMaterialForm={setMaterialForm}
+              onOpenMaterial={(material) => void handleOpenMaterial(material)}
+              onCloseMaterial={handleCloseMaterial}
+              onCreateMaterial={() => void handleCreateMaterial()}
+              onUpdateMaterial={() => void handleUpdateMaterial()}
+              onExportMaterials={handleExportMaterials}
             />
           ) : null}
 

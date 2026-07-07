@@ -521,6 +521,15 @@ export interface MaterialPublic {
   is_serial_managed: boolean;
 }
 
+export interface MaterialUpdateRequest {
+  material_name: string;
+  material_description?: string | null;
+  base_uom: string;
+  material_group?: string | null;
+  is_batch_managed?: boolean;
+  is_serial_managed?: boolean;
+}
+
 export interface MaterialCreateRequest {
   material_code: string;
   material_name: string;

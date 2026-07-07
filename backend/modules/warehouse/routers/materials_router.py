@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 from core.permissions import require_permission
 from modules.errors import ConflictError
 from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
-from modules.warehouse.schema import MaterialCreateRequest, MaterialPublic
+from modules.warehouse.schema import MaterialCreateRequest, MaterialPublic, MaterialUpdateRequest
 from modules.warehouse.service import WarehouseOpsService
 
 router = APIRouter(tags=["materials"])
@@ -43,5 +43,18 @@ def create_material_list(
 ) -> list[MaterialPublic]:
     try:
         return svc.create_materials(payload)
+    except (ConflictError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.patch("/materials/{material_code}", response_model=MaterialPublic)
+def update_material(
+    material_code: str,
+    payload: MaterialUpdateRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.create"))],
+) -> MaterialPublic:
+    try:
+        return svc.update_material(material_code, payload)
     except (ConflictError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc

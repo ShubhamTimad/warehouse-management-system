@@ -112,6 +112,8 @@ DEMO_USERS: tuple[DemoUserSpec, ...] = (
 FULL_WAREHOUSE_PERMISSION_CODES: tuple[str, ...] = (
     "warehouse_ops.inventory.view",
     "warehouse_ops.inventory.export",
+    "warehouse_ops.materials.view",
+    "warehouse_ops.materials.create",
     "warehouse_ops.storage_units.view",
     "warehouse_ops.labels.view",
     "warehouse_ops.labels.print",
@@ -128,6 +130,8 @@ ROLE_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     "WMS Warehouse Supervisor": FULL_WAREHOUSE_PERMISSION_CODES,
     "WMS Warehouse Operator": (
         "warehouse_ops.inventory.view",
+        "warehouse_ops.materials.view",
+        "warehouse_ops.materials.create",
         "warehouse_ops.storage_units.view",
         "warehouse_ops.labels.view",
         "warehouse_ops.labels.print",
@@ -140,6 +144,7 @@ ROLE_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     ),
     "WMS Warehouse Viewer": (
         "warehouse_ops.inventory.view",
+        "warehouse_ops.materials.view",
         "warehouse_ops.labels.view",
         "warehouse_ops.tasks.view",
         "warehouse_ops.physical_inventory.view",

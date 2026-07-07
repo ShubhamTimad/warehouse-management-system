@@ -27,6 +27,7 @@ from modules.warehouse.model import (
 )
 from modules.warehouse.schema import (
     MaterialCreateRequest,
+    MaterialUpdateRequest,
     PhysicalInventoryDocumentCreateRequest,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
@@ -211,6 +212,35 @@ def test_create_material_rejects_duplicate_code(db: Session) -> None:
                 base_uom="ea",
             )
         )
+
+
+def test_update_material_updates_existing_material(db: Session) -> None:
+    _material(db, code="MAT-EDIT-01")
+    svc = WarehouseOpsService(db)
+
+    updated = svc.update_material(
+        "mat-edit-01",
+        MaterialUpdateRequest(
+            material_name="Updated Material Name",
+            material_description="Updated description",
+            base_uom="unit",
+            material_group="fg",
+            is_batch_managed=False,
+            is_serial_managed=True,
+        ),
+    )
+
+    assert updated.material_code == "MAT-EDIT-01"
+    assert updated.material_name == "Updated Material Name"
+    assert updated.material_description == "Updated description"
+    assert updated.base_uom == "UNIT"
+    assert updated.material_group == "FG"
+    assert updated.is_batch_managed is False
+    assert updated.is_serial_managed is True
+
+    stored = db.scalar(select(Material).where(Material.material_code == "MAT-EDIT-01"))
+    assert stored is not None
+    assert stored.material_name == "Updated Material Name"
 
 
 def test_create_materials_creates_multiple_materials(db: Session) -> None:

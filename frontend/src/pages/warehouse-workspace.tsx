@@ -8,6 +8,14 @@ import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, api } from "@/lib/api";
 import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permissions";
+import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import { EMPTY_MATERIAL_FORM, type MaterialFormState } from "@/features/admin/types";
+import {
+  createMaterial,
+  loadMaterialInventoryQuants,
+  loadMaterials,
+  updateMaterial,
+} from "@/features/materials/material-api";
 import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
 import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
@@ -24,6 +32,7 @@ import type {
   GoodsReceiptFormOptionsPublic,
   ImportResult,
   InventoryQuantPublic,
+  MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
   WarehouseTaskScanResponse,
@@ -70,10 +79,11 @@ const WORKSPACE_PAGE_KEYS = [
   "supplier-return",
   "physical-documents",
   "physical-counts",
+  "material-master",
 ] as const;
 
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
-type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical";
+type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical" | "masters";
 type FlashState = { type: "success" | "error"; text: string } | null;
 type MenuGroupKey = "overview" | Exclude<WorkspaceTab, "overview">;
 type GoodsReceiptFormMode = "create" | "edit";
@@ -253,6 +263,11 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     groupKey: "physical",
     title: "Count and Verify",
     description: "Count stock, review variances, and verify inventory count items from the desktop drawer.",
+  },
+  "material-master": {
+    groupKey: "masters",
+    title: "Material Master",
+    description: "",
   },
 };
 
@@ -649,6 +664,12 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
   const [inventoryQuants, setInventoryQuants] = useState<InventoryQuantPublic[]>([]);
   const [emptyBins, setEmptyBins] = useState<EmptyBinPublic[]>([]);
+  const [materials, setMaterials] = useState<MaterialPublic[]>([]);
+  const [selectedMaterial, setSelectedMaterial] = useState<MaterialPublic | null>(null);
+  const [selectedMaterialQuants, setSelectedMaterialQuants] = useState<InventoryQuantPublic[]>([]);
+  const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
+  const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
+  const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
   const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
 
   const [physicalDocs, setPhysicalDocs] = useState<PhysicalInventoryDocumentPublic[]>([]);
@@ -692,6 +713,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const canScanTasks = hasPermission(permissions, "warehouse_ops.tasks.scan");
   const canConfirmTasks = hasPermission(permissions, "warehouse_ops.tasks.confirm");
   const canViewInventory = hasPermission(permissions, "warehouse_ops.inventory.view");
+  const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
+  const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
   const canViewPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.view");
   const canCountPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.count");
   const canVerifyPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
@@ -1052,6 +1075,15 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     return warehouses.size;
   }, [emptyBins, inventoryQuants]);
 
+  const inventoryByMaterialCode = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const quant of inventoryQuants) {
+      const current = totals.get(quant.material_code) ?? 0;
+      totals.set(quant.material_code, current + Number(quant.available_qty));
+    }
+    return totals;
+  }, [inventoryQuants]);
+
   const overviewMetrics = useMemo(
     () => [
       { label: "GR items pending print", value: pendingPrintItems.length },
@@ -1160,6 +1192,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         loadInventoryData(),
         loadPhysicalData(),
         loadTransferData(),
+        loadMaterialsData(),
       ]);
 
       const failed = results.find((result) => result.status === "rejected");
@@ -1177,6 +1210,142 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   async function loadDashboardData() {
     const summary = await api.get<WorkspaceDashboardSummary>("/dashboard/summary", { auth: true });
     setDashboardSummary(summary);
+  }
+
+  async function loadMaterialsData() {
+    if (!canViewMaterials) {
+      return;
+    }
+
+    const nextMaterials = await loadMaterials();
+    setMaterials(nextMaterials);
+  }
+
+  async function refreshMaterialsData() {
+    await loadMaterialsData();
+    await loadInventoryData();
+  }
+
+  async function handleCreateMaterial() {
+    if (!canCreateMaterials) {
+      setFlash({
+        type: "error",
+        text: "You do not have permission to create materials.",
+      });
+      return;
+    }
+
+    if (!materialForm.material_code.trim() || !materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Material number, description, and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("create-material");
+    setFlash(null);
+
+    try {
+      await createMaterial(materialForm);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material created." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to create the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleUpdateMaterial() {
+    if (!canCreateMaterials) {
+      setFlash({
+        type: "error",
+        text: "You do not have permission to update materials.",
+      });
+      return;
+    }
+
+    if (!selectedMaterial) {
+      return;
+    }
+
+    if (!materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Description and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("update-material");
+    setFlash(null);
+
+    try {
+      const updated = await updateMaterial(selectedMaterial.material_code, materialForm);
+      setSelectedMaterial(updated);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material updated." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to update the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleOpenMaterial(material: MaterialPublic) {
+    setSelectedMaterial(material);
+    setMaterialDetailLoading(true);
+    setSelectedMaterialQuants([]);
+
+    try {
+      const quants = await loadMaterialInventoryQuants(material.material_code);
+      setSelectedMaterialQuants(quants);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to load material inventory."),
+      });
+    } finally {
+      setMaterialDetailLoading(false);
+    }
+  }
+
+  function handleCloseMaterial() {
+    setSelectedMaterial(null);
+    setSelectedMaterialQuants([]);
+  }
+
+  function handleExportMaterials() {
+    const rows = [
+      ["Material Number", "Material Description", "Base Unit of Measure", "Inventory"],
+      ...materials.map((material) => [
+        material.material_code,
+        material.material_name,
+        material.base_uom,
+        String(inventoryByMaterialCode.get(material.material_code) ?? 0),
+      ]),
+    ];
+    const csv = rows
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "materials.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   async function loadLabelData() {
@@ -3258,6 +3427,23 @@ function handleBinTransferBinScan(scannedValue: string) {
         ],
       },
       {
+        key: "masters",
+        label: "Operations",
+        hint: "Material master and daily warehouse operations",
+        visible: canViewMaterials,
+        badge: materials.length,
+        items: [
+          {
+            key: "material-master",
+            label: "Material Master",
+            hint: "Material number, description, and inventory",
+            pageKey: "material-master",
+            visible: canViewMaterials,
+            badge: materials.length,
+          },
+        ],
+      },
+      {
         key: "physical",
         label: "Inventory Count",
         hint: "Count and verify stock differences",
@@ -3290,10 +3476,12 @@ function handleBinTransferBinScan(scannedValue: string) {
     },
     [
       canConfirmTasks,
+      canCreateMaterials,
       canPrintLabels,
       canReprintLabels,
       canViewInventory,
       canViewLabels,
+      canViewMaterials,
       canViewPhysical,
       canViewTasks,
       canVerifyPhysical,
@@ -3303,6 +3491,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       issueExecutionTasks.length,
       inventoryQuants.length,
       labels.length,
+      materials.length,
       pendingPrintItems.length,
       physicalDocs.length,
       physicalItems.length,
@@ -3332,6 +3521,11 @@ function handleBinTransferBinScan(scannedValue: string) {
     ],
     [menuGroups],
   );
+  const sidebarOperationItems = useMemo<WorkspaceMenuItem[]>(
+    () => menuGroups.find((group) => group.key === "masters")?.items ?? [],
+    [menuGroups],
+  );
+
   const sidebarSections = useMemo<WorkspaceSidebarSection[]>(
     () => {
       const groupMap = new Map(menuGroups.map((group) => [group.key, group]));
@@ -3389,6 +3583,23 @@ function handleBinTransferBinScan(scannedValue: string) {
       goodsReceipts[0]?.warehouse_code,
     ) ?? "WMSD-WH1";
   const stockMaterialCount = new Set(inventoryQuants.map((quant) => quant.material_code)).size;
+  const workspacePageTitle = useMemo(() => {
+    if (activePage === "overview") {
+      return "Dashboard";
+    }
+    if (activePage === "material-master") {
+      if (materialMasterView === "create") {
+        return "Create Material";
+      }
+      if (materialMasterView === "edit" && selectedMaterial) {
+        return `Edit ${selectedMaterial.material_code}`;
+      }
+      if (materialMasterView === "detail" && selectedMaterial) {
+        return selectedMaterial.material_name;
+      }
+    }
+    return activePageMeta.title;
+  }, [activePage, activePageMeta.title, materialMasterView, selectedMaterial]);
   const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
   const showSidebarMenuIcons = isDesktopSidebarCollapsed;
 
@@ -3484,6 +3695,10 @@ function handleBinTransferBinScan(scannedValue: string) {
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
   function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
+    if (pageKey !== "material-master") {
+      setMaterialMasterView("list");
+      handleCloseMaterial();
+    }
     setIsGoodsReceiptDetailsOpen(false);
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
@@ -3518,10 +3733,11 @@ function handleBinTransferBinScan(scannedValue: string) {
 
   return (
     <WmsAppShellLayout
-      pageTitle={activePage === "overview" ? "Dashboard" : activePageMeta.title}
+      pageTitle={workspacePageTitle}
       sidebar={
         <WorkspaceSidebarNav
           activePage={activePage}
+          operationItems={sidebarOperationItems}
           groups={sidebarSections}
           onNavigate={(pageKey) => openWorkspacePage(pageKey as WorkspacePageKey)}
         />
@@ -3533,10 +3749,12 @@ function handleBinTransferBinScan(scannedValue: string) {
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
-        <ListPageHeader
-          title={activePageMeta.title}
-          description={activePageMeta.description}
-        />
+        {activeTab !== "masters" ? (
+          <ListPageHeader
+            title={activePageMeta.title}
+            description={activePageMeta.description || undefined}
+          />
+        ) : null}
 
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
@@ -3775,6 +3993,28 @@ function handleBinTransferBinScan(scannedValue: string) {
             onSelectPhysicalItem={handleSelectPhysicalItem}
             onVerifyItem={() => void handleVerifyItem()}
             onVerifyRemarksChange={setVerifyRemarks}
+          />
+        ) : null}
+
+        {activeTab === "masters" ? (
+          <MaterialMasterSection
+            embedded
+            working={working}
+            materials={materials}
+            inventoryByMaterialCode={inventoryByMaterialCode}
+            materialForm={materialForm}
+            emptyMaterialForm={EMPTY_MATERIAL_FORM}
+            selectedMaterial={selectedMaterial}
+            selectedMaterialQuants={selectedMaterialQuants}
+            detailLoading={materialDetailLoading}
+            canCreate={canCreateMaterials}
+            setMaterialForm={setMaterialForm}
+            onOpenMaterial={(material) => void handleOpenMaterial(material)}
+            onCloseMaterial={handleCloseMaterial}
+            onCreateMaterial={() => void handleCreateMaterial()}
+            onUpdateMaterial={() => void handleUpdateMaterial()}
+            onExportMaterials={handleExportMaterials}
+            onViewChange={setMaterialMasterView}
           />
         ) : null}
 

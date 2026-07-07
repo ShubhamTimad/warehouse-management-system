@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
   Settings,
   Shield,
   Users,
@@ -41,6 +42,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Configuration",
     items: [
       { id: "masters", label: "Master Setup", icon: Warehouse },
+      { id: "materials", label: "Materials", icon: Package },
       { id: "users", label: "Users", icon: Users },
       { id: "roles", label: "Roles", icon: Shield },
       { id: "permissions", label: "Permissions", icon: KeyRound },

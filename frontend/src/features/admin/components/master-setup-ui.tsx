@@ -1,4 +1,13 @@
 import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 export const masterInputClass =
@@ -6,6 +15,72 @@ export const masterInputClass =
 
 export const masterSelectClass =
   "flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm transition-colors outline-none focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/15";
+
+export type MasterSelectOption = {
+  value: string;
+  label: string;
+};
+
+export function MasterFieldSelect({
+  value,
+  onValueChange,
+  options,
+  placeholder = "Select option",
+  disabled = false,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  options: MasterSelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const selected = options.find((option) => option.value === value);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className={cn(
+            masterInputClass,
+            "h-9 w-full justify-between px-3 font-normal hover:bg-background",
+            !selected && "text-muted-foreground",
+          )}
+        >
+          <span className="truncate">
+            {selected
+              ? selected.value
+                ? `${selected.value} · ${selected.label}`
+                : selected.label
+              : placeholder}
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] min-w-[14rem] p-1.5"
+      >
+        <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.value || "__empty__"}
+              value={option.value}
+              className="cursor-pointer rounded-md py-2 pl-2 pr-8"
+            >
+              <div className="min-w-0">
+                <span className="font-medium text-foreground">{option.value || "—"}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{option.label}</span>
+              </div>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function MasterFormGrid({
   children,

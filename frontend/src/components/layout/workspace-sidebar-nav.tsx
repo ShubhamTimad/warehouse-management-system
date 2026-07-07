@@ -34,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   "supplier-return": Repeat,
   "physical-documents": ClipboardList,
   "physical-counts": ClipboardList,
+  "material-master": Package,
 };
 
 export function workspaceLucideIcon(pageKey: string): LucideIcon {
@@ -54,6 +55,7 @@ type NavGroup = {
 
 type WorkspaceSidebarNavProps = {
   activePage: string;
+  operationItems?: NavItem[];
   groups: NavGroup[];
   onNavigate: (pageKey: string) => void;
 };
@@ -66,7 +68,44 @@ function navButtonClass(isActive: boolean) {
   );
 }
 
-export function WorkspaceSidebarNav({ activePage, groups, onNavigate }: WorkspaceSidebarNavProps) {
+function renderNavItems(
+  items: NavItem[],
+  activePage: string,
+  onNavigate: (pageKey: string) => void,
+) {
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {items.map((item) => {
+        const Icon = workspaceLucideIcon(item.pageKey);
+        const isActive = activePage === item.pageKey;
+        return (
+          <li key={item.key}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={navButtonClass(isActive)}
+              onClick={() => onNavigate(item.pageKey)}
+            >
+              <Icon
+                className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-sidebar-foreground/55")}
+                aria-hidden
+              />
+              <span className="truncate">{item.label}</span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function WorkspaceSidebarNav({
+  activePage,
+  operationItems = [],
+  groups,
+  onNavigate,
+}: WorkspaceSidebarNavProps) {
   return (
     <nav className="space-y-5 p-3">
       <div className="space-y-1">
@@ -86,32 +125,17 @@ export function WorkspaceSidebarNav({ activePage, groups, onNavigate }: Workspac
         </Button>
       </div>
 
+      {operationItems.length > 0 ? (
+        <div className="space-y-1">
+          <p className="px-2 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">Operations</p>
+          {renderNavItems(operationItems, activePage, onNavigate)}
+        </div>
+      ) : null}
+
       {groups.map((group) => (
         <div key={group.key} className="space-y-1">
           <p className="px-2 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">{group.label}</p>
-          <ul className="flex flex-col gap-0.5">
-            {group.items.map((item) => {
-              const Icon = workspaceLucideIcon(item.pageKey);
-              const isActive = activePage === item.pageKey;
-              return (
-                <li key={item.key}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className={navButtonClass(isActive)}
-                    onClick={() => onNavigate(item.pageKey)}
-                  >
-                    <Icon
-                      className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-sidebar-foreground/55")}
-                      aria-hidden
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          {renderNavItems(group.items, activePage, onNavigate)}
         </div>
       ))}
     </nav>
