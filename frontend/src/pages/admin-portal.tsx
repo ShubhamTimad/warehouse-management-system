@@ -736,7 +736,7 @@ export function AdminPortalPage() {
       userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
       onSignOut={() => auth.logout()}
     >
-      <AdminPage fullWidth={activeTab === "masters"} viewportFill={activeTab === "masters"}>
+      <AdminPage fullWidth viewportFill={activeTab === "masters"}>
           {activeTab === "overview" ? (
             <OverviewSection
               usersCount={users.length}

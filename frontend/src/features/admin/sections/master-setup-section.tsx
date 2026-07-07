@@ -164,7 +164,7 @@ export function MasterSetupSection({
           <AdminPanel
             title="Warehouse hierarchy creation"
             description="Create the hierarchy in this order: plant, warehouse, storage location, storage type, then destination bin."
-            contentClassName="p-4"
+            contentClassName="p-5"
           >
             <div className="grid gap-4 xl:grid-cols-2">
           <MasterStepCard step="1" title="Plant">

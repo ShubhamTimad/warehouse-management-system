@@ -33,8 +33,8 @@ export function AdminPanel({
   className,
   contentClassName,
 }: {
-  title?: string
-  description?: string
+  title?: React.ReactNode
+  description?: React.ReactNode
   headerActions?: React.ReactNode
   children: React.ReactNode
   footer?: React.ReactNode

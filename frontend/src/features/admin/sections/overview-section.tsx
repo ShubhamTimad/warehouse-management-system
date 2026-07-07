@@ -43,7 +43,7 @@ export function OverviewSection({
 
       <div className="app-grid app-grid-2">
         <AdminPanel title="Security posture" description="Current authentication and session controls.">
-          <div className="grid grid-cols-2 gap-3 p-4">
+          <div className="grid grid-cols-2 gap-3 p-5">
             {securityItems.map((item) => (
               <div key={item.label} className="rounded-lg border border-border/70 bg-muted/15 p-3">
                 <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">{item.label}</p>
@@ -54,7 +54,7 @@ export function OverviewSection({
         </AdminPanel>
 
         <AdminPanel title="Administration areas" description="Platform configuration separated from warehouse execution.">
-          <ul className="space-y-2 p-4">
+          <ul className="space-y-2 p-5">
             {ADMIN_TABS.map((tab) => (
               <li key={tab.key} className="rounded-lg border border-border/70 bg-background/60 p-3">
                 <p className="text-sm font-semibold text-foreground">{tab.title}</p>
