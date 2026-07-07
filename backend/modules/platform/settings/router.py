@@ -13,6 +13,7 @@ from modules.platform.settings.schema import (
     FinancialYearSettingsPublic,
     PasswordPolicyPublic,
     SessionIdleSettingsPublic,
+    WarehouseCodeSettingsPublic,
 )
 from modules.platform.settings.service import SettingsService
 
@@ -126,3 +127,20 @@ def put_financial_year(
     _: Annotated[object, Depends(require_permission("settings.update"))],
 ) -> FinancialYearSettingsPublic:
     return svc.put_financial_year(payload)
+
+
+@router.get("/warehouse-codes", response_model=WarehouseCodeSettingsPublic)
+def get_warehouse_code_settings(
+    svc: Annotated[SettingsService, Depends(get_settings_service)],
+    _: Annotated[object, Depends(require_permission("settings.update"))],
+) -> WarehouseCodeSettingsPublic:
+    return svc.get_warehouse_code_settings()
+
+
+@router.put("/warehouse-codes", response_model=WarehouseCodeSettingsPublic)
+def put_warehouse_code_settings(
+    payload: WarehouseCodeSettingsPublic,
+    svc: Annotated[SettingsService, Depends(get_settings_service)],
+    _: Annotated[object, Depends(require_permission("settings.update"))],
+) -> WarehouseCodeSettingsPublic:
+    return svc.put_warehouse_code_settings(payload)

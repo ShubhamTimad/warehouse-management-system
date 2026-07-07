@@ -19,6 +19,7 @@ import {
   savePasswordPolicy,
   saveRole,
   saveSessionIdle,
+  saveWarehouseCodeSettings,
   saveUser,
   syncPermissionCatalog,
 } from "../features/admin/api/admin-portal-api";
@@ -71,6 +72,7 @@ import type {
   SessionIdleSettingsPublic,
   UserPublic,
   WarehouseResponse,
+  WarehouseCodeSettingsPublic,
 } from "../types/api";
 
 export function AdminPortalPage() {
@@ -133,6 +135,21 @@ export function AdminPortalPage() {
     period_label: "",
     period_start: "",
     period_end: "",
+  });
+  const [warehouseCodeSettings, setWarehouseCodeSettings] = useState<WarehouseCodeSettingsPublic>({
+    default_label_technology: "SCANNER_CODE",
+    barcode_symbology: "CODE128",
+    barcode_bar_width: 1.2,
+    barcode_bar_height: 42,
+    barcode_include_human_readable: true,
+    qr_box_size: 8,
+    qr_border: 4,
+    qr_error_correction: "M",
+    label_width_mm: 100,
+    label_height_mm: 50,
+    print_format: "BOTH",
+    scanner_reprint_policy: "KEEP_SAME_CODE",
+    rfid_reprint_policy: "REPLACE_WITH_NEW_CODE",
   });
 
   const permissionRows = useMemo(
@@ -260,6 +277,7 @@ export function AdminPortalPage() {
       setAuthPolicy(data.authPolicy);
       setSessionIdle(data.sessionIdle);
       setFinancialYear(data.financialYear);
+      setWarehouseCodeSettings(data.warehouseCodeSettings);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -671,6 +689,24 @@ export function AdminPortalPage() {
     }
   }
 
+  async function handleSaveWarehouseCodeSettings() {
+    setWorking("save-warehouse-code-settings");
+    setFlash(null);
+
+    try {
+      const result = await saveWarehouseCodeSettings(warehouseCodeSettings);
+      setWarehouseCodeSettings(result);
+      setFlash({ type: "success", text: "Warehouse barcode and QR settings updated." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to save warehouse barcode and QR settings."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
   if (loading) {
     return (
       <main className="screen-center">
@@ -818,14 +854,17 @@ export function AdminPortalPage() {
               passwordPolicy={passwordPolicy}
               sessionIdle={sessionIdle}
               financialYear={financialYear}
+              warehouseCodeSettings={warehouseCodeSettings}
               setAuthPolicy={setAuthPolicy}
               setPasswordPolicy={setPasswordPolicy}
               setSessionIdle={setSessionIdle}
               setFinancialYear={setFinancialYear}
+              setWarehouseCodeSettings={setWarehouseCodeSettings}
               onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
               onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
               onSaveSessionIdle={() => void handleSaveSessionIdle()}
               onSaveFinancialYear={() => void handleSaveFinancialYear()}
+              onSaveWarehouseCodeSettings={() => void handleSaveWarehouseCodeSettings()}
             />
           ) : null}
         </section>

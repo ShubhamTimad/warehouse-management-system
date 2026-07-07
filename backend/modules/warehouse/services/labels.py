@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from modules.warehouse.label_settings import (
     get_default_label_technology,
+    get_warehouse_code_settings,
     get_reprint_policy_for_label_technology,
     normalize_label_technology,
     normalize_reprint_policy,
@@ -70,6 +71,54 @@ def _ensure_active_label(label: WarehouseLabel, *, action: str) -> None:
         )
 
 
+def _format_label_quantity(value) -> str:
+    rendered = format(value, "f")
+    if "." in rendered:
+        rendered = rendered.rstrip("0").rstrip(".")
+    return rendered or "0"
+
+
+def _build_label_payload(
+    *,
+    label_no: str,
+    document_no: str | None,
+    line_no: int | None,
+    material_code: str | None,
+    material_name: str | None,
+    quantity,
+    uom: str | None,
+    batch_code: str | None,
+    su_no: str | None,
+    printer_name: str | None,
+    label_technology: str,
+) -> dict:
+    settings = get_warehouse_code_settings()
+    qr_value = "|".join(
+        [
+            (document_no or "").strip().upper(),
+            (material_code or "").strip().upper(),
+            _format_label_quantity(quantity),
+            (uom or "").strip().upper(),
+            (batch_code or "").strip().upper(),
+            (su_no or "").strip().upper(),
+        ]
+    )
+    return {
+        "label_no": label_no,
+        "document_no": document_no,
+        "line_no": line_no,
+        "material_code": material_code,
+        "material_name": material_name,
+        "printer_name": printer_name,
+        "label_technology": label_technology,
+        "print_format": settings.print_format,
+        "label_width_mm": settings.label_width_mm,
+        "label_height_mm": settings.label_height_mm,
+        "barcode_value": f"LBL|{label_no}",
+        "qr_value": qr_value,
+    }
+
+
 def print_labels(
     service: WarehouseOpsService,
     *,
@@ -89,12 +138,27 @@ def print_labels(
     resolved_label_technology = _resolve_label_technology(
         requested_label_technology=label_technology,
     )
+    settings = get_warehouse_code_settings()
     printed_labels: list[WarehouseLabel] = []
     timestamp = _utcnow()
     for item in items:
         for _ in range(copies):
+            label_no = service._generate_number("LBL")
+            payload = _build_label_payload(
+                label_no=label_no,
+                document_no=document.document_no,
+                line_no=item.line_no,
+                material_code=item.material.material_code,
+                material_name=item.material.material_name,
+                quantity=item.quantity,
+                uom=item.uom,
+                batch_code=item.batch.batch_code if item.batch else None,
+                su_no=item.storage_unit.su_no if item.storage_unit else None,
+                printer_name=printer_name,
+                label_technology=resolved_label_technology,
+            )
             label = WarehouseLabel(
-                label_no=service._generate_number("LBL"),
+                label_no=label_no,
                 document_id=document.id,
                 document_item_id=item.id,
                 storage_unit_id=item.storage_unit_id,
@@ -105,19 +169,29 @@ def print_labels(
                 print_count=1,
                 last_printed_at=timestamp,
                 last_printed_by_user_id=actor_user_id,
-                qr_payload={
-                    "label_no": None,
+                qr_payload=payload,
+            )
+            printed_labels.append(label)
+            service._db.add(label)
+            service._record_label_event(
+                label=label,
+                event_type="PRINT",
+                created_by_user_id=actor_user_id,
+                label_technology=resolved_label_technology,
+                print_format=settings.print_format,
+                printer_name=printer_name,
+                barcode_value=payload.get("barcode_value"),
+                qr_value=payload.get("qr_value"),
+                details_json={
                     "document_no": document.document_no,
                     "line_no": item.line_no,
                     "material_code": item.material.material_code,
-                    "material_name": item.material.material_name,
-                    "printer_name": printer_name,
-                    "label_technology": resolved_label_technology,
+                    "batch_code": item.batch.batch_code if item.batch else None,
+                    "su_no": item.storage_unit.su_no if item.storage_unit else None,
+                    "quantity": _format_label_quantity(item.quantity),
+                    "uom": item.uom,
                 },
             )
-            label.qr_payload["label_no"] = label.label_no
-            printed_labels.append(label)
-            service._db.add(label)
 
         service._ensure_putaway_task(
             document=document,
@@ -144,6 +218,7 @@ def reprint_label(
     label_technology = _resolve_label_technology(label)
     configured_policy = get_reprint_policy_for_label_technology(label_technology)
     effective_policy = normalize_reprint_policy(reprint_policy, fallback=configured_policy)
+    settings = get_warehouse_code_settings()
 
     if effective_policy == "KEEP_SAME_CODE":
         label.print_count += copies
@@ -153,7 +228,21 @@ def reprint_label(
         payload = _mutable_payload(label)
         payload["label_technology"] = label_technology
         payload["reprint_policy"] = effective_policy
+        payload["print_format"] = settings.print_format
         label.qr_payload = payload
+        service._record_label_event(
+            label=label,
+            event_type="REPRINT",
+            created_by_user_id=actor_user_id,
+            label_technology=label_technology,
+            print_format=settings.print_format,
+            printer_name=payload.get("printer_name"),
+            reprint_policy=effective_policy,
+            reason=reason,
+            barcode_value=payload.get("barcode_value"),
+            qr_value=payload.get("qr_value"),
+            details_json={"copies": copies},
+        )
         service._db.commit()
         service._db.refresh(label)
         return [service._serialize_label(label)]
@@ -165,19 +254,24 @@ def reprint_label(
 
     timestamp = _utcnow()
     old_payload = _mutable_payload(label)
-    new_payload = {
-        "label_no": None,
-        "document_no": label.document.document_no if label.document else old_payload.get("document_no"),
-        "line_no": label.document_item.line_no if label.document_item else old_payload.get("line_no"),
-        "material_code": label.material.material_code if label.material else old_payload.get("material_code"),
-        "material_name": label.material.material_name if label.material else old_payload.get("material_name"),
-        "printer_name": old_payload.get("printer_name"),
-        "label_technology": label_technology,
-        "replaces_label_no": label.label_no,
-    }
+    replacement_label_no = service._generate_number("LBL")
+    new_payload = _build_label_payload(
+        label_no=replacement_label_no,
+        document_no=label.document.document_no if label.document else old_payload.get("document_no"),
+        line_no=label.document_item.line_no if label.document_item else old_payload.get("line_no"),
+        material_code=label.material.material_code if label.material else old_payload.get("material_code"),
+        material_name=label.material.material_name if label.material else old_payload.get("material_name"),
+        quantity=label.quantity,
+        uom=label.uom,
+        batch_code=label.batch.batch_code if label.batch else None,
+        su_no=label.storage_unit.su_no if label.storage_unit else None,
+        printer_name=old_payload.get("printer_name"),
+        label_technology=label_technology,
+    )
+    new_payload["replaces_label_no"] = label.label_no
 
     replacement = WarehouseLabel(
-        label_no=service._generate_number("LBL"),
+        label_no=replacement_label_no,
         document_id=label.document_id,
         document_item_id=label.document_item_id,
         storage_unit_id=label.storage_unit_id,
@@ -192,12 +286,12 @@ def reprint_label(
         status=ACTIVE_LABEL_STATUS,
         qr_payload=new_payload,
     )
-    replacement.qr_payload["label_no"] = replacement.label_no
 
     old_payload.update(
         {
             "label_technology": label_technology,
             "reprint_policy": effective_policy,
+            "print_format": settings.print_format,
             "cancel_reason": reason,
             "cancelled_at": timestamp.isoformat(),
             "cancelled_by_user_id": actor_user_id,
@@ -211,6 +305,19 @@ def reprint_label(
     label.qr_payload = old_payload
 
     service._db.add(replacement)
+    service._record_label_event(
+        label=replacement,
+        event_type="REPRINT",
+        created_by_user_id=actor_user_id,
+        label_technology=label_technology,
+        print_format=settings.print_format,
+        printer_name=new_payload.get("printer_name"),
+        reprint_policy=effective_policy,
+        reason=reason,
+        barcode_value=new_payload.get("barcode_value"),
+        qr_value=new_payload.get("qr_value"),
+        details_json={"replaces_label_no": label.label_no},
+    )
     service._db.commit()
     return _load_labels(service, [replacement.id])
 
@@ -230,6 +337,7 @@ def cancel_label(
     payload.update(
         {
             "label_technology": _resolve_label_technology(label),
+            "print_format": get_warehouse_code_settings().print_format,
             "cancel_reason": reason,
             "cancelled_at": timestamp.isoformat(),
             "cancelled_by_user_id": actor_user_id,
@@ -238,6 +346,17 @@ def cancel_label(
     label.status = CANCELLED_LABEL_STATUS
     label.last_reprint_reason = reason
     label.qr_payload = payload
+    service._record_label_event(
+        label=label,
+        event_type="CANCEL",
+        created_by_user_id=actor_user_id,
+        label_technology=payload.get("label_technology"),
+        print_format=payload.get("print_format"),
+        printer_name=payload.get("printer_name"),
+        reason=reason,
+        barcode_value=payload.get("barcode_value"),
+        qr_value=payload.get("qr_value"),
+    )
     service._db.commit()
     service._db.refresh(label)
     return service._serialize_label(label)

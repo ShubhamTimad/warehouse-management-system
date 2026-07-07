@@ -171,6 +171,11 @@ class WarehouseLabelPublic(BaseModel):
     last_printed_at: datetime | None = None
     last_reprint_reason: str | None = None
     label_technology: str | None = None
+    print_format: str | None = None
+    barcode_value: str | None = None
+    qrcode_value: str | None = None
+    barcode_image_url: str | None = None
+    qrcode_image_url: str | None = None
     status: str
 
 
@@ -345,46 +350,12 @@ class GoodsReceiptFormBinPublic(BaseModel):
     plant_code: str | None = None
 
 
-class GoodsReceiptFormPurchaseOrderItemPublic(BaseModel):
-    id: uuid.UUID
-    line_no: int
-    material_code: str
-    material_name: str
-    material_description: str | None = None
-    base_uom: str
-    material_group: str | None = None
-    is_batch_managed: bool
-    is_serial_managed: bool
-    quantity: Decimal
-    received_quantity: Decimal
-    open_quantity: Decimal
-    uom: str
-    item_text: str | None = None
-
-
-class GoodsReceiptFormPurchaseOrderPublic(BaseModel):
-    id: uuid.UUID
-    po_number: str
-    po_date: date
-    plant_id: int
-    plant_code: str | None = None
-    warehouse_id: uuid.UUID | None = None
-    warehouse_code: str | None = None
-    supplier_id: uuid.UUID
-    supplier_code: str
-    supplier_name: str
-    status: str
-    remarks: str | None = None
-    items: list[GoodsReceiptFormPurchaseOrderItemPublic] = Field(default_factory=list)
-
-
 class GoodsReceiptFormOptionsPublic(BaseModel):
     plants: list[GoodsReceiptFormPlantPublic]
     warehouses: list[GoodsReceiptFormWarehousePublic]
     suppliers: list[GoodsReceiptFormSupplierPublic]
     materials: list[GoodsReceiptFormMaterialPublic]
     bins: list[GoodsReceiptFormBinPublic]
-    purchase_orders: list[GoodsReceiptFormPurchaseOrderPublic]
 
 
 class WarehouseStockCandidatePublic(BaseModel):
@@ -491,6 +462,172 @@ class LabelCancelRequest(BaseModel):
 class LabelBatchResponse(BaseModel):
     items: list[WarehouseLabelPublic]
     total_printed: int
+
+
+class BarcodeGenerateRequest(BaseModel):
+    value: str = Field(min_length=1, max_length=512)
+    bar_width: float = Field(default=1.2, gt=0, le=10)
+    bar_height: float = Field(default=42, gt=0, le=200)
+    include_human_readable: bool = True
+
+    @field_validator("value")
+    @classmethod
+    def normalize_barcode_value(cls, value: str) -> str:
+        return _required_text(value, "value")
+
+
+class QrCodeGenerateRequest(BaseModel):
+    value: str = Field(min_length=1, max_length=1024)
+    box_size: int = Field(default=8, ge=1, le=30)
+    border: int = Field(default=4, ge=0, le=10)
+    error_correction: str = Field(default="M", min_length=1, max_length=1)
+
+    @field_validator("value")
+    @classmethod
+    def normalize_qr_value(cls, value: str) -> str:
+        return _required_text(value, "value")
+
+    @field_validator("error_correction")
+    @classmethod
+    def normalize_error_correction(cls, value: str) -> str:
+        normalized = _required_text(value, "error_correction").upper()
+        if normalized not in {"L", "M", "Q", "H"}:
+            raise ValueError("error_correction must be one of L, M, Q, or H")
+        return normalized
+
+
+class GeneratedCodePublic(BaseModel):
+    kind: str
+    value: str
+    mime_type: str
+    svg: str
+    data_uri: str
+    width: float | None = None
+    height: float | None = None
+
+
+class WarehouseCodeEntityRequest(BaseModel):
+    target_type: str = Field(default="RAW", min_length=1, max_length=32)
+    value: str | None = Field(default=None, max_length=1_024)
+    bin_code: str | None = Field(default=None, max_length=64)
+    material_code: str | None = Field(default=None, max_length=64)
+    document_no: str | None = Field(default=None, max_length=64)
+    label_no: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    serial_no: str | None = Field(default=None, max_length=128)
+
+    @field_validator("target_type")
+    @classmethod
+    def normalize_target_type(cls, value: str) -> str:
+        normalized = _required_text(value, "target_type").upper().replace("-", "_").replace(" ", "_")
+        aliases = {
+            "GR": "GOODS_RECEIPT",
+            "GR_DOCUMENT": "GOODS_RECEIPT",
+            "GR_LABEL": "LABEL",
+            "STORAGE_UNIT": "SU",
+            "SERIAL": "SERIAL",
+            "RAW": "RAW",
+            "BIN": "BIN",
+            "MATERIAL": "MATERIAL",
+            "GOODS_RECEIPT": "GOODS_RECEIPT",
+            "LABEL": "LABEL",
+            "SU": "SU",
+            "BATCH": "BATCH",
+        }
+        return aliases.get(normalized, normalized)
+
+    @field_validator("bin_code", "material_code", "document_no", "label_no", "su_no", "batch_code")
+    @classmethod
+    def normalize_optional_code_values(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("value", "serial_no")
+    @classmethod
+    def normalize_optional_text_values(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class WarehouseCodeScanRequest(BaseModel):
+    process_type: str = Field(min_length=1, max_length=32)
+    scan_type: str = Field(default="AUTO", min_length=1, max_length=32)
+    scan_value: str = Field(min_length=1, max_length=2_000)
+    task_id: uuid.UUID | None = None
+    document_id: uuid.UUID | None = None
+    warehouse_code: str | None = Field(default=None, max_length=64)
+    bin_code: str | None = Field(default=None, max_length=64)
+    material_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+
+    @field_validator("process_type", "scan_type")
+    @classmethod
+    def normalize_scan_enum(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name).upper().replace("-", "_").replace(" ", "_")
+
+    @field_validator("scan_value")
+    @classmethod
+    def normalize_scan_value(cls, value: str) -> str:
+        return _required_text(value, "scan_value")
+
+    @field_validator("warehouse_code", "bin_code", "material_code", "su_no", "batch_code")
+    @classmethod
+    def normalize_optional_scan_codes(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+
+class WarehouseCodeScanResponse(BaseModel):
+    valid: bool
+    process_type: str
+    scan_type: str
+    parsed_type: str | None = None
+    parsed_code: str | None = None
+    matched_entity: MatchedEntityPublic | None = None
+    message: str
+    task: WarehouseTaskPublic | None = None
+
+
+class WarehouseLabelEventPublic(BaseModel):
+    id: uuid.UUID
+    label_id: uuid.UUID | None = None
+    label_no: str | None = None
+    event_type: str
+    label_technology: str | None = None
+    print_format: str | None = None
+    printer_name: str | None = None
+    reprint_policy: str | None = None
+    reason: str | None = None
+    barcode_value: str | None = None
+    qr_value: str | None = None
+    details_json: dict | None = None
+    created_at: datetime
+    created_by_user_id: int | None = None
+
+
+class WarehouseCodeScanHistoryPublic(BaseModel):
+    id: uuid.UUID
+    process_type: str
+    scan_type: str
+    scan_value: str
+    parsed_type: str | None = None
+    parsed_code: str | None = None
+    matched_entity_type: str | None = None
+    matched_entity_id: str | None = None
+    matched_entity_code: str | None = None
+    is_valid: bool
+    message: str | None = None
+    task_id: uuid.UUID | None = None
+    document_id: uuid.UUID | None = None
+    context_json: dict | None = None
+    scanned_at: datetime
+    scanned_by_user_id: int | None = None
 
 
 class BinTransferItemCreateRequest(BaseModel):

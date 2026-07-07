@@ -4,6 +4,7 @@ import type {
   FinancialYearSettingsPublic,
   PasswordPolicyPublic,
   SessionIdleSettingsPublic,
+  WarehouseCodeSettingsPublic,
 } from "../../../types/api";
 
 interface SettingsSectionProps {
@@ -12,14 +13,17 @@ interface SettingsSectionProps {
   passwordPolicy: PasswordPolicyPublic;
   sessionIdle: SessionIdleSettingsPublic;
   financialYear: FinancialYearSettingsPublic;
+  warehouseCodeSettings: WarehouseCodeSettingsPublic;
   setAuthPolicy: Dispatch<SetStateAction<AuthPolicyPublic>>;
   setPasswordPolicy: Dispatch<SetStateAction<PasswordPolicyPublic>>;
   setSessionIdle: Dispatch<SetStateAction<SessionIdleSettingsPublic>>;
   setFinancialYear: Dispatch<SetStateAction<FinancialYearSettingsPublic>>;
+  setWarehouseCodeSettings: Dispatch<SetStateAction<WarehouseCodeSettingsPublic>>;
   onSaveAuthPolicy: () => void;
   onSavePasswordPolicy: () => void;
   onSaveSessionIdle: () => void;
   onSaveFinancialYear: () => void;
+  onSaveWarehouseCodeSettings: () => void;
 }
 
 export function SettingsSection({
@@ -28,14 +32,17 @@ export function SettingsSection({
   passwordPolicy,
   sessionIdle,
   financialYear,
+  warehouseCodeSettings,
   setAuthPolicy,
   setPasswordPolicy,
   setSessionIdle,
   setFinancialYear,
+  setWarehouseCodeSettings,
   onSaveAuthPolicy,
   onSavePasswordPolicy,
   onSaveSessionIdle,
   onSaveFinancialYear,
+  onSaveWarehouseCodeSettings,
 }: SettingsSectionProps) {
   return (
     <section className="content-grid two-column">
@@ -280,6 +287,237 @@ export function SettingsSection({
             disabled={working === "save-financial-year"}
           >
             {working === "save-financial-year" ? "Saving..." : "Save financial year"}
+          </button>
+        </div>
+      </article>
+
+      <article className="panel-card form-card full-span">
+        <div className="panel-head">
+          <h2>Warehouse barcode and QR settings</h2>
+        </div>
+        <div className="form-grid">
+          <label>
+            <span>Default label technology</span>
+            <select
+              value={warehouseCodeSettings.default_label_technology}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  default_label_technology: event.target.value,
+                }))
+              }
+            >
+              <option value="SCANNER_CODE">Scanner code</option>
+              <option value="RFID">RFID</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Print format</span>
+            <select
+              value={warehouseCodeSettings.print_format}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  print_format: event.target.value as WarehouseCodeSettingsPublic["print_format"],
+                }))
+              }
+            >
+              <option value="BOTH">Barcode + QR</option>
+              <option value="BARCODE_ONLY">Barcode only</option>
+              <option value="QR_ONLY">QR only</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Barcode symbology</span>
+            <select
+              value={warehouseCodeSettings.barcode_symbology}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  barcode_symbology: event.target.value,
+                }))
+              }
+            >
+              <option value="CODE128">CODE128</option>
+            </select>
+          </label>
+
+          <label>
+            <span>QR error correction</span>
+            <select
+              value={warehouseCodeSettings.qr_error_correction}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  qr_error_correction: event.target.value as WarehouseCodeSettingsPublic["qr_error_correction"],
+                }))
+              }
+            >
+              <option value="L">L</option>
+              <option value="M">M</option>
+              <option value="Q">Q</option>
+              <option value="H">H</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Barcode bar width</span>
+            <input
+              type="number"
+              min={0.2}
+              max={10}
+              step={0.1}
+              value={warehouseCodeSettings.barcode_bar_width}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  barcode_bar_width: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>Barcode bar height</span>
+            <input
+              type="number"
+              min={10}
+              max={200}
+              step={1}
+              value={warehouseCodeSettings.barcode_bar_height}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  barcode_bar_height: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>QR box size</span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              step={1}
+              value={warehouseCodeSettings.qr_box_size}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  qr_box_size: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>QR border</span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={1}
+              value={warehouseCodeSettings.qr_border}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  qr_border: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>Label width in mm</span>
+            <input
+              type="number"
+              min={10}
+              max={500}
+              step={1}
+              value={warehouseCodeSettings.label_width_mm}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  label_width_mm: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>Label height in mm</span>
+            <input
+              type="number"
+              min={10}
+              max={500}
+              step={1}
+              value={warehouseCodeSettings.label_height_mm}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  label_height_mm: Number(event.target.value),
+                }))
+              }
+            />
+          </label>
+
+          <label>
+            <span>Scanner reprint rule</span>
+            <select
+              value={warehouseCodeSettings.scanner_reprint_policy}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  scanner_reprint_policy: event.target.value,
+                }))
+              }
+            >
+              <option value="KEEP_SAME_CODE">Keep same code</option>
+              <option value="REPLACE_WITH_NEW_CODE">Replace with new code</option>
+            </select>
+          </label>
+
+          <label>
+            <span>RFID reprint rule</span>
+            <select
+              value={warehouseCodeSettings.rfid_reprint_policy}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  rfid_reprint_policy: event.target.value,
+                }))
+              }
+            >
+              <option value="KEEP_SAME_CODE">Keep same code</option>
+              <option value="REPLACE_WITH_NEW_CODE">Replace with new code</option>
+            </select>
+          </label>
+
+          <label className="toggle-field full-span">
+            <span>Show human readable barcode text</span>
+            <input
+              type="checkbox"
+              checked={warehouseCodeSettings.barcode_include_human_readable}
+              onChange={(event) =>
+                setWarehouseCodeSettings((current) => ({
+                  ...current,
+                  barcode_include_human_readable: event.target.checked,
+                }))
+              }
+            />
+          </label>
+        </div>
+        <div className="action-row">
+          <button
+            type="button"
+            className="primary-button"
+            onClick={onSaveWarehouseCodeSettings}
+            disabled={working === "save-warehouse-code-settings"}
+          >
+            {working === "save-warehouse-code-settings" ? "Saving..." : "Save barcode and QR settings"}
           </button>
         </div>
       </article>

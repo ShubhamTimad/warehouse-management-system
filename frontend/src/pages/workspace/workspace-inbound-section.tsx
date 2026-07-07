@@ -763,7 +763,7 @@ export function WorkspaceInboundSection({
       "Plant",
       "Warehouse",
       "Supplier",
-      "PO Reference No",
+      "PO No",
       "Total Items",
       "Open Items",
       "Total Qty",
@@ -1137,6 +1137,7 @@ export function WorkspaceInboundSection({
                       <th>GR Number</th>
                       <th>GR Date</th>
                       <th>Supplier</th>
+                      <th>PO No</th>
                       <th>Total Items</th>
                       <th>Total Qty</th>
                       <th>Status</th>
@@ -1157,6 +1158,7 @@ export function WorkspaceInboundSection({
                           </td>
                           <td>{formatDate(document.posting_date)}</td>
                           <td>{document.supplier_name || document.supplier_code || "-"}</td>
+                          <td>{document.external_reference_no ?? "-"}</td>
                           <td>{document.item_count}</td>
                           <td>{formatQuantityDisplay(document.total_quantity, document.quantity_uom)}</td>
                           <td>
@@ -1178,7 +1180,7 @@ export function WorkspaceInboundSection({
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={7}>No goods receipt documents match the selected filters.</td>
+                        <td colSpan={8}>No goods receipt documents match the selected filters.</td>
                       </tr>
                     )}
                   </tbody>
@@ -1294,7 +1296,7 @@ export function WorkspaceInboundSection({
                     <strong>{selectedGoodsReceipt.supplier_name || selectedGoodsReceipt.supplier_code || "-"}</strong>
                   </div>
                   <div>
-                    <span>Reference No</span>
+                    <span>PO No</span>
                     <strong>{selectedGoodsReceipt.external_reference_no ?? "-"}</strong>
                   </div>
                   <div>

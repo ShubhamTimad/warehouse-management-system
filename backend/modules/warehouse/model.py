@@ -535,6 +535,80 @@ class WarehouseLabel(Base):
     material = relationship("Material")
     batch = relationship("MaterialBatch")
     last_printed_by = relationship("User")
+    events = relationship("WarehouseLabelEvent", back_populates="label", cascade="all, delete-orphan")
+
+
+class WarehouseLabelEvent(Base):
+    __tablename__ = "warehouse_label_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    label_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("warehouse_labels.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    label_no: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    label_technology: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    print_format: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    printer_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reprint_policy: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    barcode_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    qr_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    label = relationship("WarehouseLabel", back_populates="events")
+    created_by = relationship("User")
+
+
+class WarehouseCodeScanHistory(Base):
+    __tablename__ = "warehouse_code_scan_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    process_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    scan_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    scan_value: Mapped[str] = mapped_column(Text, nullable=False)
+    parsed_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    parsed_code: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    matched_entity_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    matched_entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    matched_entity_code: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_valid: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("warehouse_tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("warehouse_documents.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    context_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    scanned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    scanned_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    task = relationship("WarehouseTask")
+    document = relationship("WarehouseDocument")
+    scanned_by = relationship("User")
 
 
 class PhysicalInventoryDocument(Base):
@@ -618,4 +692,3 @@ class PhysicalInventoryItem(Base):
     storage_unit = relationship("StorageUnit")
     counted_by = relationship("User", foreign_keys=[counted_by_user_id])
     verified_by = relationship("User", foreign_keys=[verified_by_user_id])
-

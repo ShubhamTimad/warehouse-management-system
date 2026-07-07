@@ -19,6 +19,7 @@ from modules.platform.settings.schema import (
     FinancialYearSettingsPublic,
     PasswordPolicyPublic,
     SessionIdleSettingsPublic,
+    WarehouseCodeSettingsPublic,
 )
 from modules.platform.settings.smtp_config import (
     get_smtp_config,
@@ -28,6 +29,35 @@ from modules.platform.settings.smtp_config import (
 )
 from modules.platform.users.model import User
 from modules.platform.mfa.policy_hooks import maybe_send_mfa_setup_for_user
+from modules.warehouse.label_settings import (
+    DEFAULT_BARCODE_BAR_HEIGHT,
+    DEFAULT_BARCODE_BAR_WIDTH,
+    DEFAULT_BARCODE_INCLUDE_HUMAN_READABLE,
+    DEFAULT_BARCODE_SYMBOLOGY,
+    DEFAULT_LABEL_HEIGHT_MM,
+    DEFAULT_LABEL_TECHNOLOGY,
+    DEFAULT_LABEL_WIDTH_MM,
+    DEFAULT_PRINT_FORMAT,
+    DEFAULT_QR_BORDER,
+    DEFAULT_QR_BOX_SIZE,
+    DEFAULT_QR_ERROR_CORRECTION,
+    DEFAULT_REPRINT_POLICY_BY_TECHNOLOGY,
+    SETTING_KEY_BARCODE_BAR_HEIGHT,
+    SETTING_KEY_BARCODE_BAR_WIDTH,
+    SETTING_KEY_BARCODE_INCLUDE_HUMAN_READABLE,
+    SETTING_KEY_BARCODE_SYMBOLOGY,
+    SETTING_KEY_DEFAULT_LABEL_TECHNOLOGY,
+    SETTING_KEY_LABEL_HEIGHT_MM,
+    SETTING_KEY_LABEL_WIDTH_MM,
+    SETTING_KEY_PRINT_FORMAT,
+    SETTING_KEY_QR_BORDER,
+    SETTING_KEY_QR_BOX_SIZE,
+    SETTING_KEY_QR_ERROR_CORRECTION,
+    get_warehouse_code_settings,
+    normalize_label_technology,
+    normalize_print_format,
+    normalize_reprint_policy,
+)
 
 
 class SettingsService:
@@ -190,12 +220,93 @@ class SettingsService:
         clear_setting_cache(*[k for k, _ in mapping])
         return self.get_financial_year()
 
+    def get_warehouse_code_settings(self) -> WarehouseCodeSettingsPublic:
+        current = get_warehouse_code_settings()
+        return WarehouseCodeSettingsPublic(
+            default_label_technology=current.default_label_technology,
+            barcode_symbology=current.barcode_symbology,
+            barcode_bar_width=current.barcode_bar_width,
+            barcode_bar_height=current.barcode_bar_height,
+            barcode_include_human_readable=current.barcode_include_human_readable,
+            qr_box_size=current.qr_box_size,
+            qr_border=current.qr_border,
+            qr_error_correction=current.qr_error_correction,
+            label_width_mm=current.label_width_mm,
+            label_height_mm=current.label_height_mm,
+            print_format=current.print_format,
+            scanner_reprint_policy=self._normalize_reprint_policy_value(
+                self._setting_text("warehouse.labels.reprint_policy.scanner_code"),
+                fallback=DEFAULT_REPRINT_POLICY_BY_TECHNOLOGY["SCANNER_CODE"],
+            ),
+            rfid_reprint_policy=self._normalize_reprint_policy_value(
+                self._setting_text("warehouse.labels.reprint_policy.rfid"),
+                fallback=DEFAULT_REPRINT_POLICY_BY_TECHNOLOGY["RFID"],
+            ),
+        )
+
+    def put_warehouse_code_settings(
+        self,
+        payload: WarehouseCodeSettingsPublic,
+    ) -> WarehouseCodeSettingsPublic:
+        default_label_technology = normalize_label_technology(payload.default_label_technology)
+        barcode_symbology = str(payload.barcode_symbology).strip().upper() or DEFAULT_BARCODE_SYMBOLOGY
+        if barcode_symbology != "CODE128":
+            barcode_symbology = DEFAULT_BARCODE_SYMBOLOGY
+
+        qr_error_correction = str(payload.qr_error_correction).strip().upper() or DEFAULT_QR_ERROR_CORRECTION
+        if qr_error_correction not in {"L", "M", "Q", "H"}:
+            qr_error_correction = DEFAULT_QR_ERROR_CORRECTION
+
+        print_format = normalize_print_format(payload.print_format)
+        scanner_reprint_policy = self._normalize_reprint_policy_value(
+            payload.scanner_reprint_policy,
+            fallback=DEFAULT_REPRINT_POLICY_BY_TECHNOLOGY["SCANNER_CODE"],
+        )
+        rfid_reprint_policy = self._normalize_reprint_policy_value(
+            payload.rfid_reprint_policy,
+            fallback=DEFAULT_REPRINT_POLICY_BY_TECHNOLOGY["RFID"],
+        )
+
+        mapping: list[tuple[str, str]] = [
+            (SETTING_KEY_DEFAULT_LABEL_TECHNOLOGY, default_label_technology),
+            (SETTING_KEY_BARCODE_SYMBOLOGY, barcode_symbology),
+            (SETTING_KEY_BARCODE_BAR_WIDTH, str(payload.barcode_bar_width or DEFAULT_BARCODE_BAR_WIDTH)),
+            (SETTING_KEY_BARCODE_BAR_HEIGHT, str(payload.barcode_bar_height or DEFAULT_BARCODE_BAR_HEIGHT)),
+            (
+                SETTING_KEY_BARCODE_INCLUDE_HUMAN_READABLE,
+                "true" if payload.barcode_include_human_readable else "false",
+            ),
+            (SETTING_KEY_QR_BOX_SIZE, str(payload.qr_box_size or DEFAULT_QR_BOX_SIZE)),
+            (SETTING_KEY_QR_BORDER, str(payload.qr_border or DEFAULT_QR_BORDER)),
+            (SETTING_KEY_QR_ERROR_CORRECTION, qr_error_correction),
+            (SETTING_KEY_LABEL_WIDTH_MM, str(payload.label_width_mm or DEFAULT_LABEL_WIDTH_MM)),
+            (SETTING_KEY_LABEL_HEIGHT_MM, str(payload.label_height_mm or DEFAULT_LABEL_HEIGHT_MM)),
+            (SETTING_KEY_PRINT_FORMAT, print_format),
+            ("warehouse.labels.reprint_policy.scanner_code", scanner_reprint_policy),
+            ("warehouse.labels.reprint_policy.rfid", rfid_reprint_policy),
+        ]
+        for key, value in mapping:
+            self._upsert(key, value)
+        self._db.commit()
+        clear_setting_cache(*[k for k, _ in mapping])
+        return self.get_warehouse_code_settings()
+
     def _stored_smtp_password(self) -> str | None:
         row = self._db.scalar(select(Setting).where(Setting.key == "smtp.password"))
         if row is None or row.value is None:
             return None
         raw = str(row.value).strip()
         return raw or None
+
+    def _setting_text(self, key: str, default: str = "") -> str:
+        row = self._db.scalar(select(Setting).where(Setting.key == key))
+        if row is None or row.value is None:
+            return default
+        return str(row.value).strip()
+
+    @staticmethod
+    def _normalize_reprint_policy_value(value: str | None, *, fallback: str) -> str:
+        return normalize_reprint_policy(value, fallback=fallback)
 
     def send_test_email(
         self,

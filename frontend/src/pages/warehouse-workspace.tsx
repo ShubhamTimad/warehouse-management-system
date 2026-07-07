@@ -123,7 +123,6 @@ interface GoodsReceiptLineDraft {
 }
 
 interface GoodsReceiptFormState {
-  purchase_order_id: string;
   document_no: string;
   posting_date: string;
   document_date: string;
@@ -569,7 +568,6 @@ function createGoodsReceiptLine(rowKey: string): GoodsReceiptLineDraft {
 function createGoodsReceiptFormState(): GoodsReceiptFormState {
   const today = todayInputValue();
   return {
-    purchase_order_id: "",
     document_no: "",
     posting_date: today,
     document_date: today,
@@ -785,7 +783,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const goodsReceiptPlants = goodsReceiptFormOptions?.plants ?? [];
   const goodsReceiptSuppliers = goodsReceiptFormOptions?.suppliers ?? [];
   const goodsReceiptMaterials = goodsReceiptFormOptions?.materials ?? [];
-  const goodsReceiptPurchaseOrders = goodsReceiptFormOptions?.purchase_orders ?? [];
   const goodsReceiptWarehouses = useMemo(
     () =>
       (goodsReceiptFormOptions?.warehouses ?? []).filter(
@@ -807,10 +804,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const goodsReceiptMaterialMap = useMemo(
     () => new Map(goodsReceiptMaterials.map((material) => [material.material_code, material])),
     [goodsReceiptMaterials],
-  );
-  const goodsReceiptPurchaseOrderMap = useMemo(
-    () => new Map(goodsReceiptPurchaseOrders.map((purchaseOrder) => [purchaseOrder.id, purchaseOrder])),
-    [goodsReceiptPurchaseOrders],
   );
 
   const transferSourceCandidates = useMemo(() => {
@@ -1357,7 +1350,6 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
       )?.bin_code ?? "";
 
     return {
-      purchase_order_id: "",
       document_no: document.document_no,
       posting_date: document.posting_date?.slice(0, 10) ?? today,
       document_date: document.document_date?.slice(0, 10) ?? document.posting_date?.slice(0, 10) ?? today,
@@ -1406,51 +1398,6 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
     return options;
   }
 
-  function applyPurchaseOrderToGoodsReceiptForm(purchaseOrderId: string) {
-    const purchaseOrder = goodsReceiptPurchaseOrderMap.get(purchaseOrderId);
-    if (!purchaseOrder) {
-      return;
-    }
-
-    const defaultBin = getDefaultGoodsReceiptBin(
-      purchaseOrder.plant_code ?? "",
-      purchaseOrder.warehouse_code ?? "",
-    );
-    const openItems = purchaseOrder.items.filter(
-      (item) => !item.open_quantity || Number.parseFloat(item.open_quantity) > 0,
-    );
-
-    setGoodsReceiptForm((current) => ({
-      ...current,
-      purchase_order_id: purchaseOrder.id,
-      document_date: purchaseOrder.po_date,
-      plant_code: purchaseOrder.plant_code ?? current.plant_code,
-      warehouse_code: purchaseOrder.warehouse_code ?? current.warehouse_code,
-      supplier_code: purchaseOrder.supplier_code,
-      po_reference_no: purchaseOrder.po_number,
-      remarks: purchaseOrder.remarks ?? current.remarks,
-      items: openItems.length
-        ? openItems.map((item, index) => ({
-            rowKey: `po-${purchaseOrder.id}-${item.id}-${index + 1}`,
-            po_item_id: item.id,
-            material_code: item.material_code,
-            material_name: item.material_name,
-            material_description: item.material_description ?? "",
-            base_uom: item.base_uom,
-            material_group: item.material_group ?? "",
-            is_batch_managed: item.is_batch_managed,
-            is_serial_managed: item.is_serial_managed,
-            batch_code: "",
-            su_no: "",
-            from_bin_code: defaultBin,
-            quantity: item.open_quantity && Number.parseFloat(item.open_quantity) > 0 ? item.open_quantity : item.quantity,
-            uom: item.uom,
-            movement_code: "WMSD-101",
-            item_text: item.item_text ?? "",
-          }))
-        : current.items,
-    }));
-  }
 function CameraQrModal({
   title,
   onResult,
@@ -1573,17 +1520,6 @@ function CameraQrModal({
 }
   function updateGoodsReceiptForm<K extends keyof GoodsReceiptFormState>(key: K, value: GoodsReceiptFormState[K]) {
     setGoodsReceiptForm((current) => {
-      if (key === "purchase_order_id") {
-        const nextPurchaseOrderId = String(value);
-        if (!nextPurchaseOrderId) {
-          return {
-            ...current,
-            purchase_order_id: "",
-          };
-        }
-        return current;
-      }
-
       if (key === "plant_code") {
         const nextPlantCode = String(value);
         const nextWarehouse =
@@ -1591,7 +1527,6 @@ function CameraQrModal({
             ?.warehouse_code ?? "";
         return {
           ...current,
-          purchase_order_id: "",
           plant_code: nextPlantCode,
           warehouse_code: nextWarehouse,
           items: current.items.map((item) => ({
@@ -1605,7 +1540,6 @@ function CameraQrModal({
       if (key === "warehouse_code") {
         return {
           ...current,
-          purchase_order_id: "",
           warehouse_code: String(value),
           items: current.items.map((item) => ({
             ...item,
@@ -1618,7 +1552,6 @@ function CameraQrModal({
       if (key === "po_reference_no" || key === "supplier_code") {
         return {
           ...current,
-          purchase_order_id: "",
           [key]: value,
           items: current.items.map((item) => ({
             ...item,
@@ -4097,8 +4030,8 @@ function handleBinTransferBinScan(scannedValue: string) {
 
                 <div className="goods-receipt-create-body">
                   <div className="inline-note">
-                    Material code can be an existing material or a new one. PO is optional. If the code is new, fill
-                    material name and base UOM in that line.
+                    Material code can be an existing material or a new one. Reference no. is optional and manual. If
+                    the code is new, fill material name and base UOM in that line.
                   </div>
 
                   <div className="form-grid goods-receipt-create-grid">
@@ -4169,31 +4102,11 @@ function handleBinTransferBinScan(scannedValue: string) {
                       </select>
                     </label>
                     <label>
-                      <span>Load from PO (optional)</span>
-                      <select
-                        value={goodsReceiptForm.purchase_order_id}
-                        onChange={(event) => {
-                          const nextValue = event.target.value;
-                          updateGoodsReceiptForm("purchase_order_id", nextValue);
-                          if (nextValue) {
-                            applyPurchaseOrderToGoodsReceiptForm(nextValue);
-                          }
-                        }}
-                      >
-                        <option value="">Select PO to autofill</option>
-                        {goodsReceiptPurchaseOrders.map((purchaseOrder) => (
-                          <option key={purchaseOrder.id} value={purchaseOrder.id}>
-                            {purchaseOrder.po_number} - {purchaseOrder.supplier_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Reference no. (optional)</span>
+                      <span>PO No. (optional)</span>
                       <input
                         value={goodsReceiptForm.po_reference_no}
                         onChange={(event) => updateGoodsReceiptForm("po_reference_no", event.target.value)}
-                        placeholder="Optional PO or external reference"
+                        placeholder="Enter PO no. if available"
                       />
                     </label>
                     <label className="full-span">

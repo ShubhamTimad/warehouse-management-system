@@ -18,6 +18,7 @@ import type {
   StorageTypeListResponse,
   UserPublic,
   WarehouseCreateRequest,
+  WarehouseCodeSettingsPublic,
   WarehouseListResponse,
 } from "../../../types/api";
 import type {
@@ -49,6 +50,7 @@ export interface AdminPortalData extends AdminMasterData {
   authPolicy: AuthPolicyPublic;
   sessionIdle: SessionIdleSettingsPublic;
   financialYear: FinancialYearSettingsPublic;
+  warehouseCodeSettings: WarehouseCodeSettingsPublic;
 }
 
 export async function loadAdminPortalData(): Promise<AdminPortalData> {
@@ -67,6 +69,7 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     authPolicy,
     sessionIdle,
     financialYear,
+    warehouseCodeSettings,
   ] = await Promise.all([
     api.get<UserPublic[]>("/admin/users", { auth: true }),
     api.get<RoleListItem[]>("/admin/roles", { auth: true }),
@@ -82,6 +85,7 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     api.get<AuthPolicyPublic>("/admin/settings/auth-policy", { auth: true }),
     api.get<SessionIdleSettingsPublic>("/admin/settings/session-idle", { auth: true }),
     api.get<FinancialYearSettingsPublic>("/admin/settings/financial-year", { auth: true }),
+    api.get<WarehouseCodeSettingsPublic>("/admin/settings/warehouse-codes", { auth: true }),
   ]);
 
   return {
@@ -99,6 +103,7 @@ export async function loadAdminPortalData(): Promise<AdminPortalData> {
     authPolicy,
     sessionIdle,
     financialYear,
+    warehouseCodeSettings,
   };
 }
 
@@ -199,6 +204,12 @@ export function saveSessionIdle(sessionIdle: SessionIdleSettingsPublic) {
 
 export function saveFinancialYear(financialYear: FinancialYearSettingsPublic) {
   return api.put<FinancialYearSettingsPublic>("/admin/settings/financial-year", financialYear, {
+    auth: true,
+  });
+}
+
+export function saveWarehouseCodeSettings(warehouseCodeSettings: WarehouseCodeSettingsPublic) {
+  return api.put<WarehouseCodeSettingsPublic>("/admin/settings/warehouse-codes", warehouseCodeSettings, {
     auth: true,
   });
 }
