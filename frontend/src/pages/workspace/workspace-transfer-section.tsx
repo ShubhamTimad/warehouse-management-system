@@ -4,6 +4,7 @@ import type {
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
 } from "../../types/api";
+import { WorkspaceSplitPanel } from "@/components/layout/workspace-split-panel";
 import { formatDate, normalizeStatus, StatusBadge } from "./workspace-shared";
 import type { FlashState } from "./workspace-types";
 
@@ -370,7 +371,9 @@ export function WorkspaceTransferSection({
               </div>
               <span className="table-caption">{binTransfers.length} documents</span>
             </div>
-            <div className="desktop-split desktop-split--wide">
+            <WorkspaceSplitPanel
+              panelLabel="Transfer"
+              main={
               <div className="data-table compact-table">
                 <table>
                   <thead>
@@ -402,9 +405,9 @@ export function WorkspaceTransferSection({
                   </tbody>
                 </table>
               </div>
-
-              <aside className="detail-drawer detail-drawer--compact">
-                {selectedBinTransfer ? (
+              }
+              panel={
+                selectedBinTransfer ? (
                   <>
                     <div className="drawer-hero">
                       <span>Selected Transfer</span>
@@ -442,9 +445,9 @@ export function WorkspaceTransferSection({
                   </>
                 ) : (
                   <p className="muted-copy">No bin transfer document is currently selected.</p>
-                )}
-              </aside>
-            </div>
+                )
+              }
+            />
           </article>
         </>
       ) : null}
@@ -687,7 +690,9 @@ export function WorkspaceTransferSection({
               </div>
               <span className="table-caption">{plantTransfers.length} documents</span>
             </div>
-            <div className="desktop-split desktop-split--wide">
+            <WorkspaceSplitPanel
+              panelLabel="Transfer"
+              main={
               <div className="data-table compact-table">
                 <table>
                   <thead>
@@ -719,9 +724,9 @@ export function WorkspaceTransferSection({
                   </tbody>
                 </table>
               </div>
-
-              <aside className="detail-drawer detail-drawer--compact">
-                {selectedPlantTransfer ? (
+              }
+              panel={
+                selectedPlantTransfer ? (
                   <>
                     <div className="drawer-hero">
                       <span>Selected Transfer</span>
@@ -763,9 +768,9 @@ export function WorkspaceTransferSection({
                   </>
                 ) : (
                   <p className="muted-copy">No plant transfer document is currently selected.</p>
-                )}
-              </aside>
-            </div>
+                )
+              }
+            />
           </article>
         </>
       ) : null}

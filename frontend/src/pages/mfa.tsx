@@ -1,7 +1,13 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../context/auth-context";
-import { getLoginRoute, parseLoginTarget, resolveAppRouteForUser } from "../lib/login-target";
+import { AuthFormShell } from "@/components/auth/auth-form-shell";
+import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/context/auth-context";
+import { getLoginRoute, parseLoginTarget, resolveAppRouteForUser } from "@/lib/login-target";
 
 export function MfaPage() {
   const auth = useAuth();
@@ -23,7 +29,6 @@ export function MfaPage() {
       setLoading(false);
       return;
     }
-
     setLoading(true);
     auth
       .initMfaSetup(setupToken)
@@ -35,23 +40,19 @@ export function MfaPage() {
       .catch((caught) => {
         setError(caught instanceof Error ? caught.message : "Unable to start MFA setup.");
       })
-      .finally(() => {
-        setLoading(false);
-      });
+      .finally(() => setLoading(false));
   }, [auth, mode, setupToken]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
-
     try {
       if (mode === "verify") {
         const user = await auth.verifyMfa(challengeToken, otp);
         navigate(resolveAppRouteForUser(user, target), { replace: true });
         return;
       }
-
       await auth.completeMfaSetup(setupToken, otp);
       navigate(getLoginRoute(target), {
         replace: true,
@@ -65,43 +66,50 @@ export function MfaPage() {
   }
 
   return (
-    <main className="screen-center">
-      <section className="auth-panel narrow-panel">
-        <div className="brand-lockup">
-          <span className="brand-chip">MFA</span>
-          <div>
-            <h2>{mode === "setup" ? "Complete MFA Setup" : "Verify OTP"}</h2>
-            <p>
-              {mode === "setup"
-                ? `Finish TOTP enrollment before returning to the ${target === "admin" ? "admin portal" : "warehouse workspace"}.`
-                : `Enter the one-time password for the ${target === "admin" ? "admin portal" : "warehouse workspace"}.`}
-            </p>
-          </div>
-        </div>
-
-        {loading ? <div className="inline-note">Preparing MFA Challenge...</div> : null}
-        {message ? <div className="inline-note">{message}</div> : null}
-        {error ? <div className="form-error">{error}</div> : null}
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            <span>One-Time Password</span>
-            <input
+    <AppAuthMarketingLayout variant={target}>
+      <AuthFormShell
+        title={mode === "setup" ? "Complete MFA Setup" : "Verify OTP"}
+        description={
+          mode === "setup"
+            ? `Finish TOTP enrollment before returning to the ${target === "admin" ? "admin portal" : "warehouse workspace"}.`
+            : `Enter the one-time password for the ${target === "admin" ? "admin portal" : "warehouse workspace"}.`
+        }
+      >
+        {loading ? (
+          <Alert>
+            <AlertDescription>Preparing MFA challenge...</AlertDescription>
+          </Alert>
+        ) : null}
+        {message ? (
+          <Alert>
+            <AlertDescription>{message}</AlertDescription>
+          </Alert>
+        ) : null}
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <Label htmlFor="otp">One-Time Password</Label>
+            <Input
+              id="otp"
               value={otp}
               onChange={(event) => setOtp(event.target.value)}
               placeholder="123456"
               inputMode="numeric"
+              className="h-11 text-center font-mono tracking-[0.35em]"
               minLength={6}
               maxLength={12}
               required
             />
-          </label>
-
-          <button type="submit" className="primary-button" disabled={submitting || loading}>
+          </div>
+          <Button type="submit" className="h-11 w-full" disabled={submitting || loading}>
             {submitting ? "Verifying..." : "Continue"}
-          </button>
+          </Button>
         </form>
-      </section>
-    </main>
+      </AuthFormShell>
+    </AppAuthMarketingLayout>
   );
 }

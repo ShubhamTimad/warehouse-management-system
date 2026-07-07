@@ -1,4 +1,21 @@
 import type { Dispatch, SetStateAction } from "react";
+import { Boxes, Factory, MapPin, Package, ShoppingCart, Warehouse } from "lucide-react";
+import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+import {
+  AdminPanel,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
+import {
+  WorkspaceTabs,
+  WorkspaceTabsContent,
+  WorkspaceTabsList,
+  WorkspaceTabsTrigger,
+} from "@/components/layout/list-page-ui";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type {
   BinResponse,
   OrgUnitPublic,
@@ -17,6 +34,14 @@ import type {
   StorageTypeFormState,
   WarehouseFormState,
 } from "../types";
+import {
+  MasterField,
+  MasterFormActions,
+  MasterFormGrid,
+  MasterStepCard,
+  masterInputClass,
+  masterSelectClass,
+} from "../components/master-setup-ui";
 
 interface MasterSetupSectionProps {
   working: string | null;
@@ -118,87 +143,66 @@ export function MasterSetupSection({
   onResetPurchaseOrderForm,
 }: MasterSetupSectionProps) {
   return (
-    <section className="content-grid">
-      <article className="panel-card metric-grid master-metric-grid">
-        <div className="metric-card">
-          <span>Plants</span>
-          <strong>{plants.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Warehouses</span>
-          <strong>{warehouses.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Storage locations</span>
-          <strong>{storageLocations.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Storage types</span>
-          <strong>{storageTypes.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Destination bins</span>
-          <strong>{bins.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Purchase orders</span>
-          <strong>{purchaseOrders.length}</strong>
-        </div>
-      </article>
+    <>
+      <KpiGrid>
+        <KpiCard label="Plants" value={plants.length.toLocaleString()} icon={Factory} accent />
+        <KpiCard label="Warehouses" value={warehouses.length.toLocaleString()} icon={Warehouse} />
+        <KpiCard label="Storage locations" value={storageLocations.length.toLocaleString()} icon={MapPin} />
+        <KpiCard label="Storage types" value={storageTypes.length.toLocaleString()} icon={Package} />
+        <KpiCard label="Destination bins" value={bins.length.toLocaleString()} icon={Boxes} />
+        <KpiCard label="Purchase orders" value={purchaseOrders.length.toLocaleString()} icon={ShoppingCart} />
+      </KpiGrid>
 
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>Warehouse hierarchy creation</h2>
-        </div>
-        <p className="master-copy">
-          Create the hierarchy in this order: plant, warehouse, storage location, storage type, then
-          destination bin.
-        </p>
+      <WorkspaceTabs defaultValue="create" className="min-h-0 flex-1">
+        <WorkspaceTabsList>
+          <WorkspaceTabsTrigger value="create">Create hierarchy</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="purchase-orders">Purchase orders</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="registry">Master registry</WorkspaceTabsTrigger>
+        </WorkspaceTabsList>
 
-        <div className="master-setup-grid">
-          <section className="master-card">
-            <h3>1. Plant</h3>
-            <div className="form-grid">
-              <label>
-                <span>Plant code</span>
+        <WorkspaceTabsContent value="create" className="pt-4">
+          <AdminPanel
+            title="Warehouse hierarchy creation"
+            description="Create the hierarchy in this order: plant, warehouse, storage location, storage type, then destination bin."
+            contentClassName="p-4"
+          >
+            <div className="grid gap-4 xl:grid-cols-2">
+          <MasterStepCard step="1" title="Plant">
+            <MasterFormGrid>
+              <MasterField label="Plant code">
                 <input
+                  className={masterInputClass}
                   value={plantForm.code}
                   onChange={(event) =>
                     setPlantForm((current) => ({ ...current, code: event.target.value }))
                   }
                 />
-              </label>
-              <label>
-                <span>Plant name</span>
+              </MasterField>
+              <MasterField label="Plant name">
                 <input
+                  className={masterInputClass}
                   value={plantForm.name}
                   onChange={(event) =>
                     setPlantForm((current) => ({ ...current, name: event.target.value }))
                   }
                 />
-              </label>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onCreatePlant}
-                disabled={working === "create-plant"}
-              >
+              </MasterField>
+            </MasterFormGrid>
+            <MasterFormActions>
+              <Button type="button" onClick={onCreatePlant} disabled={working === "create-plant"}>
                 {working === "create-plant" ? "Creating..." : "Create plant"}
-              </button>
-              <button type="button" className="secondary-button" onClick={() => setPlantForm(emptyPlantForm)}>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setPlantForm(emptyPlantForm)}>
                 Clear
-              </button>
-            </div>
-          </section>
+              </Button>
+            </MasterFormActions>
+          </MasterStepCard>
 
-          <section className="master-card">
-            <h3>2. Warehouse</h3>
-            <div className="form-grid">
-              <label>
-                <span>Plant</span>
+          <MasterStepCard step="2" title="Warehouse">
+            <MasterFormGrid>
+              <MasterField label="Plant">
                 <select
+                  className={masterSelectClass}
                   value={warehouseForm.plant_id}
                   onChange={(event) =>
                     setWarehouseForm((current) => ({ ...current, plant_id: event.target.value }))
@@ -211,10 +215,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Warehouse code</span>
+              </MasterField>
+              <MasterField label="Warehouse code">
                 <input
+                  className={masterInputClass}
                   value={warehouseForm.warehouse_code}
                   onChange={(event) =>
                     setWarehouseForm((current) => ({
@@ -223,10 +227,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label>
-                <span>Warehouse name</span>
+              </MasterField>
+              <MasterField label="Warehouse name">
                 <input
+                  className={masterInputClass}
                   value={warehouseForm.warehouse_name}
                   onChange={(event) =>
                     setWarehouseForm((current) => ({
@@ -235,10 +239,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label className="full-span">
-                <span>Description</span>
+              </MasterField>
+              <MasterField label="Description" className="md:col-span-2">
                 <input
+                  className={masterInputClass}
                   value={warehouseForm.description}
                   onChange={(event) =>
                     setWarehouseForm((current) => ({
@@ -247,33 +251,23 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onCreateWarehouse}
-                disabled={working === "create-warehouse"}
-              >
+              </MasterField>
+            </MasterFormGrid>
+            <MasterFormActions>
+              <Button type="button" onClick={onCreateWarehouse} disabled={working === "create-warehouse"}>
                 {working === "create-warehouse" ? "Creating..." : "Create warehouse"}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setWarehouseForm(emptyWarehouseForm)}
-              >
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setWarehouseForm(emptyWarehouseForm)}>
                 Clear
-              </button>
-            </div>
-          </section>
+              </Button>
+            </MasterFormActions>
+          </MasterStepCard>
 
-          <section className="master-card">
-            <h3>3. Storage location</h3>
-            <div className="form-grid">
-              <label>
-                <span>Plant</span>
+          <MasterStepCard step="3" title="Storage location">
+            <MasterFormGrid>
+              <MasterField label="Plant">
                 <select
+                  className={masterSelectClass}
                   value={storageLocationForm.plant_id}
                   onChange={(event) =>
                     setStorageLocationForm((current) => ({
@@ -290,10 +284,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Warehouse</span>
+              </MasterField>
+              <MasterField label="Warehouse">
                 <select
+                  className={masterSelectClass}
                   value={storageLocationForm.warehouse_id}
                   onChange={(event) =>
                     setStorageLocationForm((current) => ({
@@ -309,10 +303,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Storage location code</span>
+              </MasterField>
+              <MasterField label="Storage location code">
                 <input
+                  className={masterInputClass}
                   value={storageLocationForm.storage_location_code}
                   onChange={(event) =>
                     setStorageLocationForm((current) => ({
@@ -321,10 +315,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label>
-                <span>Storage location name</span>
+              </MasterField>
+              <MasterField label="Storage location name">
                 <input
+                  className={masterInputClass}
                   value={storageLocationForm.storage_location_name}
                   onChange={(event) =>
                     setStorageLocationForm((current) => ({
@@ -333,10 +327,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label className="full-span">
-                <span>Description</span>
+              </MasterField>
+              <MasterField label="Description" className="md:col-span-2">
                 <input
+                  className={masterInputClass}
                   value={storageLocationForm.description}
                   onChange={(event) =>
                     setStorageLocationForm((current) => ({
@@ -345,33 +339,23 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onCreateStorageLocation}
-                disabled={working === "create-storage-location"}
-              >
+              </MasterField>
+            </MasterFormGrid>
+            <MasterFormActions>
+              <Button type="button" onClick={onCreateStorageLocation} disabled={working === "create-storage-location"}>
                 {working === "create-storage-location" ? "Creating..." : "Create storage location"}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setStorageLocationForm(emptyStorageLocationForm)}
-              >
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setStorageLocationForm(emptyStorageLocationForm)}>
                 Clear
-              </button>
-            </div>
-          </section>
+              </Button>
+            </MasterFormActions>
+          </MasterStepCard>
 
-          <section className="master-card">
-            <h3>4. Storage type</h3>
-            <div className="form-grid">
-              <label>
-                <span>Plant</span>
+          <MasterStepCard step="4" title="Storage type">
+            <MasterFormGrid>
+              <MasterField label="Plant">
                 <select
+                  className={masterSelectClass}
                   value={storageTypeForm.plant_id}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -389,10 +373,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Warehouse</span>
+              </MasterField>
+              <MasterField label="Warehouse">
                 <select
+                  className={masterSelectClass}
                   value={storageTypeForm.warehouse_id}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -409,10 +393,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Storage location</span>
+              </MasterField>
+              <MasterField label="Storage location">
                 <select
+                  className={masterSelectClass}
                   value={storageTypeForm.storage_location_id}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -428,10 +412,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Storage type code</span>
+              </MasterField>
+              <MasterField label="Storage type code">
                 <input
+                  className={masterInputClass}
                   value={storageTypeForm.storage_type_code}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -440,10 +424,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label>
-                <span>Storage type name</span>
+              </MasterField>
+              <MasterField label="Storage type name">
                 <input
+                  className={masterInputClass}
                   value={storageTypeForm.storage_type_name}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -452,10 +436,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label className="full-span">
-                <span>Description</span>
+              </MasterField>
+              <MasterField label="Description" className="md:col-span-2">
                 <input
+                  className={masterInputClass}
                   value={storageTypeForm.description}
                   onChange={(event) =>
                     setStorageTypeForm((current) => ({
@@ -464,33 +448,23 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onCreateStorageType}
-                disabled={working === "create-storage-type"}
-              >
+              </MasterField>
+            </MasterFormGrid>
+            <MasterFormActions>
+              <Button type="button" onClick={onCreateStorageType} disabled={working === "create-storage-type"}>
                 {working === "create-storage-type" ? "Creating..." : "Create storage type"}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setStorageTypeForm(emptyStorageTypeForm)}
-              >
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setStorageTypeForm(emptyStorageTypeForm)}>
                 Clear
-              </button>
-            </div>
-          </section>
+              </Button>
+            </MasterFormActions>
+          </MasterStepCard>
 
-          <section className="master-card">
-            <h3>5. Destination bin</h3>
-            <div className="form-grid">
-              <label>
-                <span>Plant</span>
+          <MasterStepCard step="5" title="Destination bin">
+            <MasterFormGrid>
+              <MasterField label="Plant">
                 <select
+                  className={masterSelectClass}
                   value={binForm.plant_id}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -509,10 +483,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Warehouse</span>
+              </MasterField>
+              <MasterField label="Warehouse">
                 <select
+                  className={masterSelectClass}
                   value={binForm.warehouse_id}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -530,10 +504,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Storage location</span>
+              </MasterField>
+              <MasterField label="Storage location">
                 <select
+                  className={masterSelectClass}
                   value={binForm.storage_location_id}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -550,10 +524,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Storage type</span>
+              </MasterField>
+              <MasterField label="Storage type">
                 <select
+                  className={masterSelectClass}
                   value={binForm.storage_type_id}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -569,10 +543,10 @@ export function MasterSetupSection({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Destination bin code</span>
+              </MasterField>
+              <MasterField label="Destination bin code">
                 <input
+                  className={masterInputClass}
                   value={binForm.bin_code}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -581,10 +555,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label>
-                <span>Destination bin name</span>
+              </MasterField>
+              <MasterField label="Destination bin name">
                 <input
+                  className={masterInputClass}
                   value={binForm.bin_name}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -593,10 +567,10 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-              <label className="full-span">
-                <span>Description</span>
+              </MasterField>
+              <MasterField label="Description" className="md:col-span-2">
                 <input
+                  className={masterInputClass}
                   value={binForm.description}
                   onChange={(event) =>
                     setBinForm((current) => ({
@@ -605,189 +579,143 @@ export function MasterSetupSection({
                     }))
                   }
                 />
-              </label>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={onCreateBin}
-                disabled={working === "create-bin"}
-              >
+              </MasterField>
+            </MasterFormGrid>
+            <MasterFormActions>
+              <Button type="button" onClick={onCreateBin} disabled={working === "create-bin"}>
                 {working === "create-bin" ? "Creating..." : "Create destination bin"}
-              </button>
-              <button type="button" className="secondary-button" onClick={() => setBinForm(emptyBinForm)}>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setBinForm(emptyBinForm)}>
                 Clear
-              </button>
+              </Button>
+            </MasterFormActions>
+          </MasterStepCard>
             </div>
-          </section>
-        </div>
-      </article>
+          </AdminPanel>
+        </WorkspaceTabsContent>
 
-      <PurchaseOrderMasterSection
-        working={working}
-        purchaseOrders={purchaseOrders}
-        purchaseOrderFormOptions={purchaseOrderFormOptions}
-        purchaseOrderForm={purchaseOrderForm}
-        setPurchaseOrderForm={setPurchaseOrderForm}
-        onCreatePurchaseOrder={onCreatePurchaseOrder}
-        onResetPurchaseOrderForm={onResetPurchaseOrderForm}
-      />
+        <WorkspaceTabsContent value="purchase-orders" className="pt-4">
+          <PurchaseOrderMasterSection
+            working={working}
+            purchaseOrders={purchaseOrders}
+            purchaseOrderFormOptions={purchaseOrderFormOptions}
+            purchaseOrderForm={purchaseOrderForm}
+            setPurchaseOrderForm={setPurchaseOrderForm}
+            onCreatePurchaseOrder={onCreatePurchaseOrder}
+            onResetPurchaseOrderForm={onResetPurchaseOrderForm}
+          />
+        </WorkspaceTabsContent>
 
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>Current hierarchy</h2>
-        </div>
-        <div className="master-list-grid">
-          <section className="master-list-card">
-            <div className="panel-head">
-              <h3>Plants</h3>
-              <span className="eyebrow">{sortedPlants.length}</span>
-            </div>
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Name</th>
-                  </tr>
-                </thead>
-                <tbody>
+        <WorkspaceTabsContent value="registry" className="pt-4">
+          <div className="grid gap-4 xl:grid-cols-2">
+            <AdminPanel title="Plants" headerActions={<span className="text-xs font-medium text-muted-foreground">{sortedPlants.length} records</span>}>
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Name</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
                   {sortedPlants.length ? (
                     sortedPlants.map((plant) => (
                       <tr key={plant.id}>
-                        <td>{plant.code}</td>
-                        <td>{plant.name}</td>
+                        <AdminTableCell>{plant.code}</AdminTableCell>
+                        <AdminTableCell>{plant.name}</AdminTableCell>
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan={2} className="empty-state-cell">
-                        No plants created yet.
-                      </td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={2}>No plants created yet.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </TableBody>
+              </Table>
+            </AdminPanel>
 
-          <section className="master-list-card">
-            <div className="panel-head">
-              <h3>Warehouses</h3>
-              <span className="eyebrow">{sortedWarehouses.length}</span>
-            </div>
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Plant</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <AdminPanel title="Warehouses" headerActions={<span className="text-xs font-medium text-muted-foreground">{sortedWarehouses.length} records</span>}>
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Plant</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
                   {sortedWarehouses.length ? (
                     sortedWarehouses.map((warehouse) => (
                       <tr key={warehouse.id}>
-                        <td>{warehouse.warehouse_code}</td>
-                        <td>{plantsById.get(warehouse.plant_id)?.code ?? "-"}</td>
+                        <AdminTableCell>{warehouse.warehouse_code}</AdminTableCell>
+                        <AdminTableCell>{plantsById.get(warehouse.plant_id)?.code ?? "-"}</AdminTableCell>
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan={2} className="empty-state-cell">
-                        No warehouses created yet.
-                      </td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={2}>No warehouses created yet.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </TableBody>
+              </Table>
+            </AdminPanel>
 
-          <section className="master-list-card">
-            <div className="panel-head">
-              <h3>Storage locations</h3>
-              <span className="eyebrow">{sortedStorageLocations.length}</span>
-            </div>
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Warehouse</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <AdminPanel title="Storage locations" headerActions={<span className="text-xs font-medium text-muted-foreground">{sortedStorageLocations.length} records</span>}>
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
                   {sortedStorageLocations.length ? (
                     sortedStorageLocations.map((storageLocation) => (
                       <tr key={storageLocation.id}>
-                        <td>{storageLocation.storage_location_code}</td>
-                        <td>{warehousesById.get(storageLocation.warehouse_id)?.warehouse_code ?? "-"}</td>
+                        <AdminTableCell>{storageLocation.storage_location_code}</AdminTableCell>
+                        <AdminTableCell>{warehousesById.get(storageLocation.warehouse_id)?.warehouse_code ?? "-"}</AdminTableCell>
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan={2} className="empty-state-cell">
-                        No storage locations created yet.
-                      </td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={2}>No storage locations created yet.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </TableBody>
+              </Table>
+            </AdminPanel>
 
-          <section className="master-list-card">
-            <div className="panel-head">
-              <h3>Storage types</h3>
-              <span className="eyebrow">{sortedStorageTypes.length}</span>
-            </div>
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Location</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <AdminPanel title="Storage types" headerActions={<span className="text-xs font-medium text-muted-foreground">{sortedStorageTypes.length} records</span>}>
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Location</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
                   {sortedStorageTypes.length ? (
                     sortedStorageTypes.map((storageType) => (
                       <tr key={storageType.id}>
-                        <td>{storageType.storage_type_code}</td>
-                        <td>{storageLocationsById.get(storageType.storage_location_id)?.storage_location_code ?? "-"}</td>
+                        <AdminTableCell>{storageType.storage_type_code}</AdminTableCell>
+                        <AdminTableCell>{storageLocationsById.get(storageType.storage_location_id)?.storage_location_code ?? "-"}</AdminTableCell>
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan={2} className="empty-state-cell">
-                        No storage types created yet.
-                      </td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={2}>No storage types created yet.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </TableBody>
+              </Table>
+            </AdminPanel>
 
-          <section className="master-list-card full-span">
-            <div className="panel-head">
-              <h3>Destination bins</h3>
-              <span className="eyebrow">{sortedBins.length}</span>
-            </div>
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Bin</th>
-                    <th>Storage type</th>
-                    <th>Storage location</th>
-                    <th>Warehouse</th>
-                    <th>Plant</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <AdminPanel
+              className="xl:col-span-2"
+              title="Destination bins"
+              headerActions={<span className="text-xs font-medium text-muted-foreground">{sortedBins.length} records</span>}
+            >
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Bin</AdminTableHeadCell>
+                    <AdminTableHeadCell>Storage type</AdminTableHeadCell>
+                    <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+                    <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                    <AdminTableHeadCell>Plant</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
                   {sortedBins.length ? (
                     sortedBins.map((bin) => {
                       const storageType = storageTypesById.get(bin.storage_type_id);
@@ -801,27 +729,23 @@ export function MasterSetupSection({
 
                       return (
                         <tr key={bin.id}>
-                          <td>{bin.bin_code}</td>
-                          <td>{storageType?.storage_type_code ?? "-"}</td>
-                          <td>{storageLocation?.storage_location_code ?? "-"}</td>
-                          <td>{warehouse?.warehouse_code ?? "-"}</td>
-                          <td>{plant?.code ?? "-"}</td>
+                          <AdminTableCell>{bin.bin_code}</AdminTableCell>
+                          <AdminTableCell>{storageType?.storage_type_code ?? "-"}</AdminTableCell>
+                          <AdminTableCell>{storageLocation?.storage_location_code ?? "-"}</AdminTableCell>
+                          <AdminTableCell>{warehouse?.warehouse_code ?? "-"}</AdminTableCell>
+                          <AdminTableCell>{plant?.code ?? "-"}</AdminTableCell>
                         </tr>
                       );
                     })
                   ) : (
-                    <tr>
-                      <td colSpan={5} className="empty-state-cell">
-                        No destination bins created yet.
-                      </td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={5}>No destination bins created yet.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </article>
-    </section>
+                </TableBody>
+              </Table>
+            </AdminPanel>
+          </div>
+        </WorkspaceTabsContent>
+      </WorkspaceTabs>
+    </>
   );
 }

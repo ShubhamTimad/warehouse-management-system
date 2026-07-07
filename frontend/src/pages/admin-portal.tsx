@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../context/auth-context";
+import { toast } from "sonner";
+import { AdminPage } from "@/components/layout/admin-page";
+import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
+import { useAuth } from "@/context/auth-context";
 import {
   createBin,
   createPlant,
@@ -23,8 +26,6 @@ import {
   saveUser,
   syncPermissionCatalog,
 } from "../features/admin/api/admin-portal-api";
-import { AdminHeader } from "../features/admin/components/admin-header";
-import { AdminSidebar } from "../features/admin/components/admin-sidebar";
 import { MasterSetupSection } from "../features/admin/sections/master-setup-section";
 import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
@@ -32,7 +33,6 @@ import { RolesSection } from "../features/admin/sections/roles-section";
 import { SettingsSection } from "../features/admin/sections/settings-section";
 import { UsersSection } from "../features/admin/sections/users-section";
 import {
-  ADMIN_TABS,
   createPurchaseOrderFormState,
   EMPTY_BIN_FORM,
   EMPTY_PLANT_FORM,
@@ -245,6 +245,15 @@ export function AdminPortalPage() {
     void loadAdminData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!flash) return;
+    if (flash.type === "error") {
+      toast.error(flash.text);
+    } else {
+      toast.success(flash.text);
+    }
+  }, [flash]);
 
   async function refreshMasterData() {
     const data = await loadAdminMasterData();
@@ -718,35 +727,16 @@ export function AdminPortalPage() {
     );
   }
 
-  const activeTabMeta = ADMIN_TABS.find((tab) => tab.key === activeTab) ?? ADMIN_TABS[0];
-
   return (
-    <main className="workspace-web-shell">
-      <div className="shell-layout workspace-shell-layout">
-        <AdminSidebar
-          activeTab={activeTab}
-          tabs={ADMIN_TABS}
-          canOpenWorkspace={auth.canOpenWorkspace}
-          userName={auth.user?.full_name ?? "Admin user"}
-          userRole={auth.user?.role ?? "Administrator"}
-          userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
-          onSelectTab={setActiveTab}
-          onRefresh={() => void loadAdminData()}
-          onLogout={() => auth.logout()}
-        />
-
-        <section className="shell-content workspace-content-shell">
-          <AdminHeader
-            title={activeTabMeta.title}
-            areaCount={ADMIN_TABS.length}
-            userName={auth.user?.full_name ?? "Admin user"}
-            userRole={auth.user?.role ?? "Administrator"}
-          />
-
-          {flash ? (
-            <div className={flash.type === "error" ? "form-error" : "inline-note"}>{flash.text}</div>
-          ) : null}
-
+    <WmsAdminLayout
+      activeTab={activeTab}
+      onNavigate={setActiveTab}
+      userName={auth.user?.full_name ?? "Admin user"}
+      userRole={auth.user?.role ?? "Administrator"}
+      userContact={auth.user?.email ?? auth.user?.phone ?? "Signed in"}
+      onSignOut={() => auth.logout()}
+    >
+      <AdminPage fullWidth={activeTab === "masters"} viewportFill={activeTab === "masters"}>
           {activeTab === "overview" ? (
             <OverviewSection
               usersCount={users.length}
@@ -867,8 +857,7 @@ export function AdminPortalPage() {
               onSaveWarehouseCodeSettings={() => void handleSaveWarehouseCodeSettings()}
             />
           ) : null}
-        </section>
-      </div>
-    </main>
+      </AdminPage>
+    </WmsAdminLayout>
   );
 }

@@ -1,8 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { useAuth } from "../context/auth-context";
-import { ApiError, api } from "../lib/api";
-import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "../lib/permissions";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { AdminPage } from "@/components/layout/admin-page";
+import { ListPageHeader } from "@/components/layout/list-page-ui";
+import { WmsAppShellLayout } from "@/components/layout/wms-app-shell-layout";
+import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
+import { useAuth } from "@/context/auth-context";
+import { ApiError, api } from "@/lib/api";
+import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permissions";
 import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
 import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
@@ -3370,12 +3375,6 @@ function handleBinTransferBinScan(scannedValue: string) {
   const activePageMeta = WORKSPACE_PAGE_META[activePage];
   const activeTab = activePageMeta.groupKey;
   const activeModule = activeTab === "overview" ? null : availableModules.find((module) => module.key === activeTab) ?? null;
-  const activeGroupLabel =
-    activePage === "overview"
-      ? "Overview"
-      : sidebarSections.find((section) => section.items.some((item) => item.pageKey === activePage))?.label ??
-        "Overview";
-  const pageHeading = activePage === "overview" ? "Dashboard" : activePageMeta.title;
   const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
   const workspaceUserRole = auth.user?.role ?? "Warehouse operator";
   const workspaceOrgUnit = auth.user?.org_unit ?? "TAKEDA";
@@ -3503,247 +3502,42 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     setSearchParams(nextParams);
   }
+  useEffect(() => {
+    if (!flash) return;
+    if (flash.type === "error") toast.error(flash.text);
+    else toast.success(flash.text);
+  }, [flash]);
+
   if (loading) {
     return (
-      <main className="screen-center">
-        <div className="loading-panel">
-          <span className="dot-pulse" />
-          <p>Loading warehouse workspace...</p>
-        </div>
-      </main>
+      <div className="flex min-h-svh items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">Loading warehouse workspace...</p>
+      </div>
     );
   }
 
   return (
-    <main className="workspace-web-shell">
-      <div
-        className={
-          isDesktopSidebarCollapsed
-            ? "shell-layout workspace-shell-layout workspace-shell-layout--collapsed"
-            : "shell-layout workspace-shell-layout"
-        }
-      >
-        <aside
-          className={
-            [
-              "shell-sidebar",
-              "workspace-sidebar",
-              "workspace-shell-sidebar",
-              isDesktopSidebarCollapsed ? "workspace-shell-sidebar--collapsed" : "",
-              isMobileShell ? "workspace-shell-sidebar--mobile" : "",
-              isMobileShell && !isMobileSidebarOpen ? "workspace-shell-sidebar--mobile-hidden" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")
-          }
-        >
-          <div className="workspace-sidebar-main">
-            <div className="sidebar-brand">
-              <span className="workspace-brand-mark">WM</span>
-              <div>
-                <strong>WMSD</strong>
-                {!isDesktopSidebarCollapsed ? <p>Warehouse Management</p> : null}
-              </div>
-            </div>
+    <WmsAppShellLayout
+      pageTitle={activePage === "overview" ? "Dashboard" : activePageMeta.title}
+      sidebar={
+        <WorkspaceSidebarNav
+          activePage={activePage}
+          groups={sidebarSections}
+          onNavigate={(pageKey) => openWorkspacePage(pageKey as WorkspacePageKey)}
+        />
+      }
+      userName={workspaceUserName}
+      userRole={workspaceUserRole}
+      userContact={workspacePlantName}
+      canOpenAdmin={auth.canOpenAdmin}
+      onSignOut={() => auth.logout()}
+    >
+      <AdminPage fullWidth>
+        <ListPageHeader
+          title={activePageMeta.title}
+          description={activePageMeta.description}
+        />
 
-            <nav className="workspace-menu">
-              <button
-                type="button"
-                className={activePage === "overview" ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
-                onClick={() => openWorkspacePage("overview")}
-                title="Dashboard"
-              >
-                {showSidebarMenuIcons ? (
-                  <span className="workspace-nav-item__icon">
-                    <WorkspaceIcon name={workspaceNavIconName("overview")} />
-                  </span>
-                ) : null}
-                {!isDesktopSidebarCollapsed ? (
-                  <span className="workspace-nav-item__copy">
-                    <span>Dashboard</span>
-                  </span>
-                ) : null}
-              </button>
-
-              {sidebarSections.map((group) => (
-                <section key={group.key} className="workspace-nav-section">
-                  {!isDesktopSidebarCollapsed ? (
-                    <span className="sidebar-section-label">{group.label}</span>
-                  ) : null}
-                  <div className="workspace-nav-section__items">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={activePage === item.pageKey ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
-                        onClick={() => openWorkspacePage(item.pageKey)}
-                        title={item.label}
-                      >
-                        {showSidebarMenuIcons ? (
-                          <span className="workspace-nav-item__icon">
-                            <WorkspaceIcon name={workspaceNavIconName(item.pageKey)} />
-                          </span>
-                        ) : null}
-                        {!isDesktopSidebarCollapsed ? (
-                          <>
-                            <span className="workspace-nav-item__copy">
-                              <span>{item.label}</span>
-                            </span>
-                          </>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </nav>
-          </div>
-
-          <div className="sidebar-footer">
-            {!isDesktopSidebarCollapsed && auth.canOpenAdmin ? (
-              <Link className="sidebar-utility-link" to="/admin">
-                Open admin panel
-              </Link>
-            ) : null}
-            <button type="button" className="workspace-nav-item workspace-nav-item--logout" onClick={() => auth.logout()}>
-              {showSidebarMenuIcons ? (
-                <span className="workspace-nav-item__icon">
-                  <WorkspaceIcon name="logout" />
-                </span>
-              ) : null}
-              {!isDesktopSidebarCollapsed ? <span className="workspace-nav-item__copy"><span>Log Out</span></span> : null}
-            </button>
-          </div>
-        </aside>
-
-        {isMobileShell && isMobileSidebarOpen ? (
-          <button
-            type="button"
-            className="workspace-shell-backdrop"
-            onClick={() => setIsMobileSidebarOpen(false)}
-            aria-label="Close navigation"
-          />
-        ) : null}
-
-        <section className="shell-content workspace-content-shell">
-          <header className="workspace-page-bar">
-            <div className="workspace-page-bar-leading">
-              <button
-                type="button"
-                className="workspace-sidebar-toggle"
-                onClick={() => {
-                  if (isMobileShell) {
-                    setIsMobileSidebarOpen((current) => !current);
-                    return;
-                  }
-
-                  setIsSidebarCollapsed((current) => !current);
-                }}
-                aria-label={
-                  isMobileShell
-                    ? isMobileSidebarOpen
-                      ? "Close navigation"
-                      : "Open navigation"
-                    : isDesktopSidebarCollapsed
-                      ? "Expand navigation"
-                      : "Collapse navigation"
-                }
-                aria-expanded={isMobileShell ? isMobileSidebarOpen : !isDesktopSidebarCollapsed}
-              >
-                <WorkspaceIcon name="menu" />
-              </button>
-              <div className="workspace-page-bar-copy">
-                <span className="workspace-page-kicker">{activeGroupLabel}</span>
-                <h1>{pageHeading}</h1>
-              </div>
-            </div>
-            <div className="workspace-page-bar-meta">
-              <div className="workspace-user-menu" ref={userMenuRef}>
-                <button
-                  type="button"
-                  className="workspace-user-menu__trigger"
-                  onClick={() => setIsUserMenuOpen((current) => !current)}
-                  aria-expanded={isUserMenuOpen}
-                  aria-haspopup="menu"
-                >
-                  <span className="workspace-page-avatar">{workspaceUserInitials}</span>
-                  <span className="workspace-user-menu__name">{workspaceUserName}</span>
-                  <span className="workspace-page-identity__chevron">
-                    <WorkspaceIcon name="chevron-down" />
-                  </span>
-                </button>
-
-                {isUserMenuOpen ? (
-                  <div className="workspace-user-menu__panel" role="menu">
-                    <div className="workspace-user-menu__summary">
-                      <strong>{workspaceUserName}</strong>
-                      <span>{workspaceUserRole}</span>
-                    </div>
-
-                    <div className="workspace-user-menu__details">
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="plant" />
-                        </span>
-                        <div>
-                          <small>Plant</small>
-                          <strong>{workspacePlantName}</strong>
-                        </div>
-                      </div>
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="warehouse" />
-                        </span>
-                        <div>
-                          <small>Warehouse</small>
-                          <strong>{workspaceWarehouseCode}</strong>
-                        </div>
-                      </div>
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="role" />
-                        </span>
-                        <div>
-                          <small>Role</small>
-                          <strong>{workspaceUserRole}</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="workspace-user-menu__actions">
-                      {auth.canOpenAdmin ? (
-                        <Link className="workspace-user-menu__action workspace-user-menu__action--link" to="/admin">
-                          Open admin panel
-                        </Link>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="workspace-user-menu__action"
-                        onClick={() => auth.logout()}
-                      >
-                        <WorkspaceIcon name="logout" />
-                        <span>Log Out</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </header>
-
-          {flash ? (
-            <div className={flash.type === "error" ? "form-error" : "inline-note"}>{flash.text}</div>
-          ) : null}
-
-          {/* <section className="workspace-stage-header">
-            <div>
-              <span className="eyebrow">Selected area</span>
-              <h2>{activePageMeta.title}</h2>
-            </div>
-            <p>{activePageMeta.description}</p>
-          </section> */}
-
-          <section className="workspace-stage">
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             canViewInventory={canViewInventory}
@@ -3983,7 +3777,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             onVerifyRemarksChange={setVerifyRemarks}
           />
         ) : null}
-          </section>
 
           {isGoodsReceiptCreateOpen ? (
             <div
@@ -4469,8 +4262,7 @@ function handleBinTransferBinScan(scannedValue: string) {
               }}
             />
           ) : null}
-        </section>
-      </div>
-    </main>
+      </AdminPage>
+    </WmsAppShellLayout>
   );
 }

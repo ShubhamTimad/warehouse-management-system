@@ -1,4 +1,8 @@
-import type { AuthPolicyPublic, PermissionCatalogPublic, SessionIdleSettingsPublic } from "../../../types/api";
+import { Factory, KeyRound, LayoutDashboard, Shield, Users } from "lucide-react";
+import { AdminPanel } from "@/components/layout/admin-ui";
+import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+import type { AuthPolicyPublic, PermissionCatalogPublic, SessionIdleSettingsPublic } from "@/types/api";
+import { ADMIN_TABS } from "../types";
 
 interface OverviewSectionProps {
   usersCount: number;
@@ -9,6 +13,10 @@ interface OverviewSectionProps {
   sessionIdle: SessionIdleSettingsPublic;
 }
 
+function formatEnabled(value: boolean): string {
+  return value ? "Enabled" : "Disabled";
+}
+
 export function OverviewSection({
   usersCount,
   rolesCount,
@@ -17,61 +25,45 @@ export function OverviewSection({
   authPolicy,
   sessionIdle,
 }: OverviewSectionProps) {
+  const securityItems = [
+    { label: "Password login", value: formatEnabled(authPolicy.password_enabled) },
+    { label: "MFA", value: formatEnabled(authPolicy.mfa_enabled) },
+    { label: "Captcha", value: formatEnabled(authPolicy.captcha_enabled) },
+    { label: "Idle timeout", value: `${sessionIdle.idle_timeout_minutes} minutes` },
+  ];
+
   return (
-    <section className="content-grid two-column">
-      <article className="panel-card metric-grid">
-        <div className="metric-card">
-          <span>Total users</span>
-          <strong>{usersCount}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Roles</span>
-          <strong>{rolesCount}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Permission groups</span>
-          <strong>{permissionCatalog.modules.length}</strong>
-        </div>
-        <div className="metric-card">
-          <span>Plants</span>
-          <strong>{plantsCount}</strong>
-        </div>
-      </article>
+    <>
+      <KpiGrid>
+        <KpiCard label="Total Users" value={usersCount.toLocaleString()} icon={Users} accent />
+        <KpiCard label="Roles" value={rolesCount.toLocaleString()} icon={Shield} />
+        <KpiCard label="Permission Groups" value={permissionCatalog.modules.length.toLocaleString()} icon={KeyRound} />
+        <KpiCard label="Plants" value={plantsCount.toLocaleString()} icon={Factory} />
+      </KpiGrid>
 
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>Current security posture</h2>
-        </div>
-        <div className="kv-grid">
-          <div>
-            <span>Password login</span>
-            <strong>{authPolicy.password_enabled ? "Enabled" : "Disabled"}</strong>
+      <div className="app-grid app-grid-2">
+        <AdminPanel title="Security posture" description="Current authentication and session controls.">
+          <div className="grid grid-cols-2 gap-3 p-4">
+            {securityItems.map((item) => (
+              <div key={item.label} className="rounded-lg border border-border/70 bg-muted/15 p-3">
+                <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">{item.label}</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">{item.value}</p>
+              </div>
+            ))}
           </div>
-          <div>
-            <span>MFA</span>
-            <strong>{authPolicy.mfa_enabled ? "Enabled" : "Disabled"}</strong>
-          </div>
-          <div>
-            <span>Captcha</span>
-            <strong>{authPolicy.captcha_enabled ? "Enabled" : "Disabled"}</strong>
-          </div>
-          <div>
-            <span>Idle timeout</span>
-            <strong>{sessionIdle.idle_timeout_minutes} minutes</strong>
-          </div>
-        </div>
-      </article>
+        </AdminPanel>
 
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>Reference alignment</h2>
-        </div>
-        <p className="muted-copy">
-          This React admin panel is intentionally separated from the warehouse-user workspace,
-          matching the current system analysis and the requirement to keep roles, permissions, users,
-          and settings out of the execution UI.
-        </p>
-      </article>
-    </section>
+        <AdminPanel title="Administration areas" description="Platform configuration separated from warehouse execution.">
+          <ul className="space-y-2 p-4">
+            {ADMIN_TABS.map((tab) => (
+              <li key={tab.key} className="rounded-lg border border-border/70 bg-background/60 p-3">
+                <p className="text-sm font-semibold text-foreground">{tab.title}</p>
+                <p className="text-xs text-muted-foreground">{tab.subtitle}</p>
+              </li>
+            ))}
+          </ul>
+        </AdminPanel>
+      </div>
+    </>
   );
 }

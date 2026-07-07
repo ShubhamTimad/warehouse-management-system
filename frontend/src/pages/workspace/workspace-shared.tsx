@@ -1,4 +1,6 @@
-function statusTone(status: string | null | undefined): "success" | "warning" | "danger" | "active" | "neutral" {
+import { AdminPillBadge, type AdminPillTone } from "@/components/layout/admin-ui";
+
+function statusTone(status: string | null | undefined): AdminPillTone {
   const normalized = (status ?? "").toLowerCase();
 
   if (
@@ -12,7 +14,7 @@ function statusTone(status: string | null | undefined): "success" | "warning" | 
   }
 
   if (normalized.includes("open") || normalized.includes("in_progress") || normalized.includes("created")) {
-    return "active";
+    return "primary";
   }
 
   if (normalized.includes("pending") || normalized.includes("partial") || normalized.includes("draft")) {
@@ -57,5 +59,5 @@ export function parseQuantityValue(value: string | null | undefined): number {
 }
 
 export function StatusBadge({ status }: { status: string | null | undefined }) {
-  return <span className={`status-badge status-badge--${statusTone(status)}`}>{normalizeStatus(status)}</span>;
+  return <AdminPillBadge tone={statusTone(status)}>{normalizeStatus(status)}</AdminPillBadge>;
 }

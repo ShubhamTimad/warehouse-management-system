@@ -1,37 +1,32 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/auth-context";
+import { AuthFormShell } from "@/components/auth/auth-form-shell";
+import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/auth-context";
 
 export function UnauthorizedPage() {
   const auth = useAuth();
 
   return (
-    <main className="screen-center">
-      <section className="auth-panel narrow-panel">
-        <div className="brand-lockup">
-          <span className="brand-chip">Access</span>
-          <div>
-            <h2>No Application Permissions Assigned</h2>
-            <p>
-              Your account authenticated successfully, but it does not currently have access to the
-              Admin Portal or the Warehouse Workspace.
-            </p>
-          </div>
-        </div>
-
-        <div className="inline-note">
-          Ask an administrator to assign roles with either admin permissions or `warehouse_ops.*`
-          permissions.
-        </div>
-
-        <div className="action-row">
-          <Link className="secondary-button" to="/login">
-            Choose Sign-In
-          </Link>
-          <button type="button" className="ghost-button" onClick={() => auth.logout()}>
+    <AppAuthMarketingLayout variant="workspace">
+      <AuthFormShell title="No Application Permissions Assigned">
+        <Alert>
+          <AlertDescription>
+            Your account authenticated successfully, but it does not currently have access to the
+            Admin Portal or the Warehouse Workspace. Ask an administrator to assign roles with
+            either admin permissions or warehouse_ops.* permissions.
+          </AlertDescription>
+        </Alert>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="h-10">
+            <Link to="/login">Choose Sign-In</Link>
+          </Button>
+          <Button type="button" variant="ghost" className="h-10" onClick={() => auth.logout()}>
             Sign Out
-          </button>
+          </Button>
         </div>
-      </section>
-    </main>
+      </AuthFormShell>
+    </AppAuthMarketingLayout>
   );
 }
