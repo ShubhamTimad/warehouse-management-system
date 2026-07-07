@@ -754,6 +754,7 @@ export interface InventoryQuantPublic {
   storage_type_code: string | null;
   storage_type_name: string | null;
   bin_code: string | null;
+  bin_id: string | null;
   material_code: string;
   material_name: string;
   batch_code: string | null;

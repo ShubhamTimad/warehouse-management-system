@@ -105,7 +105,7 @@ export const ADMIN_TABS: AdminTabMeta[] = [
   { key: "overview", title: "Overview", subtitle: "Operational Summary and Access Map" },
   {
     key: "masters",
-    title: "Master Setup",
+    title: "Masters",
     subtitle: "Create Plants, Warehouses, Storage Locations, Storage Types, and Bins",
   },
   {

@@ -26,14 +26,14 @@ import {
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
-import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
+import { WorkspaceInboundSection, type InboundSectionView } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
 import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
 import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
-import { WorkspaceStockSection } from "./workspace/workspace-stock-section";
-import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section";
+import { WorkspaceStockSection, type StockSectionView } from "./workspace/workspace-stock-section";
+import { WorkspaceTransferSection, type TransferSectionView } from "./workspace/workspace-transfer-section";
 import {
   formatQuantityWithUom,
   normalizeUomForForm,
@@ -260,7 +260,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "admin-masters": {
     groupKey: "masters",
-    title: "Master Setup",
+    title: "Masters",
     description: "Configure plants, warehouses, storage locations, bins, and purchase orders.",
   },
   "admin-users": {
@@ -652,6 +652,12 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
   const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
+  const [stockSectionView, setStockSectionView] = useState<StockSectionView>("list");
+  const [selectedStockBinCode, setSelectedStockBinCode] = useState<string | null>(null);
+  const [inboundSectionView, setInboundSectionView] = useState<InboundSectionView>("list");
+  const [inboundDetailTitle, setInboundDetailTitle] = useState<string | null>(null);
+  const [transferSectionView, setTransferSectionView] = useState<TransferSectionView>("list");
+  const [transferDetailTitle, setTransferDetailTitle] = useState<string | null>(null);
   const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
 
   const [physicalDocs, setPhysicalDocs] = useState<PhysicalInventoryDocumentPublic[]>([]);
@@ -2133,19 +2139,7 @@ function CameraQrModal({
     setBinTransferFeedback(null);
   }
 
-  function handleSelectTransferMaterial() {
-    if (!transferSourceCandidates.length) {
-      setBinTransferFeedback({
-        type: "error",
-        text: "No stock position matches the entered material or bin search.",
-      });
-      return;
-    }
-
-    selectBinTransferSource(transferSourceCandidates[0]);
-  }
-
-  async function handleOpenBinTransferDocument(document: WarehouseDocumentPublic) {
+  async function handleOpenBinTransferDocument(document: WarehouseDocumentPublic): Promise<boolean> {
     setWorking(`bin-transfer-${document.id}`);
     setBinTransferFeedback(null);
 
@@ -2154,16 +2148,31 @@ function CameraQrModal({
         `/warehouse/transfers/bin-to-bin/${document.id}/items`,
         { auth: true },
       );
-    setSelectedBinTransfer(document);
-    setSelectedBinTransferItems(items);
-  } catch (caught) {
-    setBinTransferFeedback({
-      type: "error",
+      setSelectedBinTransfer(document);
+      setSelectedBinTransferItems(items);
+      return true;
+    } catch (caught) {
+      setBinTransferFeedback({
+        type: "error",
         text: renderError(caught, "Unable to load the bin transfer document."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  function startNewBinTransfer() {
+    setSelectedBinTransfer(null);
+    setSelectedBinTransferItems([]);
+    setSelectedBinTransferQuantId("");
+    setBinTransferMaterialQuery("");
+    setBinTransferQuantity("");
+    setBinTransferFromBinCode("");
+    setBinTransferToBinCode("");
+    setBinTransferReferenceNo("");
+    setBinTransferRemarks("");
+    setBinTransferFeedback(null);
   }
 
 function handleBinTransferMaterialScan(scannedValue: string) {
@@ -2481,19 +2490,7 @@ function handleBinTransferBinScan(scannedValue: string) {
     setPlantTransferFeedback(null);
   }
 
-  function handleSelectPlantTransferMaterial() {
-    if (!plantTransferSourceCandidates.length) {
-      setPlantTransferFeedback({
-        type: "error",
-        text: "No stock position matches the entered material or bin search.",
-      });
-      return;
-    }
-
-    selectPlantTransferSource(plantTransferSourceCandidates[0]);
-  }
-
-  async function handleOpenPlantTransferDocument(document: WarehouseDocumentPublic) {
+  async function handleOpenPlantTransferDocument(document: WarehouseDocumentPublic): Promise<boolean> {
     setWorking(`plant-transfer-${document.id}`);
     setPlantTransferFeedback(null);
 
@@ -2504,14 +2501,29 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setSelectedPlantTransfer(document);
       setSelectedPlantTransferItems(items);
+      return true;
     } catch (caught) {
       setPlantTransferFeedback({
         type: "error",
         text: renderError(caught, "Unable to load the plant transfer document."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  function startNewPlantTransfer() {
+    setSelectedPlantTransfer(null);
+    setSelectedPlantTransferItems([]);
+    setSelectedPlantTransferQuantId("");
+    setPlantTransferMaterialQuery("");
+    setPlantTransferQuantity("");
+    setPlantTransferFromBinCode("");
+    setPlantTransferToBinCode("");
+    setPlantTransferReferenceNo("");
+    setPlantTransferRemarks("");
+    setPlantTransferFeedback(null);
   }
 
   async function handleSubmitPlantTransfer() {
@@ -3619,8 +3631,56 @@ function handleBinTransferBinScan(scannedValue: string) {
       }
       return "Goods Receipt List";
     }
+    if (activePage === "stock-view") {
+      if (stockSectionView === "detail" && selectedStockBinCode) {
+        return selectedStockBinCode;
+      }
+      return "Bin Stock";
+    }
+    if (activePage === "empty-bins") {
+      return "Empty Bins";
+    }
+    if (activePage === "label-print") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Label Print";
+    }
+    if (activePage === "reprint") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Label Reprint";
+    }
+    if (activePage === "putaway") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Putaway";
+    }
+    if (activePage === "bin-transfer") {
+      if (transferSectionView === "detail" && transferDetailTitle) return transferDetailTitle;
+      if (transferSectionView === "create") return "New Bin Transfer";
+      return "Bin-to-Bin Transfer";
+    }
+    if (activePage === "plant-transfer") {
+      if (transferSectionView === "detail" && transferDetailTitle) return transferDetailTitle;
+      if (transferSectionView === "create") return "New Plant Transfer";
+      return "Plant-to-Plant Transfer";
+    }
+    if (activePage === "storage-location-transfer") {
+      return "Storage Location Transfer";
+    }
     return activePageMeta.title;
-  }, [activePage, activePageMeta.title, goodsReceiptForm.document_no, goodsReceiptView, materialMasterView, selectedGoodsReceipt, selectedMaterial]);
+  }, [
+    activePage,
+    activePageMeta.title,
+    goodsReceiptForm.document_no,
+    goodsReceiptView,
+    inboundDetailTitle,
+    inboundSectionView,
+    materialMasterView,
+    selectedGoodsReceipt,
+    selectedMaterial,
+    selectedStockBinCode,
+    stockSectionView,
+    transferDetailTitle,
+    transferSectionView,
+  ]);
   const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
   const showSidebarMenuIcons = isDesktopSidebarCollapsed;
 
@@ -3720,6 +3780,18 @@ function handleBinTransferBinScan(scannedValue: string) {
       setMaterialMasterView("list");
       handleCloseMaterial();
     }
+    if (pageKey !== "stock-view") {
+      setStockSectionView("list");
+      setSelectedStockBinCode(null);
+    }
+    if (!["label-print", "reprint", "putaway"].includes(pageKey)) {
+      setInboundSectionView("list");
+      setInboundDetailTitle(null);
+    }
+    if (!["bin-transfer", "plant-transfer", "storage-location-transfer"].includes(pageKey)) {
+      setTransferSectionView("list");
+      setTransferDetailTitle(null);
+    }
     if (pageKey === "goods-receipts") {
       setGoodsReceiptView("list");
     }
@@ -3774,7 +3846,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
-        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) ? (
+        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) && activeTab !== "stock" && activeTab !== "inbound" && activeTab !== "transfer" ? (
           <ListPageHeader
             title={activePageMeta.title}
             description={activePageMeta.description || undefined}
@@ -3833,6 +3905,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
         {activeTab === "inbound" ? (
           <WorkspaceInboundSection
+            embedded
             activePage={activePage as "label-print" | "reprint" | "putaway"}
             activePutawayTask={activePutawayTask}
             availablePutawayBins={availablePutawayBins}
@@ -3895,21 +3968,31 @@ function handleBinTransferBinScan(scannedValue: string) {
             onSelectSuggestedPutawayBin={(binCode) => void handleValidatePutawayBin(binCode)}
             onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
             onValidatePutawayBin={() => void handleValidatePutawayBin()}
+            onViewChange={(view, title) => {
+              setInboundSectionView(view);
+              setInboundDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 
         {activeTab === "stock" ? (
           <WorkspaceStockSection
+            embedded
             activePage={activePage as "stock-view" | "empty-bins"}
             emptyBins={emptyBins}
             inventoryQuants={inventoryQuants}
-            stockMaterialCount={stockMaterialCount}
-            warehouseCoverageCount={warehouseCoverageCount}
+            labels={labels}
+            tasks={tasks}
+            onViewChange={(view, selectedBin) => {
+              setStockSectionView(view);
+              setSelectedStockBinCode(selectedBin?.binCode ?? null);
+            }}
           />
         ) : null}
 
         {activeTab === "transfer" ? (
           <WorkspaceTransferSection
+            embedded
             activePage={activePage as "bin-transfer" | "plant-transfer" | "storage-location-transfer"}
             binTransferFeedback={binTransferFeedback}
             binTransferFromBinCode={binTransferFromBinCode}
@@ -3962,9 +4045,11 @@ function handleBinTransferBinScan(scannedValue: string) {
               setBinTransferFeedback(null);
             }}
             onOpenBinTransferBinScanner={() => setCameraScanTarget("bin-transfer-bin")}
-            onOpenBinTransferDocument={(document) => void handleOpenBinTransferDocument(document)}
+            onOpenBinTransferDocument={(document) => handleOpenBinTransferDocument(document)}
             onOpenBinTransferMaterialScanner={() => setCameraScanTarget("bin-transfer-material")}
-            onOpenPlantTransferDocument={(document) => void handleOpenPlantTransferDocument(document)}
+            onOpenPlantTransferDocument={(document) => handleOpenPlantTransferDocument(document)}
+            onStartNewBinTransfer={startNewBinTransfer}
+            onStartNewPlantTransfer={startNewPlantTransfer}
             onPlantTransferFromBinCodeChange={(value) => {
               setPlantTransferFromBinCode(value.toUpperCase());
               setPlantTransferFeedback(null);
@@ -3984,10 +4069,13 @@ function handleBinTransferBinScan(scannedValue: string) {
               setPlantTransferFeedback(null);
             }}
             onSelectBinTransferSource={selectBinTransferSource}
-            onSelectPlantTransferMaterial={handleSelectPlantTransferMaterial}
             onSelectPlantTransferSource={selectPlantTransferSource}
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
+            onViewChange={(view, title) => {
+              setTransferSectionView(view);
+              setTransferDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 

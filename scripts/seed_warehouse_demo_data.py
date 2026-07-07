@@ -81,6 +81,17 @@ MINIMAL_GOODS_RECEIPT_SPECS: tuple[tuple[str, str, str, str | None, str], ...] =
     ("WMSD-GR-0005", "WMSD-MAT-005", "50", "WMSD-BATCH-005", "Posted goods receipt for consumable supply"),
 )
 
+# bin_code, bin_name, storage_type_code, storage_type_name
+MINIMAL_EMPTY_BIN_SPECS: tuple[tuple[str, str, str, str], ...] = (
+    ("WMSD-GR-01", "GR Staging Bin 01", "WMSD-GR", "GR Staging"),
+    ("WMSD-RACK-01", "Rack Bin 01", "WMSD-RACK", "Rack Storage"),
+    ("WMSD-RACK-02", "Rack Bin 02", "WMSD-RACK", "Rack Storage"),
+    ("WMSD-RACK-03", "Rack Bin 03", "WMSD-RACK", "Rack Storage"),
+    ("WMSD-PICK-01", "Pick Bin 01", "WMSD-PICK", "Pick Face"),
+    ("WMSD-PICK-02", "Pick Bin 02", "WMSD-PICK", "Pick Face"),
+    ("WMSD-RET-01", "Returns Bin 01", "WMSD-RET", "Returns Zone"),
+)
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -249,6 +260,47 @@ def _create_warehouse_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object
     }
 
 
+def _create_bins_for_storage_location(
+    db: Session,
+    *,
+    storage_location: StorageLocation,
+    specs: tuple[tuple[str, str, str, str], ...] = MINIMAL_EMPTY_BIN_SPECS,
+) -> dict[str, Bin]:
+    storage_types: dict[str, StorageType] = {}
+    bins: dict[str, Bin] = {}
+
+    for bin_code, bin_name, storage_type_code, storage_type_name in specs:
+        storage_type = storage_types.get(storage_type_code)
+        if storage_type is None:
+            storage_type = db.scalar(
+                select(StorageType).where(StorageType.storage_type_code == storage_type_code)
+            )
+            if storage_type is None:
+                storage_type = StorageType(
+                    storage_type_code=storage_type_code,
+                    storage_type_name=storage_type_name,
+                    description=f"{storage_type_name} for warehouse demo",
+                    storage_location_id=storage_location.id,
+                    is_active=True,
+                )
+                db.add(storage_type)
+                db.flush()
+            storage_types[storage_type_code] = storage_type
+
+        row = Bin(
+            bin_code=bin_code,
+            bin_name=bin_name,
+            description=f"{bin_name} for warehouse demo",
+            storage_type_id=storage_type.id,
+            is_active=True,
+        )
+        db.add(row)
+        db.flush()
+        bins[bin_code] = row
+
+    return bins
+
+
 def _create_minimal_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object]:
     warehouse = Warehouse(
         warehouse_code="WMSD-WH1",
@@ -270,31 +322,17 @@ def _create_minimal_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object]:
     db.add(storage_location)
     db.flush()
 
-    storage_type = StorageType(
-        storage_type_code="WMSD-GR",
-        storage_type_name="GR Staging",
-        description="GR staging for warehouse demo",
-        storage_location_id=storage_location.id,
-        is_active=True,
-    )
-    db.add(storage_type)
-    db.flush()
-
-    bin_row = Bin(
-        bin_code="WMSD-GR-01",
-        bin_name="GR Staging Bin 01",
-        description="GR staging bin for warehouse demo",
-        storage_type_id=storage_type.id,
-        is_active=True,
-    )
-    db.add(bin_row)
-    db.flush()
+    bins = _create_bins_for_storage_location(db, storage_location=storage_location)
+    storage_types = {
+        code: db.scalar(select(StorageType).where(StorageType.storage_type_code == code))
+        for code in {spec[2] for spec in MINIMAL_EMPTY_BIN_SPECS}
+    }
 
     return {
         "warehouse": warehouse,
         "storage_location": storage_location,
-        "storage_types": {"WMSD-GR": storage_type},
-        "bins": {"WMSD-GR-01": bin_row},
+        "storage_types": {code: storage_type for code, storage_type in storage_types.items() if storage_type},
+        "bins": bins,
     }
 
 
@@ -2010,8 +2048,8 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         "plants_created_or_reused": 1,
         "warehouses": 1,
         "storage_locations": 1,
-        "storage_types": 1,
-        "bins": 1,
+        "storage_types": len(hierarchy["storage_types"]),
+        "bins": len(hierarchy["bins"]),
         "materials": len(reference["materials"]),
         "batches": len(reference["batches"]),
         "suppliers": 1,
@@ -2038,6 +2076,80 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
                 "No putaway tasks, labels, inventory, or downstream processing is seeded.",
             ],
         },
+    }
+
+
+def seed_empty_bins_only(db: Session) -> dict[str, object]:
+    """Add demo bins without purging existing warehouse data."""
+    plant = _get_or_create_plant(db, LOCAL_PLANT_CODE, "Takeda")
+
+    warehouse = db.scalar(select(Warehouse).where(Warehouse.warehouse_code == "WMSD-WH1"))
+    if warehouse is None:
+        hierarchy = _create_minimal_hierarchy(db, plant)
+        db.commit()
+        return {
+            "created_bins": list(hierarchy["bins"].keys()),
+            "skipped_bins": [],
+            "warehouse_code": hierarchy["warehouse"].warehouse_code,
+            "note": "Created warehouse hierarchy with all demo bins.",
+        }
+
+    storage_location = db.scalar(
+        select(StorageLocation).where(
+            StorageLocation.warehouse_id == warehouse.id,
+            StorageLocation.storage_location_code == "WMSD-SL1",
+        )
+    )
+    if storage_location is None:
+        storage_location = StorageLocation(
+            storage_location_code="WMSD-SL1",
+            storage_location_name="Demo Storage Location",
+            description="Primary storage location for warehouse demo",
+            warehouse_id=warehouse.id,
+            is_active=True,
+        )
+        db.add(storage_location)
+        db.flush()
+
+    created: list[str] = []
+    skipped: list[str] = []
+
+    for bin_code, bin_name, storage_type_code, storage_type_name in MINIMAL_EMPTY_BIN_SPECS:
+        existing = db.scalar(select(Bin).where(Bin.bin_code == bin_code))
+        if existing is not None:
+            skipped.append(bin_code)
+            continue
+
+        storage_type = db.scalar(
+            select(StorageType).where(StorageType.storage_type_code == storage_type_code)
+        )
+        if storage_type is None:
+            storage_type = StorageType(
+                storage_type_code=storage_type_code,
+                storage_type_name=storage_type_name,
+                description=f"{storage_type_name} for warehouse demo",
+                storage_location_id=storage_location.id,
+                is_active=True,
+            )
+            db.add(storage_type)
+            db.flush()
+
+        row = Bin(
+            bin_code=bin_code,
+            bin_name=bin_name,
+            description=f"{bin_name} for warehouse demo",
+            storage_type_id=storage_type.id,
+            is_active=True,
+        )
+        db.add(row)
+        db.flush()
+        created.append(bin_code)
+
+    db.commit()
+    return {
+        "created_bins": created,
+        "skipped_bins": skipped,
+        "warehouse_code": warehouse.warehouse_code,
     }
 
 
@@ -2213,6 +2325,11 @@ def main() -> int:
         action="store_true",
         help="Delete existing WMSD-* warehouse demo rows and exit without reseeding.",
     )
+    parser.add_argument(
+        "--empty-bins-only",
+        action="store_true",
+        help="Add demo empty bins to WMSD-WH1 without purging existing data.",
+    )
     args = parser.parse_args()
 
     db = SessionLocal()
@@ -2221,6 +2338,13 @@ def main() -> int:
             counts = _purge_seed_data(db)
             print("Removed existing warehouse demo data:")
             for key, value in counts.items():
+                print(f"  {key}: {value}")
+            return 0
+
+        if args.empty_bins_only:
+            summary = seed_empty_bins_only(db)
+            print("Empty bins seeded successfully:")
+            for key, value in summary.items():
                 print(f"  {key}: {value}")
             return 0
 
