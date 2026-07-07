@@ -203,7 +203,7 @@
   },
   "known_limits": [
     "Return pages are inquiry-only in the current build.",
-    "Storage location to storage location transfer is planned, not active.",
+    "Storage location transfer is API-ready, but the current React workspace page is still a placeholder.",
     "The goods receipt import API needs a real .xlsx file downloaded from the import-template endpoint.",
     "Bin-to-bin transfer must remain in the same plant and same warehouse.",
     "Plant-to-plant transfer should target a different plant."

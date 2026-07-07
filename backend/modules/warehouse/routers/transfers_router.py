@@ -11,11 +11,21 @@ from modules.errors import ConflictError, NotFoundError
 from modules.warehouse.routers.common import (
     BIN_TRANSFER_DOCUMENT_TYPES,
     PLANT_TRANSFER_DOCUMENT_TYPES,
+    STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES,
     get_actor_user_id,
     get_warehouse_ops_service,
     translate_warehouse_error,
 )
-from modules.warehouse.schema import BinTransferConfirmRequest, BinTransferCreateRequest, PlantTransferConfirmRequest, PlantTransferCreateRequest, WarehouseDocumentItemPublic, WarehouseDocumentPublic
+from modules.warehouse.schema import (
+    BinTransferConfirmRequest,
+    BinTransferCreateRequest,
+    PlantTransferConfirmRequest,
+    PlantTransferCreateRequest,
+    StorageLocationTransferConfirmRequest,
+    StorageLocationTransferCreateRequest,
+    WarehouseDocumentItemPublic,
+    WarehouseDocumentPublic,
+)
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 router = APIRouter(tags=["transfers"])
@@ -92,6 +102,107 @@ def confirm_bin_transfer(
 ) -> WarehouseDocumentPublic:
     try:
         return svc.confirm_bin_transfer_document(
+            document_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/transfers/storage-location-to-storage-location", response_model=list[WarehouseDocumentPublic])
+def list_storage_location_transfers(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    status_filter: str | None = Query(default=None, alias="status"),
+    plant_id: int | None = Query(default=None, ge=1),
+    warehouse_id: uuid.UUID | None = Query(default=None),
+    document_no: str | None = Query(default=None),
+    external_reference_no: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[WarehouseDocumentPublic]:
+    return svc.list_documents(
+        document_types=STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES,
+        status_filter=status_filter,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        document_no=document_no,
+        external_reference_no=external_reference_no,
+        material_code=material_code,
+        limit=limit,
+    )
+
+
+@router.get(
+    "/transfers/storage-location-to-storage-location/{document_id}",
+    response_model=WarehouseDocumentPublic,
+)
+def get_storage_location_transfer(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.get_document_public(
+            document_id,
+            allowed_types=STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get(
+    "/transfers/storage-location-to-storage-location/{document_id}/items",
+    response_model=list[WarehouseDocumentItemPublic],
+)
+def list_storage_location_transfer_items(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseDocumentItemPublic]:
+    try:
+        return svc.list_document_items(
+            document_id,
+            allowed_types=STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/transfers/storage-location-to-storage-location",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_storage_location_transfer(
+    payload: StorageLocationTransferCreateRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_storage_location_transfer_document(
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/transfers/storage-location-to-storage-location/{document_id}/confirm",
+    response_model=WarehouseDocumentPublic,
+)
+def confirm_storage_location_transfer(
+    document_id: uuid.UUID,
+    payload: StorageLocationTransferConfirmRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.confirm_storage_location_transfer_document(
             document_id,
             payload,
             actor_user_id=get_actor_user_id(current),
@@ -177,4 +288,3 @@ def confirm_plant_transfer(
         )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
-

@@ -212,7 +212,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "storage-location-transfer": {
     groupKey: "transfer",
     title: "Storage Location Transfer",
-    description: "Track the planned storage-location-to-storage-location transfer flow while backend support is pending.",
+    description: "Review the storage-location transfer flow while the workspace UI is still being activated.",
   },
   "issue-documents": {
     groupKey: "issue",

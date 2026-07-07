@@ -774,12 +774,11 @@ export function WorkspaceTransferSection({
         <article className="desktop-panel">
           <div className="panel-head">
             <h3>Storage Location Transfer</h3>
-            <span className="table-caption">Planned Backend Work</span>
+            <span className="table-caption">UI Activation Pending</span>
           </div>
           <div className="inline-note">
-            This transfer page is visible in the web menu because it is part of the approved warehouse process, but
-            the backend posting endpoint is not available yet. The current UI keeps the page ready for activation once
-            the API is exposed.
+            The backend API is now available for storage-location-to-storage-location transfer. This workspace panel
+            is still a placeholder until the create/list interaction is wired into the web UI.
           </div>
         </article>
       ) : null}

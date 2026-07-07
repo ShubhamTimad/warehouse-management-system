@@ -334,5 +334,5 @@ Use these users to test menu visibility and permission behavior:
 
 - Bin to bin transfer is same plant and same warehouse only.
 - Return pages are visibility only.
-- Storage location to storage location transfer is planned, not active.
+- Storage location to storage location transfer is available by API; the current React workspace page is still a placeholder.
 - Scanner APIs exist, but the current web UI mainly uses manual input flows.

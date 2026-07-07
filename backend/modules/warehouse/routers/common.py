@@ -18,6 +18,7 @@ RETURN_RESERVATION_DOCUMENT_TYPES = ("RETURN_RESERVATION",)
 SUPPLIER_RETURN_DOCUMENT_TYPES = ("SUPPLIER_RETURN",)
 BIN_TRANSFER_DOCUMENT_TYPES = ("BIN_TRANSFER",)
 PLANT_TRANSFER_DOCUMENT_TYPES = ("PLANT_TRANSFER",)
+STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES = ("STORAGE_LOCATION_TRANSFER",)
 
 
 def get_warehouse_ops_service(db: Session = Depends(get_db)) -> WarehouseOpsService:
@@ -42,4 +43,3 @@ def get_actor_user_id(current: CurrentUser) -> int:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token subject",
         ) from exc
-

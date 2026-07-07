@@ -744,6 +744,59 @@ class PlantTransferConfirmRequest(BaseModel):
         return normalized or None
 
 
+class StorageLocationTransferItemCreateRequest(BinTransferItemCreateRequest):
+    pass
+
+
+class StorageLocationTransferCreateRequest(BaseModel):
+    document_no: str | None = Field(default=None, min_length=1, max_length=64)
+    source_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    source_storage_location_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_storage_location_code: str | None = Field(default=None, min_length=1, max_length=64)
+    posting_date: date | None = None
+    document_date: date | None = None
+    movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
+    external_reference_no: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[StorageLocationTransferItemCreateRequest] = Field(min_length=1)
+
+    @field_validator(
+        "document_no",
+        "source_warehouse_code",
+        "source_storage_location_code",
+        "destination_warehouse_code",
+        "destination_storage_location_code",
+        "movement_code",
+    )
+    @classmethod
+    def normalize_optional_code(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("external_reference_no", "remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class StorageLocationTransferConfirmRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(default_factory=list)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
 class ReturnItemCreateRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0)
