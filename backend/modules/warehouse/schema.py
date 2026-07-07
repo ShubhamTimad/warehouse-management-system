@@ -25,6 +25,26 @@ class MaterialPublic(BaseModel):
     is_serial_managed: bool
 
 
+class MaterialGoodsReceiptHistoryPublic(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    document_no: str
+    document_status: str
+    posting_date: date | None = None
+    external_reference_no: str | None = None
+    line_no: int
+    quantity: Decimal
+    open_quantity: Decimal | None = None
+    processed_quantity: Decimal | None = None
+    uom: str
+    status: str
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    batch_code: str | None = None
+    movement_code: str | None = None
+    item_text: str | None = None
+
+
 class MaterialCreateRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str = Field(min_length=1, max_length=255)

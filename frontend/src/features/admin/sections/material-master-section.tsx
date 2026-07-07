@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import type { InventoryQuantPublic, MaterialPublic } from "../../../types/api";
+import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
+import type { InventoryQuantPublic, MaterialGoodsReceiptHistoryPublic, MaterialPublic } from "../../../types/api";
 import type { MaterialFormState } from "../types";
 
 export type MaterialMasterView = "list" | "detail" | "create" | "edit";
@@ -32,7 +33,9 @@ interface MaterialMasterSectionProps {
   emptyMaterialForm: MaterialFormState;
   selectedMaterial: MaterialPublic | null;
   selectedMaterialQuants: InventoryQuantPublic[];
+  selectedMaterialGoodsReceipts: MaterialGoodsReceiptHistoryPublic[];
   detailLoading: boolean;
+  goodsReceiptsLoading: boolean;
   canCreate?: boolean;
   embedded?: boolean;
   setMaterialForm: React.Dispatch<React.SetStateAction<MaterialFormState>>;
@@ -49,11 +52,6 @@ const compactCellClass = "py-2.5";
 function formatQty(value: number): string {
   if (Number.isInteger(value)) return value.toLocaleString();
   return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
-}
-
-function formatUomDisplay(uom: string): string {
-  if (uom === "EA" || uom === "UNIT") return "Per unit";
-  return uom;
 }
 
 function matchesMaterialSearch(material: MaterialPublic, query: string): boolean {
@@ -127,7 +125,9 @@ export function MaterialMasterSection({
   emptyMaterialForm,
   selectedMaterial,
   selectedMaterialQuants,
+  selectedMaterialGoodsReceipts,
   detailLoading,
+  goodsReceiptsLoading,
   canCreate = true,
   embedded = false,
   setMaterialForm,
@@ -231,7 +231,9 @@ export function MaterialMasterSection({
       <MaterialMasterDetailView
         material={selectedMaterial}
         quants={selectedMaterialQuants}
+        goodsReceipts={selectedMaterialGoodsReceipts}
         loading={detailLoading}
+        goodsReceiptsLoading={goodsReceiptsLoading}
         canEdit={canCreate}
         onBack={onCloseMaterial}
         onEdit={openEditPage}

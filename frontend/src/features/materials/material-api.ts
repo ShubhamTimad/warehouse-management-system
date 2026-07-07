@@ -1,5 +1,11 @@
 import { api } from "../../lib/api";
-import type { InventoryQuantPublic, MaterialCreateRequest, MaterialPublic, MaterialUpdateRequest } from "../../types/api";
+import type {
+  InventoryQuantPublic,
+  MaterialCreateRequest,
+  MaterialGoodsReceiptHistoryPublic,
+  MaterialPublic,
+  MaterialUpdateRequest,
+} from "../../types/api";
 import type { MaterialFormState } from "../admin/types";
 
 export interface MaterialFormValues {
@@ -68,6 +74,15 @@ export async function updateMaterial(
 export async function loadMaterialInventoryQuants(materialCode: string): Promise<InventoryQuantPublic[]> {
   return api.get<InventoryQuantPublic[]>(
     `/warehouse/inventory/quants?material_code=${encodeURIComponent(materialCode.trim().toUpperCase())}&only_positive=true&limit=500`,
+    { auth: true },
+  );
+}
+
+export async function loadMaterialGoodsReceiptHistory(
+  materialCode: string,
+): Promise<MaterialGoodsReceiptHistoryPublic[]> {
+  return api.get<MaterialGoodsReceiptHistoryPublic[]>(
+    `/warehouse/materials/${encodeURIComponent(materialCode.trim().toUpperCase())}/goods-receipts?limit=500`,
     { auth: true },
   );
 }

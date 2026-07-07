@@ -7,7 +7,7 @@ import type {
   WarehouseLabelPublic,
   WarehouseTaskPublic,
 } from "../../types/api";
-import { formatDate, parseQuantityValue, StatusBadge } from "./workspace-shared";
+import { formatDate, formatQuantityWithUom, formatUomDisplay, parseQuantityValue, StatusBadge } from "./workspace-shared";
 import type { FlashState, LabelPrintTarget } from "./workspace-types";
 
 interface WorkspaceInboundSectionProps {
@@ -65,6 +65,7 @@ interface WorkspaceInboundSectionProps {
   onStartLabelPrintForItem: (item: WarehouseDocumentItemPublic) => void;
   onSelectPutawayTask: (task: WarehouseTaskPublic) => void;
   onSelectSuggestedPutawayBin: (binCode: string) => void;
+  onValidatePutawayMaterial: () => void;
   onValidatePutawayBin: () => void;
 }
 
@@ -76,7 +77,6 @@ interface GoodsReceiptFilters {
   warehouse: string;
   supplier: string;
   movementCode: string;
-  status: string;
 }
 
 interface PutawayFilters {
@@ -113,7 +113,6 @@ const DEFAULT_GOODS_RECEIPT_FILTERS: GoodsReceiptFilters = {
   warehouse: "",
   supplier: "",
   movementCode: "",
-  status: "",
 };
 
 const DEFAULT_PUTAWAY_FILTERS: PutawayFilters = {
@@ -131,18 +130,6 @@ function distinctValues<T>(rows: T[]): T[] {
 
 function formatFilterDate(value: string | null | undefined): string {
   return value ? String(value).slice(0, 10) : "";
-}
-
-function formatQuantityDisplay(quantity: string, uom: string | null): string {
-  const parsed = parseQuantityValue(quantity);
-  const formatted = Number.isInteger(parsed)
-    ? parsed.toLocaleString()
-    : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
-
-  if (!uom) {
-    return `${formatted} Mixed UOM`;
-  }
-  return `${formatted} ${uom}`;
 }
 
 function summarizeMovementCodes(document: WarehouseDocumentPublic): string {
@@ -192,7 +179,7 @@ function managementTypeClassName(item: WarehouseDocumentItemPublic): string {
 }
 
 function formatItemQuantity(item: WarehouseDocumentItemPublic): string {
-  return formatQuantityDisplay(item.open_quantity ?? item.quantity, item.uom);
+  return formatQuantityWithUom(item.quantity, item.uom);
 }
 
 function getPutawayDocumentKey(task: WarehouseTaskPublic): string {
@@ -305,6 +292,7 @@ export function WorkspaceInboundSection({
   onStartLabelPrintForItem,
   onSelectPutawayTask,
   onSelectSuggestedPutawayBin,
+  onValidatePutawayMaterial,
   onValidatePutawayBin,
 }: WorkspaceInboundSectionProps) {
   const [goodsReceiptFilters, setGoodsReceiptFilters] = useState<GoodsReceiptFilters>(DEFAULT_GOODS_RECEIPT_FILTERS);
@@ -339,14 +327,80 @@ export function WorkspaceInboundSection({
     }
   }, [activePage]);
 
+  const pendingPrintItemIds = useMemo(
+    () => new Set(pendingPrintItems.map((item) => item.item_id)),
+    [pendingPrintItems],
+  );
+
+  const goodsReceiptsForLabelPrint = useMemo(
+    () =>
+      goodsReceipts.filter((document) =>
+        pendingPrintItems.some((item) => item.document_id === document.id),
+      ),
+    [goodsReceipts, pendingPrintItems],
+  );
+
+  const goodsReceiptCatalog = activePage === "label-print" ? goodsReceiptsForLabelPrint : goodsReceipts;
+
   const goodsReceiptSummary = useMemo(
     () => ({
-      total: goodsReceipts.length,
+      total: goodsReceiptCatalog.length,
       pendingLabels: pendingPrintItems.length,
-      completed: goodsReceipts.filter((document) => document.status === "COMPLETED").length,
     }),
-    [goodsReceipts, pendingPrintItems.length],
+    [goodsReceiptCatalog.length, pendingPrintItems.length],
   );
+
+  const labelPrintLineItems = useMemo(() => {
+    if (!selectedGoodsReceipt) {
+      return [];
+    }
+
+    return goodsReceiptItems.filter(
+      (item) =>
+        item.document_id === selectedGoodsReceipt.id && pendingPrintItemIds.has(item.id),
+    );
+  }, [goodsReceiptItems, pendingPrintItemIds, selectedGoodsReceipt]);
+
+  const printedLabelCountForSelectedItem = useMemo(() => {
+    if (!selectedGoodsReceiptItem) {
+      return 0;
+    }
+
+    return labels
+      .filter(
+        (label) =>
+          label.document_item_id === selectedGoodsReceiptItem.id && label.status === "ACTIVE",
+      )
+      .reduce((total, label) => total + label.print_count, 0);
+  }, [labels, selectedGoodsReceiptItem]);
+
+  const isSelectedLinePending = selectedGoodsReceiptItem
+    ? pendingPrintItemIds.has(selectedGoodsReceiptItem.id)
+    : false;
+
+  useEffect(() => {
+    if (activePage !== "label-print" || labelPrintStage !== "detail" || !selectedGoodsReceipt) {
+      return;
+    }
+
+    if (labelPrintLineItems.length === 0) {
+      return;
+    }
+
+    if (selectedGoodsReceiptItem && pendingPrintItemIds.has(selectedGoodsReceiptItem.id)) {
+      return;
+    }
+
+    onSelectGoodsReceiptItem(labelPrintLineItems[0]);
+  }, [
+    activePage,
+    labelPrintLineItems,
+    labelPrintStage,
+    onSelectGoodsReceiptItem,
+    pendingPrintItemIds,
+    selectedGoodsReceipt,
+    selectedGoodsReceiptItem,
+  ]);
 
   const reprintSummary = useMemo(
     () => ({
@@ -411,15 +465,23 @@ export function WorkspaceInboundSection({
     [goodsReceipts],
   );
 
-  const statusOptions = useMemo(
-    () => distinctValues(goodsReceipts.map((document) => document.status)).sort((left, right) => left.localeCompare(right)),
-    [goodsReceipts],
-  );
+  useEffect(() => {
+    if (activePage !== "label-print" || labelPrintStage !== "detail" || !selectedGoodsReceipt) {
+      return;
+    }
+
+    const hasPendingForDocument = pendingPrintItems.some(
+      (item) => item.document_id === selectedGoodsReceipt.id,
+    );
+    if (!hasPendingForDocument) {
+      setLabelPrintStage("list");
+    }
+  }, [activePage, labelPrintStage, pendingPrintItems, selectedGoodsReceipt]);
 
   const filteredGoodsReceipts = useMemo(() => {
     const search = appliedGoodsReceiptFilters.search.trim().toLowerCase();
 
-    return goodsReceipts.filter((document) => {
+    return goodsReceiptCatalog.filter((document) => {
       const postingDate = formatFilterDate(document.posting_date);
       const movementCodes = document.movement_codes.length > 0 ? document.movement_codes : ["WMSD-101"];
 
@@ -434,7 +496,6 @@ export function WorkspaceInboundSection({
           document.warehouse_name ?? "",
           document.supplier_code ?? "",
           document.supplier_name ?? "",
-          document.status,
           document.material_codes.join(" "),
           movementCodes.join(" "),
         ]
@@ -449,11 +510,10 @@ export function WorkspaceInboundSection({
         (!appliedGoodsReceiptFilters.plant || document.plant_code === appliedGoodsReceiptFilters.plant) &&
         (!appliedGoodsReceiptFilters.warehouse || document.warehouse_code === appliedGoodsReceiptFilters.warehouse) &&
         (!appliedGoodsReceiptFilters.supplier || document.supplier_code === appliedGoodsReceiptFilters.supplier) &&
-        (!appliedGoodsReceiptFilters.movementCode || movementCodes.includes(appliedGoodsReceiptFilters.movementCode)) &&
-        (!appliedGoodsReceiptFilters.status || document.status === appliedGoodsReceiptFilters.status)
+        (!appliedGoodsReceiptFilters.movementCode || movementCodes.includes(appliedGoodsReceiptFilters.movementCode))
       );
     });
-  }, [appliedGoodsReceiptFilters, goodsReceipts]);
+  }, [appliedGoodsReceiptFilters, goodsReceiptCatalog]);
 
   const goodsReceiptTotalPages = Math.max(1, Math.ceil(filteredGoodsReceipts.length / goodsReceiptPageSize));
   const currentGoodsReceiptPage = Math.min(goodsReceiptPage, goodsReceiptTotalPages);
@@ -488,9 +548,6 @@ export function WorkspaceInboundSection({
     if (appliedGoodsReceiptFilters.movementCode) {
       badges.push(`Movement: ${appliedGoodsReceiptFilters.movementCode}`);
     }
-    if (appliedGoodsReceiptFilters.status) {
-      badges.push(`Status: ${appliedGoodsReceiptFilters.status}`);
-    }
     return badges;
   }, [appliedGoodsReceiptFilters]);
   const putawayTaskByItemId = useMemo(() => {
@@ -504,9 +561,6 @@ export function WorkspaceInboundSection({
   }, [putawayTasks]);
   const selectedGoodsReceiptItemPutawayTask = selectedGoodsReceiptItem
     ? putawayTaskByItemId.get(selectedGoodsReceiptItem.id) ?? null
-    : null;
-  const selectedPendingPrintItem = selectedGoodsReceiptItem
-    ? pendingPrintItems.find((item) => item.item_id === selectedGoodsReceiptItem.id) ?? null
     : null;
   const goodsReceiptLookup = useMemo(() => {
     const nextMap = new Map<string, WarehouseDocumentPublic>();
@@ -541,7 +595,7 @@ export function WorkspaceInboundSection({
           totalLines: 1,
           pendingQuantity: remainingQty,
           pendingQuantityUom: task.uom,
-          pendingQuantityDisplay: formatQuantityDisplay(String(remainingQty), task.uom),
+          pendingQuantityDisplay: formatQuantityWithUom(String(remainingQty), task.uom),
           status: task.status,
           tasks: [task],
         });
@@ -556,7 +610,7 @@ export function WorkspaceInboundSection({
         existing.pendingQuantityUom = null;
       }
 
-      existing.pendingQuantityDisplay = formatQuantityDisplay(
+      existing.pendingQuantityDisplay = formatQuantityWithUom(
         String(existing.pendingQuantity),
         existing.pendingQuantityUom,
       );
@@ -744,7 +798,6 @@ export function WorkspaceInboundSection({
       "Total Qty",
       "Movement Codes",
       "Material Summary",
-      "Status",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
@@ -757,10 +810,9 @@ export function WorkspaceInboundSection({
       document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      formatQuantityDisplay(document.total_quantity, document.quantity_uom),
+      formatQuantityWithUom(document.total_quantity, document.quantity_uom),
       document.movement_codes.join(" | "),
       document.material_codes.join(" | "),
-      document.status,
     ]);
 
     const csv = [headers, ...rows].map((row) => row.map((cell) => escapeCsv(cell)).join(",")).join("\n");
@@ -794,6 +846,11 @@ export function WorkspaceInboundSection({
   }
 
   async function openLabelPrintLines(document: WarehouseDocumentPublic) {
+    const hasPendingLines = pendingPrintItems.some((item) => item.document_id === document.id);
+    if (!hasPendingLines) {
+      return;
+    }
+
     const loaded = await onStartLabelPrintForDocument(document);
     if (loaded) {
       setLabelPrintStage("detail");
@@ -861,14 +918,6 @@ export function WorkspaceInboundSection({
                   <span className="gr-kpi-card__label">Pending Labels</span>
                   <strong>{goodsReceiptSummary.pendingLabels}</strong>
                   <small>Receipt lines still waiting for label print.</small>
-                </div>
-              </article>
-              <article className="gr-kpi-card gr-kpi-card--green">
-                <span className="gr-kpi-card__icon">OK</span>
-                <div>
-                  <span className="gr-kpi-card__label">Completed</span>
-                  <strong>{goodsReceiptSummary.completed}</strong>
-                  <small>GR documents already completed.</small>
                 </div>
               </article>
             </section>
@@ -987,20 +1036,6 @@ export function WorkspaceInboundSection({
                         ))}
                       </select>
                     </label>
-                    <label>
-                      <span>Status</span>
-                      <select
-                        value={goodsReceiptFilters.status}
-                        onChange={(event) => updateGoodsReceiptFilter("status", event.target.value)}
-                      >
-                        <option value="">Select Status</option>
-                        {statusOptions.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                   </div>
 
                   <div className="gr-filter-actions">
@@ -1050,7 +1085,6 @@ export function WorkspaceInboundSection({
                       <th>Supplier</th>
                       <th>Total Items</th>
                       <th>Total Qty</th>
-                      <th>Status</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1071,10 +1105,7 @@ export function WorkspaceInboundSection({
                           <td>{formatDate(document.posting_date)}</td>
                           <td>{document.supplier_name || document.supplier_code || "-"}</td>
                           <td>{document.item_count}</td>
-                          <td>{formatQuantityDisplay(document.total_quantity, document.quantity_uom)}</td>
-                          <td>
-                            <StatusBadge status={document.status} />
-                          </td>
+                          <td>{formatQuantityWithUom(document.total_quantity, document.quantity_uom)}</td>
                           <td>
                             <button
                               type="button"
@@ -1091,7 +1122,7 @@ export function WorkspaceInboundSection({
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={7}>No goods receipt documents match the selected filters.</td>
+                        <td colSpan={6}>No goods receipt documents match the selected filters.</td>
                       </tr>
                     )}
                   </tbody>
@@ -1183,8 +1214,8 @@ export function WorkspaceInboundSection({
                         </tr>
                       </thead>
                       <tbody>
-                        {goodsReceiptItems.length > 0 ? (
-                          goodsReceiptItems.map((item) => (
+                        {labelPrintLineItems.length > 0 ? (
+                          labelPrintLineItems.map((item) => (
                             <tr
                               key={item.id}
                               className={selectedGoodsReceiptItem?.id === item.id ? "selected-row" : ""}
@@ -1215,7 +1246,11 @@ export function WorkspaceInboundSection({
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={5}>No GR lines are loaded for label printing yet.</td>
+                            <td colSpan={5}>
+                              {goodsReceiptItems.length > 0
+                                ? "All lines on this GR have already been printed."
+                                : "No GR lines are loaded for label printing yet."}
+                            </td>
                           </tr>
                         )}
                       </tbody>
@@ -1223,7 +1258,7 @@ export function WorkspaceInboundSection({
                   </div>
                 </div>
 
-                {selectedGoodsReceiptItem ? (
+                {selectedGoodsReceiptItem && isSelectedLinePending ? (
                   <div className="label-flow-card">
                     <div className="panel-head panel-head--compact">
                       <div>
@@ -1246,7 +1281,7 @@ export function WorkspaceInboundSection({
                       </div>
                       <div>
                         <span>UOM</span>
-                        <strong>{selectedGoodsReceiptItem.uom}</strong>
+                        <strong>{formatUomDisplay(selectedGoodsReceiptItem.uom)}</strong>
                       </div>
                       <div>
                         <span>Open Quantity</span>
@@ -1286,7 +1321,7 @@ export function WorkspaceInboundSection({
                     </div>
                   </div>
 
-                  {printTarget ? (
+                  {printTarget && isSelectedLinePending ? (
                     <div className="detail-stack">
                       <div className="label-summary-grid">
                         <div>
@@ -1308,7 +1343,7 @@ export function WorkspaceInboundSection({
                         </div>
                         <div>
                           <span>Printed Labels</span>
-                          <strong>{selectedPendingPrintItem?.printed_labels ?? 0}</strong>
+                          <strong>{printedLabelCountForSelectedItem}</strong>
                         </div>
                       </div>
 
@@ -1352,7 +1387,7 @@ export function WorkspaceInboundSection({
                           <strong>{printTarget.documentNo}</strong>
                           <span>Quantity / UOM</span>
                           <strong>
-                            {printTarget.quantity} {printTarget.uom}
+                            {formatQuantityWithUom(printTarget.quantity, printTarget.uom)}
                           </strong>
                         </div>
                       </div>
@@ -1362,7 +1397,7 @@ export function WorkspaceInboundSection({
                           type="button"
                           className="primary-button"
                           onClick={onOpenLabelPreview}
-                          disabled={working === "print-labels" || !canPrintLabels}
+                          disabled={working === "print-labels" || !canPrintLabels || !isSelectedLinePending}
                         >
                           {printCopies > 1 ? `Print ${printCopies} Labels` : "Print Label"}
                         </button>
@@ -1373,6 +1408,13 @@ export function WorkspaceInboundSection({
                         >
                           Choose Another GR
                         </button>
+                      </div>
+                    </div>
+                  ) : printTarget && printedLabelCountForSelectedItem > 0 ? (
+                    <div className="detail-stack">
+                      <div className="inline-note">
+                        This line already has {printedLabelCountForSelectedItem} printed label
+                        {printedLabelCountForSelectedItem === 1 ? "" : "s"}. Use Label Reprint for additional copies.
                       </div>
                     </div>
                   ) : (
@@ -1550,7 +1592,7 @@ export function WorkspaceInboundSection({
                         <div>
                           <span>Quantity / UOM</span>
                           <strong>
-                            {selectedLabel.quantity} {selectedLabel.uom}
+                            {formatQuantityWithUom(selectedLabel.quantity, selectedLabel.uom)}
                           </strong>
                         </div>
                         <div>
@@ -1665,16 +1707,16 @@ export function WorkspaceInboundSection({
             <div className="gr-page-head">
               <div>
                 <h3>GR List for Putaway</h3>
-                <p className="muted-copy">Open Putaway, review the GR list, then click `View` on the required GR.</p>
+                <p className="muted-copy">Open Putaway, review printed GRs, then click `View` on the required GR.</p>
               </div>
               <div className="panel-actions gr-page-head__actions">
-                <span className="table-caption">{putawayTasks.length} GR lines awaiting bin allocation</span>
+                <span className="table-caption">{putawayTasks.length} printed GR lines awaiting bin allocation</span>
               </div>
             </div>
 
             <div className="inline-note workspace-import-note">
-              Step 1: choose the required GR. Step 2: open the GR detail and complete putaway for the selected
-              material line.
+              Step 1: choose a GR that already has printed labels. Step 2: open the GR detail and complete putaway for
+              the selected material line.
             </div>
 
             <section className="gr-kpi-row" aria-label="Putaway GR summary">
@@ -1683,7 +1725,7 @@ export function WorkspaceInboundSection({
                 <div>
                   <span className="gr-kpi-card__label">Total GRs</span>
                   <strong>{putawaySummary.total}</strong>
-                  <small>Goods receipts with open putaway tasks.</small>
+                  <small>Goods receipts with printed labels and open putaway tasks.</small>
                 </div>
               </article>
               <article className="gr-kpi-card gr-kpi-card--amber">
@@ -1881,7 +1923,7 @@ export function WorkspaceInboundSection({
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={7}>No putaway GR documents match the selected filters.</td>
+                        <td colSpan={7}>No printed GR documents are waiting for putaway.</td>
                       </tr>
                     )}
                   </tbody>
@@ -2014,7 +2056,7 @@ export function WorkspaceInboundSection({
                     >
                       {selectedPutawayDocumentTasks.map((task) => (
                         <option key={task.id} value={task.id}>
-                          Line {task.line_no ?? "-"} · {task.material_code ?? "-"} · {getPutawayRemainingQuantity(task)} {task.uom}
+                          Line {task.line_no ?? "-"} · {task.material_code ?? "-"} · {formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
                         </option>
                       ))}
                     </select>
@@ -2055,7 +2097,7 @@ export function WorkspaceInboundSection({
                         <div className="putaway-action-meta__row">
                           <span>Remaining Quantity</span>
                           <strong className="putaway-action-meta__value">
-                            {putawayRemainingQty} {activePutawayTask.uom}
+                            {formatQuantityWithUom(String(putawayRemainingQty), activePutawayTask.uom)}
                           </strong>
                         </div>
                       </div>
@@ -2101,14 +2143,20 @@ export function WorkspaceInboundSection({
                       <div className="form-grid">
                         <label className="full-span">
                           <span>{activePutawayTask.is_serial_managed ? "Material / Serial QR Scan" : "Material / Batch QR Scan"}</span>
-                          <div className="field-action-group">
+                          <div className="field-action-group field-action-group--triple">
                             <input
                               value={putawayMaterialScanInput}
                               onChange={(event) => onPutawayMaterialInputChange(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  onValidatePutawayMaterial();
+                                }
+                              }}
                               placeholder={
                                 activePutawayTask.is_serial_managed
                                   ? "Scan material first, then serial QR from physical label"
-                                  : "Scan material QR from physical label"
+                                  : "Scan or type material / batch QR, then validate"
                               }
                             />
                             <button
@@ -2117,7 +2165,15 @@ export function WorkspaceInboundSection({
                               onClick={onOpenPutawayMaterialScanner}
                               disabled={!activePutawayTask || working === "scan-putaway-material"}
                             >
-                              Open Camera
+                              Scan QR
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={onValidatePutawayMaterial}
+                              disabled={working === "scan-putaway-material"}
+                            >
+                              {working === "scan-putaway-material" ? "Validating..." : "Validate Material"}
                             </button>
                           </div>
                         </label>

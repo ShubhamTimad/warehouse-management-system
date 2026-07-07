@@ -1,5 +1,6 @@
 import {
   Boxes,
+  ClipboardList,
   Layers3,
   MapPin,
   Package,
@@ -12,7 +13,8 @@ import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import type { InventoryQuantPublic, MaterialPublic } from "../../types/api";
+import { formatDate, formatQuantityWithUom, formatUomDisplay } from "@/pages/workspace/workspace-shared";
+import type { InventoryQuantPublic, MaterialGoodsReceiptHistoryPublic, MaterialPublic } from "../../types/api";
 
 const compactCellClass = "py-3";
 
@@ -21,9 +23,8 @@ function formatQty(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
-function formatUomDisplay(uom: string): string {
-  if (uom === "EA" || uom === "UNIT") return "Per unit";
-  return uom;
+function formatLineQuantity(line: MaterialGoodsReceiptHistoryPublic): string {
+  return formatQuantityWithUom(line.quantity, line.uom);
 }
 
 function ProfileRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -38,7 +39,9 @@ function ProfileRow({ label, value }: { label: string; value: React.ReactNode })
 interface MaterialMasterDetailViewProps {
   material: MaterialPublic;
   quants: InventoryQuantPublic[];
+  goodsReceipts: MaterialGoodsReceiptHistoryPublic[];
   loading: boolean;
+  goodsReceiptsLoading: boolean;
   canEdit?: boolean;
   onBack: () => void;
   onEdit?: () => void;
@@ -47,7 +50,9 @@ interface MaterialMasterDetailViewProps {
 export function MaterialMasterDetailView({
   material,
   quants,
+  goodsReceipts,
   loading,
+  goodsReceiptsLoading,
   canEdit = false,
   onBack,
   onEdit,
@@ -55,7 +60,9 @@ export function MaterialMasterDetailView({
   const totalInventoryQty = quants.reduce((sum, quant) => sum + Number(quant.available_qty), 0);
   const warehouseCount = new Set(quants.map((quant) => quant.warehouse_code).filter(Boolean)).size;
   const binCount = new Set(quants.map((quant) => quant.bin_code).filter(Boolean)).size;
+  const goodsReceiptDocumentCount = new Set(goodsReceipts.map((line) => line.document_id)).size;
   const uomLabel = formatUomDisplay(material.base_uom);
+  const detailLoading = loading || goodsReceiptsLoading;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -116,6 +123,11 @@ export function MaterialMasterDetailView({
               <AdminPillBadge tone="neutral">No stock in bins</AdminPillBadge>
             )}
             <AdminPillBadge tone="neutral">{uomLabel}</AdminPillBadge>
+            {goodsReceiptDocumentCount > 0 ? (
+              <AdminPillBadge tone="info">
+                {goodsReceiptDocumentCount} goods receipt{goodsReceiptDocumentCount === 1 ? "" : "s"}
+              </AdminPillBadge>
+            ) : null}
           </div>
         </div>
       </div>
@@ -127,6 +139,16 @@ export function MaterialMasterDetailView({
           hint="Active bin records"
           icon={Layers3}
           accent
+        />
+        <KpiCard
+          label="Goods receipts"
+          value={goodsReceiptsLoading ? "…" : goodsReceiptDocumentCount || "—"}
+          hint={
+            goodsReceiptsLoading
+              ? "Loading receipt history…"
+              : "Posted receipts for this material"
+          }
+          icon={ClipboardList}
         />
         <KpiCard
           label="Warehouses"
@@ -223,6 +245,65 @@ export function MaterialMasterDetailView({
           </Table>
         </AdminDataTable>
       </div>
+
+      <AdminDataTable
+        title="Goods receipt history"
+        description={
+          goodsReceiptsLoading
+            ? "Loading goods receipts for this material…"
+            : goodsReceipts.length
+              ? `${goodsReceipts.length} line${goodsReceipts.length === 1 ? "" : "s"} across ${goodsReceiptDocumentCount} document${goodsReceiptDocumentCount === 1 ? "" : "s"}`
+              : "No goods receipts posted for this material yet"
+        }
+        className="min-h-[14rem]"
+      >
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>GR no.</AdminTableHeadCell>
+              <AdminTableHeadCell>Posting date</AdminTableHeadCell>
+              <AdminTableHeadCell>PO reference</AdminTableHeadCell>
+              <AdminTableHeadCell>Line</AdminTableHeadCell>
+              <AdminTableHeadCell>Batch</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Quantity</AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {goodsReceiptsLoading ? (
+              <AdminTableEmptyRow colSpan={6}>Loading goods receipts…</AdminTableEmptyRow>
+            ) : goodsReceipts.length ? (
+              goodsReceipts.map((line) => (
+                <AdminTableBodyRow key={line.id} interactive={false}>
+                  <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-semibold")}>
+                    {line.document_no}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm text-muted-foreground")}>
+                    {line.posting_date ? formatDate(line.posting_date) : "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "font-mono text-xs text-muted-foreground")}>
+                    {line.external_reference_no ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "tabular-nums text-sm")}>
+                    {line.line_no}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "font-mono text-xs text-muted-foreground")}>
+                    {line.batch_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "text-right")}>
+                    <span className="text-base font-semibold tabular-nums text-foreground">
+                      {formatLineQuantity(line)}
+                    </span>
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={6}>
+                {detailLoading ? "Loading…" : "No goods receipt lines for this material."}
+              </AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminDataTable>
     </div>
   );
 }

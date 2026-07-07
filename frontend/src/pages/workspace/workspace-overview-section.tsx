@@ -23,7 +23,7 @@ import type {
   WarehouseDocumentPublic,
   WorkspaceDashboardSummary,
 } from "../../types/api";
-import { formatDate, StatusBadge } from "./workspace-shared";
+import { formatDate } from "./workspace-shared";
 import type { OccupiedBinSummary } from "./workspace-types";
 
 interface WorkspaceOverviewSectionProps {
@@ -202,7 +202,6 @@ export function WorkspaceOverviewSection({
                   <AdminTableHeadCell>Supplier</AdminTableHeadCell>
                   <AdminTableHeadCell>Receipt date</AdminTableHeadCell>
                   <AdminTableHeadCell>Items (SU)</AdminTableHeadCell>
-                  <AdminTableHeadCell>Status</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -215,13 +214,10 @@ export function WorkspaceOverviewSection({
                       <AdminTableCell>
                         {formatMetricValue(document.total_quantity || String(document.item_count))}
                       </AdminTableCell>
-                      <AdminTableCell>
-                        <StatusBadge status={document.status} />
-                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={5}>No goods receipt documents are loaded yet.</AdminTableEmptyRow>
+                  <AdminTableEmptyRow colSpan={4}>No goods receipt documents are loaded yet.</AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>

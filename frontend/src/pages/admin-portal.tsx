@@ -14,6 +14,7 @@ import {
   loadAdminMasterData,
   loadAdminPortalData,
   loadAllInventoryQuants,
+  loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterials,
   loadPermissionCatalog,
@@ -69,6 +70,7 @@ import type {
   BinResponse,
   FinancialYearSettingsPublic,
   InventoryQuantPublic,
+  MaterialGoodsReceiptHistoryPublic,
   MaterialPublic,
   OrgUnitPublic,
   PasswordPolicyPublic,
@@ -117,7 +119,11 @@ export function AdminPortalPage() {
   const [inventoryQuants, setInventoryQuants] = useState<InventoryQuantPublic[]>([]);
   const [selectedMaterial, setSelectedMaterial] = useState<MaterialPublic | null>(null);
   const [selectedMaterialQuants, setSelectedMaterialQuants] = useState<InventoryQuantPublic[]>([]);
+  const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
+    MaterialGoodsReceiptHistoryPublic[]
+  >([]);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
+  const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
 
   const [plantForm, setPlantForm] = useState<PlantFormState>(EMPTY_PLANT_FORM);
   const [warehouseForm, setWarehouseForm] = useState<WarehouseFormState>(EMPTY_WAREHOUSE_FORM);
@@ -609,24 +615,32 @@ export function AdminPortalPage() {
   async function handleOpenMaterial(material: MaterialPublic) {
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
+    setMaterialGoodsReceiptsLoading(true);
     setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
 
     try {
-      const quants = await loadMaterialInventoryQuants(material.material_code);
+      const [quants, goodsReceipts] = await Promise.all([
+        loadMaterialInventoryQuants(material.material_code),
+        loadMaterialGoodsReceiptHistory(material.material_code),
+      ]);
       setSelectedMaterialQuants(quants);
+      setSelectedMaterialGoodsReceipts(goodsReceipts);
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to load material inventory."),
+        text: renderAdminError(caught, "Unable to load material details."),
       });
     } finally {
       setMaterialDetailLoading(false);
+      setMaterialGoodsReceiptsLoading(false);
     }
   }
 
   function handleCloseMaterial() {
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
   }
 
   function handleExportMaterials() {
@@ -970,7 +984,9 @@ export function AdminPortalPage() {
               emptyMaterialForm={EMPTY_MATERIAL_FORM}
               selectedMaterial={selectedMaterial}
               selectedMaterialQuants={selectedMaterialQuants}
+              selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
               detailLoading={materialDetailLoading}
+              goodsReceiptsLoading={materialGoodsReceiptsLoading}
               setMaterialForm={setMaterialForm}
               onOpenMaterial={(material) => void handleOpenMaterial(material)}
               onCloseMaterial={handleCloseMaterial}

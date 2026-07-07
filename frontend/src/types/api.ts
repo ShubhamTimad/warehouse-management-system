@@ -521,6 +521,26 @@ export interface MaterialPublic {
   is_serial_managed: boolean;
 }
 
+export interface MaterialGoodsReceiptHistoryPublic {
+  id: string;
+  document_id: string;
+  document_no: string;
+  document_status: string;
+  posting_date: string | null;
+  external_reference_no: string | null;
+  line_no: number;
+  quantity: string;
+  open_quantity: string | null;
+  processed_quantity: string | null;
+  uom: string;
+  status: string;
+  from_bin_code: string | null;
+  to_bin_code: string | null;
+  batch_code: string | null;
+  movement_code: string | null;
+  item_text: string | null;
+}
+
 export interface MaterialUpdateRequest {
   material_name: string;
   material_description?: string | null;

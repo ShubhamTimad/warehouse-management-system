@@ -11,6 +11,7 @@ This script is idempotent for the demo identities it manages. It creates:
 - a dedicated normal warehouse user login for the workspace
 - a warehouse operator role with ``warehouse_ops.*`` permissions
 - warehouse demo transactions by reusing ``seed_warehouse_demo_data.py``
+  (materials + posted goods receipts only; no putaway/inventory processing)
 """
 
 from __future__ import annotations
@@ -107,13 +108,24 @@ DEMO_USERS: tuple[DemoUserSpec, ...] = (
         is_superuser=False,
         role_name="WMS Plant Manager",
     ),
+    DemoUserSpec(
+        email="fullaccess@demo.com",
+        username="fullaccess",
+        phone="+15559999001",
+        full_name="Full Access User",
+        is_superuser=True,
+        role_name="WMS Full Access",
+    ),
 )
+
+FULL_ACCESS_ROLE_NAME = "WMS Full Access"
 
 FULL_WAREHOUSE_PERMISSION_CODES: tuple[str, ...] = (
     "warehouse_ops.inventory.view",
     "warehouse_ops.inventory.export",
     "warehouse_ops.materials.view",
     "warehouse_ops.materials.create",
+    "warehouse_ops.materials.update",
     "warehouse_ops.storage_units.view",
     "warehouse_ops.labels.view",
     "warehouse_ops.labels.print",
@@ -175,6 +187,10 @@ def _ensure_plant(db: Session, code: str, name: str) -> OrgUnit:
 def _permissions_by_prefix(db: Session, prefixes: tuple[str, ...]) -> list[Permission]:
     rows = db.scalars(select(Permission).order_by(Permission.code.asc())).all()
     return [row for row in rows if row.code.startswith(prefixes)]
+
+
+def _all_permissions(db: Session) -> list[Permission]:
+    return db.scalars(select(Permission).order_by(Permission.code.asc())).all()
 
 
 def _permissions_by_exact_code(db: Session, codes: tuple[str, ...]) -> list[Permission]:
@@ -257,6 +273,33 @@ def _upsert_user(
     return existing, status
 
 
+def _repair_users_without_roles(
+    db: Session,
+    *,
+    plant: OrgUnit,
+    role: Role,
+    managed_emails: set[str],
+) -> list[dict[str, object]]:
+    """Assign the full-access role to non-demo users that have no role yet."""
+    repaired: list[dict[str, object]] = []
+    users = db.scalars(select(User).order_by(User.id.asc())).all()
+    for user in users:
+        if user.email in managed_emails:
+            continue
+        if user.roles:
+            continue
+
+        user.roles.append(role)
+        if not user.org_units:
+            db.execute(user_org_unit.insert().values(user_id=user.id, org_unit_id=plant.id))
+        repaired.append({"email": user.email, "role": role.name})
+        db.flush()
+
+    if repaired:
+        db.commit()
+    return repaired
+
+
 def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
     validate_password(password)
 
@@ -290,11 +333,20 @@ def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
         if permission not in admin_permissions
     )
 
+    all_permissions = _all_permissions(db)
+
     admin_role, admin_role_status = _ensure_role(
         db,
         name="WMS Admin",
         description="Demo admin role for the React admin portal.",
         permissions=admin_permissions,
+        plant=plant,
+    )
+    full_access_role, full_access_role_status = _ensure_role(
+        db,
+        name=FULL_ACCESS_ROLE_NAME,
+        description="Full application access across admin portal and warehouse workspace.",
+        permissions=all_permissions,
         plant=plant,
     )
     warehouse_permission_lookup = {permission.code: permission for permission in warehouse_permissions}
@@ -303,10 +355,15 @@ def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
             "name": admin_role.name,
             "status": admin_role_status,
             "permission_count": len(admin_permissions),
-        }
+        },
+        {
+            "name": full_access_role.name,
+            "status": full_access_role_status,
+            "permission_count": len(all_permissions),
+        },
     ]
 
-    role_by_name = {admin_role.name: admin_role}
+    role_by_name = {admin_role.name: admin_role, full_access_role.name: full_access_role}
     for role_name, codes in ROLE_PERMISSION_CODES.items():
         role_permissions = [
             warehouse_permission_lookup[code]
@@ -330,6 +387,14 @@ def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
         )
 
     db.commit()
+
+    repaired_users = _repair_users_without_roles(
+        db,
+        plant=plant,
+        role=full_access_role,
+        managed_emails={spec.email for spec in DEMO_USERS},
+    )
+
     user_results: list[dict[str, object]] = []
     for spec in DEMO_USERS:
         user, user_status = _upsert_user(
@@ -355,6 +420,7 @@ def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
         "plant": {"id": plant.id, "code": plant.code, "name": plant.name},
         "roles": role_results,
         "users": user_results,
+        "repaired_users": repaired_users,
         "password": password,
     }
 
@@ -393,6 +459,11 @@ def main() -> int:
                 f"  user: {user['email']} [{user['status']}] "
                 f"username={user['username']} superuser={user['is_superuser']} role={user['role']}"
             )
+        repaired_users = account_summary.get("repaired_users")
+        if isinstance(repaired_users, list) and repaired_users:
+            print("  repaired users without roles:")
+            for user in repaired_users:
+                print(f"    {user['email']} -> {user['role']}")
         print(f"  password: {account_summary['password']}")
 
         if args.accounts_only:
@@ -411,31 +482,13 @@ def main() -> int:
             print()
             print("Key demo references:")
             print(f"  plant: {references['plant_code']}  warehouse: {references['warehouse_code']}")
-            print(
-                f"  remote plant: {references['remote_plant_code']}  "
-                f"remote warehouse: {references['remote_warehouse_code']}"
-            )
             print(f"  goods receipts: {', '.join(references['goods_receipts'])}")
-            print(f"  labels: {', '.join(references['label_numbers'])}")
-            print(f"  putaway tasks: {', '.join(references['putaway_task_nos'])}")
-            print(f"  issue docs: {', '.join(references['issue_document_nos'])}")
-            print(f"  return docs: {', '.join(references['return_document_nos'])}")
-            print(f"  transfer docs: {', '.join(references['transfer_document_nos'])}")
-            print(f"  physical inventory: {references['physical_inventory_no']}")
             print(f"  materials: {', '.join(references['material_codes'])}")
-            print(
-                "  source bins: "
-                f"GR={references['source_bins']['goods_receipt']}, "
-                f"Bin Transfer={references['source_bins']['bin_transfer']}, "
-                f"Issue Order={references['source_bins']['issue_order']}, "
-                f"Issue Reservation={references['source_bins']['issue_reservation']}"
-            )
-            print(
-                "  target bins: "
-                f"PutAway={', '.join(references['target_bins']['putaway_options'])}, "
-                f"Bin Transfer={references['target_bins']['bin_transfer']}, "
-                f"Remote Stage={references['target_bins']['remote_transfer_stage']}"
-            )
+            notes = references.get("notes")
+            if isinstance(notes, list) and notes:
+                print("  notes:")
+                for note in notes:
+                    print(f"    - {note}")
         return 0
     finally:
         db.close()

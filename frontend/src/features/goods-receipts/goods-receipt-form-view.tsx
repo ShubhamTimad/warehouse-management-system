@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { formatUomDisplay, normalizeUomForForm } from "@/pages/workspace/workspace-shared";
 import type {
-  GoodsReceiptFormBinPublic,
   GoodsReceiptFormMaterialPublic,
   GoodsReceiptFormPlantPublic,
   GoodsReceiptFormSupplierPublic,
@@ -65,7 +65,6 @@ interface GoodsReceiptFormViewProps {
   warehouses: GoodsReceiptFormWarehousePublic[];
   suppliers: GoodsReceiptFormSupplierPublic[];
   materials: GoodsReceiptFormMaterialPublic[];
-  bins: GoodsReceiptFormBinPublic[];
   getMatchedMaterial: (code: string) => GoodsReceiptFormMaterialPublic | undefined;
   onBack: () => void;
   onSubmit: () => void | Promise<void>;
@@ -84,7 +83,6 @@ export function GoodsReceiptFormView({
   warehouses,
   suppliers,
   materials,
-  bins,
   getMatchedMaterial,
   onBack,
   onSubmit,
@@ -112,10 +110,6 @@ export function GoodsReceiptFormView({
   const supplierOptions: MasterSelectOption[] = suppliers.map((supplier) => ({
     value: supplier.supplier_code,
     label: `${supplier.supplier_code} — ${supplier.supplier_name}`,
-  }));
-  const binOptions: MasterSelectOption[] = bins.map((bin) => ({
-    value: bin.bin_code,
-    label: `${bin.bin_code} — ${bin.bin_name}`,
   }));
 
   const materialOptions = useMemo<MasterSelectOption[]>(
@@ -269,7 +263,7 @@ export function GoodsReceiptFormView({
                         <p className="text-sm font-semibold text-foreground">Line {index + 1}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {matchedMaterial
-                            ? `${matchedMaterial.material_group ?? "Material"} · ${matchedMaterial.base_uom}`
+                            ? `${matchedMaterial.material_group ?? "Material"} · ${formatUomDisplay(matchedMaterial.base_uom)}`
                             : "Select material code or description from master."}
                         </p>
                       </div>
@@ -318,21 +312,10 @@ export function GoodsReceiptFormView({
                       </MasterField>
                       <MasterField label="Unit of measure">
                         <MasterFieldSelect
-                          value={item.uom || item.base_uom || "UNIT"}
+                          value={normalizeUomForForm(item.uom || item.base_uom || "UNIT")}
                           onValueChange={(uom) => onUpdateLine(item.rowKey, "uom", uom)}
                           options={UOM_OPTIONS}
                           placeholder="Select UOM"
-                        />
-                      </MasterField>
-                      <MasterField label="Receiving bin">
-                        <MasterFieldSelect
-                          value={item.from_bin_code}
-                          onValueChange={(from_bin_code) =>
-                            onUpdateLine(item.rowKey, "from_bin_code", from_bin_code)
-                          }
-                          options={binOptions}
-                          placeholder="Select receiving bin"
-                          disabled={!form.warehouse_code}
                         />
                       </MasterField>
                       <MasterField label="Movement code">

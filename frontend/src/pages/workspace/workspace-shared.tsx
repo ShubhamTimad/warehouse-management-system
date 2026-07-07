@@ -58,6 +58,51 @@ export function parseQuantityValue(value: string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+export function formatUomDisplay(uom: string | null | undefined): string {
+  const normalized = (uom ?? "").trim().toUpperCase();
+  if (!normalized) {
+    return "—";
+  }
+  if (normalized === "EA" || normalized === "UNIT") {
+    return "Per unit";
+  }
+  return (uom ?? "").trim();
+}
+
+export function normalizeUomForForm(uom: string | null | undefined): string {
+  const normalized = (uom ?? "").trim().toUpperCase();
+  if (normalized === "EA" || normalized === "UNIT") {
+    return "UNIT";
+  }
+  return normalized || "UNIT";
+}
+
+export function resolveGoodsReceiptLineUom(uom: string, baseUom: string): string {
+  const normalizedUom = uom.trim().toUpperCase();
+  const normalizedBase = baseUom.trim().toUpperCase();
+  if (
+    normalizedBase &&
+    (normalizedUom === "UNIT" || normalizedUom === "EA") &&
+    (normalizedBase === "UNIT" || normalizedBase === "EA")
+  ) {
+    return normalizedBase;
+  }
+  return normalizedUom;
+}
+
+export function formatQuantityWithUom(quantity: string | null | undefined, uom: string | null | undefined): string {
+  const parsed = parseQuantityValue(quantity);
+  const formatted = Number.isInteger(parsed)
+    ? parsed.toLocaleString()
+    : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
+
+  if (!uom) {
+    return formatted;
+  }
+
+  return `${formatted} ${formatUomDisplay(uom)}`;
+}
+
 export function StatusBadge({ status }: { status: string | null | undefined }) {
   return <AdminPillBadge tone={statusTone(status)}>{normalizeStatus(status)}</AdminPillBadge>;
 }

@@ -19,6 +19,7 @@ import {
 import { EMPTY_MATERIAL_FORM, type MaterialFormState } from "@/features/admin/types";
 import {
   createMaterial,
+  loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterials,
   updateMaterial,
@@ -31,6 +32,11 @@ import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspaceStockSection } from "./workspace/workspace-stock-section";
 import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section";
+import {
+  formatQuantityWithUom,
+  normalizeUomForForm,
+  resolveGoodsReceiptLineUom,
+} from "./workspace/workspace-shared";
 import type {
   BinTransferConfirmRequest,
   BinTransferCreateRequest,
@@ -39,6 +45,7 @@ import type {
   GoodsReceiptFormOptionsPublic,
   ImportResult,
   InventoryQuantPublic,
+  MaterialGoodsReceiptHistoryPublic,
   MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
@@ -606,7 +613,11 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [materials, setMaterials] = useState<MaterialPublic[]>([]);
   const [selectedMaterial, setSelectedMaterial] = useState<MaterialPublic | null>(null);
   const [selectedMaterialQuants, setSelectedMaterialQuants] = useState<InventoryQuantPublic[]>([]);
+  const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
+    MaterialGoodsReceiptHistoryPublic[]
+  >([]);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
+  const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
   const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
   const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
@@ -669,10 +680,20 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [permissions],
   );
 
-  const putawayTasks = useMemo(
-    () => tasks.filter((task) => task.task_type === "PUTAWAY"),
-    [tasks],
-  );
+  const putawayTasks = useMemo(() => {
+    const printedItemIds = new Set(
+      labels
+        .filter((label) => label.status === "ACTIVE" && label.document_item_id)
+        .map((label) => label.document_item_id as string),
+    );
+
+    return tasks.filter(
+      (task) =>
+        task.task_type === "PUTAWAY" &&
+        Boolean(task.document_item_id) &&
+        printedItemIds.has(task.document_item_id as string),
+    );
+  }, [labels, tasks]);
 
   const issueExecutionTasks = useMemo(
     () => tasks.filter((task) => task.task_type !== "PUTAWAY"),
@@ -1245,18 +1266,25 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   async function handleOpenMaterial(material: MaterialPublic) {
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
+    setMaterialGoodsReceiptsLoading(true);
     setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
 
     try {
-      const quants = await loadMaterialInventoryQuants(material.material_code);
+      const [quants, goodsReceipts] = await Promise.all([
+        loadMaterialInventoryQuants(material.material_code),
+        loadMaterialGoodsReceiptHistory(material.material_code),
+      ]);
       setSelectedMaterialQuants(quants);
+      setSelectedMaterialGoodsReceipts(goodsReceipts);
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderError(caught, "Unable to load material inventory."),
+        text: renderError(caught, "Unable to load material details."),
       });
     } finally {
       setMaterialDetailLoading(false);
+      setMaterialGoodsReceiptsLoading(false);
     }
   }
 
@@ -1269,6 +1297,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   function handleCloseMaterial() {
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
   }
 
   function handleExportMaterials() {
@@ -1307,11 +1336,19 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setPendingPrintItems(pending);
     setLabels(labelRows);
     setGoodsReceipts(receiptRows);
-    setSelectedPrintItem((current) => current ?? pending[0] ?? null);
+    setSelectedPrintItem((current) => {
+      if (current && pending.some((item) => item.item_id === current.item_id)) {
+        return current;
+      }
+      return pending[0] ?? null;
+    });
     setSelectedLabel((current) => current ?? labelRows[0] ?? null);
 
-    const nextGoodsReceipt =
-      receiptRows.find((document) => document.id === selectedGoodsReceipt?.id) ?? receiptRows[0] ?? null;
+    const pendingItemIds = new Set(pending.map((item) => item.item_id));
+
+    const nextGoodsReceipt = selectedGoodsReceipt
+      ? receiptRows.find((document) => document.id === selectedGoodsReceipt.id) ?? null
+      : null;
     if (!nextGoodsReceipt) {
       setSelectedGoodsReceipt(null);
       setGoodsReceiptItems([]);
@@ -1325,11 +1362,17 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     );
     setSelectedGoodsReceipt(nextGoodsReceipt);
     setGoodsReceiptItems(receiptItems);
-    setSelectedGoodsReceiptItem(
-      receiptItems.find((item) => item.id === selectedGoodsReceiptItem?.id)
-        ?? receiptItems[0]
-        ?? null,
-    );
+
+    const pendingForDocument = pending.filter((item) => item.document_id === nextGoodsReceipt.id);
+    const nextSelectedItem =
+      (selectedGoodsReceiptItem && pendingItemIds.has(selectedGoodsReceiptItem.id)
+        ? receiptItems.find((item) => item.id === selectedGoodsReceiptItem.id)
+        : null) ??
+      (pendingForDocument[0]
+        ? receiptItems.find((item) => item.id === pendingForDocument[0].item_id)
+        : null) ??
+      null;
+    setSelectedGoodsReceiptItem(nextSelectedItem);
   }
 
   async function openGoodsReceiptCreateModal() {
@@ -1341,9 +1384,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       const defaultPlant = options.plants[0]?.code ?? "";
       const defaultWarehouse =
         options.warehouses.find((warehouse) => warehouse.plant_code === defaultPlant)?.warehouse_code ?? "";
-      const defaultBin =
-        options.bins.find((bin) => bin.plant_code === defaultPlant && bin.warehouse_code === defaultWarehouse)?.bin_code
-        ?? "";
 
       setGoodsReceiptFormMode("create");
       setEditingGoodsReceiptId(null);
@@ -1352,12 +1392,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         plant_code: defaultPlant,
         warehouse_code: defaultWarehouse,
         supplier_code: options.suppliers[0]?.supplier_code ?? "",
-        items: [
-          {
-            ...createGoodsReceiptLine(`line-${Date.now()}`),
-            from_bin_code: defaultBin,
-          },
-        ],
+        items: [createGoodsReceiptLine(`line-${Date.now()}`)],
       });
       setGoodsReceiptFormMode("create");
     } catch (caught) {
@@ -1459,10 +1494,6 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
   ): GoodsReceiptFormState {
     const today = todayInputValue();
     const materialMap = new Map(options.materials.map((material) => [material.material_code, material]));
-    const fallbackBin =
-      options.bins.find(
-        (bin) => bin.plant_code === document.plant_code && bin.warehouse_code === document.warehouse_code,
-      )?.bin_code ?? "";
 
     return {
       document_no: document.document_no,
@@ -1488,19 +1519,14 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
               is_serial_managed: item.is_serial_managed,
               batch_code: item.batch_code ?? "",
               su_no: item.su_no ?? "",
-              from_bin_code: item.from_bin_code ?? fallbackBin,
+              from_bin_code: "",
               quantity: item.quantity,
-              uom: item.uom,
+              uom: normalizeUomForForm(item.uom || matchedMaterial?.base_uom),
               movement_code: item.movement_code ?? "WMSD-101",
               item_text: item.item_text ?? "",
             };
           })
-        : [
-            {
-              ...createGoodsReceiptLine(`edit-${document.id}-line-1`),
-              from_bin_code: fallbackBin,
-            },
-          ],
+        : [createGoodsReceiptLine(`edit-${document.id}-line-1`)],
     };
   }
 
@@ -1647,7 +1673,6 @@ function CameraQrModal({
           items: current.items.map((item) => ({
             ...item,
             po_item_id: "",
-            from_bin_code: "",
           })),
         };
       }
@@ -1659,7 +1684,6 @@ function CameraQrModal({
           items: current.items.map((item) => ({
             ...item,
             po_item_id: "",
-            from_bin_code: "",
           })),
         };
       }
@@ -1732,8 +1756,6 @@ function CameraQrModal({
             nextItem.batch_code = value.toUpperCase();
           } else if (field === "su_no") {
             nextItem.su_no = value.toUpperCase();
-          } else if (field === "from_bin_code") {
-            nextItem.from_bin_code = value.toUpperCase();
           } else if (field === "material_group") {
             nextItem.material_group = value.toUpperCase();
           }
@@ -1800,9 +1822,9 @@ function CameraQrModal({
           is_serial_managed: item.is_serial_managed,
           batch_code: item.batch_code.trim().toUpperCase() || null,
           su_no: item.su_no.trim().toUpperCase() || null,
-          from_bin_code: item.from_bin_code.trim().toUpperCase() || null,
+          from_bin_code: null,
           quantity: item.quantity,
-          uom: item.uom.trim().toUpperCase(),
+          uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
           movement_code: item.movement_code.trim().toUpperCase() || "WMSD-101",
           item_text: item.item_text.trim() || null,
         })),
@@ -2788,8 +2810,12 @@ function handleBinTransferBinScan(scannedValue: string) {
     if (!loadedItems) {
       return false;
     }
+
+    const firstPendingItem =
+      loadedItems.find((item) => pendingPrintItems.some((pending) => pending.item_id === item.id)) ?? null;
+    setSelectedGoodsReceiptItem(firstPendingItem);
     openWorkspacePage("label-print");
-    return true;
+    return firstPendingItem !== null;
   }
 
   function openLabelPrintForItem(item: WarehouseDocumentItemPublic) {
@@ -2821,7 +2847,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setFlash({
         type: "success",
-        text: "Labels queued for printing. PutAway remains available for this GR line.",
+        text: "Label printed successfully. The line has moved out of the print queue.",
       });
       await Promise.all([loadLabelData(), loadTaskData()]);
       return true;
@@ -3654,10 +3680,11 @@ function handleBinTransferBinScan(scannedValue: string) {
       setMaterialMasterView("list");
       handleCloseMaterial();
     }
-    if (pageKey !== "goods-receipts") {
-      handleCloseGoodsReceipt();
-      closeGoodsReceiptForm();
+    if (pageKey === "goods-receipts") {
+      setGoodsReceiptView("list");
     }
+    handleCloseGoodsReceipt();
+    closeGoodsReceiptForm();
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
     }
@@ -3742,7 +3769,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             warehouses={goodsReceiptWarehouses}
             suppliers={goodsReceiptSuppliers}
             materials={goodsReceiptMaterials}
-            bins={goodsReceiptBins}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
             importFile={goodsReceiptImportFile}
             importInputKey={goodsReceiptImportInputKey}
@@ -3827,6 +3853,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             onStartLabelPrintForItem={openLabelPrintForItem}
             onSelectPutawayTask={focusTask}
             onSelectSuggestedPutawayBin={(binCode) => void handleValidatePutawayBin(binCode)}
+            onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
             onValidatePutawayBin={() => void handleValidatePutawayBin()}
           />
         ) : null}
@@ -3991,7 +4018,9 @@ function handleBinTransferBinScan(scannedValue: string) {
             emptyMaterialForm={EMPTY_MATERIAL_FORM}
             selectedMaterial={selectedMaterial}
             selectedMaterialQuants={selectedMaterialQuants}
+            selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
             detailLoading={materialDetailLoading}
+            goodsReceiptsLoading={materialGoodsReceiptsLoading}
             canCreate={canCreateMaterials}
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}
@@ -4058,7 +4087,7 @@ function handleBinTransferBinScan(scannedValue: string) {
                       <div className="label-preview-field">
                         <span>Received Quantity</span>
                         <strong>
-                          {printTarget.quantity} {printTarget.uom}
+                          {formatQuantityWithUom(printTarget.quantity, printTarget.uom)}
                         </strong>
                       </div>
                       <div className="label-preview-field">

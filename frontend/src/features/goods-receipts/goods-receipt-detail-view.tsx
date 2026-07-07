@@ -1,4 +1,4 @@
-import { ClipboardList, Layers3, Package, Pencil, Truck, Warehouse } from "lucide-react";
+import { ClipboardList, Layers3, Pencil, Truck, Warehouse } from "lucide-react";
 import { HeroStatCard, KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
 import {
   AdminPanel,
@@ -12,22 +12,13 @@ import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { formatDate, parseQuantityValue, StatusBadge } from "@/pages/workspace/workspace-shared";
+import { formatDate, formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 import type { WarehouseDocumentItemPublic, WarehouseDocumentPublic } from "../../types/api";
 
 const compactCellClass = "py-3";
 
-function formatQuantityDisplay(quantity: string, uom: string | null): string {
-  const parsed = parseQuantityValue(quantity);
-  const formatted = Number.isInteger(parsed)
-    ? parsed.toLocaleString()
-    : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
-  if (!uom) return formatted;
-  return `${formatted} ${uom}`;
-}
-
 function formatItemQuantity(item: WarehouseDocumentItemPublic): string {
-  return formatQuantityDisplay(item.open_quantity ?? item.quantity, item.uom);
+  return formatQuantityWithUom(item.quantity, item.uom);
 }
 
 function summarizeMovementCodes(document: WarehouseDocumentPublic): string {
@@ -63,8 +54,7 @@ export function GoodsReceiptDetailView({
   onEdit,
 }: GoodsReceiptDetailViewProps) {
   const materialCount = new Set(items.map((item) => item.material_code)).size;
-  const openLineCount = items.filter((item) => item.status.toUpperCase() !== "COMPLETED").length;
-  const totalQtyLabel = formatQuantityDisplay(document.total_quantity, document.quantity_uom);
+  const totalQtyLabel = formatQuantityWithUom(document.total_quantity, document.quantity_uom);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -102,7 +92,7 @@ export function GoodsReceiptDetailView({
           hint={
             loading
               ? "Loading line items…"
-              : `${document.item_count} line${document.item_count === 1 ? "" : "s"} · ${document.open_item_count} open`
+              : `${document.item_count} line${document.item_count === 1 ? "" : "s"}`
           }
         />
 
@@ -116,7 +106,6 @@ export function GoodsReceiptDetailView({
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
                   {document.document_no}
                 </span>
-                <StatusBadge status={document.status} />
               </div>
               <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
                 {document.supplier_name || document.supplier_code || "Goods receipt"}
@@ -141,12 +130,6 @@ export function GoodsReceiptDetailView({
           hint="Total GR lines"
           icon={Layers3}
           accent
-        />
-        <KpiCard
-          label="Open lines"
-          value={loading ? "…" : openLineCount || document.open_item_count}
-          hint="Pending processing"
-          icon={Package}
         />
         <KpiCard
           label="Materials"
@@ -202,15 +185,13 @@ export function GoodsReceiptDetailView({
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
                 <AdminTableHeadCell>Material</AdminTableHeadCell>
-                <AdminTableHeadCell>Receiving bin</AdminTableHeadCell>
                 <AdminTableHeadCell>Batch / SU</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">Quantity</AdminTableHeadCell>
-                <AdminTableHeadCell>Status</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <AdminTableEmptyRow colSpan={6}>Loading line items…</AdminTableEmptyRow>
+                <AdminTableEmptyRow colSpan={4}>Loading line items…</AdminTableEmptyRow>
               ) : items.length ? (
                 items.map((item) => (
                   <AdminTableBodyRow key={item.id} interactive={false}>
@@ -223,11 +204,6 @@ export function GoodsReceiptDetailView({
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.material_name}</p>
                       </div>
                     </AdminTableCell>
-                    <AdminTableCell className={compactCellClass}>
-                      <span className="inline-flex rounded-md bg-primary/10 px-2 py-1 font-mono text-xs font-semibold text-primary">
-                        {item.from_bin_code ?? "—"}
-                      </span>
-                    </AdminTableCell>
                     <AdminTableCell className={cn(compactCellClass, "font-mono text-xs text-muted-foreground")}>
                       {item.batch_code ?? item.su_no ?? "—"}
                     </AdminTableCell>
@@ -239,13 +215,10 @@ export function GoodsReceiptDetailView({
                         <span className="mt-0.5 block text-xs text-muted-foreground">{item.movement_code}</span>
                       ) : null}
                     </AdminTableCell>
-                    <AdminTableCell className={compactCellClass}>
-                      <StatusBadge status={item.status} />
-                    </AdminTableCell>
                   </AdminTableBodyRow>
                 ))
               ) : (
-                <AdminTableEmptyRow colSpan={6}>No line items on this goods receipt.</AdminTableEmptyRow>
+                <AdminTableEmptyRow colSpan={4}>No line items on this goods receipt.</AdminTableEmptyRow>
               )}
             </TableBody>
           </Table>

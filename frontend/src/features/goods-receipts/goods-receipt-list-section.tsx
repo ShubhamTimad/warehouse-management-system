@@ -14,9 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { formatDate, parseQuantityValue, StatusBadge } from "@/pages/workspace/workspace-shared";
+import { formatDate, formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 import type {
-  GoodsReceiptFormBinPublic,
   GoodsReceiptFormMaterialPublic,
   GoodsReceiptFormPlantPublic,
   GoodsReceiptFormSupplierPublic,
@@ -42,18 +41,6 @@ function formatFilterDate(value: string | null | undefined): string {
   return value ? String(value).slice(0, 10) : "";
 }
 
-function formatQuantityDisplay(quantity: string, uom: string | null): string {
-  const parsed = parseQuantityValue(quantity);
-  const formatted = Number.isInteger(parsed)
-    ? parsed.toLocaleString()
-    : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
-
-  if (!uom) {
-    return formatted;
-  }
-  return `${formatted} ${uom}`;
-}
-
 function escapeCsv(value: string | number | null | undefined): string {
   const text = value == null ? "" : String(value);
   if (/[",\n]/.test(text)) {
@@ -73,7 +60,6 @@ function matchesGoodsReceiptSearch(document: WarehouseDocumentPublic, query: str
     (document.supplier_code ?? "").toLowerCase().includes(normalized) ||
     (document.supplier_name ?? "").toLowerCase().includes(normalized) ||
     (document.external_reference_no ?? "").toLowerCase().includes(normalized) ||
-    document.status.toLowerCase().includes(normalized) ||
     document.material_codes.some((code) => code.toLowerCase().includes(normalized))
   );
 }
@@ -92,7 +78,6 @@ interface GoodsReceiptListSectionProps {
   warehouses: GoodsReceiptFormWarehousePublic[];
   suppliers: GoodsReceiptFormSupplierPublic[];
   materials: GoodsReceiptFormMaterialPublic[];
-  bins: GoodsReceiptFormBinPublic[];
   getMatchedMaterial: (code: string) => GoodsReceiptFormMaterialPublic | undefined;
   importFile: File | null;
   importInputKey: number;
@@ -232,7 +217,6 @@ export function GoodsReceiptListSection({
   warehouses,
   suppliers,
   materials,
-  bins,
   getMatchedMaterial,
   importFile,
   importInputKey,
@@ -311,7 +295,6 @@ export function GoodsReceiptListSection({
       "Total Qty",
       "Movement Codes",
       "Material Summary",
-      "Status",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
@@ -324,10 +307,9 @@ export function GoodsReceiptListSection({
       document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      formatQuantityDisplay(document.total_quantity, document.quantity_uom),
+      formatQuantityWithUom(document.total_quantity, document.quantity_uom),
       document.movement_codes.join(" | "),
       document.material_codes.join(" | "),
-      document.status,
     ]);
 
     const csv = [headers, ...rows].map((row) => row.map((cell) => escapeCsv(cell)).join(",")).join("\n");
@@ -351,7 +333,6 @@ export function GoodsReceiptListSection({
         warehouses={warehouses}
         suppliers={suppliers}
         materials={materials}
-        bins={bins}
         getMatchedMaterial={getMatchedMaterial}
         onBack={onCloseForm}
         onSubmit={handleSave}
@@ -412,7 +393,6 @@ export function GoodsReceiptListSection({
             <AdminTableHeadCell>PO reference</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">Items</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">Total qty</AdminTableHeadCell>
-            <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="w-10">
               <span className="sr-only">Open</span>
             </AdminTableHeadCell>
@@ -444,10 +424,7 @@ export function GoodsReceiptListSection({
                   {document.item_count}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-right tabular-nums font-medium")}>
-                  {formatQuantityDisplay(document.total_quantity, document.quantity_uom)}
-                </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  <StatusBadge status={document.status} />
+                  {formatQuantityWithUom(document.total_quantity, document.quantity_uom)}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "w-10 text-muted-foreground/50")}>
                   <ChevronRight className="ml-auto size-4" aria-hidden />
@@ -455,7 +432,7 @@ export function GoodsReceiptListSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={10}>
+            <AdminTableEmptyRow colSpan={9}>
               {goodsReceipts.length ? "No matching goods receipts." : "No goods receipts yet."}
             </AdminTableEmptyRow>
           )}

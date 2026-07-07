@@ -38,6 +38,7 @@ import type {
 export {
   createMaterial,
   loadAllInventoryQuants,
+  loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterials,
   updateMaterial,

@@ -5,9 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 
 from core.permissions import require_permission
-from modules.errors import ConflictError
+from modules.errors import ConflictError, NotFoundError
 from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
-from modules.warehouse.schema import MaterialCreateRequest, MaterialPublic, MaterialUpdateRequest
+from modules.warehouse.schema import (
+    MaterialCreateRequest,
+    MaterialGoodsReceiptHistoryPublic,
+    MaterialPublic,
+    MaterialUpdateRequest,
+)
 from modules.warehouse.service import WarehouseOpsService
 
 router = APIRouter(tags=["materials"])
@@ -44,6 +49,22 @@ def create_material_list(
     try:
         return svc.create_materials(payload)
     except (ConflictError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get(
+    "/materials/{material_code}/goods-receipts",
+    response_model=list[MaterialGoodsReceiptHistoryPublic],
+)
+def list_material_goods_receipt_history(
+    material_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.view"))],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[MaterialGoodsReceiptHistoryPublic]:
+    try:
+        return svc.list_material_goods_receipt_history(material_code, limit=limit)
+    except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 
 
