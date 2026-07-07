@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
 from core.permissions import require_permission
@@ -14,11 +14,22 @@ from modules.warehouse.schema import (
     LabelPrintRequest,
     LabelReprintRequest,
     PendingLabelItemPublic,
+    WarehouseCodeEntityRequest,
     WarehouseLabelPublic,
+    WarehouseLabelEventPublic,
 )
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
+from modules.warehouse.services import code_generation
 
 router = APIRouter(tags=["labels"])
+
+
+def _svg_response(label_no: str, svg: str) -> Response:
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Content-Disposition": f'inline; filename="{label_no.strip().upper()}.svg"'},
+    )
 
 
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
@@ -59,6 +70,48 @@ def get_label(
         return svc.get_label_public(label_no)
     except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/labels/{label_no}/barcode.svg")
+def get_label_barcode_svg(
+    label_no: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> Response:
+    try:
+        result = code_generation.generate_entity_barcode(
+            svc,
+            WarehouseCodeEntityRequest(target_type="LABEL", label_no=label_no),
+        )
+        return _svg_response(label_no, result.svg)
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/labels/{label_no}/qrcode.svg")
+def get_label_qrcode_svg(
+    label_no: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> Response:
+    try:
+        result = code_generation.generate_entity_qr_code(
+            svc,
+            WarehouseCodeEntityRequest(target_type="LABEL", label_no=label_no),
+        )
+        return _svg_response(label_no, result.svg)
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/labels/{label_no}/events", response_model=list[WarehouseLabelEventPublic])
+def list_label_events(
+    label_no: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[WarehouseLabelEventPublic]:
+    return svc.list_label_events(label_no=label_no, limit=limit)
 
 
 @router.post("/labels/print", response_model=LabelBatchResponse, status_code=status.HTTP_201_CREATED)
@@ -117,4 +170,3 @@ def cancel_label(
         )
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc
-

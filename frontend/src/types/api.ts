@@ -333,6 +333,22 @@ export interface FinancialYearSettingsPublic {
   period_end: string;
 }
 
+export interface WarehouseCodeSettingsPublic {
+  default_label_technology: string;
+  barcode_symbology: string;
+  barcode_bar_width: number;
+  barcode_bar_height: number;
+  barcode_include_human_readable: boolean;
+  qr_box_size: number;
+  qr_border: number;
+  qr_error_correction: "L" | "M" | "Q" | "H";
+  label_width_mm: number;
+  label_height_mm: number;
+  print_format: "BARCODE_ONLY" | "QR_ONLY" | "BOTH";
+  scanner_reprint_policy: string;
+  rfid_reprint_policy: string;
+}
+
 export interface ImportRowError {
   row: number;
   field: string;
@@ -389,7 +405,37 @@ export interface WarehouseLabelPublic {
   print_count: number;
   last_printed_at: string | null;
   last_reprint_reason: string | null;
+  label_technology?: string | null;
+  print_format?: string | null;
+  barcode_value?: string | null;
+  qrcode_value?: string | null;
+  barcode_image_url?: string | null;
+  qrcode_image_url?: string | null;
   status: string;
+}
+
+export interface BarcodeGenerateRequest {
+  value: string;
+  bar_width?: number;
+  bar_height?: number;
+  include_human_readable?: boolean;
+}
+
+export interface QrCodeGenerateRequest {
+  value: string;
+  box_size?: number;
+  border?: number;
+  error_correction?: "L" | "M" | "Q" | "H";
+}
+
+export interface GeneratedCodePublic {
+  kind: string;
+  value: string;
+  mime_type: string;
+  svg: string;
+  data_uri: string;
+  width: number | null;
+  height: number | null;
 }
 
 export interface WarehouseDocumentPublic {
@@ -547,46 +593,12 @@ export interface GoodsReceiptFormBinPublic {
   plant_code: string | null;
 }
 
-export interface GoodsReceiptFormPurchaseOrderItemPublic {
-  id: string;
-  line_no: number;
-  material_code: string;
-  material_name: string;
-  material_description: string | null;
-  base_uom: string;
-  material_group: string | null;
-  is_batch_managed: boolean;
-  is_serial_managed: boolean;
-  quantity: string;
-  received_quantity: string;
-  open_quantity: string;
-  uom: string;
-  item_text: string | null;
-}
-
-export interface GoodsReceiptFormPurchaseOrderPublic {
-  id: string;
-  po_number: string;
-  po_date: string;
-  plant_id: number;
-  plant_code: string | null;
-  warehouse_id: string | null;
-  warehouse_code: string | null;
-  supplier_id: string;
-  supplier_code: string;
-  supplier_name: string;
-  status: string;
-  remarks: string | null;
-  items: GoodsReceiptFormPurchaseOrderItemPublic[];
-}
-
 export interface GoodsReceiptFormOptionsPublic {
   plants: GoodsReceiptFormPlantPublic[];
   warehouses: GoodsReceiptFormWarehousePublic[];
   suppliers: GoodsReceiptFormSupplierPublic[];
   materials: GoodsReceiptFormMaterialPublic[];
   bins: GoodsReceiptFormBinPublic[];
-  purchase_orders: GoodsReceiptFormPurchaseOrderPublic[];
 }
 
 export interface BinTransferItemCreateRequest {

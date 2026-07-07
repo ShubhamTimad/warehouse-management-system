@@ -15,8 +15,6 @@ from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
-from modules.platform.purchase_orders.model import PurchaseOrder
-from modules.platform.purchase_orders.service import PurchaseOrderService
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.storage_type.model import StorageType
 from modules.platform.warehouse.model import Warehouse
@@ -64,10 +62,6 @@ def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
 
 
 def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsReceiptFormOptionsPublic:
-    purchase_orders, _ = PurchaseOrderService(service._db).list_purchase_orders(
-        skip=0,
-        limit=120,
-    )
     plants = service._db.scalars(
         select(OrgUnit)
         .where(OrgUnit.type == "PLANT")
@@ -106,10 +100,6 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
         suppliers=[service._serialize_goods_receipt_form_supplier(supplier) for supplier in suppliers],
         materials=[service._serialize_goods_receipt_form_material(material) for material in materials],
         bins=[service._serialize_goods_receipt_form_bin(bin_) for bin_ in bins],
-        purchase_orders=[
-            service._serialize_goods_receipt_form_purchase_order(purchase_order)
-            for purchase_order in purchase_orders
-        ],
     )
 
 
@@ -119,9 +109,8 @@ def _replace_goods_receipt_items(
     payload: GoodsReceiptCreateRequest,
     *,
     actor_user_id: int,
-) -> list[tuple[uuid.UUID | None, uuid.UUID, Decimal]]:
+) -> None:
     used_line_numbers: set[int] = set()
-    purchase_order_receipts: list[tuple[uuid.UUID | None, uuid.UUID, Decimal]] = []
 
     for index, row in enumerate(payload.items, start=1):
         line_no = index * 10
@@ -248,9 +237,6 @@ def _replace_goods_receipt_items(
             item=item,
             assigned_to_user_id=actor_user_id,
         )
-        purchase_order_receipts.append((row.po_item_id, material.id, row.quantity))
-
-    return purchase_order_receipts
 
 
 def create_goods_receipt(
@@ -294,18 +280,12 @@ def create_goods_receipt(
     service._db.add(document)
     service._db.flush()
 
-    purchase_order_receipts = _replace_goods_receipt_items(
+    _replace_goods_receipt_items(
         service,
         document,
         payload,
         actor_user_id=actor_user_id,
     )
-
-    if purchase_order_receipts and payload.po_reference_no:
-        PurchaseOrderService(service._db).apply_goods_receipt(
-            po_number=payload.po_reference_no,
-            items=purchase_order_receipts,
-        )
 
     service._db.commit()
     created = service._get_document(document.id)
@@ -324,17 +304,6 @@ def update_goods_receipt(
         raise InvalidWarehouseOperationError(
             f"Goods receipt {document.document_no} can only be edited while status is OPEN."
         )
-
-    if document.external_reference_no:
-        linked_purchase_order = service._db.scalar(
-            select(PurchaseOrder.id).where(
-                PurchaseOrder.po_number == normalize_code(document.external_reference_no)
-            )
-        )
-        if linked_purchase_order is not None:
-            raise InvalidWarehouseOperationError(
-                "Goods receipts linked to a purchase order cannot be edited after creation. Create a new GR instead."
-            )
 
     current_item_ids = [item.id for item in document.items]
     has_labels = service._db.scalar(
@@ -417,17 +386,12 @@ def update_goods_receipt(
     document.items.clear()
     service._db.flush()
 
-    purchase_order_receipts = _replace_goods_receipt_items(
+    _replace_goods_receipt_items(
         service,
         document,
         payload,
         actor_user_id=actor_user_id,
     )
-    if purchase_order_receipts and payload.po_reference_no:
-        PurchaseOrderService(service._db).apply_goods_receipt(
-            po_number=payload.po_reference_no,
-            items=purchase_order_receipts,
-        )
 
     service._db.commit()
     updated = service._get_document(document.id)
@@ -453,7 +417,6 @@ def import_goods_receipts(
     batch_cache: dict[tuple[uuid.UUID, str], MaterialBatch] = {}
     storage_unit_cache: dict[str, StorageUnit] = {}
     line_numbers_by_document: dict[str, set[int]] = {}
-    purchase_order_receipts: dict[str, list[tuple[uuid.UUID | None, uuid.UUID, Decimal]]] = {}
     errors: list[ImportRowError] = []
     success_count = 0
 
@@ -516,10 +479,9 @@ def import_goods_receipts(
                         "supplier_code",
                     )
                 )
-                po_reference_no = required_field(
-                    service._coalesce_row_value(row, "po_reference_no", "external_reference_no"),
-                    "po_reference_no",
-                ).strip()
+                po_reference_no = service._clean_optional_text(
+                    service._coalesce_row_value(row, "po_reference_no", "external_reference_no")
+                )
                 current_line_no = service._parse_import_line_no(
                     service._coalesce_row_value(row, "line_no")
                 )
@@ -740,8 +702,6 @@ def import_goods_receipts(
                     item=item,
                     assigned_to_user_id=actor_user_id,
                 )
-                purchase_order_receipts.setdefault(po_reference_no, []).append((None, material.id, quantity))
-
             if pending_document is not None and pending_header_signature is not None:
                 document_cache[current_document_no] = pending_document
                 document_headers[current_document_no] = pending_header_signature
@@ -763,12 +723,6 @@ def import_goods_receipts(
             )
 
     if success_count > 0:
-        for po_number, item_updates in purchase_order_receipts.items():
-            if item_updates:
-                PurchaseOrderService(service._db).apply_goods_receipt(
-                    po_number=po_number,
-                    items=item_updates,
-                )
         service._db.commit()
     else:
         service._db.rollback()

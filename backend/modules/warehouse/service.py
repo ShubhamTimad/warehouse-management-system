@@ -16,7 +16,6 @@ from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
-from modules.platform.purchase_orders.service import PurchaseOrderService
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.storage_type.model import StorageType
 from modules.platform.warehouse.model import Warehouse
@@ -30,9 +29,11 @@ from modules.warehouse.model import (
     PhysicalInventoryItem,
     StorageUnit,
     Supplier,
+    WarehouseCodeScanHistory,
     WarehouseDocument,
     WarehouseDocumentItem,
     WarehouseLabel,
+    WarehouseLabelEvent,
     WarehouseTask,
     WarehouseTaskScan,
 )
@@ -41,11 +42,10 @@ from modules.warehouse.schema import (
     BinTransferCreateRequest,
     EmptyBinPublic,
     GoodsReceiptCreateRequest,
+    GeneratedCodePublic,
     GoodsReceiptFormBinPublic,
     GoodsReceiptFormMaterialPublic,
     GoodsReceiptFormOptionsPublic,
-    GoodsReceiptFormPurchaseOrderItemPublic,
-    GoodsReceiptFormPurchaseOrderPublic,
     GoodsReceiptFormPlantPublic,
     GoodsReceiptFormSupplierPublic,
     GoodsReceiptFormWarehousePublic,
@@ -58,15 +58,18 @@ from modules.warehouse.schema import (
     PlantTransferCreateRequest,
     PhysicalInventoryDocumentCreateRequest,
     PhysicalInventoryDocumentPublic,
+    WarehouseCodeScanHistoryPublic,
     PhysicalInventoryItemPublic,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
     StorageUnitPublic,
     SupplierReturnCreateRequest,
     SupplierReturnDispatchRequest,
+    WarehouseCodeScanResponse,
     WarehouseDocumentItemPublic,
     WarehouseDocumentPublic,
     WarehouseLabelPublic,
+    WarehouseLabelEventPublic,
     WarehouseStockCandidatePublic,
     WarehouseTaskPublic,
 )
@@ -183,7 +186,7 @@ GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
     ("plant_code", "Yes", "Plant code that owns the warehouse.", "TAKEDA"),
     ("warehouse_code", "Yes", "Warehouse code inside the selected plant.", "WMSD-WH1"),
     ("supplier_code", "Yes", "Vendor or supplier code for the PO receipt.", "WMSD-SUP-001"),
-    ("po_reference_no", "Yes", "PO or external reference number shown in the GR list.", "PO-WMSD-0101"),
+    ("po_reference_no", "No", "Optional manual PO or reference number shown in the GR list. No linked purchase order is required.", "PO-WMSD-0101"),
     ("line_no", "Yes", "Unique line number within the document.", "10"),
     ("material_code", "Yes", "Material master code. Existing materials are linked; new codes can be auto-created from this file.", "WMSD-MAT-001"),
     ("material", "Required for new material", "Material name used when material_code does not already exist. Older files may still use material_name.", "Demo Raw Material A"),
@@ -489,7 +492,7 @@ class WarehouseOpsService:
         plant_id: int,
         warehouse_id: uuid.UUID,
         supplier_id: uuid.UUID,
-        po_reference_no: str,
+        po_reference_no: str | None,
         remarks: str | None,
     ) -> tuple[object, ...]:
         return (
@@ -498,7 +501,7 @@ class WarehouseOpsService:
             plant_id,
             warehouse_id,
             supplier_id,
-            po_reference_no,
+            po_reference_no or "",
             remarks or "",
         )
 
@@ -952,6 +955,7 @@ class WarehouseOpsService:
         )
 
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
+        payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
         return WarehouseLabelPublic(
             id=label.id,
             label_no=label.label_no,
@@ -971,13 +975,121 @@ class WarehouseOpsService:
             print_count=label.print_count,
             last_printed_at=label.last_printed_at,
             last_reprint_reason=label.last_reprint_reason,
-            label_technology=(
-                label.qr_payload.get("label_technology")
-                if isinstance(label.qr_payload, dict)
-                else None
-            ),
+            label_technology=payload.get("label_technology"),
+            print_format=payload.get("print_format"),
+            barcode_value=payload.get("barcode_value"),
+            qrcode_value=payload.get("qr_value"),
+            barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
+            qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
             status=label.status,
         )
+
+    @staticmethod
+    def _serialize_label_event(event: WarehouseLabelEvent) -> WarehouseLabelEventPublic:
+        return WarehouseLabelEventPublic(
+            id=event.id,
+            label_id=event.label_id,
+            label_no=event.label_no,
+            event_type=event.event_type,
+            label_technology=event.label_technology,
+            print_format=event.print_format,
+            printer_name=event.printer_name,
+            reprint_policy=event.reprint_policy,
+            reason=event.reason,
+            barcode_value=event.barcode_value,
+            qr_value=event.qr_value,
+            details_json=event.details_json,
+            created_at=event.created_at,
+            created_by_user_id=event.created_by_user_id,
+        )
+
+    @staticmethod
+    def _serialize_code_scan_history(history: WarehouseCodeScanHistory) -> WarehouseCodeScanHistoryPublic:
+        return WarehouseCodeScanHistoryPublic(
+            id=history.id,
+            process_type=history.process_type,
+            scan_type=history.scan_type,
+            scan_value=history.scan_value,
+            parsed_type=history.parsed_type,
+            parsed_code=history.parsed_code,
+            matched_entity_type=history.matched_entity_type,
+            matched_entity_id=history.matched_entity_id,
+            matched_entity_code=history.matched_entity_code,
+            is_valid=history.is_valid,
+            message=history.message,
+            task_id=history.task_id,
+            document_id=history.document_id,
+            context_json=history.context_json,
+            scanned_at=history.scanned_at,
+            scanned_by_user_id=history.scanned_by_user_id,
+        )
+
+    def _record_label_event(
+        self,
+        *,
+        label: WarehouseLabel | None,
+        event_type: str,
+        created_by_user_id: int | None,
+        label_technology: str | None = None,
+        print_format: str | None = None,
+        printer_name: str | None = None,
+        reprint_policy: str | None = None,
+        reason: str | None = None,
+        barcode_value: str | None = None,
+        qr_value: str | None = None,
+        details_json: dict | None = None,
+    ) -> WarehouseLabelEvent:
+        event = WarehouseLabelEvent(
+            label=label,
+            label_no=label.label_no if label is not None else None,
+            event_type=event_type,
+            label_technology=label_technology,
+            print_format=print_format,
+            printer_name=printer_name,
+            reprint_policy=reprint_policy,
+            reason=reason,
+            barcode_value=barcode_value,
+            qr_value=qr_value,
+            details_json=details_json,
+            created_by_user_id=created_by_user_id,
+        )
+        self._db.add(event)
+        return event
+
+    def _record_code_scan_history(
+        self,
+        *,
+        process_type: str,
+        scan_type: str,
+        scan_value: str,
+        is_valid: bool,
+        scanned_by_user_id: int | None,
+        message: str | None = None,
+        parsed_type: str | None = None,
+        parsed_code: str | None = None,
+        matched_entity: MatchedEntityPublic | None = None,
+        task_id: uuid.UUID | None = None,
+        document_id: uuid.UUID | None = None,
+        context_json: dict | None = None,
+    ) -> WarehouseCodeScanHistory:
+        history = WarehouseCodeScanHistory(
+            process_type=process_type,
+            scan_type=scan_type,
+            scan_value=scan_value,
+            parsed_type=parsed_type,
+            parsed_code=parsed_code,
+            matched_entity_type=matched_entity.type if matched_entity is not None else None,
+            matched_entity_id=matched_entity.id if matched_entity is not None else None,
+            matched_entity_code=matched_entity.code if matched_entity is not None else None,
+            is_valid=is_valid,
+            message=message,
+            task_id=task_id,
+            document_id=document_id,
+            context_json=context_json,
+            scanned_by_user_id=scanned_by_user_id,
+        )
+        self._db.add(history)
+        return history
 
     def _serialize_task(self, task: WarehouseTask) -> WarehouseTaskPublic:
         item, material, batch, storage_unit = self._get_task_material_context(task)
@@ -1207,44 +1319,6 @@ class WarehouseOpsService:
             warehouse_code=warehouse.warehouse_code,
             plant_id=plant.id,
             plant_code=plant.code,
-        )
-
-    def _serialize_goods_receipt_form_purchase_order_item(self, item) -> GoodsReceiptFormPurchaseOrderItemPublic:
-        return GoodsReceiptFormPurchaseOrderItemPublic(
-            id=item.id,
-            line_no=item.line_no,
-            material_code=item.material_code,
-            material_name=item.material_name,
-            material_description=item.material_description,
-            base_uom=item.base_uom,
-            material_group=item.material_group,
-            is_batch_managed=item.is_batch_managed,
-            is_serial_managed=item.is_serial_managed,
-            quantity=item.quantity,
-            received_quantity=item.received_quantity,
-            open_quantity=item.open_quantity,
-            uom=item.uom,
-            item_text=item.item_text,
-        )
-
-    def _serialize_goods_receipt_form_purchase_order(self, purchase_order) -> GoodsReceiptFormPurchaseOrderPublic:
-        return GoodsReceiptFormPurchaseOrderPublic(
-            id=purchase_order.id,
-            po_number=purchase_order.po_number,
-            po_date=purchase_order.po_date,
-            plant_id=purchase_order.plant_id,
-            plant_code=purchase_order.plant_code,
-            warehouse_id=purchase_order.warehouse_id,
-            warehouse_code=purchase_order.warehouse_code,
-            supplier_id=purchase_order.supplier_id,
-            supplier_code=purchase_order.supplier_code,
-            supplier_name=purchase_order.supplier_name,
-            status=purchase_order.status,
-            remarks=purchase_order.remarks,
-            items=[
-                self._serialize_goods_receipt_form_purchase_order_item(item)
-                for item in purchase_order.items
-            ],
         )
 
     def _serialize_stock_candidate(
@@ -1929,6 +2003,17 @@ class WarehouseOpsService:
     def get_label_public(self, label_no: str) -> WarehouseLabelPublic:
         return self._serialize_label(self._get_label(label_no.strip().upper()))
 
+    def list_label_events(
+        self,
+        *,
+        label_no: str | None = None,
+        limit: int = 200,
+    ) -> list[WarehouseLabelEventPublic]:
+        stmt = select(WarehouseLabelEvent).order_by(WarehouseLabelEvent.created_at.desc()).limit(limit)
+        if label_no is not None and label_no.strip():
+            stmt = stmt.where(WarehouseLabelEvent.label_no == label_no.strip().upper())
+        return [self._serialize_label_event(row) for row in self._db.scalars(stmt).all()]
+
     def reprint_label(
         self,
         *,
@@ -2006,13 +2091,41 @@ class WarehouseOpsService:
         scan_value: str,
         actor_user_id: int,
     ) -> tuple[bool, MatchedEntityPublic | None, str, WarehouseTaskPublic]:
-        return tasks.scan_task(
+        result = tasks.scan_task(
             self,
             task_id=task_id,
             scan_type=scan_type,
             scan_value=scan_value,
             actor_user_id=actor_user_id,
         )
+        valid, matched, message, task = result
+        self._record_code_scan_history(
+            process_type=task.task_type,
+            scan_type=scan_type.strip().upper(),
+            scan_value=scan_value.strip(),
+            is_valid=valid,
+            scanned_by_user_id=actor_user_id,
+            message=message,
+            parsed_type=matched.type if matched is not None else None,
+            parsed_code=matched.code if matched is not None else None,
+            matched_entity=matched,
+            task_id=task_id,
+            document_id=task.document_id,
+            context_json={"source": "warehouse_tasks.scan"},
+        )
+        self._db.commit()
+        return valid, matched, message, task
+
+    def list_code_scan_history(
+        self,
+        *,
+        process_type: str | None = None,
+        limit: int = 200,
+    ) -> list[WarehouseCodeScanHistoryPublic]:
+        stmt = select(WarehouseCodeScanHistory).order_by(WarehouseCodeScanHistory.scanned_at.desc()).limit(limit)
+        if process_type is not None and process_type.strip():
+            stmt = stmt.where(WarehouseCodeScanHistory.process_type == process_type.strip().upper())
+        return [self._serialize_code_scan_history(row) for row in self._db.scalars(stmt).all()]
 
     def _find_source_quant(
         self,

@@ -69,3 +69,19 @@ class FinancialYearSettingsPublic(BaseModel):
     )
     period_start: str = Field(default="", description="ISO date — read-only on GET.")
     period_end: str = Field(default="", description="ISO date — read-only on GET.")
+
+
+class WarehouseCodeSettingsPublic(BaseModel):
+    default_label_technology: str = Field(default="SCANNER_CODE", min_length=1, max_length=32)
+    barcode_symbology: str = Field(default="CODE128", min_length=1, max_length=32)
+    barcode_bar_width: float = Field(default=1.2, ge=0.2, le=10)
+    barcode_bar_height: float = Field(default=42, ge=10, le=200)
+    barcode_include_human_readable: bool = True
+    qr_box_size: int = Field(default=8, ge=1, le=30)
+    qr_border: int = Field(default=4, ge=0, le=10)
+    qr_error_correction: str = Field(default="M", min_length=1, max_length=1)
+    label_width_mm: float = Field(default=100, ge=10, le=500)
+    label_height_mm: float = Field(default=50, ge=10, le=500)
+    print_format: str = Field(default="BOTH", min_length=1, max_length=32)
+    scanner_reprint_policy: str = Field(default="KEEP_SAME_CODE", min_length=1, max_length=64)
+    rfid_reprint_policy: str = Field(default="REPLACE_WITH_NEW_CODE", min_length=1, max_length=64)
