@@ -2,30 +2,46 @@ import {api} from './config';
 import {ENDPOINTS} from './endpoints';
 
 class PutawayService {
-  // Pending Putaway List
-  async getPending(params?: {
-    warehouse_id?: string;
-    material_code?: string;
-    limit?: number;
-  }) {
-    const response = await api.get(
-      ENDPOINTS.PUTAWAY.PENDING,
+  // Sync Putaway Tasks
+  async syncTasks(limit: number = 500) {
+    const response = await api.post(
+      ENDPOINTS.PUTAWAY.SYNC_TASKS,
+      null,
       {
-        params,
+        params: {limit},
       },
     );
 
     return response.data;
   }
 
-  // Confirm Putaway
-  async confirm(taskId: string, data: {
-    destination_bin_id: string;
-    storage_unit_id: string;
-    confirmed_qty: number;
-  }) {
+  // Scan Material QR / Destination Bin
+  async scan(
+    taskId: string,
+    data: {
+      scan_type: string;
+      scan_value: string;
+    },
+  ) {
     const response = await api.post(
-      `${ENDPOINTS.PUTAWAY.TASKS}/${taskId}/confirm`,
+      ENDPOINTS.PUTAWAY.SCAN(taskId),
+      data,
+    );
+
+    return response.data;
+  }
+
+  // Confirm Putaway Task
+  async confirm(
+    taskId: string,
+    data: {
+      destination_bin_id: string;
+      storage_unit_id: string;
+      confirmed_qty: number;
+    },
+  ) {
+    const response = await api.post(
+      ENDPOINTS.PUTAWAY.CONFIRM(taskId),
       data,
     );
 

@@ -19,28 +19,21 @@ export default function PutawayScreen({navigation}: any) {
 
   useFocusEffect(
     useCallback(() => {
-      loadPendingPutaway();
+      loadPutawayTasks();
     }, []),
   );
 
-  const loadPendingPutaway = async () => {
+  const loadPutawayTasks = async () => {
     try {
       setLoading(true);
 
-      const response =
-        await PutawayService.getPending();
+      const response = await PutawayService.syncTasks();
 
-      console.log(
-        'Pending Putaway Response:',
-        response,
-      );
+      console.log('Putaway Task Response:', response);
 
-      setData(response);
+      setData(Array.isArray(response) ? response : []);
     } catch (error) {
-      console.log(
-        'Pending Putaway Error:',
-        error,
-      );
+      console.log('Putaway Task Error:', error);
     } finally {
       setLoading(false);
     }
@@ -48,51 +41,52 @@ export default function PutawayScreen({navigation}: any) {
 
   const filteredData = data.filter(
     item =>
-      item.document_no
-        ?.toLowerCase()
-        .includes(searchText.toLowerCase()) ||
-      item.material_code
-        ?.toLowerCase()
-        .includes(searchText.toLowerCase()) ||
-      item.material_name
-        ?.toLowerCase()
-        .includes(searchText.toLowerCase()) ||
-      item.su_no
-        ?.toLowerCase()
-        .includes(searchText.toLowerCase()),
+      item.task_no?.toLowerCase().includes(searchText.toLowerCase()) ||
+      item.document_no?.toLowerCase().includes(searchText.toLowerCase()) ||
+      item.material_code?.toLowerCase().includes(searchText.toLowerCase()) ||
+      item.material_name?.toLowerCase().includes(searchText.toLowerCase()) ||
+      item.su_no?.toLowerCase().includes(searchText.toLowerCase()),
   );
 
-  const renderItem = ({item}: any) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() =>
-        navigation.navigate('PutawayDetail', {
-          item,
-        })
-      }>
-      <View style={styles.row}>
-        <Text style={styles.grNumber}>
-          {item.document_no}
+  const renderItem = ({item}: any) => {
+    const plannedQty = Number(item.planned_qty ?? 0);
+    const confirmedQty = Number(item.confirmed_qty ?? 0);
+    const remainingQty = plannedQty - confirmedQty;
+
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() =>
+          navigation.navigate('PutawayDetail', {
+            item,
+          })
+        }>
+        <View style={styles.row}>
+          <Text style={styles.grNumber}>{item.document_no}</Text>
+
+          <Text style={styles.status}>
+            {item.status?.replace('_', ' ')}
+          </Text>
+        </View>
+
+        <Text style={styles.taskNo}>
+          Task : {item.task_no}
         </Text>
 
-        <Text style={styles.date}>
-          {item.status}
+        <Text style={styles.material}>
+          {item.material_code} - {item.material_name}
         </Text>
-      </View>
 
-      <Text style={styles.material}>
-        {item.material_code} - {item.material_name}
-      </Text>
+        <Text style={styles.supplier}>
+          SU : {item.su_no || '-'}
+        </Text>
 
-      <Text style={styles.supplier}>
-        SU : {item.su_no}
-      </Text>
-
-      <Text style={styles.quantity}>
-        Qty : {item.quantity} {item.uom}
-      </Text>
-    </TouchableOpacity>
-  );
+        <Text style={styles.quantity}>
+          Remaining Qty : {remainingQty} {item.uom}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
@@ -113,7 +107,7 @@ export default function PutawayScreen({navigation}: any) {
 
       <TextInput
         style={styles.searchInput}
-        placeholder="Search Document / Material / SU"
+        placeholder="Search Task / Document / Material / SU"
         value={searchText}
         onChangeText={setSearchText}
       />
@@ -121,7 +115,7 @@ export default function PutawayScreen({navigation}: any) {
       <FlatList
         data={filteredData}
         renderItem={renderItem}
-        keyExtractor={item => item.item_id}
+        keyExtractor={item => item.id.toString()}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingBottom: 20,
@@ -176,6 +170,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
 
   grNumber: {
@@ -184,10 +179,17 @@ const styles = StyleSheet.create({
     color: '#1976D2',
   },
 
-  date: {
+  status: {
     fontSize: 14,
     color: '#666',
     fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+
+  taskNo: {
+    marginTop: 6,
+    fontSize: 13,
+    color: '#777',
   },
 
   material: {
@@ -206,7 +208,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 16,
     fontWeight: '600',
-    color: '#222',
+    color: '#1976D2',
   },
 
   emptyText: {
