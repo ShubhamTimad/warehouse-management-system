@@ -13,6 +13,8 @@ export type WorkspaceIconName =
   | "plant-transfer"
   | "storage-transfer"
   | "issue-document"
+  | "issue-order"
+  | "issue-reservation"
   | "issue-execution"
   | "return"
   | "plant"
@@ -159,6 +161,8 @@ export function WorkspaceIcon({ name, ...props }: WorkspaceIconProps) {
           <path d="M9 15h6" />
         </svg>
       );
+    case "issue-order":
+    case "issue-reservation":
     case "issue-execution":
       return (
         <svg {...iconProps}>

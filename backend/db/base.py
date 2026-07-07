@@ -38,3 +38,5 @@ from modules.platform.rbac_audit.model import *
 
 from modules.platform.rbac_versioning.model import *
 from modules.warehouse.model import *
+from modules.warehouse.orders.model import *
+from modules.warehouse.reservations.model import *

@@ -11,6 +11,18 @@ import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permis
 import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
 import { AdminPortalPage } from "@/pages/admin-portal";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import {
+  WarehouseOrderSection,
+  createEmptyWarehouseOrderForm,
+  type WarehouseOrderView,
+} from "@/features/orders/warehouse-order-section";
+import type { WarehouseOrderFormState } from "@/features/orders/order-types";
+import {
+  WarehouseReservationSection,
+  createEmptyWarehouseReservationForm,
+  type WarehouseReservationView,
+} from "@/features/reservations/warehouse-reservation-section";
+import type { WarehouseReservationFormState } from "@/features/reservations/reservation-types";
 import { GoodsReceiptListSection, type GoodsReceiptView } from "@/features/goods-receipts/goods-receipt-list-section";
 import {
   createGoodsReceiptFormState,
@@ -28,10 +40,18 @@ import {
 } from "@/features/materials/material-api";
 import { WorkspaceInboundSection, type InboundSectionView } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
-import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
+import {
+  IssueAgainstMasterSection,
+  type IssueAgainstMasterView,
+} from "@/features/issue/issue-against-master-section";
+import { SupplierReturnSection, type SupplierReturnView } from "@/features/returns/supplier-return-section";
+import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
 import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
-import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
+import {
+  ReturnAgainstMasterSection,
+  type ReturnAgainstMasterView,
+} from "@/features/returns/return-against-master-section";
 import { WorkspaceStockSection, type StockSectionView } from "./workspace/workspace-stock-section";
 import { WorkspaceTransferSection, type TransferSectionView } from "./workspace/workspace-transfer-section";
 import {
@@ -59,6 +79,10 @@ import type {
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
   WarehouseLabelPublic,
+  WarehouseOrderFormOptionsPublic,
+  WarehouseOrderPublic,
+  WarehouseReservationFormOptionsPublic,
+  WarehouseReservationPublic,
   WarehouseTaskPublic,
 } from "../types/api";
 
@@ -88,7 +112,11 @@ const WORKSPACE_PAGE_KEYS = [
   "bin-transfer",
   "plant-transfer",
   "storage-location-transfer",
+  "warehouse-orders",
+  "warehouse-reservations",
   "issue-documents",
+  "issue-order",
+  "issue-reservation",
   "issue-execution",
   "return-reservation",
   "return-order",
@@ -103,8 +131,15 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-settings",
 ] as const;
 
+const HIDDEN_ROUTABLE_WORKSPACE_PAGES: WorkspacePageKey[] = [
+  "issue-documents",
+  "issue-execution",
+  "return-order",
+  "return-reservation",
+];
+
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
-type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical" | "masters";
+type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "orders" | "reservations" | "issue" | "return" | "physical" | "masters";
 type FlashState = { type: "success" | "error"; text: string } | null;
 type MenuGroupKey = "overview" | Exclude<WorkspaceTab, "overview">;
 
@@ -218,25 +253,45 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     title: "Storage Location Transfer",
     description: "Track the planned storage-location-to-storage-location transfer flow while backend support is pending.",
   },
+  "warehouse-orders": {
+    groupKey: "orders",
+    title: "Warehouse Orders",
+    description: "Create orders, issue stock, and process returns from the order master.",
+  },
+  "warehouse-reservations": {
+    groupKey: "reservations",
+    title: "Warehouse Reservations",
+    description: "Create reservations, issue stock, and process returns from the reservation master.",
+  },
   "issue-documents": {
     groupKey: "issue",
     title: "Issue Documents",
-    description: "Review warehouse demand documents and create issue tasks from reservations or order demand.",
+    description: "Legacy issue document inquiry. Create issues from Warehouse Orders or Reservations instead.",
+  },
+  "issue-order": {
+    groupKey: "issue",
+    title: "Issue Against Order",
+    description: "Select a warehouse order, create issue documents, generate pick tasks, and confirm picks.",
+  },
+  "issue-reservation": {
+    groupKey: "issue",
+    title: "Issue Against Reservation",
+    description: "Select a warehouse reservation, create issue documents, generate pick tasks, and confirm picks.",
   },
   "issue-execution": {
     groupKey: "issue",
     title: "Issue Execution",
-    description: "Confirm picks from source bins and complete issue tasks from the desktop operator view.",
+    description: "Legacy pick task queue. Use Issue Against Order or Issue Against Reservation instead.",
   },
   "return-reservation": {
     groupKey: "return",
     title: "Return Against Reservation",
-    description: "Review reservation return documents currently exposed by the operations API.",
+    description: "Select a warehouse reservation, create return documents, and confirm stock back to the warehouse.",
   },
   "return-order": {
     groupKey: "return",
     title: "Return Against Order",
-    description: "Review order return documents and their current warehouse processing status.",
+    description: "Select a warehouse order, create return documents, and confirm stock back to the warehouse.",
   },
   "supplier-return": {
     groupKey: "return",
@@ -506,6 +561,9 @@ function workspaceNavIconName(pageKey: WorkspacePageKey): WorkspaceIconName {
       return "storage-transfer";
     case "issue-documents":
       return "issue-document";
+    case "issue-order":
+    case "issue-reservation":
+      return "issue-document";
     case "issue-execution":
       return "issue-execution";
     case "return-reservation":
@@ -658,6 +716,44 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [inboundDetailTitle, setInboundDetailTitle] = useState<string | null>(null);
   const [transferSectionView, setTransferSectionView] = useState<TransferSectionView>("list");
   const [transferDetailTitle, setTransferDetailTitle] = useState<string | null>(null);
+  const [warehouseOrders, setWarehouseOrders] = useState<WarehouseOrderPublic[]>([]);
+  const [selectedWarehouseOrder, setSelectedWarehouseOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [warehouseOrderFormOptions, setWarehouseOrderFormOptions] = useState<WarehouseOrderFormOptionsPublic | null>(null);
+  const [warehouseOrderForm, setWarehouseOrderForm] = useState<WarehouseOrderFormState>(createEmptyWarehouseOrderForm());
+  const [warehouseOrderDetailLoading, setWarehouseOrderDetailLoading] = useState(false);
+  const [warehouseOrderView, setWarehouseOrderView] = useState<WarehouseOrderView>("list");
+  const [warehouseOrderDetailTitle, setWarehouseOrderDetailTitle] = useState<string | null>(null);
+  const [warehouseReservations, setWarehouseReservations] = useState<WarehouseReservationPublic[]>([]);
+  const [selectedWarehouseReservation, setSelectedWarehouseReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [warehouseReservationFormOptions, setWarehouseReservationFormOptions] =
+    useState<WarehouseReservationFormOptionsPublic | null>(null);
+  const [warehouseReservationForm, setWarehouseReservationForm] = useState<WarehouseReservationFormState>(
+    createEmptyWarehouseReservationForm(),
+  );
+  const [warehouseReservationDetailLoading, setWarehouseReservationDetailLoading] = useState(false);
+  const [warehouseReservationView, setWarehouseReservationView] = useState<WarehouseReservationView>("list");
+  const [warehouseReservationDetailTitle, setWarehouseReservationDetailTitle] = useState<string | null>(null);
+  const [issueOrderView, setIssueOrderView] = useState<IssueAgainstMasterView>("list");
+  const [issueOrderDetailTitle, setIssueOrderDetailTitle] = useState<string | null>(null);
+  const [selectedIssueOrder, setSelectedIssueOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [issueOrderDetailLoading, setIssueOrderDetailLoading] = useState(false);
+  const [issueReservationView, setIssueReservationView] = useState<IssueAgainstMasterView>("list");
+  const [issueReservationDetailTitle, setIssueReservationDetailTitle] = useState<string | null>(null);
+  const [selectedIssueReservation, setSelectedIssueReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [issueReservationDetailLoading, setIssueReservationDetailLoading] = useState(false);
+  const [returnOrderView, setReturnOrderView] = useState<ReturnAgainstMasterView>("list");
+  const [returnOrderDetailTitle, setReturnOrderDetailTitle] = useState<string | null>(null);
+  const [selectedReturnOrder, setSelectedReturnOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [returnOrderDetailLoading, setReturnOrderDetailLoading] = useState(false);
+  const [returnReservationView, setReturnReservationView] = useState<ReturnAgainstMasterView>("list");
+  const [returnReservationDetailTitle, setReturnReservationDetailTitle] = useState<string | null>(null);
+  const [selectedReturnReservation, setSelectedReturnReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [returnReservationDetailLoading, setReturnReservationDetailLoading] = useState(false);
+  const [supplierReturnView, setSupplierReturnView] = useState<SupplierReturnView>("list");
+  const [supplierReturnDetailTitle, setSupplierReturnDetailTitle] = useState<string | null>(null);
+  const [selectedSupplierReturn, setSelectedSupplierReturn] = useState<WarehouseDocumentPublic | null>(null);
+  const [supplierReturnItems, setSupplierReturnItems] = useState<WarehouseDocumentItemPublic[]>([]);
+  const [supplierReturnDetailLoading, setSupplierReturnDetailLoading] = useState(false);
   const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
 
   const [physicalDocs, setPhysicalDocs] = useState<PhysicalInventoryDocumentPublic[]>([]);
@@ -734,8 +830,78 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   }, [labels, tasks]);
 
   const issueExecutionTasks = useMemo(
-    () => tasks.filter((task) => task.task_type !== "PUTAWAY"),
+    () => tasks.filter((task) => task.task_type === "PICK"),
     [tasks],
+  );
+  const issueOrderPickTasks = useMemo(() => {
+    const orderNumbers = new Set(warehouseOrders.map((order) => order.order_number));
+    const orderIds = new Set(warehouseOrders.map((order) => order.id));
+    const documentIds = new Set(
+      issueOrders
+        .filter(
+          (document) =>
+            (document.external_reference_no && orderNumbers.has(document.external_reference_no)) ||
+            (typeof document.meta_json?.warehouse_order_id === "string" &&
+              orderIds.has(document.meta_json.warehouse_order_id)),
+        )
+        .map((document) => document.id),
+    );
+    return issueExecutionTasks.filter((task) => task.document_id && documentIds.has(task.document_id));
+  }, [issueExecutionTasks, issueOrders, warehouseOrders]);
+
+  const issueReservationPickTasks = useMemo(() => {
+    const reservationNumbers = new Set(warehouseReservations.map((reservation) => reservation.reservation_number));
+    const reservationIds = new Set(warehouseReservations.map((reservation) => reservation.id));
+    const documentIds = new Set(
+      issueReservations
+        .filter(
+          (document) =>
+            (document.external_reference_no && reservationNumbers.has(document.external_reference_no)) ||
+            (typeof document.meta_json?.warehouse_reservation_id === "string" &&
+              reservationIds.has(document.meta_json.warehouse_reservation_id)),
+        )
+        .map((document) => document.id),
+    );
+    return issueExecutionTasks.filter((task) => task.document_id && documentIds.has(task.document_id));
+  }, [issueExecutionTasks, issueReservations, warehouseReservations]);
+
+  const ordersReadyForIssue = useMemo(
+    () => warehouseOrders.filter((order) => order.open_item_count > 0).length,
+    [warehouseOrders],
+  );
+
+  const reservationsReadyForIssue = useMemo(
+    () => warehouseReservations.filter((reservation) => reservation.open_item_count > 0).length,
+    [warehouseReservations],
+  );
+
+  const ordersReadyForReturn = useMemo(
+    () =>
+      warehouseOrders.filter((order) =>
+        order.items.some((item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0),
+      ).length,
+    [warehouseOrders],
+  );
+
+  const reservationsReadyForReturn = useMemo(
+    () =>
+      warehouseReservations.filter((reservation) =>
+        reservation.items.some(
+          (item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0,
+        ),
+      ).length,
+    [warehouseReservations],
+  );
+
+  const openOrderReturnDocuments = useMemo(
+    () => returnOrders.filter((document) => ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase())).length,
+    [returnOrders],
+  );
+
+  const openReservationReturnDocuments = useMemo(
+    () =>
+      returnReservations.filter((document) => ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase())).length,
+    [returnReservations],
   );
 
   const activePutawayTask = useMemo(
@@ -1042,6 +1208,24 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [issueOrders, issueReservations],
   );
 
+  const linkedOrderReturns = useMemo(
+    () =>
+      selectedWarehouseOrder
+        ? returnOrders.filter((document) => document.external_reference_no === selectedWarehouseOrder.order_number)
+        : [],
+    [returnOrders, selectedWarehouseOrder],
+  );
+
+  const linkedReservationReturns = useMemo(
+    () =>
+      selectedWarehouseReservation
+        ? returnReservations.filter(
+            (document) => document.external_reference_no === selectedWarehouseReservation.reservation_number,
+          )
+        : [],
+    [returnReservations, selectedWarehouseReservation],
+  );
+
   const occupiedBinCount = occupiedBinSummaries.length;
   const totalKnownBinCount = useMemo(() => {
     const keys = new Set<string>();
@@ -1191,6 +1375,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         loadPhysicalData(),
         loadTransferData(),
         loadMaterialsData(),
+        loadWarehouseOrdersData(),
+        loadWarehouseReservationsData(),
       ]);
 
       const failed = results.find((result) => result.status === "rejected");
@@ -1217,6 +1403,430 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
     const nextMaterials = await loadMaterials();
     setMaterials(nextMaterials);
+  }
+
+  async function loadWarehouseOrdersData() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const response = await api.get<{ items: WarehouseOrderPublic[] }>("/warehouse/orders?limit=200", { auth: true });
+    setWarehouseOrders(response.items);
+  }
+
+  async function loadWarehouseOrderFormOptions() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const options = await api.get<WarehouseOrderFormOptionsPublic>("/warehouse/orders/form-options", { auth: true });
+    setWarehouseOrderFormOptions(options);
+  }
+
+  async function openWarehouseOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setWarehouseOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedWarehouseOrder(detail);
+    } finally {
+      setWarehouseOrderDetailLoading(false);
+    }
+  }
+
+  function closeWarehouseOrderDetail() {
+    setSelectedWarehouseOrder(null);
+  }
+
+  async function openIssueOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setIssueOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedIssueOrder(detail);
+    } finally {
+      setIssueOrderDetailLoading(false);
+    }
+  }
+
+  function closeIssueOrderDetail() {
+    setSelectedIssueOrder(null);
+  }
+
+  async function openIssueReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setIssueReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedIssueReservation(detail);
+    } finally {
+      setIssueReservationDetailLoading(false);
+    }
+  }
+
+  function closeIssueReservationDetail() {
+    setSelectedIssueReservation(null);
+  }
+
+  async function openReturnOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setReturnOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder(detail);
+    } finally {
+      setReturnOrderDetailLoading(false);
+    }
+  }
+
+  function closeReturnOrderDetail() {
+    setSelectedReturnOrder(null);
+  }
+
+  async function openReturnReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setReturnReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedReturnReservation(detail);
+    } finally {
+      setReturnReservationDetailLoading(false);
+    }
+  }
+
+  function closeReturnReservationDetail() {
+    setSelectedReturnReservation(null);
+  }
+
+  function startWarehouseOrderCreate() {
+    setWarehouseOrderForm(createEmptyWarehouseOrderForm());
+    void loadWarehouseOrderFormOptions();
+  }
+
+  async function handleCreateWarehouseOrder() {
+    if (!warehouseOrderForm.plant_code.trim()) {
+      toast.error("Plant is required.");
+      return;
+    }
+    if (!warehouseOrderForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
+      toast.error("Add at least one material line with quantity.");
+      return;
+    }
+
+    setWorking("create-warehouse-order");
+    try {
+      const created = await api.post<WarehouseOrderPublic>(
+        "/warehouse/orders",
+        {
+          order_number: warehouseOrderForm.order_number.trim() || undefined,
+          order_date: warehouseOrderForm.order_date || undefined,
+          plant_code: warehouseOrderForm.plant_code.trim(),
+          warehouse_code: warehouseOrderForm.warehouse_code.trim() || undefined,
+          external_reference_no: warehouseOrderForm.external_reference_no.trim() || undefined,
+          remarks: warehouseOrderForm.remarks.trim() || undefined,
+          items: warehouseOrderForm.lines
+            .filter((line) => line.material_code.trim() && line.quantity.trim())
+            .map((line) => ({
+              material_code: line.material_code.trim(),
+              material_name: line.material_name.trim() || undefined,
+              quantity: line.quantity.trim(),
+              uom: line.uom.trim() || "EA",
+              item_text: line.item_text.trim() || undefined,
+            })),
+        },
+        { auth: true },
+      );
+      await loadWarehouseOrdersData();
+      setSelectedWarehouseOrder(created);
+      setWarehouseOrderView("detail");
+      setWarehouseOrderDetailTitle(created.order_number);
+      toast.success(`Order ${created.order_number} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create warehouse order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateIssueFromOrder(order: WarehouseOrderPublic) {
+    if (!order.warehouse_code) {
+      toast.error("Set a warehouse on the order before creating an issue document.");
+      return;
+    }
+    if (order.open_item_count <= 0) {
+      toast.error("No open order lines are available to issue.");
+      return;
+    }
+
+    setWorking("create-issue-from-order");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/issues`,
+        {
+          remarks: `Issued from warehouse order ${order.order_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTaskData(), loadWarehouseOrdersData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedIssueOrder(refreshed);
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      setSelectedIssueDocument(document);
+      setIssueOrderView("detail");
+      setIssueOrderDetailTitle(order.order_number);
+      if (activePage !== "issue-order") {
+        openWorkspacePage("issue-order");
+      }
+      toast.success(`Issue document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create issue document from order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateReturnFromOrder(order: WarehouseOrderPublic, toBinCode: string) {
+    if (!toBinCode.trim()) {
+      toast.error("Return destination bin is required.");
+      return;
+    }
+    if (!order.warehouse_code) {
+      toast.error("Set a warehouse on the order before creating a return document.");
+      return;
+    }
+
+    setWorking("create-return-from-order");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/returns`,
+        {
+          to_bin_code: toBinCode.trim(),
+          remarks: `Return from warehouse order ${order.order_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseOrdersData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder(refreshed);
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      setReturnOrderView("detail");
+      setReturnOrderDetailTitle(order.order_number);
+      if (activePage !== "return-order") {
+        openWorkspacePage("return-order");
+      }
+      toast.success(`Return document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create return document from order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleConfirmReturnFromOrder(order: WarehouseOrderPublic, documentId: string) {
+    setWorking(`confirm-return-${documentId}`);
+    try {
+      await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/returns/${documentId}/confirm`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseOrdersData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder((current) => (current?.id === order.id ? refreshed : current));
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      toast.success("Return document confirmed and stock posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm return document."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateIssueFromReservation(reservation: WarehouseReservationPublic) {
+    if (!reservation.warehouse_code) {
+      toast.error("Set a warehouse on the reservation before creating an issue document.");
+      return;
+    }
+    if (reservation.open_item_count <= 0) {
+      toast.error("No open reservation lines are available to issue.");
+      return;
+    }
+
+    setWorking("create-issue-from-reservation");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/issues`,
+        {
+          remarks: `Issued from warehouse reservation ${reservation.reservation_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTaskData(), loadWarehouseReservationsData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedIssueReservation(refreshed);
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setSelectedIssueDocument(document);
+      setIssueReservationView("detail");
+      setIssueReservationDetailTitle(reservation.reservation_number);
+      if (activePage !== "issue-reservation") {
+        openWorkspacePage("issue-reservation");
+      }
+      toast.success(`Issue document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create issue document from reservation."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateReturnFromReservation(reservation: WarehouseReservationPublic, toBinCode: string) {
+    if (!toBinCode.trim()) {
+      toast.error("Return destination bin is required.");
+      return;
+    }
+    if (!reservation.warehouse_code) {
+      toast.error("Set a warehouse on the reservation before creating a return document.");
+      return;
+    }
+
+    setWorking("create-return-from-reservation");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/returns`,
+        {
+          to_bin_code: toBinCode.trim(),
+          remarks: `Return from warehouse reservation ${reservation.reservation_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseReservationsData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${reservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation(refreshed);
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setReturnReservationView("detail");
+      setReturnReservationDetailTitle(reservation.reservation_number);
+      if (activePage !== "return-reservation") {
+        openWorkspacePage("return-reservation");
+      }
+      toast.success(`Return document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create return document from reservation."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleConfirmReturnFromReservation(reservation: WarehouseReservationPublic, documentId: string) {
+    setWorking(`confirm-reservation-return-${documentId}`);
+    try {
+      await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/returns/${documentId}/confirm`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseReservationsData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${reservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      toast.success("Return document confirmed and stock posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm return document."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function loadWarehouseReservationsData() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const response = await api.get<{ items: WarehouseReservationPublic[] }>("/warehouse/reservations?limit=200", {
+      auth: true,
+    });
+    setWarehouseReservations(response.items);
+  }
+
+  async function loadWarehouseReservationFormOptions() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const options = await api.get<WarehouseReservationFormOptionsPublic>("/warehouse/reservations/form-options", {
+      auth: true,
+    });
+    setWarehouseReservationFormOptions(options);
+  }
+
+  async function openWarehouseReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setWarehouseReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, { auth: true });
+      setSelectedWarehouseReservation(detail);
+    } finally {
+      setWarehouseReservationDetailLoading(false);
+    }
+  }
+
+  function closeWarehouseReservationDetail() {
+    setSelectedWarehouseReservation(null);
+  }
+
+  function startWarehouseReservationCreate() {
+    setWarehouseReservationForm(createEmptyWarehouseReservationForm());
+    void loadWarehouseReservationFormOptions();
+  }
+
+  async function handleCreateWarehouseReservation() {
+    if (!warehouseReservationForm.plant_code.trim()) {
+      toast.error("Plant is required.");
+      return;
+    }
+    if (!warehouseReservationForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
+      toast.error("Add at least one material line with quantity.");
+      return;
+    }
+
+    setWorking("create-warehouse-reservation");
+    try {
+      const created = await api.post<WarehouseReservationPublic>(
+        "/warehouse/reservations",
+        {
+          reservation_number: warehouseReservationForm.reservation_number.trim() || undefined,
+          reservation_date: warehouseReservationForm.reservation_date || undefined,
+          plant_code: warehouseReservationForm.plant_code.trim(),
+          warehouse_code: warehouseReservationForm.warehouse_code.trim() || undefined,
+          external_reference_no: warehouseReservationForm.external_reference_no.trim() || undefined,
+          remarks: warehouseReservationForm.remarks.trim() || undefined,
+          items: warehouseReservationForm.lines
+            .filter((line) => line.material_code.trim() && line.quantity.trim())
+            .map((line) => ({
+              material_code: line.material_code.trim(),
+              material_name: line.material_name.trim() || undefined,
+              quantity: line.quantity.trim(),
+              uom: line.uom.trim() || "EA",
+              item_text: line.item_text.trim() || undefined,
+            })),
+        },
+        { auth: true },
+      );
+      await loadWarehouseReservationsData();
+      setSelectedWarehouseReservation(created);
+      setWarehouseReservationView("detail");
+      setWarehouseReservationDetailTitle(created.reservation_number);
+      toast.success(`Reservation ${created.reservation_number} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create warehouse reservation."));
+    } finally {
+      setWorking(null);
+    }
   }
 
   async function refreshMaterialsData() {
@@ -2967,6 +3577,17 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setFlash({ type: "success", text: "Issue tasks created." });
       await loadTaskData();
+      if (selectedIssueOrder) {
+        const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
+        setSelectedIssueOrder(refreshed);
+      }
+      if (selectedIssueReservation) {
+        const refreshed = await api.get<WarehouseReservationPublic>(
+          `/warehouse/reservations/${selectedIssueReservation.id}`,
+          { auth: true },
+        );
+        setSelectedIssueReservation(refreshed);
+      }
     } catch (caught) {
       setFlash({
         type: "error",
@@ -3022,36 +3643,94 @@ function handleBinTransferBinScan(scannedValue: string) {
     }
   }
 
-  async function handleConfirmIssueTask() {
-    if (!activeIssueTask) {
-      return;
-    }
-
+  async function handleConfirmIssueTask(payload: {
+    task: WarehouseTaskPublic;
+    sourceBinId: string;
+    storageUnitId: string | null;
+    confirmedQty: string;
+  }) {
     setWorking("confirm-issue");
     setFlash(null);
 
     try {
-      if (!activeIssueTask.from_bin_id) {
-        throw new Error("This issue task does not have a source bin assigned yet.");
+      const normalizedQty = Number(payload.confirmedQty);
+      if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
+        throw new Error("Enter a valid confirmed quantity.");
+      }
+      if (!payload.sourceBinId.trim()) {
+        throw new Error("Select a source bin before confirming the pick.");
       }
 
       await api.post(
-        `/warehouse/tasks/${activeIssueTask.id}/confirm-pick`,
+        `/warehouse/tasks/${payload.task.id}/confirm-pick`,
         {
-          source_bin_id: activeIssueTask.from_bin_id,
-          storage_unit_id: issueStorageUnitId.trim() || null,
-          confirmed_qty: Number(issueConfirmQty),
+          source_bin_id: payload.sourceBinId,
+          storage_unit_id: payload.storageUnitId,
+          confirmed_qty: normalizedQty,
         },
         { auth: true },
       );
 
       setFlash({ type: "success", text: "Issue task confirmed." });
-      await loadTaskData();
+      await Promise.all([loadTaskData(), loadWarehouseOrdersData(), loadWarehouseReservationsData()]);
+      if (selectedIssueOrder) {
+        const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
+        setSelectedIssueOrder(refreshed);
+      }
+      if (selectedIssueReservation) {
+        const refreshed = await api.get<WarehouseReservationPublic>(
+          `/warehouse/reservations/${selectedIssueReservation.id}`,
+          { auth: true },
+        );
+        setSelectedIssueReservation(refreshed);
+      }
+      toast.success("Pick confirmed.");
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderError(caught, "Unable to confirm the issue task."),
-      });
+      toast.error(renderError(caught, "Unable to confirm the issue task."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function openSupplierReturnDetail(document: WarehouseDocumentPublic) {
+    setSupplierReturnDetailLoading(true);
+    try {
+      const [detail, items] = await Promise.all([
+        api.get<WarehouseDocumentPublic>(`/warehouse/supplier-returns/${document.id}`, { auth: true }),
+        api.get<WarehouseDocumentItemPublic[]>(`/warehouse/supplier-returns/${document.id}/items`, { auth: true }),
+      ]);
+      setSelectedSupplierReturn(detail);
+      setSupplierReturnItems(items);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to load supplier return."));
+    } finally {
+      setSupplierReturnDetailLoading(false);
+    }
+  }
+
+  function closeSupplierReturnDetail() {
+    setSelectedSupplierReturn(null);
+    setSupplierReturnItems([]);
+  }
+
+  async function handleDispatchSupplierReturn(document: WarehouseDocumentPublic) {
+    setWorking("dispatch-supplier-return");
+    try {
+      const updated = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/supplier-returns/${document.id}/dispatch`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadInventoryData()]);
+      setSelectedSupplierReturn(updated);
+      const items = await api.get<WarehouseDocumentItemPublic[]>(
+        `/warehouse/supplier-returns/${document.id}/items`,
+        { auth: true },
+      );
+      setSupplierReturnItems(items);
+      toast.success(`Supplier return ${updated.document_no} dispatched.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to dispatch supplier return."));
     } finally {
       setWorking(null);
     }
@@ -3372,28 +4051,92 @@ function handleBinTransferBinScan(scannedValue: string) {
         ],
       },
       {
+        key: "orders",
+        label: "Orders",
+        hint: "Warehouse order demand",
+        visible: false,
+        badge: warehouseOrders.length,
+        items: [
+          {
+            key: "warehouse-orders",
+            label: "Warehouse Orders",
+            hint: canConfirmTasks ? "Create and review orders" : "View warehouse orders",
+            pageKey: "warehouse-orders",
+            visible: false,
+            badge: warehouseOrders.length,
+          },
+        ],
+      },
+      {
+        key: "reservations",
+        label: "Reservations",
+        hint: "Warehouse reservation demand",
+        visible: false,
+        badge: warehouseReservations.length,
+        items: [
+          {
+            key: "warehouse-reservations",
+            label: "Warehouse Reservations",
+            hint: canConfirmTasks ? "Create and review reservations" : "View warehouse reservations",
+            pageKey: "warehouse-reservations",
+            visible: false,
+            badge: warehouseReservations.length,
+          },
+        ],
+      },
+      {
         key: "issue",
         label: "Issue Process",
-        hint: "Reservations, orders, and pick confirmation",
+        hint: "Orders, reservations, and pick execution",
         visible: canViewTasks,
-        badge: issueDocuments.length,
+        badge: ordersReadyForIssue + reservationsReadyForIssue + issueOrderPickTasks.length + issueReservationPickTasks.length,
         items: [
+          {
+            key: "warehouse-orders",
+            label: "Warehouse Orders",
+            hint: canConfirmTasks ? "Create orders and issue stock" : "View warehouse orders",
+            pageKey: "warehouse-orders",
+            visible: canViewTasks,
+            badge: warehouseOrders.length,
+          },
+          {
+            key: "warehouse-reservations",
+            label: "Warehouse Reservations",
+            hint: canConfirmTasks ? "Create reservations and issue stock" : "View warehouse reservations",
+            pageKey: "warehouse-reservations",
+            visible: canViewTasks,
+            badge: warehouseReservations.length,
+          },
+          {
+            key: "issue-order",
+            label: "Issue Against Order",
+            hint: canConfirmTasks ? "Issue stock from warehouse orders" : "View order issue queue",
+            pageKey: "issue-order",
+            visible: canViewTasks,
+            badge: ordersReadyForIssue + issueOrderPickTasks.length,
+          },
+          {
+            key: "issue-reservation",
+            label: "Issue Against Reservation",
+            hint: canConfirmTasks ? "Issue stock from warehouse reservations" : "View reservation issue queue",
+            pageKey: "issue-reservation",
+            visible: canViewTasks,
+            badge: reservationsReadyForIssue + issueReservationPickTasks.length,
+          },
           {
             key: "issue-documents",
             label: "Issue Documents",
             hint: canConfirmTasks ? "Create tasks" : "View demand documents",
             pageKey: "issue-documents",
-            visible: canViewTasks,
+            visible: false,
             badge: issueDocuments.length,
           },
           {
             key: "issue-execution",
             label: "Issue Execution",
-            hint: canConfirmTasks
-              ? (canScanTasks ? "Scan / confirm picks" : "Confirm picks")
-              : "View task queue",
+            hint: "Legacy pick task queue",
             pageKey: "issue-execution",
-            visible: canViewTasks,
+            visible: false,
             badge: issueExecutionTasks.length,
           },
         ],
@@ -3401,25 +4144,30 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "return",
         label: "Return Process",
-        hint: "Reservation, order, and supplier returns",
+        hint: "Order, reservation, and supplier returns",
         visible: canViewTasks,
-        badge: returnOrders.length + returnReservations.length + supplierReturns.length,
+        badge:
+          ordersReadyForReturn +
+          reservationsReadyForReturn +
+          openOrderReturnDocuments +
+          openReservationReturnDocuments +
+          supplierReturns.length,
         items: [
-          {
-            key: "return-reservation",
-            label: "Return Against Reservation",
-            hint: "Reservation returns",
-            pageKey: "return-reservation",
-            visible: canViewTasks,
-            badge: returnReservations.length,
-          },
           {
             key: "return-order",
             label: "Return Against Order",
-            hint: "Order returns",
+            hint: canConfirmTasks ? "Return stock from warehouse orders" : "View order return queue",
             pageKey: "return-order",
             visible: canViewTasks,
-            badge: returnOrders.length,
+            badge: ordersReadyForReturn + openOrderReturnDocuments,
+          },
+          {
+            key: "return-reservation",
+            label: "Return Against Reservation",
+            hint: canConfirmTasks ? "Return stock from warehouse reservations" : "View reservation return queue",
+            pageKey: "return-reservation",
+            visible: canViewTasks,
+            badge: reservationsReadyForReturn + openReservationReturnDocuments,
           },
           {
             key: "supplier-return",
@@ -3501,7 +4249,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       emptyBins.length,
       goodsReceipts.length,
       issueDocuments.length,
-      issueExecutionTasks.length,
+      issueOrderPickTasks.length,
+      issueReservationPickTasks.length,
+      ordersReadyForIssue,
+      reservationsReadyForIssue,
       inventoryQuants.length,
       labels.length,
       materials.length,
@@ -3510,6 +4261,12 @@ function handleBinTransferBinScan(scannedValue: string) {
       physicalItems.length,
       plantTransfers.length,
       putawayTasks.length,
+      warehouseOrders.length,
+      warehouseReservations.length,
+      ordersReadyForReturn,
+      reservationsReadyForReturn,
+      openOrderReturnDocuments,
+      openReservationReturnDocuments,
       returnOrders.length,
       returnReservations.length,
       supplierReturns.length,
@@ -3525,6 +4282,7 @@ function handleBinTransferBinScan(scannedValue: string) {
     () => [
       "overview",
       ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey)),
+      ...HIDDEN_ROUTABLE_WORKSPACE_PAGES,
       ...adminSidebarNavItems.map((item) => item.pageKey as WorkspacePageKey),
     ],
     [adminSidebarNavItems, menuGroups],
@@ -3652,6 +4410,41 @@ function handleBinTransferBinScan(scannedValue: string) {
       if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
       return "Putaway";
     }
+    if (activePage === "warehouse-orders") {
+      if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
+      if (warehouseOrderView === "create") return "Create Order";
+      return "Warehouse Orders";
+    }
+    if (activePage === "warehouse-reservations") {
+      if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
+      if (warehouseReservationView === "create") return "Create Reservation";
+      return "Warehouse Reservations";
+    }
+    if (activePage === "issue-order") {
+      if (issueOrderView === "pick" && issueOrderDetailTitle) return issueOrderDetailTitle;
+      if (issueOrderView === "detail" && issueOrderDetailTitle) return issueOrderDetailTitle;
+      return "Issue Against Order";
+    }
+    if (activePage === "issue-reservation") {
+      if (issueReservationView === "pick" && issueReservationDetailTitle) return issueReservationDetailTitle;
+      if (issueReservationView === "detail" && issueReservationDetailTitle) return issueReservationDetailTitle;
+      return "Issue Against Reservation";
+    }
+    if (activePage === "issue-execution") {
+      return "Issue Execution";
+    }
+    if (activePage === "return-order") {
+      if (returnOrderView === "detail" && returnOrderDetailTitle) return returnOrderDetailTitle;
+      return "Return Against Order";
+    }
+    if (activePage === "return-reservation") {
+      if (returnReservationView === "detail" && returnReservationDetailTitle) return returnReservationDetailTitle;
+      return "Return Against Reservation";
+    }
+    if (activePage === "supplier-return") {
+      if (supplierReturnView === "detail" && supplierReturnDetailTitle) return supplierReturnDetailTitle;
+      return "Supplier Return";
+    }
     if (activePage === "bin-transfer") {
       if (transferSectionView === "detail" && transferDetailTitle) return transferDetailTitle;
       if (transferSectionView === "create") return "New Bin Transfer";
@@ -3680,6 +4473,20 @@ function handleBinTransferBinScan(scannedValue: string) {
     stockSectionView,
     transferDetailTitle,
     transferSectionView,
+    warehouseOrderDetailTitle,
+    warehouseOrderView,
+    warehouseReservationDetailTitle,
+    warehouseReservationView,
+    issueOrderDetailTitle,
+    issueOrderView,
+    issueReservationDetailTitle,
+    issueReservationView,
+    returnOrderDetailTitle,
+    returnOrderView,
+    returnReservationDetailTitle,
+    returnReservationView,
+    supplierReturnDetailTitle,
+    supplierReturnView,
   ]);
   const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
   const showSidebarMenuIcons = isDesktopSidebarCollapsed;
@@ -3792,6 +4599,41 @@ function handleBinTransferBinScan(scannedValue: string) {
       setTransferSectionView("list");
       setTransferDetailTitle(null);
     }
+    if (pageKey !== "warehouse-orders") {
+      setWarehouseOrderView("list");
+      setWarehouseOrderDetailTitle(null);
+      closeWarehouseOrderDetail();
+    }
+    if (pageKey !== "warehouse-reservations") {
+      setWarehouseReservationView("list");
+      setWarehouseReservationDetailTitle(null);
+      closeWarehouseReservationDetail();
+    }
+    if (pageKey !== "issue-order") {
+      setIssueOrderView("list");
+      setIssueOrderDetailTitle(null);
+      closeIssueOrderDetail();
+    }
+    if (pageKey !== "issue-reservation") {
+      setIssueReservationView("list");
+      setIssueReservationDetailTitle(null);
+      closeIssueReservationDetail();
+    }
+    if (pageKey !== "return-order") {
+      setReturnOrderView("list");
+      setReturnOrderDetailTitle(null);
+      closeReturnOrderDetail();
+    }
+    if (pageKey !== "return-reservation") {
+      setReturnReservationView("list");
+      setReturnReservationDetailTitle(null);
+      closeReturnReservationDetail();
+    }
+    if (pageKey !== "supplier-return") {
+      setSupplierReturnView("list");
+      setSupplierReturnDetailTitle(null);
+      closeSupplierReturnDetail();
+    }
     if (pageKey === "goods-receipts") {
       setGoodsReceiptView("list");
     }
@@ -3846,7 +4688,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
-        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) && activeTab !== "stock" && activeTab !== "inbound" && activeTab !== "transfer" ? (
+        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) && activeTab !== "stock" && activeTab !== "inbound" && activeTab !== "transfer" && activeTab !== "orders" && activeTab !== "reservations" && activeTab !== "issue" && activeTab !== "return" ? (
           <ListPageHeader
             title={activePageMeta.title}
             description={activePageMeta.description || undefined}
@@ -4079,36 +4921,239 @@ function handleBinTransferBinScan(scannedValue: string) {
           />
         ) : null}
 
-        {activeTab === "issue" ? (
-          <WorkspaceIssueSection
-            activePage={activePage as "issue-documents" | "issue-execution"}
-            activeIssueTask={activeIssueTask}
-            canConfirmTasks={canConfirmTasks}
-            issueConfirmQty={issueConfirmQty}
+        {activeTab === "orders" ? (
+          <WarehouseOrderSection
+            embedded
+            orders={warehouseOrders}
+            formOptions={warehouseOrderFormOptions}
+            form={warehouseOrderForm}
+            selectedOrder={selectedWarehouseOrder}
+            detailLoading={warehouseOrderDetailLoading}
+            working={working}
+            canCreate={canConfirmTasks}
+            setForm={setWarehouseOrderForm}
+            onOpenOrder={openWarehouseOrderDetail}
+            onCloseOrder={closeWarehouseOrderDetail}
+            onStartCreate={startWarehouseOrderCreate}
+            onSaveCreate={handleCreateWarehouseOrder}
+            canIssue={canConfirmTasks}
+            onIssueFromOrder={() =>
+              selectedWarehouseOrder ? handleCreateIssueFromOrder(selectedWarehouseOrder) : undefined
+            }
+            canReturn={canConfirmTasks}
+            linkedReturnDocuments={linkedOrderReturns}
+            onCreateReturnFromOrder={(toBinCode) =>
+              selectedWarehouseOrder
+                ? handleCreateReturnFromOrder(selectedWarehouseOrder, toBinCode)
+                : undefined
+            }
+            onConfirmReturnFromOrder={(documentId) =>
+              selectedWarehouseOrder
+                ? handleConfirmReturnFromOrder(selectedWarehouseOrder, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setWarehouseOrderView(view);
+              setWarehouseOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activeTab === "reservations" ? (
+          <WarehouseReservationSection
+            embedded
+            reservations={warehouseReservations}
+            formOptions={warehouseReservationFormOptions}
+            form={warehouseReservationForm}
+            selectedReservation={selectedWarehouseReservation}
+            detailLoading={warehouseReservationDetailLoading}
+            working={working}
+            canCreate={canConfirmTasks}
+            setForm={setWarehouseReservationForm}
+            onOpenReservation={openWarehouseReservationDetail}
+            onCloseReservation={closeWarehouseReservationDetail}
+            onStartCreate={startWarehouseReservationCreate}
+            onSaveCreate={handleCreateWarehouseReservation}
+            canIssue={canConfirmTasks}
+            onIssueFromReservation={() =>
+              selectedWarehouseReservation
+                ? handleCreateIssueFromReservation(selectedWarehouseReservation)
+                : undefined
+            }
+            canReturn={canConfirmTasks}
+            linkedReturnDocuments={linkedReservationReturns}
+            onCreateReturnFromReservation={(toBinCode) =>
+              selectedWarehouseReservation
+                ? handleCreateReturnFromReservation(selectedWarehouseReservation, toBinCode)
+                : undefined
+            }
+            onConfirmReturnFromReservation={(documentId) =>
+              selectedWarehouseReservation
+                ? handleConfirmReturnFromReservation(selectedWarehouseReservation, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setWarehouseReservationView(view);
+              setWarehouseReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "issue-documents" ? (
+          <WorkspaceIssueDocumentsSection
             issueDocuments={issueDocuments}
-            issueExecutionTasks={issueExecutionTasks}
-            issueStorageUnitId={issueStorageUnitId}
             selectedIssueDocument={selectedIssueDocument}
+            canConfirmTasks={canConfirmTasks}
             taskDueAt={taskDueAt}
             taskPriority={taskPriority}
             working={working}
-            onConfirmIssueTask={() => void handleConfirmIssueTask()}
             onCreateTasks={() => void handleCreateTasks()}
-            onIssueConfirmQtyChange={setIssueConfirmQty}
-            onIssueStorageUnitIdChange={setIssueStorageUnitId}
             onSelectIssueDocument={setSelectedIssueDocument}
-            onSelectIssueTask={focusTask}
             onTaskDueAtChange={setTaskDueAt}
             onTaskPriorityChange={setTaskPriority}
           />
         ) : null}
 
-        {activeTab === "return" ? (
-          <WorkspaceReturnSection
-            activePage={activePage as "return-reservation" | "return-order" | "supplier-return"}
-            returnOrders={returnOrders}
-            returnReservations={returnReservations}
-            supplierReturns={supplierReturns}
+        {activePage === "issue-order" ? (
+          <IssueAgainstMasterSection
+            sourceType="order"
+            orders={warehouseOrders}
+            reservations={warehouseReservations}
+            issueDocuments={issueOrders}
+            tasks={tasks}
+            selectedOrder={selectedIssueOrder}
+            selectedReservation={null}
+            selectedIssueDocument={selectedIssueDocument}
+            detailLoading={issueOrderDetailLoading}
+            working={working}
+            canIssue={canConfirmTasks}
+            taskDueAt={taskDueAt}
+            taskPriority={taskPriority}
+            onOpenOrder={openIssueOrderDetail}
+            onOpenReservation={openIssueReservationDetail}
+            onCloseSource={closeIssueOrderDetail}
+            onCreateIssue={() =>
+              selectedIssueOrder ? handleCreateIssueFromOrder(selectedIssueOrder) : undefined
+            }
+            onSelectIssueDocument={setSelectedIssueDocument}
+            onCreateTasks={() => void handleCreateTasks()}
+            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
+            onTaskDueAtChange={setTaskDueAt}
+            onTaskPriorityChange={setTaskPriority}
+            onViewChange={(view, title) => {
+              setIssueOrderView(view);
+              setIssueOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "issue-reservation" ? (
+          <IssueAgainstMasterSection
+            sourceType="reservation"
+            orders={warehouseOrders}
+            reservations={warehouseReservations}
+            issueDocuments={issueReservations}
+            tasks={tasks}
+            selectedOrder={null}
+            selectedReservation={selectedIssueReservation}
+            selectedIssueDocument={selectedIssueDocument}
+            detailLoading={issueReservationDetailLoading}
+            working={working}
+            canIssue={canConfirmTasks}
+            taskDueAt={taskDueAt}
+            taskPriority={taskPriority}
+            onOpenOrder={openIssueOrderDetail}
+            onOpenReservation={openIssueReservationDetail}
+            onCloseSource={closeIssueReservationDetail}
+            onCreateIssue={() =>
+              selectedIssueReservation ? handleCreateIssueFromReservation(selectedIssueReservation) : undefined
+            }
+            onSelectIssueDocument={setSelectedIssueDocument}
+            onCreateTasks={() => void handleCreateTasks()}
+            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
+            onTaskDueAtChange={setTaskDueAt}
+            onTaskPriorityChange={setTaskPriority}
+            onViewChange={(view, title) => {
+              setIssueReservationView(view);
+              setIssueReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "return-order" ? (
+          <ReturnAgainstMasterSection
+            sourceType="order"
+            orders={warehouseOrders}
+            reservations={warehouseReservations}
+            returnDocuments={returnOrders}
+            selectedOrder={selectedReturnOrder}
+            selectedReservation={null}
+            detailLoading={returnOrderDetailLoading}
+            working={working}
+            canReturn={canConfirmTasks}
+            onOpenOrder={openReturnOrderDetail}
+            onOpenReservation={openReturnReservationDetail}
+            onCloseSource={closeReturnOrderDetail}
+            onCreateReturn={(toBinCode) =>
+              selectedReturnOrder ? handleCreateReturnFromOrder(selectedReturnOrder, toBinCode) : undefined
+            }
+            onConfirmReturn={(documentId) =>
+              selectedReturnOrder ? handleConfirmReturnFromOrder(selectedReturnOrder, documentId) : undefined
+            }
+            onViewChange={(view, title) => {
+              setReturnOrderView(view);
+              setReturnOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "return-reservation" ? (
+          <ReturnAgainstMasterSection
+            sourceType="reservation"
+            orders={warehouseOrders}
+            reservations={warehouseReservations}
+            returnDocuments={returnReservations}
+            selectedOrder={null}
+            selectedReservation={selectedReturnReservation}
+            detailLoading={returnReservationDetailLoading}
+            working={working}
+            canReturn={canConfirmTasks}
+            onOpenOrder={openReturnOrderDetail}
+            onOpenReservation={openReturnReservationDetail}
+            onCloseSource={closeReturnReservationDetail}
+            onCreateReturn={(toBinCode) =>
+              selectedReturnReservation
+                ? handleCreateReturnFromReservation(selectedReturnReservation, toBinCode)
+                : undefined
+            }
+            onConfirmReturn={(documentId) =>
+              selectedReturnReservation
+                ? handleConfirmReturnFromReservation(selectedReturnReservation, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setReturnReservationView(view);
+              setReturnReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "supplier-return" ? (
+          <SupplierReturnSection
+            embedded
+            documents={supplierReturns}
+            selectedDocument={selectedSupplierReturn}
+            items={supplierReturnItems}
+            detailLoading={supplierReturnDetailLoading}
+            working={working}
+            canDispatch={canConfirmTasks}
+            onOpenDocument={openSupplierReturnDetail}
+            onCloseDocument={closeSupplierReturnDetail}
+            onDispatchDocument={(document) => void handleDispatchSupplierReturn(document)}
+            onViewChange={(view, title) => {
+              setSupplierReturnView(view);
+              setSupplierReturnDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 

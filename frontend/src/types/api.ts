@@ -255,6 +255,114 @@ export interface PurchaseOrderFormOptionsPublic {
   materials: PurchaseOrderFormMaterialPublic[];
 }
 
+export interface WarehouseOrderItemPublic {
+  id: string;
+  line_no: number;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+  quantity: string;
+  issued_quantity: string;
+  returned_quantity: string;
+  open_quantity: string;
+  uom: string;
+  item_text: string | null;
+}
+
+export interface WarehouseOrderPublic {
+  id: string;
+  order_number: string;
+  order_date: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  external_reference_no: string | null;
+  status: string;
+  source_system: string;
+  remarks: string | null;
+  is_active: boolean;
+  item_count: number;
+  open_item_count: number;
+  created_at: string;
+  updated_at: string;
+  items: WarehouseOrderItemPublic[];
+}
+
+export interface WarehouseOrderListResponse {
+  items: WarehouseOrderPublic[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface WarehouseOrderFormOptionsPublic {
+  plants: PurchaseOrderFormPlantPublic[];
+  warehouses: PurchaseOrderFormWarehousePublic[];
+  materials: PurchaseOrderFormMaterialPublic[];
+}
+
+export interface WarehouseReservationItemPublic {
+  id: string;
+  line_no: number;
+  material_id: string;
+  material_code: string;
+  material_name: string;
+  material_description: string | null;
+  base_uom: string;
+  material_group: string | null;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+  quantity: string;
+  issued_quantity: string;
+  returned_quantity: string;
+  open_quantity: string;
+  uom: string;
+  item_text: string | null;
+}
+
+export interface WarehouseReservationPublic {
+  id: string;
+  reservation_number: string;
+  reservation_date: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  external_reference_no: string | null;
+  status: string;
+  source_system: string;
+  remarks: string | null;
+  is_active: boolean;
+  item_count: number;
+  open_item_count: number;
+  created_at: string;
+  updated_at: string;
+  items: WarehouseReservationItemPublic[];
+}
+
+export interface WarehouseReservationListResponse {
+  items: WarehouseReservationPublic[];
+  total: number;
+  skip: number;
+  limit: number;
+}
+
+export interface WarehouseReservationFormOptionsPublic {
+  plants: PurchaseOrderFormPlantPublic[];
+  warehouses: PurchaseOrderFormWarehousePublic[];
+  materials: PurchaseOrderFormMaterialPublic[];
+}
+
 export interface PermissionPublic {
   id: number;
   feature_id: number;

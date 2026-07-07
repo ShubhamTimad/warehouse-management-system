@@ -19,7 +19,7 @@ export function canAccessWarehouse(permissions: string[], isSuperuser: boolean):
 }
 
 export interface WorkspaceModule {
-  key: "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical";
+  key: "overview" | "inbound" | "stock" | "transfer" | "orders" | "reservations" | "issue" | "return" | "physical";
   title: string;
   description: string;
   status: "active" | "read-only";
@@ -48,6 +48,20 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
       "Review bin-to-bin and plant-to-plant transfer documents; storage-location transfer remains planned.",
     status: "read-only",
     permissions: ["warehouse_ops.tasks.view"],
+  },
+  {
+    key: "orders",
+    title: "Warehouse Orders",
+    description: "Create and manage warehouse orders before issuing stock.",
+    status: "active",
+    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
+  },
+  {
+    key: "reservations",
+    title: "Warehouse Reservations",
+    description: "Create and manage warehouse reservations before issuing stock.",
+    status: "active",
+    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
   },
   {
     key: "issue",
