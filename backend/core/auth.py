@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 
@@ -30,17 +30,15 @@ def _permissions_from_payload(payload: dict[str, Any]) -> frozenset[str]:
     return frozenset()
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-) -> CurrentUser:
-    if credentials is None or credentials.scheme.lower() != "bearer":
+def _current_user_from_access_token(token: str | None) -> CurrentUser:
+    if token is None or not token.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(token.strip())
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -60,3 +58,24 @@ def get_current_user(
         permissions=_permissions_from_payload(payload),
         claims=payload,
     )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> CurrentUser:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return _current_user_from_access_token(credentials.credentials)
+
+
+def get_current_user_for_image(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    access_token: str | None = Query(default=None),
+) -> CurrentUser:
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        return _current_user_from_access_token(credentials.credentials)
+    return _current_user_from_access_token(access_token)

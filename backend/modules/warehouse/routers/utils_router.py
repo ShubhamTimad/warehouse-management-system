@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 
 from core.auth import CurrentUser, get_current_user
-from core.permissions import require_permission
+from core.permissions import require_permission, require_permission_for_image
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
     BarcodeGenerateRequest,
@@ -58,7 +58,7 @@ def render_barcode_svg(
     bar_width: float = Query(default=1.2, gt=0, le=10),
     bar_height: float = Query(default=42, gt=0, le=200),
     include_human_readable: bool = Query(default=True),
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))] = None,
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
 ) -> Response:
     try:
         result = code_generation.generate_barcode(
@@ -80,7 +80,7 @@ def render_qrcode_svg(
     box_size: int = Query(default=8, ge=1, le=30),
     border: int = Query(default=4, ge=0, le=10),
     error_correction: str = Query(default="M", min_length=1, max_length=1),
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))] = None,
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
 ) -> Response:
     try:
         result = code_generation.generate_qr_code(
@@ -123,7 +123,7 @@ def generate_entity_qrcode(
 @router.get("/utils/entities/barcode.svg")
 def render_entity_barcode_svg(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
@@ -157,7 +157,7 @@ def render_entity_barcode_svg(
 @router.get("/utils/entities/qrcode.svg")
 def render_entity_qrcode_svg(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
@@ -192,7 +192,7 @@ def render_entity_qrcode_svg(
 def render_bin_barcode_svg(
     bin_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_barcode(

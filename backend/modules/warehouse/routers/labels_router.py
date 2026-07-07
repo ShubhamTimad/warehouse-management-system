@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
-from core.permissions import require_permission
+from core.permissions import require_permission, require_permission_for_image
 from modules.errors import NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
@@ -76,7 +76,7 @@ def get_label(
 def get_label_barcode_svg(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_barcode(
@@ -92,7 +92,7 @@ def get_label_barcode_svg(
 def get_label_qrcode_svg(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_qr_code(

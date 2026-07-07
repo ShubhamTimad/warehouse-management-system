@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core.auth import CurrentUser, get_current_user
+from core.auth import CurrentUser, get_current_user, get_current_user_for_image
 from db.session import get_db
 from modules.platform.permissions.model import Permission
 from modules.rbac_association import role_permission, user_role
@@ -160,6 +160,31 @@ def require_permission(permission_code: str, *more_permission_codes: str) -> Cal
 
     def permission_checker(
         current_user: CurrentUser = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> CurrentUser:
+        try:
+            user_id = int(current_user.subject)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token subject",
+            ) from exc
+        snapshot = _get_cached_permission_snapshot(db, user_id)
+        if not _has_permissions(snapshot, required_permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied",
+            )
+        return current_user
+
+    return permission_checker
+
+
+def require_permission_for_image(permission_code: str, *more_permission_codes: str) -> Callable[..., CurrentUser]:
+    required_permissions = (permission_code, *more_permission_codes)
+
+    def permission_checker(
+        current_user: CurrentUser = Depends(get_current_user_for_image),
         db: Session = Depends(get_db),
     ) -> CurrentUser:
         try:
