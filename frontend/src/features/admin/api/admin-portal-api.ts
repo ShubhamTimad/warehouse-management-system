@@ -4,6 +4,8 @@ import type {
   BinCreateRequest,
   BinListResponse,
   FinancialYearSettingsPublic,
+  InventoryQuantPublic,
+  MaterialPublic,
   OrgUnitPublic,
   PasswordPolicyPublic,
   PermissionCatalogPublic,
@@ -23,6 +25,7 @@ import type {
 } from "../../../types/api";
 import type {
   BinFormState,
+  MaterialFormState,
   PlantFormState,
   PurchaseOrderFormState,
   RoleFormState,
@@ -31,6 +34,15 @@ import type {
   UserFormState,
   WarehouseFormState,
 } from "../types";
+
+export {
+  createMaterial,
+  loadAllInventoryQuants,
+  loadMaterialGoodsReceiptHistory,
+  loadMaterialInventoryQuants,
+  loadMaterials,
+  updateMaterial,
+} from "../../materials/material-api";
 
 export interface AdminMasterData {
   plants: OrgUnitPublic[];

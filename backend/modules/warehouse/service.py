@@ -51,7 +51,9 @@ from modules.warehouse.schema import (
     GoodsReceiptFormWarehousePublic,
     InventoryQuantPublic,
     MaterialCreateRequest,
+    MaterialGoodsReceiptHistoryPublic,
     MaterialPublic,
+    MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
     PlantTransferConfirmRequest,
@@ -317,6 +319,40 @@ class WarehouseOpsService:
             raise NotFoundError("Material", normalized_code)
         return material
 
+    def list_material_goods_receipt_history(
+        self,
+        material_code: str,
+        *,
+        limit: int = 200,
+    ) -> list[MaterialGoodsReceiptHistoryPublic]:
+        material = self._get_material_by_code(material_code)
+        stmt = (
+            select(WarehouseDocumentItem)
+            .join(WarehouseDocumentItem.document)
+            .options(
+                joinedload(WarehouseDocumentItem.document),
+                joinedload(WarehouseDocumentItem.from_bin),
+                joinedload(WarehouseDocumentItem.to_bin),
+                joinedload(WarehouseDocumentItem.batch),
+                joinedload(WarehouseDocumentItem.movement_type),
+            )
+            .where(
+                WarehouseDocument.document_type.in_(GOODS_RECEIPT_DOCUMENT_TYPES),
+                WarehouseDocumentItem.material_id == material.id,
+            )
+            .order_by(
+                WarehouseDocument.posting_date.desc(),
+                WarehouseDocument.document_no.desc(),
+                WarehouseDocumentItem.line_no.asc(),
+            )
+            .limit(limit)
+        )
+        items = self._db.scalars(stmt).all()
+        return [
+            self._serialize_material_goods_receipt_history(item)
+            for item in items
+        ]
+
     def list_materials(
         self,
         *,
@@ -385,6 +421,22 @@ class WarehouseOpsService:
         for material in materials:
             self._db.refresh(material)
         return [self._serialize_material(material) for material in materials]
+
+    def update_material(
+        self,
+        material_code: str,
+        payload: MaterialUpdateRequest,
+    ) -> MaterialPublic:
+        material = self._get_material_by_code(material_code)
+        material.material_name = payload.material_name
+        material.material_description = payload.material_description
+        material.base_uom = payload.base_uom
+        material.material_group = payload.material_group
+        material.is_batch_managed = payload.is_batch_managed
+        material.is_serial_managed = payload.is_serial_managed
+        self._db.commit()
+        self._db.refresh(material)
+        return self._serialize_material(material)
 
     def _get_movement_type_by_code(self, movement_code: str) -> MovementType:
         normalized_code = normalize_code(movement_code)
@@ -847,6 +899,15 @@ class WarehouseOpsService:
         if remaining_qty <= 0:
             return None
 
+        has_printed_label = self._db.scalar(
+            select(WarehouseLabel.id).where(
+                WarehouseLabel.document_item_id == item.id,
+                WarehouseLabel.status == "ACTIVE",
+            )
+        )
+        if has_printed_label is None:
+            return None
+
         existing_task = self._db.scalar(
             select(WarehouseTask)
             .where(
@@ -1166,6 +1227,31 @@ class WarehouseOpsService:
             verified_by_user_id=item.verified_by_user_id,
             verified_at=item.verified_at,
             remarks=item.remarks,
+        )
+
+    def _serialize_material_goods_receipt_history(
+        self,
+        item: WarehouseDocumentItem,
+    ) -> MaterialGoodsReceiptHistoryPublic:
+        document = item.document
+        return MaterialGoodsReceiptHistoryPublic(
+            id=item.id,
+            document_id=item.document_id,
+            document_no=document.document_no if document else "",
+            document_status=document.status if document else "",
+            posting_date=document.posting_date if document else None,
+            external_reference_no=document.external_reference_no if document else None,
+            line_no=item.line_no,
+            quantity=item.quantity,
+            open_quantity=item.open_quantity,
+            processed_quantity=item.processed_quantity,
+            uom=item.uom,
+            status=item.status,
+            from_bin_code=item.from_bin.bin_code if item.from_bin else None,
+            to_bin_code=item.to_bin.bin_code if item.to_bin else None,
+            batch_code=item.batch.batch_code if item.batch else None,
+            movement_code=item.movement_type.movement_code if item.movement_type else None,
+            item_text=item.item_text,
         )
 
     def _serialize_document_item(

@@ -1,0 +1,239 @@
+import { useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { InboundListToolbar, inboundCompactCellClass } from "@/features/inbound/inbound-list-toolbar";
+import { downloadCsv } from "@/features/inbound/inbound-shared";
+import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { AdminTableCell, AdminTableEmptyRow, AdminTableHeadCell, AdminTableHeaderRow } from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { formatDate, formatQuantityWithUom, StatusBadge } from "@/pages/workspace/workspace-shared";
+import type { WarehouseLabelPublic } from "@/types/api";
+
+export type LabelReprintView = "list" | "detail";
+
+interface LabelReprintInboundViewProps {
+  labels: WarehouseLabelPublic[];
+  selectedLabel: WarehouseLabelPublic | null;
+  reprintCopies: number;
+  reprintReason: string;
+  canReprintLabels: boolean;
+  working: string | null;
+  onSelectLabel: (label: WarehouseLabelPublic) => void;
+  onReprintCopiesChange: (value: number) => void;
+  onReprintReasonChange: (value: string) => void;
+  onSubmitReprint: () => void;
+  onViewChange?: (view: LabelReprintView, labelNo?: string | null) => void;
+}
+
+function matchesLabelSearch(label: WarehouseLabelPublic, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+  return [
+    label.label_no,
+    label.document_no ?? "",
+    label.material_code,
+    label.material_name,
+    label.batch_code ?? "",
+    label.su_no ?? "",
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(normalized);
+}
+
+export function LabelReprintInboundView({
+  labels,
+  selectedLabel,
+  reprintCopies,
+  reprintReason,
+  canReprintLabels,
+  working,
+  onSelectLabel,
+  onReprintCopiesChange,
+  onReprintReasonChange,
+  onSubmitReprint,
+  onViewChange,
+}: LabelReprintInboundViewProps) {
+  const [search, setSearch] = useState("");
+  const [stage, setStage] = useState<LabelReprintView>("list");
+
+  const filteredLabels = useMemo(
+    () =>
+      [...labels]
+        .filter((label) => matchesLabelSearch(label, search))
+        .sort((left, right) => left.label_no.localeCompare(right.label_no)),
+    [labels, search],
+  );
+
+  function openLabel(label: WarehouseLabelPublic) {
+    onSelectLabel(label);
+    setStage("detail");
+    onViewChange?.("detail", label.label_no);
+  }
+
+  function backToList() {
+    setStage("list");
+    onViewChange?.("list", null);
+  }
+
+  function exportList() {
+    downloadCsv(
+      "label-reprint-list.csv",
+      ["Label no.", "GR no.", "Material", "Batch / SU", "Printed", "Last printed", "Status"],
+      filteredLabels.map((label) => [
+        label.label_no,
+        label.document_no ?? "",
+        label.material_code,
+        label.batch_code ?? label.su_no ?? "",
+        label.print_count,
+        formatDate(label.last_printed_at),
+        label.status,
+      ]),
+    );
+  }
+
+  if (stage === "detail" && selectedLabel) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+          onClick={backToList}
+        >
+          Back to list
+        </Button>
+
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <AdminPanel title="Label details" description="Review the printed label before submitting reprint.">
+            <dl className="divide-y divide-border/50">
+              {[
+                ["Label no.", selectedLabel.label_no],
+                ["GR no.", selectedLabel.document_no ?? "—"],
+                ["Material", selectedLabel.material_code],
+                ["Description", selectedLabel.material_name],
+                ["Quantity", formatQuantityWithUom(selectedLabel.quantity, selectedLabel.uom)],
+                ["Batch / SU", selectedLabel.batch_code ?? selectedLabel.su_no ?? "—"],
+                ["Printed count", String(selectedLabel.print_count)],
+                ["Last printed", formatDate(selectedLabel.last_printed_at)],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                  <dd className="text-right text-sm font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="border-t border-border/50 px-4 py-3">
+              <StatusBadge status={selectedLabel.status} />
+            </div>
+          </AdminPanel>
+
+          <AdminPanel title="Reprint request" description="Capture the reason and number of copies.">
+            <div className="space-y-4 p-4">
+              <p className="text-sm text-muted-foreground">
+                Use reprint only when the original label is missing, damaged, unreadable, or otherwise unusable.
+              </p>
+              <label className="block space-y-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">Reason</span>
+                <Input
+                  value={reprintReason}
+                  onChange={(event) => onReprintReasonChange(event.target.value)}
+                  placeholder="State why the label needs to be reprinted"
+                />
+              </label>
+              <label className="block space-y-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">Copies</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={reprintCopies}
+                  onChange={(event) => onReprintCopiesChange(Number(event.target.value))}
+                />
+              </label>
+              {!canReprintLabels ? (
+                <p className="text-sm text-muted-foreground">This user does not have reprint permission.</p>
+              ) : null}
+              <Button
+                type="button"
+                className="w-full"
+                onClick={onSubmitReprint}
+                disabled={working === "reprint-label" || !reprintReason.trim() || !canReprintLabels}
+              >
+                {working === "reprint-label" ? "Submitting..." : "Reprint label"}
+              </Button>
+            </div>
+          </AdminPanel>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <AdminDataTable className="min-h-[20rem] flex-1" contentClassName="flex min-h-0 flex-1 flex-col">
+        <InboundListToolbar
+          search={search}
+          onSearchChange={setSearch}
+          filteredCount={filteredLabels.length}
+          totalCount={labels.length}
+          placeholder="Search label no., GR no., material, or batch"
+          onExport={exportList}
+        />
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>Label no.</AdminTableHeadCell>
+              <AdminTableHeadCell>GR no.</AdminTableHeadCell>
+              <AdminTableHeadCell>Material</AdminTableHeadCell>
+              <AdminTableHeadCell>Batch / SU</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Printed</AdminTableHeadCell>
+              <AdminTableHeadCell>Status</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-10">
+                <span className="sr-only">Open</span>
+              </AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {filteredLabels.length ? (
+              filteredLabels.map((label) => (
+                <AdminTableBodyRow key={label.id} onClick={() => openLabel(label)}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-semibold")}>
+                    {label.label_no}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm")}>
+                    {label.document_no ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    <div className="font-mono text-sm font-semibold">{label.material_code}</div>
+                    <div className="truncate text-xs text-muted-foreground">{label.material_name}</div>
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-muted-foreground")}>
+                    {label.batch_code ?? label.su_no ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-right tabular-nums")}>
+                    {label.print_count}
+                  </AdminTableCell>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    <AdminPillBadge tone={label.status === "ACTIVE" ? "success" : "neutral"}>{label.status}</AdminPillBadge>
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-10 text-muted-foreground/50")}>
+                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={7}>
+                {labels.length ? "No matching printed labels." : "No printed labels are available for reprint."}
+              </AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminDataTable>
+    </div>
+  );
+}

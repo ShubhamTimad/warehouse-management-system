@@ -1,3 +1,14 @@
+import { RefreshCw } from "lucide-react";
+import {
+  AdminPanel,
+  AdminPillBadge,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import type { FlattenedPermissionRow } from "../utils";
 
 interface PermissionsSectionProps {
@@ -12,43 +23,59 @@ export function PermissionsSection({
   onSyncPermissions,
 }: PermissionsSectionProps) {
   return (
-    <section className="content-grid">
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>Permission catalog</h2>
-          <button
+    <AdminPanel
+      title="Permission catalog"
+      description="The complete RBAC catalog synced from the application modules."
+      headerActions={
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-medium text-muted-foreground">
+            {permissionRows.length} {permissionRows.length === 1 ? "permission" : "permissions"}
+          </span>
+          <Button
             type="button"
-            className="primary-button"
+            size="sm"
             onClick={onSyncPermissions}
             disabled={working === "sync-permissions"}
           >
+            <RefreshCw
+              className={working === "sync-permissions" ? "size-4 animate-spin" : "size-4"}
+              aria-hidden
+            />
             {working === "sync-permissions" ? "Syncing..." : "Sync catalog"}
-          </button>
+          </Button>
         </div>
-
-        <div className="data-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Module</th>
-                <th>Tab</th>
-                <th>Code</th>
-                <th>Description</th>
+      }
+    >
+      <Table>
+        <TableHeader>
+          <AdminTableHeaderRow>
+            <AdminTableHeadCell>Module</AdminTableHeadCell>
+            <AdminTableHeadCell>Tab</AdminTableHeadCell>
+            <AdminTableHeadCell>Code</AdminTableHeadCell>
+            <AdminTableHeadCell>Description</AdminTableHeadCell>
+          </AdminTableHeaderRow>
+        </TableHeader>
+        <TableBody>
+          {permissionRows.length ? (
+            permissionRows.map((permission) => (
+              <tr key={permission.code} className="border-b border-border/60 transition-colors hover:bg-muted/40">
+                <AdminTableCell className="font-medium text-foreground">
+                  {permission.moduleTitle}
+                </AdminTableCell>
+                <AdminTableCell className="text-muted-foreground">{permission.tabTitle}</AdminTableCell>
+                <AdminTableCell>
+                  <AdminPillBadge tone="neutral">{permission.code}</AdminPillBadge>
+                </AdminTableCell>
+                <AdminTableCell className="max-w-[28rem] whitespace-normal text-muted-foreground">
+                  {permission.description ?? "—"}
+                </AdminTableCell>
               </tr>
-            </thead>
-            <tbody>
-              {permissionRows.map((permission) => (
-                <tr key={permission.code}>
-                  <td>{permission.moduleTitle}</td>
-                  <td>{permission.tabTitle}</td>
-                  <td>{permission.code}</td>
-                  <td>{permission.description ?? "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </article>
-    </section>
+            ))
+          ) : (
+            <AdminTableEmptyRow colSpan={4}>No permissions in the catalog yet.</AdminTableEmptyRow>
+          )}
+        </TableBody>
+      </Table>
+    </AdminPanel>
   );
 }

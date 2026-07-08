@@ -1,277 +1,124 @@
-import type { WarehouseDocumentPublic, WarehouseTaskPublic } from "../../types/api";
-import { normalizeStatus, StatusBadge } from "./workspace-shared";
+import type { WarehouseDocumentPublic } from "../../types/api";
+import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import {
+  AdminPanel,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { StatusBadge } from "./workspace-shared";
 
-interface WorkspaceIssueSectionProps {
-  activePage: "issue-documents" | "issue-execution";
-  activeIssueTask: WarehouseTaskPublic | null;
-  canConfirmTasks: boolean;
-  issueConfirmQty: string;
+interface WorkspaceIssueDocumentsSectionProps {
   issueDocuments: WarehouseDocumentPublic[];
-  issueExecutionTasks: WarehouseTaskPublic[];
-  issueStorageUnitId: string;
   selectedIssueDocument: WarehouseDocumentPublic | null;
+  canConfirmTasks: boolean;
   taskDueAt: string;
   taskPriority: string;
   working: string | null;
-  onConfirmIssueTask: () => void;
   onCreateTasks: () => void;
-  onIssueConfirmQtyChange: (value: string) => void;
-  onIssueStorageUnitIdChange: (value: string) => void;
   onSelectIssueDocument: (document: WarehouseDocumentPublic) => void;
-  onSelectIssueTask: (task: WarehouseTaskPublic) => void;
   onTaskDueAtChange: (value: string) => void;
   onTaskPriorityChange: (value: string) => void;
 }
 
-export function WorkspaceIssueSection({
-  activePage,
-  activeIssueTask,
-  canConfirmTasks,
-  issueConfirmQty,
+export function WorkspaceIssueDocumentsSection({
   issueDocuments,
-  issueExecutionTasks,
-  issueStorageUnitId,
   selectedIssueDocument,
+  canConfirmTasks,
   taskDueAt,
   taskPriority,
   working,
-  onConfirmIssueTask,
   onCreateTasks,
-  onIssueConfirmQtyChange,
-  onIssueStorageUnitIdChange,
   onSelectIssueDocument,
-  onSelectIssueTask,
   onTaskDueAtChange,
   onTaskPriorityChange,
-}: WorkspaceIssueSectionProps) {
+}: WorkspaceIssueDocumentsSectionProps) {
   return (
-    <div className="desktop-stack">
-      {activePage === "issue-documents" ? (
-        <article className="desktop-panel">
-          <div className="panel-head">
-            <div>
-              <h3>Issue Process</h3>
-              <p className="muted-copy">Create and dispatch warehouse issue tasks from order or reservation demand.</p>
-            </div>
-            <span className="table-caption">Issue document board</span>
-          </div>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+      <AdminDataTable title="Issue documents" description="Legacy inquiry for seeded issue documents.">
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>Type</AdminTableHeadCell>
+              <AdminTableHeadCell>Document</AdminTableHeadCell>
+              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Reference</AdminTableHeadCell>
+              <AdminTableHeadCell>Status</AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {issueDocuments.length ? (
+              issueDocuments.map((document) => (
+                <AdminTableBodyRow
+                  key={document.id}
+                  onClick={() => onSelectIssueDocument(document)}
+                  data-state={selectedIssueDocument?.id === document.id ? "selected" : undefined}
+                >
+                  <AdminTableCell>{document.document_type}</AdminTableCell>
+                  <AdminTableCell className="font-mono text-sm font-semibold">{document.document_no}</AdminTableCell>
+                  <AdminTableCell>{document.warehouse_code ?? "—"}</AdminTableCell>
+                  <AdminTableCell>{document.external_reference_no ?? "—"}</AdminTableCell>
+                  <AdminTableCell>
+                    <StatusBadge status={document.status} />
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={5}>No issue documents found.</AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminDataTable>
 
-          <div className="desktop-split desktop-split--wide">
-            <div className="data-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Document</th>
-                    <th>Warehouse</th>
-                    <th>Reference</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {issueDocuments.map((document) => (
-                    <tr
-                      key={document.id}
-                      className={selectedIssueDocument?.id === document.id ? "selected-row" : ""}
-                      onClick={() => onSelectIssueDocument(document)}
-                    >
-                      <td>{document.document_type}</td>
-                      <td>{document.document_no}</td>
-                      <td>{document.warehouse_code ?? "-"}</td>
-                      <td>{document.external_reference_no ?? "-"}</td>
-                      <td>
-                        <StatusBadge status={document.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <aside className="detail-drawer">
-              <div className="drawer-hero">
-                <span>Issue Task Builder</span>
-                <strong>{selectedIssueDocument?.document_no ?? "Select a document"}</strong>
-                <p>Create issue execution tasks directly from the selected warehouse demand document.</p>
+      <AdminPanel title="Create pick tasks" description="Generate pick tasks for the selected issue document.">
+        {selectedIssueDocument ? (
+          <div className="space-y-4 p-4">
+            <dl className="grid gap-3 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Document</dt>
+                <dd className="font-medium">{selectedIssueDocument.document_no}</dd>
               </div>
-
-              {selectedIssueDocument ? (
-                <div className="detail-stack">
-                  <div className="kv-grid">
-                    <div>
-                      <span>Type</span>
-                      <strong>{selectedIssueDocument.document_type}</strong>
-                    </div>
-                    <div>
-                      <span>Status</span>
-                      <strong>{normalizeStatus(selectedIssueDocument.status)}</strong>
-                    </div>
-                    <div>
-                      <span>Warehouse</span>
-                      <strong>{selectedIssueDocument.warehouse_code ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Reference</span>
-                      <strong>{selectedIssueDocument.external_reference_no ?? "-"}</strong>
-                    </div>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      <span>Priority</span>
-                      <select value={taskPriority} onChange={(event) => onTaskPriorityChange(event.target.value)}>
-                        <option value="LOW">LOW</option>
-                        <option value="MEDIUM">MEDIUM</option>
-                        <option value="HIGH">HIGH</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span>Due At</span>
-                      <input
-                        type="datetime-local"
-                        value={taskDueAt}
-                        onChange={(event) => onTaskDueAtChange(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  {!canConfirmTasks ? (
-                    <div className="inline-note">
-                      This user can review issue documents but does not have `warehouse_ops.tasks.confirm` permission
-                      to create tasks.
-                    </div>
-                  ) : null}
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={onCreateTasks}
-                      disabled={working === "create-tasks" || !canConfirmTasks}
-                    >
-                      {working === "create-tasks" ? "Creating..." : "Create Issue Tasks"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <p className="muted-copy">Select an order or reservation document to open the task builder.</p>
-              )}
-            </aside>
-          </div>
-        </article>
-      ) : null}
-
-      {activePage === "issue-execution" ? (
-        <article className="desktop-panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Issue Execution</h3>
-                  <p className="muted-copy">Confirm picks from source bins using a desktop operator drawer.</p>
-                </div>
-            <span className="table-caption">{issueExecutionTasks.length} execution tasks</span>
-          </div>
-
-          <div className="desktop-split desktop-split--wide">
-            <div className="data-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Task</th>
-                    <th>Type</th>
-                    <th>Material</th>
-                    <th>Source Bin</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {issueExecutionTasks.map((task) => (
-                    <tr
-                      key={task.id}
-                      className={activeIssueTask?.id === task.id ? "selected-row" : ""}
-                      onClick={() => onSelectIssueTask(task)}
-                    >
-                      <td>{task.task_no}</td>
-                      <td>{task.task_type}</td>
-                      <td>{task.material_code ?? "-"}</td>
-                      <td>{task.from_bin_code ?? "Not assigned"}</td>
-                      <td>
-                        <StatusBadge status={task.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <aside className="detail-drawer">
-              <div className="drawer-hero">
-                <span>Issue Confirmation</span>
-                <strong>{activeIssueTask?.task_no ?? "Select a task"}</strong>
-                <p>Confirm picked quantity and storage unit details for the selected issue task.</p>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Reference</dt>
+                <dd className="font-medium">{selectedIssueDocument.external_reference_no ?? "—"}</dd>
               </div>
-
-              {activeIssueTask ? (
-                <div className="detail-stack">
-                  <div className="kv-grid">
-                    <div>
-                      <span>Source Bin</span>
-                      <strong>{activeIssueTask.from_bin_code ?? "Not assigned"}</strong>
-                    </div>
-                    <div>
-                      <span>Planned Quantity</span>
-                      <strong>
-                        {activeIssueTask.planned_qty} {activeIssueTask.uom}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Material</span>
-                      <strong>{activeIssueTask.material_code ?? "-"}</strong>
-                    </div>
-                    <div>
-                      <span>Priority</span>
-                      <strong>{activeIssueTask.priority}</strong>
-                    </div>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      <span>Confirmed Quantity</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={issueConfirmQty}
-                        onChange={(event) => onIssueConfirmQtyChange(event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Storage Unit ID</span>
-                      <input
-                        value={issueStorageUnitId}
-                        onChange={(event) => onIssueStorageUnitIdChange(event.target.value)}
-                        placeholder="Optional storage unit UUID"
-                      />
-                    </label>
-                  </div>
-                  {!canConfirmTasks ? (
-                    <div className="inline-note">
-                      This user can view the issue task queue but does not have `warehouse_ops.tasks.confirm`
-                      permission.
-                    </div>
-                  ) : null}
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={onConfirmIssueTask}
-                      disabled={working === "confirm-issue" || !canConfirmTasks}
-                    >
-                      {working === "confirm-issue" ? "Confirming..." : "Confirm Issue"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <p className="muted-copy">Select an execution task to open the confirmation drawer.</p>
-              )}
-            </aside>
+            </dl>
+            <label className="block space-y-1.5 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">Priority</span>
+              <select
+                className="h-9 w-full rounded-md border border-border/60 bg-background px-3 text-sm"
+                value={taskPriority}
+                onChange={(event) => onTaskPriorityChange(event.target.value)}
+              >
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">Due at</span>
+              <input
+                type="datetime-local"
+                className="h-9 w-full rounded-md border border-border/60 bg-background px-3 text-sm"
+                value={taskDueAt}
+                onChange={(event) => onTaskDueAtChange(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="inline-flex h-9 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50"
+              onClick={onCreateTasks}
+              disabled={working === "create-tasks" || !canConfirmTasks}
+            >
+              {working === "create-tasks" ? "Creating..." : "Create issue tasks"}
+            </button>
           </div>
-        </article>
-      ) : null}
+        ) : (
+          <p className="p-4 text-sm text-muted-foreground">Select an issue document to create pick tasks.</p>
+        )}
+      </AdminPanel>
     </div>
   );
 }

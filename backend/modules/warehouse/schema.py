@@ -25,6 +25,26 @@ class MaterialPublic(BaseModel):
     is_serial_managed: bool
 
 
+class MaterialGoodsReceiptHistoryPublic(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    document_no: str
+    document_status: str
+    posting_date: date | None = None
+    external_reference_no: str | None = None
+    line_no: int
+    quantity: Decimal
+    open_quantity: Decimal | None = None
+    processed_quantity: Decimal | None = None
+    uom: str
+    status: str
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    batch_code: str | None = None
+    movement_code: str | None = None
+    item_text: str | None = None
+
+
 class MaterialCreateRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str = Field(min_length=1, max_length=255)
@@ -35,6 +55,40 @@ class MaterialCreateRequest(BaseModel):
     is_serial_managed: bool = False
 
     @field_validator("material_code", "base_uom")
+    @classmethod
+    def normalize_required_code_fields(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("material_group")
+    @classmethod
+    def normalize_optional_material_group(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, "material_group").upper()
+
+    @field_validator("material_name")
+    @classmethod
+    def normalize_required_text_fields(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name)
+
+    @field_validator("material_description")
+    @classmethod
+    def normalize_optional_text_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class MaterialUpdateRequest(BaseModel):
+    material_name: str = Field(min_length=1, max_length=255)
+    material_description: str | None = Field(default=None, max_length=2_000)
+    base_uom: str = Field(min_length=1, max_length=32)
+    material_group: str | None = Field(default=None, max_length=64)
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
+
+    @field_validator("base_uom")
     @classmethod
     def normalize_required_code_fields(cls, value: str, info) -> str:
         return _required_text(value, info.field_name).upper()

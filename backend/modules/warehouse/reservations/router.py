@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from core.auth import CurrentUser, get_current_user
+from core.permissions import require_permission
+from db.session import get_db
+from modules.errors import ConflictError, NotFoundError
+from modules.warehouse.reservations.schema import (
+    WarehouseReservationCreate,
+    WarehouseReservationFormOptionsPublic,
+    WarehouseReservationIssueCreate,
+    WarehouseReservationListResponse,
+    WarehouseReservationPublic,
+    WarehouseReservationReturnConfirm,
+    WarehouseReservationReturnCreate,
+)
+from modules.warehouse.routers.common import get_actor_user_id
+from modules.warehouse.schema import WarehouseDocumentPublic
+from modules.warehouse.reservations.service import WarehouseReservationService
+
+router = APIRouter(tags=["warehouse-reservations"])
+
+
+def get_warehouse_reservation_service(db: Session = Depends(get_db)) -> WarehouseReservationService:
+    return WarehouseReservationService(db)
+
+
+def _translate_reservation_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, NotFoundError):
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    if isinstance(exc, ConflictError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+
+@router.get("/reservations/form-options", response_model=WarehouseReservationFormOptionsPublic)
+def load_warehouse_reservation_form_options(
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> WarehouseReservationFormOptionsPublic:
+    return svc.build_form_options()
+
+
+@router.post("/reservations", response_model=WarehouseReservationPublic, status_code=status.HTTP_201_CREATED)
+def create_warehouse_reservation(
+    payload: WarehouseReservationCreate,
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseReservationPublic:
+    try:
+        return svc.create_warehouse_reservation(payload)
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc
+
+
+@router.get("/reservations", response_model=WarehouseReservationListResponse)
+def list_warehouse_reservations(
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+    plant_id: int | None = Query(default=None, ge=1),
+    warehouse_id: uuid.UUID | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None),
+) -> WarehouseReservationListResponse:
+    items, total = svc.list_warehouse_reservations(
+        skip=skip,
+        limit=limit,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        status=status_filter,
+        search=search,
+    )
+    return WarehouseReservationListResponse(items=items, total=total, skip=skip, limit=limit)
+
+
+@router.get("/reservations/{reservation_id}", response_model=WarehouseReservationPublic)
+def get_warehouse_reservation(
+    reservation_id: uuid.UUID,
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> WarehouseReservationPublic:
+    try:
+        warehouse_reservation = svc.get_warehouse_reservation(reservation_id)
+        return svc._serialize_reservation(warehouse_reservation)
+    except (NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc
+
+
+@router.post(
+    "/reservations/{reservation_id}/issues",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_issue_from_warehouse_reservation(
+    reservation_id: uuid.UUID,
+    payload: WarehouseReservationIssueCreate,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_issue_from_reservation(
+            reservation_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc
+
+
+@router.post(
+    "/reservations/{reservation_id}/returns",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_return_from_warehouse_reservation(
+    reservation_id: uuid.UUID,
+    payload: WarehouseReservationReturnCreate,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.create_return_from_reservation(
+            reservation_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc
+
+
+@router.post(
+    "/reservations/{reservation_id}/returns/{document_id}/confirm",
+    response_model=WarehouseDocumentPublic,
+)
+def confirm_return_from_warehouse_reservation(
+    reservation_id: uuid.UUID,
+    document_id: uuid.UUID,
+    payload: WarehouseReservationReturnConfirm,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> WarehouseDocumentPublic:
+    try:
+        return svc.confirm_return_from_reservation(
+            reservation_id,
+            document_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc

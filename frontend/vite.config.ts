@@ -1,8 +1,12 @@
 import net from "node:net";
 import type { IncomingMessage } from "node:http";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
+
+const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
 
 function isHtmlNavigation(req: IncomingMessage): boolean {
   const accept = req.headers.accept ?? "";
@@ -109,7 +113,12 @@ export default defineConfig(async ({ mode }) => {
   const backendTarget = await resolveBackendTarget(mode);
 
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@": path.resolve(frontendRoot, "src"),
+      },
+    },
     server: {
       host: "0.0.0.0",
       port: 5173,

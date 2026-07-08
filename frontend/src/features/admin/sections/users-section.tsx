@@ -1,4 +1,26 @@
 import type { Dispatch, SetStateAction } from "react";
+import { Mail, Plus, RotateCcw, Send, UserPlus } from "lucide-react";
+import {
+  AdminPanel,
+  AdminPillBadge,
+  AdminStatusBadge,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+  AdminTablePrimaryCell,
+  adminSelectClass,
+  adminSwitchRowClass,
+} from "@/components/layout/admin-ui";
+import {
+  MasterField,
+  MasterFormActions,
+  MasterFormGrid,
+} from "@/features/admin/components/master-setup-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import type { OrgUnitPublic, RoleListItem, UserPublic } from "../../../types/api";
 import type { UserFormState } from "../types";
 
@@ -27,86 +49,128 @@ export function UsersSection({
   onSaveUser,
   onResendWelcome,
 }: UsersSectionProps) {
+  const isEditing = userForm.id !== null;
+
   return (
-    <section className="content-grid two-column">
-      <article className="panel-card">
-        <div className="panel-head">
-          <h2>User directory</h2>
-          <button type="button" className="secondary-button" onClick={() => setUserForm(emptyUserForm)}>
-            New user
-          </button>
-        </div>
-        <div className="data-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Plant</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <AdminPanel
+        title="User directory"
+        description="Select a row to edit an existing user."
+        headerActions={
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-muted-foreground">
+              {users.length} {users.length === 1 ? "user" : "users"}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setUserForm(emptyUserForm)}
+            >
+              <Plus className="size-4" aria-hidden />
+              New user
+            </Button>
+          </div>
+        }
+      >
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>Name</AdminTableHeadCell>
+              <AdminTableHeadCell>Username</AdminTableHeadCell>
+              <AdminTableHeadCell>Role</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Status</AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {users.length ? (
+              users.map((user) => (
                 <tr
                   key={user.id}
-                  className={userForm.id === user.id ? "selected-row" : ""}
+                  data-state={userForm.id === user.id ? "selected" : undefined}
+                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                   onClick={() => onPickUser(user)}
                 >
-                  <td>{user.full_name}</td>
-                  <td>{user.username}</td>
-                  <td>{user.role?.name ?? "-"}</td>
-                  <td>{user.org_unit?.name ?? "-"}</td>
-                  <td>{user.is_active ? "Active" : "Inactive"}</td>
+                  <AdminTableCell>
+                    <AdminTablePrimaryCell
+                      primary={user.full_name}
+                      secondary={user.email ?? user.phone ?? undefined}
+                    />
+                  </AdminTableCell>
+                  <AdminTableCell className="text-muted-foreground">{user.username}</AdminTableCell>
+                  <AdminTableCell>
+                    {user.role?.name ? (
+                      <AdminPillBadge tone="info">{user.role.name}</AdminPillBadge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell>
+                    {user.org_unit?.name ? (
+                      <span className="text-foreground">{user.org_unit.name}</span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-right">
+                    <AdminStatusBadge active={user.is_active} />
+                  </AdminTableCell>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </article>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={5}>No users created yet.</AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminPanel>
 
-      <article className="panel-card form-card">
-        <div className="panel-head">
-          <h2>{userForm.id ? "Edit user" : "Create user"}</h2>
-        </div>
-
-        <div className="form-grid">
-          <label>
-            <span>Full name</span>
-            <input
+      <AdminPanel
+        title={isEditing ? "Edit user" : "Create user"}
+        description={
+          isEditing
+            ? "Update the selected user's details and access."
+            : "Add a new web user with role and plant access."
+        }
+        contentClassName="p-5"
+      >
+        <MasterFormGrid>
+          <MasterField label="Full name">
+            <Input
               value={userForm.full_name}
+              placeholder="Jane Doe"
               onChange={(event) =>
                 setUserForm((current) => ({ ...current, full_name: event.target.value }))
               }
             />
-          </label>
-          <label>
-            <span>Username</span>
-            <input
+          </MasterField>
+          <MasterField label="Username">
+            <Input
               value={userForm.username}
+              placeholder="jdoe"
               onChange={(event) =>
                 setUserForm((current) => ({ ...current, username: event.target.value }))
               }
             />
-          </label>
-          <label>
-            <span>Phone</span>
-            <input
+          </MasterField>
+          <MasterField label="Phone">
+            <Input
               value={userForm.phone}
+              placeholder="+1 555 000 1234"
               onChange={(event) => setUserForm((current) => ({ ...current, phone: event.target.value }))}
             />
-          </label>
-          <label>
-            <span>Email</span>
-            <input
+          </MasterField>
+          <MasterField label="Email">
+            <Input
+              type="email"
               value={userForm.email}
+              placeholder="jane@company.com"
               onChange={(event) => setUserForm((current) => ({ ...current, email: event.target.value }))}
             />
-          </label>
-          <label>
-            <span>Role</span>
+          </MasterField>
+          <MasterField label="Role">
             <select
+              className={adminSelectClass}
               value={userForm.role_id}
               onChange={(event) => setUserForm((current) => ({ ...current, role_id: event.target.value }))}
             >
@@ -117,10 +181,10 @@ export function UsersSection({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            <span>Plant</span>
+          </MasterField>
+          <MasterField label="Plant">
             <select
+              className={adminSelectClass}
               value={userForm.org_unit_id}
               onChange={(event) => setUserForm((current) => ({ ...current, org_unit_id: event.target.value }))}
             >
@@ -131,43 +195,49 @@ export function UsersSection({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="toggle-field">
-            <span>Active</span>
-            <input
-              type="checkbox"
+          </MasterField>
+          <label className={`${adminSwitchRowClass} md:col-span-2`}>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground">Active</span>
+              <span className="text-xs text-muted-foreground">
+                Inactive users cannot sign in to the workspace.
+              </span>
+            </span>
+            <Switch
               checked={userForm.is_active}
-              onChange={(event) =>
-                setUserForm((current) => ({ ...current, is_active: event.target.checked }))
+              onCheckedChange={(checked) =>
+                setUserForm((current) => ({ ...current, is_active: checked }))
               }
             />
           </label>
-        </div>
+        </MasterFormGrid>
 
-        <div className="action-row">
-          <button
-            type="button"
-            className="primary-button"
-            onClick={onSaveUser}
-            disabled={working === "save-user"}
-          >
-            {working === "save-user" ? "Saving..." : userForm.id ? "Save user" : "Create user"}
-          </button>
-          <button type="button" className="secondary-button" onClick={() => setUserForm(emptyUserForm)}>
+        <MasterFormActions>
+          <Button type="button" onClick={onSaveUser} disabled={working === "save-user"}>
+            {isEditing ? <UserPlus className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />}
+            {working === "save-user" ? "Saving..." : isEditing ? "Save user" : "Create user"}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setUserForm(emptyUserForm)}>
+            <RotateCcw className="size-4" aria-hidden />
             Reset
-          </button>
-          {userForm.id ? (
-            <button
+          </Button>
+          {isEditing ? (
+            <Button
               type="button"
-              className="ghost-button"
+              variant="ghost"
               onClick={onResendWelcome}
               disabled={working === "resend-welcome"}
             >
+              {working === "resend-welcome" ? (
+                <Send className="size-4" aria-hidden />
+              ) : (
+                <Mail className="size-4" aria-hidden />
+              )}
               {working === "resend-welcome" ? "Sending..." : "Resend welcome"}
-            </button>
+            </Button>
           ) : null}
-        </div>
-      </article>
-    </section>
+        </MasterFormActions>
+      </AdminPanel>
+    </div>
   );
 }

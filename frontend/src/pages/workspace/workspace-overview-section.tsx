@@ -1,11 +1,29 @@
 import { Fragment } from "react";
+import {
+  ArrowRight,
+  Boxes,
+  ClipboardList,
+  Package,
+  Printer,
+  Truck,
+  Warehouse,
+} from "lucide-react";
+import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+import {
+  AdminPanel,
+  AdminPillBadge,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
+import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import type {
   EmptyBinPublic,
   WarehouseDocumentPublic,
   WorkspaceDashboardSummary,
 } from "../../types/api";
-import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icons";
-import { formatDate, StatusBadge } from "./workspace-shared";
+import { formatDate } from "./workspace-shared";
 import type { OccupiedBinSummary } from "./workspace-types";
 
 interface WorkspaceOverviewSectionProps {
@@ -19,27 +37,13 @@ interface WorkspaceOverviewSectionProps {
   putawayTasksCount: number;
 }
 
-interface OverviewMetricCard {
-  key: string;
-  icon: WorkspaceIconName;
-  label: string;
-  value: number | string;
-  tone: "blue" | "green" | "amber" | "violet";
-}
-
 const FLOW_STEPS = [
-  { step: "1", label: "Goods Receipt", detail: "Receive items", tone: "blue" as const, icon: "goods-receipt" as const },
-  { step: "2", label: "Label Print", detail: "Print labels", tone: "blue" as const, icon: "label-print" as const },
-  { step: "3", label: "Putaway", detail: "Put items in bin", tone: "blue" as const, icon: "putaway" as const },
-  { step: "4", label: "Stock Available", detail: "Available in bin", tone: "blue" as const, icon: "cube" as const },
-  {
-    step: "5",
-    label: "Transfer / Issue / Return",
-    detail: "Move or issue stock",
-    tone: "blue" as const,
-    icon: "bin-transfer" as const,
-  },
-];
+  { step: "1", label: "Goods Receipt", detail: "Receive items", icon: Package },
+  { step: "2", label: "Label Print", detail: "Print labels", icon: Printer },
+  { step: "3", label: "Putaway", detail: "Put items in bin", icon: Warehouse },
+  { step: "4", label: "Stock Available", detail: "Available in bin", icon: Boxes },
+  { step: "5", label: "Transfer / Issue / Return", detail: "Move or issue stock", icon: Truck },
+] as const;
 
 function formatMetricValue(value: number | string): string {
   if (typeof value === "number") {
@@ -84,270 +88,189 @@ export function WorkspaceOverviewSection({
   const pendingPutawayTotal = dashboardSummary?.operations.putaway_tasks_open ?? putawayTasksCount;
   const recentGoodsReceiptRows = sortRecentGoodsReceipts(goodsReceipts);
 
-  const metricCards: OverviewMetricCard[] = [
-    {
-      key: "empty-bins",
-      icon: "empty-bin",
-      label: "Empty Bins",
-      value: canViewInventory ? emptyBinTotal : "-",
-      tone: "blue",
-    },
-    {
-      key: "bins-in-use",
-      icon: "bins-in-use",
-      label: "Bins In Use",
-      value: canViewInventory ? occupiedBinTotal : "-",
-      tone: "green",
-    },
-    {
-      key: "total-stock",
-      icon: "cube",
-      label: "Total Stock (SU)",
-      value: storageUnitStockTotal,
-      tone: "amber",
-    },
-    {
-      key: "pending-putaway",
-      icon: "physical-inventory",
-      label: "Pending Putaway",
-      value: pendingPutawayTotal,
-      tone: "violet",
-    },
-  ];
-
   return (
-    <div className="wms-overview">
+    <div className="flex flex-col gap-[var(--app-section-gap)]">
       {!dashboardSummary ? (
-        <div className="inline-note">
+        <p className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground">
           Live dashboard summary is still loading. Showing the workspace counters already available in this session.
-        </div>
+        </p>
       ) : null}
 
       {!canViewInventory ? (
-        <div className="inline-note">
-          Inventory visibility is hidden for this role. Stock and bin cards show only the values allowed by current permissions.
-        </div>
+        <p className="rounded-lg border border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+          Inventory visibility is hidden for this role. Stock and bin cards show only the values allowed by current
+          permissions.
+        </p>
       ) : null}
 
-      <section className="desktop-panel wms-journey-panel" aria-label="Warehouse process flow">
-        <div className="wms-flow-track">
+      <AdminPanel
+        title="Warehouse process flow"
+        description="Standard receiving path from goods receipt through stock availability."
+        contentClassName="p-4"
+      >
+        <div className="flex flex-wrap items-stretch gap-3">
           {FLOW_STEPS.map((step, index) => (
             <Fragment key={step.step}>
-              <article
-                className={
-                  index === 0
-                    ? `wms-flow-step wms-flow-step--${step.tone} is-active`
-                    : `wms-flow-step wms-flow-step--${step.tone}`
-                }
-              >
-                <span className="wms-flow-step__count">{step.step}</span>
-                <span className="wms-flow-step__icon">
-                  <WorkspaceIcon name={step.icon} />
+              <article className="flex min-w-[9.5rem] flex-1 items-start gap-3 rounded-lg border border-border/70 bg-muted/15 p-3">
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                  {step.step}
                 </span>
-                <div className="wms-flow-step__copy">
-                  <strong>{step.label}</strong>
-                  <small>{step.detail}</small>
+                <div className="min-w-0">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <step.icon className="size-4 text-primary" aria-hidden />
+                    <strong className="text-sm font-semibold text-foreground">{step.label}</strong>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{step.detail}</p>
                 </div>
               </article>
               {index < FLOW_STEPS.length - 1 ? (
-                <span className="wms-flow-step__divider" aria-hidden="true">
-                  <WorkspaceIcon name="arrow-right" />
-                </span>
+                <div className="hidden items-center text-muted-foreground/50 xl:flex" aria-hidden>
+                  <ArrowRight className="size-4" />
+                </div>
               ) : null}
             </Fragment>
           ))}
         </div>
-      </section>
+      </AdminPanel>
 
-      <section className="wms-dashboard-kpis" aria-label="Warehouse KPI cards">
-        {metricCards.map((card) => (
-          <article key={card.key} className={`wms-dashboard-kpi wms-dashboard-kpi--${card.tone}`}>
-            <span className="wms-dashboard-kpi__icon">
-              <WorkspaceIcon name={card.icon} />
-            </span>
-            <div className="wms-dashboard-kpi__copy">
-              <strong>{formatMetricValue(card.value)}</strong>
-              <span>{card.label}</span>
-              <small className="wms-inline-link">
-                View details
-                <WorkspaceIcon name="arrow-right" />
-              </small>
-            </div>
-          </article>
-        ))}
-      </section>
+      <KpiGrid>
+        <KpiCard
+          label="Empty bins"
+          value={canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
+          icon={Warehouse}
+          accent
+        />
+        <KpiCard
+          label="Bins in use"
+          value={canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
+          icon={Boxes}
+        />
+        <KpiCard label="Total stock (SU)" value={formatMetricValue(storageUnitStockTotal)} icon={Package} />
+        <KpiCard label="Pending putaway" value={formatMetricValue(pendingPutawayTotal)} icon={ClipboardList} />
+      </KpiGrid>
 
-      <section className="wms-overview-layout">
-        <div className="wms-overview-layout__main">
-          <article className="desktop-panel wms-table-panel">
-            <div className="panel-head wms-panel-head">
-              <div className="wms-panel-heading">
-                <span className="wms-panel-heading__icon">
-                  <WorkspaceIcon name="empty-bin" />
-                </span>
-                <div>
-                  <h3>Empty Bin Preview</h3>
-                </div>
-              </div>
-              <span className="table-caption">{canViewInventory ? `${emptyBinTotal} available` : "Hidden"}</span>
-            </div>
-
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4">
+          <AdminPanel
+            title="Empty bin preview"
+            headerActions={
+              <span className="text-xs font-medium text-muted-foreground">
+                {canViewInventory ? `${emptyBinTotal} available` : "Hidden"}
+              </span>
+            }
+          >
             {canViewInventory ? (
-              <div className="data-table compact-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Bin</th>
-                      <th>Storage Type</th>
-                      <th>Warehouse</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {emptyBins.length > 0 ? (
-                      emptyBins.slice(0, 5).map((bin) => (
-                        <tr key={bin.bin_id}>
-                          <td>
-                            <strong>{bin.bin_code}</strong>
-                            <div>{bin.bin_name}</div>
-                          </td>
-                          <td>{bin.storage_type_code}</td>
-                          <td>{bin.warehouse_code}</td>
-                          <td>
-                            <span className="wms-inline-pill wms-inline-pill--success">Empty</span>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={4}>No empty bins are currently visible.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="muted-copy">Inventory visibility is hidden for this role.</p>
-            )}
-            <div className="wms-table-panel__footer">
-              <span className="wms-inline-link">
-                View all empty bins
-                <WorkspaceIcon name="arrow-right" />
-              </span>
-            </div>
-          </article>
-
-          <article className="desktop-panel wms-table-panel">
-            <div className="panel-head wms-panel-head">
-              <div className="wms-panel-heading">
-                <span className="wms-panel-heading__icon">
-                  <WorkspaceIcon name="issue-document" />
-                </span>
-                <div>
-                  <h3>Recent Goods Receipts</h3>
-                </div>
-              </div>
-              <span className="wms-inline-link">
-                View all
-                <WorkspaceIcon name="arrow-right" />
-              </span>
-            </div>
-
-            <div className="data-table compact-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>GR No.</th>
-                    <th>Supplier</th>
-                    <th>Receipt Date</th>
-                    <th>Items (SU)</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentGoodsReceiptRows.length > 0 ? (
-                    recentGoodsReceiptRows.map((document) => (
-                      <tr key={document.id}>
-                        <td>
-                          <strong className="wms-linkish">{document.document_no}</strong>
-                        </td>
-                        <td>{document.supplier_name ?? document.supplier_code ?? "-"}</td>
-                        <td>{formatDate(document.posting_date)}</td>
-                        <td>{formatMetricValue(document.total_quantity || String(document.item_count))}</td>
-                        <td>
-                          <StatusBadge status={document.status} />
-                        </td>
-                      </tr>
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Bin</AdminTableHeadCell>
+                    <AdminTableHeadCell>Storage type</AdminTableHeadCell>
+                    <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                    <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
+                  {emptyBins.length > 0 ? (
+                    emptyBins.slice(0, 5).map((bin) => (
+                      <TableRow key={bin.bin_id}>
+                        <AdminTableCell>
+                          <div className="font-medium">{bin.bin_code}</div>
+                          <div className="text-xs text-muted-foreground">{bin.bin_name}</div>
+                        </AdminTableCell>
+                        <AdminTableCell>{bin.storage_type_code}</AdminTableCell>
+                        <AdminTableCell>{bin.warehouse_code}</AdminTableCell>
+                        <AdminTableCell>
+                          <AdminPillBadge tone="success">Empty</AdminPillBadge>
+                        </AdminTableCell>
+                      </TableRow>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan={5}>No goods receipt documents are loaded yet.</td>
-                    </tr>
+                    <AdminTableEmptyRow colSpan={4}>No empty bins are currently visible.</AdminTableEmptyRow>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        </div>
-
-        <div className="wms-overview-layout__side">
-          <article className="desktop-panel wms-table-panel wms-table-panel--tall">
-            <div className="panel-head wms-panel-head">
-              <div className="wms-panel-heading">
-                <span className="wms-panel-heading__icon">
-                  <WorkspaceIcon name="bins-in-use" />
-                </span>
-                <div>
-                  <h3>Bins Currently in Use</h3>
-                </div>
-              </div>
-              <span className="table-caption">{canViewInventory ? `${occupiedBinTotal} stocked` : "Hidden"}</span>
-            </div>
-
-            {canViewInventory ? (
-              <div className="data-table compact-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Bin</th>
-                      <th>Warehouse</th>
-                      <th>Materials (SU)</th>
-                      <th>Positions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {occupiedBinSummaries.length > 0 ? (
-                      occupiedBinSummaries.slice(0, 6).map((bin) => (
-                        <tr key={bin.key}>
-                          <td>
-                            <strong>{bin.binCode}</strong>
-                            <div>{bin.storageTypeCode}</div>
-                          </td>
-                          <td>{bin.warehouseCode}</td>
-                          <td>{bin.materialCount}</td>
-                          <td>{bin.stockPositions}</td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={4}>No occupied bins are currently visible.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                </TableBody>
+              </Table>
             ) : (
-              <p className="muted-copy">Inventory visibility is hidden for this role.</p>
+              <p className="px-5 py-4 text-sm text-muted-foreground">Inventory visibility is hidden for this role.</p>
             )}
-            <div className="wms-table-panel__footer">
-              <span className="wms-inline-link">
-                View all bins in use
-                <WorkspaceIcon name="arrow-right" />
-              </span>
-            </div>
-          </article>
+          </AdminPanel>
+
+          <AdminPanel title="Recent goods receipts">
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell>GR no.</AdminTableHeadCell>
+                  <AdminTableHeadCell>Supplier</AdminTableHeadCell>
+                  <AdminTableHeadCell>Receipt date</AdminTableHeadCell>
+                  <AdminTableHeadCell>Items (SU)</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {recentGoodsReceiptRows.length > 0 ? (
+                  recentGoodsReceiptRows.map((document) => (
+                    <TableRow key={document.id}>
+                      <AdminTableCell className="font-medium">{document.document_no}</AdminTableCell>
+                      <AdminTableCell>{document.supplier_name ?? document.supplier_code ?? "-"}</AdminTableCell>
+                      <AdminTableCell>{formatDate(document.posting_date)}</AdminTableCell>
+                      <AdminTableCell>
+                        {formatMetricValue(document.total_quantity || String(document.item_count))}
+                      </AdminTableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={4}>No goods receipt documents are loaded yet.</AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          </AdminPanel>
         </div>
-      </section>
+
+        <AdminPanel
+          title="Bins currently in use"
+          headerActions={
+            <span className="text-xs font-medium text-muted-foreground">
+              {canViewInventory ? `${occupiedBinTotal} stocked` : "Hidden"}
+            </span>
+          }
+        >
+          {canViewInventory ? (
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell>Bin</AdminTableHeadCell>
+                  <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                  <AdminTableHeadCell>Materials (SU)</AdminTableHeadCell>
+                  <AdminTableHeadCell>Positions</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {occupiedBinSummaries.length > 0 ? (
+                  occupiedBinSummaries.slice(0, 6).map((bin) => (
+                    <TableRow key={bin.key}>
+                      <AdminTableCell>
+                        <div className="font-medium">{bin.binCode}</div>
+                        <div className="text-xs text-muted-foreground">{bin.storageTypeCode}</div>
+                      </AdminTableCell>
+                      <AdminTableCell>{bin.warehouseCode}</AdminTableCell>
+                      <AdminTableCell>{bin.materialCount}</AdminTableCell>
+                      <AdminTableCell>{bin.stockPositions}</AdminTableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={4}>No occupied bins are currently visible.</AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="px-5 py-4 text-sm text-muted-foreground">Inventory visibility is hidden for this role.</p>
+          )}
+        </AdminPanel>
+      </div>
+
+      {pendingPrintItemsCount > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {pendingPrintItemsCount.toLocaleString()} label print item(s) are waiting in the inbound queue.
+        </p>
+      ) : null}
     </div>
   );
 }

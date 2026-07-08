@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -27,6 +27,7 @@ from modules.warehouse.model import (
 )
 from modules.warehouse.schema import (
     MaterialCreateRequest,
+    MaterialUpdateRequest,
     PhysicalInventoryDocumentCreateRequest,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
@@ -172,6 +173,97 @@ def _movement_type(
     return row
 
 
+def test_list_material_goods_receipt_history_returns_lines_for_material(db: Session) -> None:
+    plant, warehouse, _storage_location, _storage_type, source_bin, _destination_bin = _warehouse_tree(db)
+    material = _material(db, code="MAT-GR-HIST-01")
+    other_material = _material(db, code="MAT-GR-HIST-02")
+    movement_type = _movement_type(
+        db,
+        code="WMSD-101",
+        name="Goods Receipt",
+        direction="IN",
+        reference_type="GOODS_RECEIPT",
+    )
+    supplier = _supplier(db)
+
+    goods_receipt = WarehouseDocument(
+        document_no="GR-HIST-001",
+        document_type="GOODS_RECEIPT",
+        status="OPEN",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        posting_date=date.today(),
+        document_date=date.today(),
+        supplier_id=supplier.id,
+        external_reference_no="PO-1001",
+    )
+    other_receipt = WarehouseDocument(
+        document_no="GR-HIST-002",
+        document_type="GOODS_RECEIPT",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        posting_date=date.today(),
+        document_date=date.today(),
+        supplier_id=supplier.id,
+    )
+    db.add_all([goods_receipt, other_receipt])
+    db.commit()
+    db.refresh(goods_receipt)
+    db.refresh(other_receipt)
+
+    target_line = WarehouseDocumentItem(
+        document_id=goods_receipt.id,
+        line_no=10,
+        material_id=material.id,
+        from_bin_id=source_bin.id,
+        movement_type_id=movement_type.id,
+        quantity=Decimal("12.000"),
+        open_quantity=Decimal("12.000"),
+        processed_quantity=Decimal("0.000"),
+        uom="EA",
+        status="OPEN",
+        item_text="Target material line",
+    )
+    second_line = WarehouseDocumentItem(
+        document_id=other_receipt.id,
+        line_no=20,
+        material_id=material.id,
+        from_bin_id=source_bin.id,
+        movement_type_id=movement_type.id,
+        quantity=Decimal("5.000"),
+        open_quantity=Decimal("0.000"),
+        processed_quantity=Decimal("5.000"),
+        uom="EA",
+        status="COMPLETED",
+    )
+    other_line = WarehouseDocumentItem(
+        document_id=other_receipt.id,
+        line_no=10,
+        material_id=other_material.id,
+        from_bin_id=source_bin.id,
+        movement_type_id=movement_type.id,
+        quantity=Decimal("3.000"),
+        open_quantity=Decimal("3.000"),
+        processed_quantity=Decimal("0.000"),
+        uom="EA",
+        status="OPEN",
+    )
+    db.add_all([target_line, second_line, other_line])
+    db.commit()
+
+    svc = WarehouseOpsService(db)
+    history = svc.list_material_goods_receipt_history("mat-gr-hist-01")
+
+    assert len(history) == 2
+    assert {line.document_no for line in history} == {"GR-HIST-001", "GR-HIST-002"}
+    assert history[0].document_no == "GR-HIST-002"
+    assert history[0].line_no == 20
+    assert history[1].document_no == "GR-HIST-001"
+    assert history[1].external_reference_no == "PO-1001"
+    assert history[1].item_text == "Target material line"
+
+
 def test_create_material_creates_standalone_material(db: Session) -> None:
     svc = WarehouseOpsService(db)
 
@@ -211,6 +303,35 @@ def test_create_material_rejects_duplicate_code(db: Session) -> None:
                 base_uom="ea",
             )
         )
+
+
+def test_update_material_updates_existing_material(db: Session) -> None:
+    _material(db, code="MAT-EDIT-01")
+    svc = WarehouseOpsService(db)
+
+    updated = svc.update_material(
+        "mat-edit-01",
+        MaterialUpdateRequest(
+            material_name="Updated Material Name",
+            material_description="Updated description",
+            base_uom="unit",
+            material_group="fg",
+            is_batch_managed=False,
+            is_serial_managed=True,
+        ),
+    )
+
+    assert updated.material_code == "MAT-EDIT-01"
+    assert updated.material_name == "Updated Material Name"
+    assert updated.material_description == "Updated description"
+    assert updated.base_uom == "UNIT"
+    assert updated.material_group == "FG"
+    assert updated.is_batch_managed is False
+    assert updated.is_serial_managed is True
+
+    stored = db.scalar(select(Material).where(Material.material_code == "MAT-EDIT-01"))
+    assert stored is not None
+    assert stored.material_name == "Updated Material Name"
 
 
 def test_create_materials_creates_multiple_materials(db: Session) -> None:

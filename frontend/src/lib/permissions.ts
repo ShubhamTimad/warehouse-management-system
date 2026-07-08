@@ -6,20 +6,8 @@ export function hasAnyPermission(permissions: string[], required: string[]): boo
   return required.some((permission) => permissions.includes(permission));
 }
 
-export function canAccessAdmin(permissions: string[], isSuperuser: boolean): boolean {
-  if (isSuperuser) {
-    return true;
-  }
-
-  return hasAnyPermission(permissions, [
-    "users.view",
-    "roles.view",
-    "permissions.view",
-    "settings.view",
-    "settings.update",
-    "auth_policy.view",
-    "auth_policy.update",
-  ]);
+export function canAccessAdmin(_permissions: string[], isSuperuser: boolean): boolean {
+  return isSuperuser;
 }
 
 export function canAccessWarehouse(permissions: string[], isSuperuser: boolean): boolean {
@@ -31,7 +19,7 @@ export function canAccessWarehouse(permissions: string[], isSuperuser: boolean):
 }
 
 export interface WorkspaceModule {
-  key: "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical";
+  key: "overview" | "inbound" | "stock" | "transfer" | "orders" | "reservations" | "issue" | "return" | "physical";
   title: string;
   description: string;
   status: "active" | "read-only";
@@ -60,6 +48,20 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
       "Review bin-to-bin and plant-to-plant transfer documents; storage-location transfer remains planned.",
     status: "read-only",
     permissions: ["warehouse_ops.tasks.view"],
+  },
+  {
+    key: "orders",
+    title: "Warehouse Orders",
+    description: "Create and manage warehouse orders before issuing stock.",
+    status: "active",
+    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
+  },
+  {
+    key: "reservations",
+    title: "Warehouse Reservations",
+    description: "Create and manage warehouse reservations before issuing stock.",
+    status: "active",
+    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
   },
   {
     key: "issue",
