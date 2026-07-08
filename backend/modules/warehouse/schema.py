@@ -45,6 +45,39 @@ class MaterialGoodsReceiptHistoryPublic(BaseModel):
     item_text: str | None = None
 
 
+class MaterialMovementLinePublic(BaseModel):
+    id: uuid.UUID
+    transaction_no: str
+    transaction_type: str
+    reference_document_type: str | None = None
+    reference_document_no: str | None = None
+    reference_item_no: str | None = None
+    master_type: str | None = None
+    master_number: str | None = None
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    from_storage_location_code: str | None = None
+    to_storage_location_code: str | None = None
+    quantity: Decimal
+    uom: str
+    batch_code: str | None = None
+    su_no: str | None = None
+    movement_code: str | None = None
+    status: str
+    posted_at: datetime
+    performed_by_username: str | None = None
+    remarks: str | None = None
+
+
+class MaterialMovementHistoryPublic(BaseModel):
+    bin_transfers: list[MaterialMovementLinePublic] = Field(default_factory=list)
+    storage_location_transfers: list[MaterialMovementLinePublic] = Field(default_factory=list)
+    issue_orders: list[MaterialMovementLinePublic] = Field(default_factory=list)
+    issue_reservations: list[MaterialMovementLinePublic] = Field(default_factory=list)
+    return_orders: list[MaterialMovementLinePublic] = Field(default_factory=list)
+    return_reservations: list[MaterialMovementLinePublic] = Field(default_factory=list)
+
+
 class MaterialCreateRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str = Field(min_length=1, max_length=255)

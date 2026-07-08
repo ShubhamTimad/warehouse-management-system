@@ -54,6 +54,7 @@ from modules.warehouse.schema import (
     InventoryQuantPublic,
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
+    MaterialMovementHistoryPublic,
     MaterialPublic,
     MaterialUpdateRequest,
     MatchedEntityPublic,
@@ -361,6 +362,16 @@ class WarehouseOpsService:
             self._serialize_material_goods_receipt_history(item)
             for item in items
         ]
+
+    def list_material_movement_history(
+        self,
+        material_code: str,
+        *,
+        limit: int = 200,
+    ) -> MaterialMovementHistoryPublic:
+        from modules.warehouse.services.material_history import list_material_movement_history
+
+        return list_material_movement_history(self, material_code, limit=limit)
 
     def list_materials(
         self,

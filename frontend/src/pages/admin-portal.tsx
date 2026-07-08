@@ -16,6 +16,7 @@ import {
   loadAdminPortalData,
   loadAllInventoryQuants,
   loadMaterialGoodsReceiptHistory,
+  loadMaterialMovementHistory,
   loadMaterialInventoryQuants,
   loadMaterials,
   loadPermissionCatalog,
@@ -73,6 +74,7 @@ import type {
   FinancialYearSettingsPublic,
   InventoryQuantPublic,
   MaterialGoodsReceiptHistoryPublic,
+  MaterialMovementHistoryPublic,
   MaterialPublic,
   OrgUnitPublic,
   PasswordPolicyPublic,
@@ -133,8 +135,11 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
     MaterialGoodsReceiptHistoryPublic[]
   >([]);
+  const [selectedMaterialMovementHistory, setSelectedMaterialMovementHistory] =
+    useState<MaterialMovementHistoryPublic | null>(null);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
   const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
+  const [materialMovementHistoryLoading, setMaterialMovementHistoryLoading] = useState(false);
 
   const [plantForm, setPlantForm] = useState<PlantFormState>(EMPTY_PLANT_FORM);
   const [warehouseForm, setWarehouseForm] = useState<WarehouseFormState>(EMPTY_WAREHOUSE_FORM);
@@ -668,16 +673,20 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
     setMaterialGoodsReceiptsLoading(true);
+    setMaterialMovementHistoryLoading(true);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
 
     try {
-      const [quants, goodsReceipts] = await Promise.all([
+      const [quants, goodsReceipts, movementHistory] = await Promise.all([
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
+        loadMaterialMovementHistory(material.material_code),
       ]);
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(goodsReceipts);
+      setSelectedMaterialMovementHistory(movementHistory);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -686,6 +695,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     } finally {
       setMaterialDetailLoading(false);
       setMaterialGoodsReceiptsLoading(false);
+      setMaterialMovementHistoryLoading(false);
     }
   }
 
@@ -693,6 +703,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
   }
 
   function handleExportMaterials() {
@@ -1033,8 +1044,10 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
               selectedMaterial={selectedMaterial}
               selectedMaterialQuants={selectedMaterialQuants}
               selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+              selectedMaterialMovementHistory={selectedMaterialMovementHistory}
               detailLoading={materialDetailLoading}
               goodsReceiptsLoading={materialGoodsReceiptsLoading}
+              movementHistoryLoading={materialMovementHistoryLoading}
               setMaterialForm={setMaterialForm}
               onOpenMaterial={(material) => void handleOpenMaterial(material)}
               onCloseMaterial={handleCloseMaterial}

@@ -10,6 +10,7 @@ from modules.warehouse.routers.common import get_warehouse_ops_service, translat
 from modules.warehouse.schema import (
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
+    MaterialMovementHistoryPublic,
     MaterialPublic,
     MaterialUpdateRequest,
 )
@@ -64,6 +65,22 @@ def list_material_goods_receipt_history(
 ) -> list[MaterialGoodsReceiptHistoryPublic]:
     try:
         return svc.list_material_goods_receipt_history(material_code, limit=limit)
+    except NotFoundError as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get(
+    "/materials/{material_code}/movement-history",
+    response_model=MaterialMovementHistoryPublic,
+)
+def list_material_movement_history(
+    material_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.view"))],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> MaterialMovementHistoryPublic:
+    try:
+        return svc.list_material_movement_history(material_code, limit=limit)
     except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 

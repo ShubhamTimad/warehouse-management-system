@@ -315,6 +315,283 @@ def test_list_material_goods_receipt_history_returns_lines_for_material(db: Sess
     assert history[1].item_text == "Target material line"
 
 
+def test_list_material_movement_history_categorizes_posted_transactions(db: Session) -> None:
+    plant, warehouse, source_location, source_type, source_bin, destination_bin = _warehouse_tree(db)
+    destination_location, destination_type, destination_bin_sl, _ = _storage_branch(
+        db,
+        warehouse=warehouse,
+        storage_location_code="SL-MH-02",
+        storage_type_code="ST-MH-02",
+        primary_bin_code="BIN-MH-03",
+        secondary_bin_code="BIN-MH-04",
+    )
+    user = _user(db, username="movement-history-operator")
+    material = _material(db, code="MAT-MH-01")
+    other_material = _material(db, code="MAT-MH-02")
+    transfer_movement = _movement_type(
+        db,
+        code="WMSD-311",
+        name="Bin Transfer",
+        direction="TRANSFER",
+        reference_type="TRANSFER",
+    )
+    issue_movement = _movement_type(
+        db,
+        code="WMSD-201",
+        name="Issue to Order",
+        direction="OUT",
+        reference_type="ISSUE",
+    )
+    return_movement = _movement_type(
+        db,
+        code="WMSD-122",
+        name="Return Movement",
+        direction="OUT",
+        reference_type="RETURN",
+    )
+
+    issue_order_doc = WarehouseDocument(
+        document_no="ISS-MH-0001",
+        document_type="ISSUE_ORDER",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="WO-MH-0001",
+    )
+    issue_reservation_doc = WarehouseDocument(
+        document_no="ISR-MH-0001",
+        document_type="ISSUE_RESERVATION",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="RSV-MH-0001",
+    )
+    return_order_doc = WarehouseDocument(
+        document_no="RET-MH-0001",
+        document_type="RETURN_ORDER",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="WO-RET-MH-0001",
+    )
+    return_reservation_doc = WarehouseDocument(
+        document_no="RSR-MH-0001",
+        document_type="RETURN_RESERVATION",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="RSV-RET-MH-0001",
+    )
+    storage_location_doc = WarehouseDocument(
+        document_no="SLT-MH-0001",
+        document_type="STORAGE_LOCATION_TRANSFER",
+        status="COMPLETED",
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+    )
+    db.add_all(
+        [
+            issue_order_doc,
+            issue_reservation_doc,
+            return_order_doc,
+            return_reservation_doc,
+            storage_location_doc,
+        ]
+    )
+    db.commit()
+
+    posted_at = datetime(2026, 1, 15, 10, 30, tzinfo=UTC)
+    transactions = [
+        InventoryTransaction(
+            transaction_no="TXN-MH-BTR-01",
+            movement_type_id=transfer_movement.id,
+            transaction_type="BIN_TRANSFER_CONFIRM",
+            reference_document_type="BIN_TRANSFER",
+            reference_document_no="BTR-MH-0001",
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=source_bin.id,
+            to_bin_id=destination_bin.id,
+            material_id=material.id,
+            quantity=Decimal("4"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-SLT-01",
+            movement_type_id=transfer_movement.id,
+            transaction_type="STORAGE_LOC_TRANSFER_CONFIRM",
+            reference_document_type="STORAGE_LOCATION_TRANSFER",
+            reference_document_no=storage_location_doc.document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=source_bin.id,
+            to_bin_id=destination_bin_sl.id,
+            material_id=material.id,
+            quantity=Decimal("3"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-ISS-01",
+            movement_type_id=issue_movement.id,
+            transaction_type="PICK_CONFIRM",
+            reference_document_type="ISSUE_ORDER",
+            reference_document_no=issue_order_doc.document_no,
+            reference_item_no="10",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=source_bin.id,
+            material_id=material.id,
+            quantity=Decimal("2"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-ISR-01",
+            movement_type_id=issue_movement.id,
+            transaction_type="PICK_CONFIRM",
+            reference_document_type="ISSUE_RESERVATION",
+            reference_document_no=issue_reservation_doc.document_no,
+            reference_item_no="10",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=source_bin.id,
+            material_id=material.id,
+            quantity=Decimal("1"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-RET-01",
+            movement_type_id=return_movement.id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_ORDER",
+            reference_document_no=return_order_doc.document_no,
+            reference_item_no="10",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            to_bin_id=destination_bin.id,
+            material_id=material.id,
+            quantity=Decimal("5"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-RSR-01",
+            movement_type_id=return_movement.id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_RESERVATION",
+            reference_document_no=return_reservation_doc.document_no,
+            reference_item_no="10",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            to_bin_id=destination_bin.id,
+            material_id=material.id,
+            quantity=Decimal("6"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-OTHER-01",
+            movement_type_id=transfer_movement.id,
+            transaction_type="BIN_TRANSFER_CONFIRM",
+            reference_document_type="BIN_TRANSFER",
+            reference_document_no="BTR-MH-0002",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=source_bin.id,
+            to_bin_id=destination_bin.id,
+            material_id=other_material.id,
+            quantity=Decimal("9"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+        InventoryTransaction(
+            transaction_no="TXN-MH-OPEN-01",
+            movement_type_id=transfer_movement.id,
+            transaction_type="OPENING_STOCK",
+            reference_document_type="SEED",
+            reference_document_no="OPEN-MH-0001",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            to_bin_id=source_bin.id,
+            material_id=material.id,
+            quantity=Decimal("20"),
+            uom="EA",
+            posting_date=posted_at,
+            performed_by=user.id,
+            status="POSTED",
+        ),
+    ]
+    db.add_all(transactions)
+    db.commit()
+
+    svc = WarehouseOpsService(db)
+    history = svc.list_material_movement_history("mat-mh-01")
+
+    assert len(history.bin_transfers) == 1
+    assert history.bin_transfers[0].transaction_no == "TXN-MH-BTR-01"
+    assert history.bin_transfers[0].from_bin_code == source_bin.bin_code
+    assert history.bin_transfers[0].to_bin_code == destination_bin.bin_code
+
+    assert len(history.storage_location_transfers) == 1
+    assert history.storage_location_transfers[0].from_storage_location_code == source_location.storage_location_code
+    assert history.storage_location_transfers[0].to_storage_location_code == destination_location.storage_location_code
+
+    assert len(history.issue_orders) == 1
+    assert history.issue_orders[0].master_type == "WAREHOUSE_ORDER"
+    assert history.issue_orders[0].master_number == "WO-MH-0001"
+    assert history.issue_orders[0].performed_by_username == user.username
+
+    assert len(history.issue_reservations) == 1
+    assert history.issue_reservations[0].master_type == "WAREHOUSE_RESERVATION"
+    assert history.issue_reservations[0].master_number == "RSV-MH-0001"
+
+    assert len(history.return_orders) == 1
+    assert history.return_orders[0].master_number == "WO-RET-MH-0001"
+
+    assert len(history.return_reservations) == 1
+    assert history.return_reservations[0].master_number == "RSV-RET-MH-0001"
+
+
+def test_ensure_default_movement_types_creates_missing_codes(db: Session) -> None:
+    from modules.warehouse.reference_data import ensure_default_movement_types
+
+    created = ensure_default_movement_types(db)
+    assert created == 6
+
+    created_again = ensure_default_movement_types(db)
+    assert created_again == 0
+
+    codes = set(
+        db.scalars(
+            select(MovementType.movement_code).where(
+                MovementType.movement_code.in_(
+                    ["WMSD-101", "WMSD-201", "WMSD-122", "WMSD-311", "WMSD-351", "WMSD-561"]
+                )
+            )
+        ).all()
+    )
+    assert codes == {"WMSD-101", "WMSD-201", "WMSD-122", "WMSD-311", "WMSD-351", "WMSD-561"}
+
+
 def test_create_material_creates_standalone_material(db: Session) -> None:
     svc = WarehouseOpsService(db)
 

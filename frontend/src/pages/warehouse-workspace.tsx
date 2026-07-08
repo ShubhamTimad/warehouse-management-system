@@ -35,6 +35,7 @@ import {
   createMaterial,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
+  loadMaterialMovementHistory,
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
@@ -70,6 +71,7 @@ import type {
   ImportResult,
   InventoryQuantPublic,
   MaterialGoodsReceiptHistoryPublic,
+  MaterialMovementHistoryPublic,
   MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
@@ -813,8 +815,11 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
     MaterialGoodsReceiptHistoryPublic[]
   >([]);
+  const [selectedMaterialMovementHistory, setSelectedMaterialMovementHistory] =
+    useState<MaterialMovementHistoryPublic | null>(null);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
   const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
+  const [materialMovementHistoryLoading, setMaterialMovementHistoryLoading] = useState(false);
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
   const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
   const [stockSectionView, setStockSectionView] = useState<StockSectionView>("list");
@@ -2113,16 +2118,20 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
     setMaterialGoodsReceiptsLoading(true);
+    setMaterialMovementHistoryLoading(true);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
 
     try {
-      const [quants, goodsReceipts] = await Promise.all([
+      const [quants, goodsReceipts, movementHistory] = await Promise.all([
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
+        loadMaterialMovementHistory(material.material_code),
       ]);
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(goodsReceipts);
+      setSelectedMaterialMovementHistory(movementHistory);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -2131,6 +2140,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     } finally {
       setMaterialDetailLoading(false);
       setMaterialGoodsReceiptsLoading(false);
+      setMaterialMovementHistoryLoading(false);
     }
   }
 
@@ -2144,6 +2154,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
   }
 
   function handleExportMaterials() {
@@ -4848,7 +4859,7 @@ function CameraQrModal({
             label: "Supplier Return",
             hint: "Vendor return documents",
             pageKey: "supplier-return",
-            visible: canViewTasks,
+            visible: false,
             badge: supplierReturns.length,
           },
         ],
@@ -4898,7 +4909,7 @@ function CameraQrModal({
             label: "Count and Verify",
             hint: canVerifyPhysical ? "Count and verify items" : "Counting view",
             pageKey: "physical-counts",
-            visible: canViewPhysical,
+            visible: false,
             badge: physicalItems.length,
           },
         ],
@@ -5555,7 +5566,7 @@ function CameraQrModal({
               setBinTransferFeedback(null);
             }}
             onSelectBinTransferSourceBin={handleSelectBinTransferSourceBin}
-            onLoadBinTransferSourceBin={() => void loadBinTransferSourceQuants()}
+            onCommitBinTransferSourceBin={() => void loadBinTransferSourceQuants()}
             onOpenBinTransferSourceBinScanner={() => setCameraScanTarget("bin-transfer-source-bin")}
             onBinTransferQuantityChange={(value) => {
               setBinTransferQuantity(value);
@@ -5878,8 +5889,10 @@ function CameraQrModal({
             selectedMaterial={selectedMaterial}
             selectedMaterialQuants={selectedMaterialQuants}
             selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+            selectedMaterialMovementHistory={selectedMaterialMovementHistory}
             detailLoading={materialDetailLoading}
             goodsReceiptsLoading={materialGoodsReceiptsLoading}
+            movementHistoryLoading={materialMovementHistoryLoading}
             canCreate={canCreateMaterials}
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}

@@ -651,6 +651,39 @@ export interface MaterialGoodsReceiptHistoryPublic {
   item_text: string | null;
 }
 
+export interface MaterialMovementLinePublic {
+  id: string;
+  transaction_no: string;
+  transaction_type: string;
+  reference_document_type: string | null;
+  reference_document_no: string | null;
+  reference_item_no: string | null;
+  master_type: string | null;
+  master_number: string | null;
+  from_bin_code: string | null;
+  to_bin_code: string | null;
+  from_storage_location_code: string | null;
+  to_storage_location_code: string | null;
+  quantity: string;
+  uom: string;
+  batch_code: string | null;
+  su_no: string | null;
+  movement_code: string | null;
+  status: string;
+  posted_at: string;
+  performed_by_username: string | null;
+  remarks: string | null;
+}
+
+export interface MaterialMovementHistoryPublic {
+  bin_transfers: MaterialMovementLinePublic[];
+  storage_location_transfers: MaterialMovementLinePublic[];
+  issue_orders: MaterialMovementLinePublic[];
+  issue_reservations: MaterialMovementLinePublic[];
+  return_orders: MaterialMovementLinePublic[];
+  return_reservations: MaterialMovementLinePublic[];
+}
+
 export interface MaterialUpdateRequest {
   material_name: string;
   material_description?: string | null;

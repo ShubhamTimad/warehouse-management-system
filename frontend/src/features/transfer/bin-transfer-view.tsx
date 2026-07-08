@@ -28,7 +28,7 @@ interface BinTransferInboundViewProps {
   working: string | null;
   onSourceBinCodeChange: (value: string) => void;
   onSelectSourceBin: (binCode: string) => void;
-  onLoadSourceBin: () => void;
+  onCommitSourceBin: () => void;
   onOpenSourceBinScanner: () => void;
   onSelectQuant: (quant: InventoryQuantPublic) => void;
   onTransferQuantityChange: (value: string) => void;
@@ -58,7 +58,7 @@ export function BinTransferInboundView({
   working,
   onSourceBinCodeChange,
   onSelectSourceBin,
-  onLoadSourceBin,
+  onCommitSourceBin,
   onOpenSourceBinScanner,
   onSelectQuant,
   onTransferQuantityChange,
@@ -177,6 +177,15 @@ export function BinTransferInboundView({
                 <Input
                   value={sourceBinCode}
                   onChange={(event) => onSourceBinCodeChange(event.target.value)}
+                  onBlur={() => {
+                    if (sourceBinCode.trim()) onCommitSourceBin();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && sourceBinCode.trim()) {
+                      event.preventDefault();
+                      onCommitSourceBin();
+                    }
+                  }}
                   placeholder="Or type bin code"
                   disabled={!canViewInventory}
                   className="font-mono"
@@ -191,16 +200,6 @@ export function BinTransferInboundView({
                   Scan
                 </Button>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="w-full"
-                onClick={onLoadSourceBin}
-                disabled={!canViewInventory || !sourceBinCode.trim() || sourceQuantsLoading}
-              >
-                {sourceQuantsLoading ? "Loading stock..." : "Load materials in bin"}
-              </Button>
             </section>
 
             <section

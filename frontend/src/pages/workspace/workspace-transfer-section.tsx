@@ -64,7 +64,7 @@ interface WorkspaceTransferSectionProps {
   embedded?: boolean;
   onBinTransferSourceBinCodeChange: (value: string) => void;
   onSelectBinTransferSourceBin: (binCode: string) => void;
-  onLoadBinTransferSourceBin: () => void;
+  onCommitBinTransferSourceBin: () => void;
   onOpenBinTransferSourceBinScanner: () => void;
   onSelectBinTransferSource: (quant: InventoryQuantPublic) => void;
   onBinTransferQuantityChange: (value: string) => void;
@@ -145,7 +145,7 @@ export function WorkspaceTransferSection({
   embedded = true,
   onBinTransferSourceBinCodeChange,
   onSelectBinTransferSourceBin,
-  onLoadBinTransferSourceBin,
+  onCommitBinTransferSourceBin,
   onOpenBinTransferSourceBinScanner,
   onSelectBinTransferSource,
   onBinTransferQuantityChange,
@@ -202,7 +202,7 @@ export function WorkspaceTransferSection({
           working={working}
           onSourceBinCodeChange={onBinTransferSourceBinCodeChange}
           onSelectSourceBin={onSelectBinTransferSourceBin}
-          onLoadSourceBin={onLoadBinTransferSourceBin}
+          onCommitSourceBin={onCommitBinTransferSourceBin}
           onOpenSourceBinScanner={onOpenBinTransferSourceBinScanner}
           onSelectQuant={onSelectBinTransferSource}
           onTransferQuantityChange={onBinTransferQuantityChange}

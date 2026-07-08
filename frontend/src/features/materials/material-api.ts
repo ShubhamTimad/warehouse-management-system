@@ -3,6 +3,7 @@ import type {
   InventoryQuantPublic,
   MaterialCreateRequest,
   MaterialGoodsReceiptHistoryPublic,
+  MaterialMovementHistoryPublic,
   MaterialPublic,
   MaterialUpdateRequest,
 } from "../../types/api";
@@ -83,6 +84,15 @@ export async function loadMaterialGoodsReceiptHistory(
 ): Promise<MaterialGoodsReceiptHistoryPublic[]> {
   return api.get<MaterialGoodsReceiptHistoryPublic[]>(
     `/warehouse/materials/${encodeURIComponent(materialCode.trim().toUpperCase())}/goods-receipts?limit=500`,
+    { auth: true },
+  );
+}
+
+export async function loadMaterialMovementHistory(
+  materialCode: string,
+): Promise<MaterialMovementHistoryPublic> {
+  return api.get<MaterialMovementHistoryPublic>(
+    `/warehouse/materials/${encodeURIComponent(materialCode.trim().toUpperCase())}/movement-history?limit=500`,
     { auth: true },
   );
 }
