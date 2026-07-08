@@ -1,0 +1,336 @@
+/* Bridge legacy workspace markup to enterprise app-design tokens */
+.workspace-shell .desktop-stack,
+.workspace-shell .stacked-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-section-gap);
+}
+
+.workspace-shell .desktop-panel,
+.workspace-shell .gr-list-panel,
+.workspace-shell .gr-lines-panel,
+.workspace-shell .bin-transfer-form-panel,
+.workspace-shell .bin-transfer-search-panel {
+  overflow: hidden;
+  border-radius: var(--app-radius-surface);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  background-color: var(--card);
+  box-shadow: var(--app-shadow-surface);
+}
+
+.workspace-shell .panel-head,
+.workspace-shell .gr-page-head,
+.workspace-shell .gr-filter-shell__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: var(--app-card-padding);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.workspace-shell .panel-head h2,
+.workspace-shell .panel-head h3,
+.workspace-shell .panel-head h4,
+.workspace-shell .gr-page-head h2,
+.workspace-shell .gr-page-head h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+
+.workspace-shell .panel-head .muted-copy,
+.workspace-shell .gr-page-head .muted-copy {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.workspace-shell .table-caption,
+.workspace-shell .eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.workspace-shell .data-table table,
+.workspace-shell .gr-table-shell table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.workspace-shell .data-table th,
+.workspace-shell .gr-table-shell th {
+  padding: 0.75rem 1.25rem;
+  text-align: left;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  background: color-mix(in oklab, var(--muted) 25%, transparent);
+}
+
+.workspace-shell .data-table td,
+.workspace-shell .gr-table-shell td {
+  padding: 0.875rem 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+}
+
+.workspace-shell .data-table tbody tr:hover,
+.workspace-shell .gr-table-shell tbody tr:hover {
+  background: color-mix(in oklab, var(--muted) 20%, transparent);
+}
+
+.workspace-shell .data-table .empty-state-cell,
+.workspace-shell .data-table td[colspan] {
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.workspace-shell .gr-kpi-row {
+  display: grid;
+  gap: var(--app-grid-gap);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
+.workspace-shell .gr-kpi-card {
+  border-radius: var(--app-radius-surface);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  background: var(--card);
+  box-shadow: var(--app-shadow-surface);
+  padding: 1rem 1.125rem;
+}
+
+.workspace-shell .gr-kpi-card strong {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.workspace-shell .gr-kpi-card__label,
+.workspace-shell .gr-kpi-card small {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.workspace-shell .gr-filter-shell {
+  border-radius: var(--app-radius-surface);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  background: var(--card);
+  box-shadow: var(--app-shadow-surface);
+  overflow: hidden;
+}
+
+.workspace-shell .gr-filter-grid {
+  display: grid;
+  gap: var(--app-form-gap);
+  padding: var(--app-card-padding);
+}
+
+@media (min-width: 768px) {
+  .workspace-shell .gr-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.workspace-shell .gr-filter-grid label span,
+.workspace-shell .form-grid label span {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.workspace-shell .gr-filter-grid input,
+.workspace-shell .gr-filter-grid select,
+.workspace-shell .form-grid input,
+.workspace-shell .form-grid select,
+.workspace-shell .form-grid textarea {
+  width: 100%;
+  min-height: var(--app-control-height);
+  border-radius: 0.5rem;
+  border: 1px solid var(--input);
+  background: var(--background);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.workspace-shell .primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-control-height);
+  border-radius: 0.5rem;
+  border: none;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.workspace-shell .primary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.workspace-shell .secondary-button,
+.workspace-shell .secondary-button--compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-control-height);
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.workspace-shell .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-control-height);
+  border-radius: 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.workspace-shell .ghost-button:hover {
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  color: var(--foreground);
+}
+
+.workspace-shell .inline-note {
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 20%, transparent);
+  background: color-mix(in oklab, var(--primary) 6%, transparent);
+  padding: 0.75rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+.workspace-shell .detail-drawer {
+  border-radius: var(--app-radius-surface);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  background: var(--card);
+  box-shadow: var(--app-shadow-surface);
+}
+
+.workspace-shell .desktop-split {
+  display: grid;
+  gap: var(--app-section-gap);
+}
+
+@media (min-width: 1024px) {
+  .workspace-shell .desktop-split--wide {
+    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.75fr);
+    align-items: start;
+  }
+}
+
+.workspace-shell .selected-row,
+.workspace-shell .clickable-row:hover {
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  cursor: pointer;
+}
+
+.workspace-shell .drawer-hero {
+  padding: var(--app-card-padding);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.workspace-shell .drawer-hero span {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.workspace-shell .drawer-hero strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.workspace-shell .drawer-hero p,
+.workspace-shell .detail-stack,
+.workspace-shell .kv-grid {
+  font-size: 0.875rem;
+}
+
+.workspace-shell .detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-form-gap);
+  padding: var(--app-card-padding);
+}
+
+.workspace-shell .kv-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.workspace-shell .kv-grid span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.workspace-shell .kv-grid strong {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.workspace-shell .action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.workspace-shell .form-grid {
+  display: grid;
+  gap: var(--app-form-gap);
+}
+
+@media (min-width: 640px) {
+  .workspace-shell .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workspace-shell .form-grid .full-span {
+    grid-column: 1 / -1;
+  }
+}

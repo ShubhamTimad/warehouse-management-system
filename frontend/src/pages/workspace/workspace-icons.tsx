@@ -13,6 +13,8 @@ export type WorkspaceIconName =
   | "plant-transfer"
   | "storage-transfer"
   | "issue-document"
+  | "issue-order"
+  | "issue-reservation"
   | "issue-execution"
   | "return"
   | "plant"
@@ -26,7 +28,10 @@ export type WorkspaceIconName =
   | "logout"
   | "cube"
   | "bins-in-use"
-  | "table";
+  | "table"
+  | "users"
+  | "permissions"
+  | "settings";
 
 interface WorkspaceIconProps extends SVGProps<SVGSVGElement> {
   name: WorkspaceIconName;
@@ -156,6 +161,8 @@ export function WorkspaceIcon({ name, ...props }: WorkspaceIconProps) {
           <path d="M9 15h6" />
         </svg>
       );
+    case "issue-order":
+    case "issue-reservation":
     case "issue-execution":
       return (
         <svg {...iconProps}>
@@ -267,6 +274,38 @@ export function WorkspaceIcon({ name, ...props }: WorkspaceIconProps) {
           <path d="M4 10.5h16" />
           <path d="M9.5 10.5v8" />
           <path d="M15 10.5v8" />
+        </svg>
+      );
+    case "users":
+      return (
+        <svg {...iconProps}>
+          <circle cx="9" cy="8" r="3" />
+          <circle cx="17" cy="9.5" r="2.5" />
+          <path d="M4.5 18.5a4.5 4.5 0 0 1 9 0" />
+          <path d="M14.5 17a3.5 3.5 0 0 1 5.5 1.5" />
+        </svg>
+      );
+    case "permissions":
+      return (
+        <svg {...iconProps}>
+          <circle cx="8" cy="8.5" r="3" />
+          <path d="m10.5 11 9.5 18" />
+          <path d="M14.5 6.5h3" />
+          <path d="M16 5v3" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...iconProps}>
+          <circle cx="12" cy="12" r="2.8" />
+          <path d="M12 3.5v2.2" />
+          <path d="M12 18.3v2.2" />
+          <path d="M3.5 12h2.2" />
+          <path d="M18.3 12h2.2" />
+          <path d="m5.8 5.8 1.6 1.6" />
+          <path d="m16.6 16.6 1.6 1.6" />
+          <path d="m18.2 5.8-1.6 1.6" />
+          <path d="m7.4 16.6-1.6 1.6" />
         </svg>
       );
     default:

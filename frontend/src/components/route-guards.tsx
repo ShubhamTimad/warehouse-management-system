@@ -25,12 +25,12 @@ export function RootRedirect() {
     return <Navigate to="/login" replace />;
   }
 
-  if (auth.canOpenAdmin) {
-    return <Navigate to="/admin" replace />;
-  }
-
   if (auth.canOpenWorkspace) {
     return <Navigate to="/workspace" replace />;
+  }
+
+  if (auth.canOpenAdmin) {
+    return <Navigate to="/admin" replace />;
   }
 
   return <Navigate to="/unauthorized" replace />;
@@ -62,7 +62,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return <Navigate to={getLoginRoute("admin")} replace />;
   }
 
-  if (!auth.canOpenAdmin) {
+  if (!auth.user.is_superuser) {
     return <Navigate to={auth.canOpenWorkspace ? "/workspace" : "/unauthorized"} replace />;
   }
 

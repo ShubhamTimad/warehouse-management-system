@@ -1,4 +1,4 @@
-export type AdminTab = "overview" | "masters" | "users" | "roles" | "permissions" | "settings";
+export type AdminTab = "overview" | "masters" | "materials" | "users" | "roles" | "permissions" | "settings";
 
 export interface AdminTabMeta {
   key: AdminTab;
@@ -66,6 +66,16 @@ export interface BinFormState {
   storage_type_id: string;
 }
 
+export interface MaterialFormState {
+  material_code: string;
+  material_name: string;
+  material_description: string;
+  base_uom: string;
+  material_group: string;
+  is_batch_managed: boolean;
+  is_serial_managed: boolean;
+}
+
 export interface PurchaseOrderItemFormState {
   rowKey: string;
   material_code: string;
@@ -95,8 +105,13 @@ export const ADMIN_TABS: AdminTabMeta[] = [
   { key: "overview", title: "Overview", subtitle: "Operational Summary and Access Map" },
   {
     key: "masters",
-    title: "Master Setup",
+    title: "Masters",
     subtitle: "Create Plants, Warehouses, Storage Locations, Storage Types, and Bins",
+  },
+  {
+    key: "materials",
+    title: "Materials",
+    subtitle: "Maintain material master data for goods receipt and warehouse operations",
   },
   { key: "users", title: "Users", subtitle: "Create and Maintain Web Users" },
   { key: "roles", title: "Roles", subtitle: "Bundle Permissions and Plant Scope" },
@@ -121,6 +136,16 @@ export const EMPTY_ROLE_FORM: RoleFormState = {
   description: "",
   permission_ids: [],
   org_unit_ids: [],
+};
+
+export const EMPTY_MATERIAL_FORM: MaterialFormState = {
+  material_code: "",
+  material_name: "",
+  material_description: "",
+  base_uom: "UNIT",
+  material_group: "",
+  is_batch_managed: false,
+  is_serial_managed: false,
 };
 
 export const EMPTY_PLANT_FORM: PlantFormState = {

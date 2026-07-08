@@ -23,6 +23,8 @@ from modules.warehouse.schema import (
     SupplierReturnDispatchRequest,
     WarehouseDocumentPublic,
 )
+from modules.warehouse.orders.sync import apply_return_confirm_to_order
+from modules.warehouse.reservations.sync import apply_return_confirm_to_reservation
 from modules.warehouse.service import InvalidWarehouseOperationError
 
 if TYPE_CHECKING:
@@ -292,6 +294,8 @@ def confirm_return_document(
 
         item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
         service._set_item_status_from_progress(item)
+        apply_return_confirm_to_order(service._db, item, remaining_qty)
+        apply_return_confirm_to_reservation(service._db, item, remaining_qty)
         processed_any = True
 
         if item.storage_unit_id is not None:

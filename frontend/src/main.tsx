@@ -2,8 +2,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { AppToaster } from "./components/app-toaster";
 import { AuthProvider } from "./context/auth-context";
+import "./index.css";
 import "./styles.css";
+import "./styles/workspace-legacy-bridge.css";
 
 interface StartupErrorBoundaryState {
   error: Error | null;
@@ -50,6 +53,7 @@ ReactDOM.createRoot(rootElement).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
+          <AppToaster />
         </AuthProvider>
       </BrowserRouter>
     </StartupErrorBoundary>

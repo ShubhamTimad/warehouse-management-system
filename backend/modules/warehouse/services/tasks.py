@@ -20,6 +20,8 @@ from modules.warehouse.model import (
     WarehouseTask,
     WarehouseTaskScan,
 )
+from modules.warehouse.orders.sync import apply_issue_pick_to_order
+from modules.warehouse.reservations.sync import apply_issue_pick_to_reservation
 from modules.warehouse.schema import MatchedEntityPublic, WarehouseTaskPublic
 from modules.warehouse.service import (
     ISSUE_DOCUMENT_TYPES,
@@ -492,6 +494,8 @@ def confirm_pick_task(
     item.processed_quantity = Decimal(item.processed_quantity) + confirmed_qty
     service._set_item_status_from_progress(item)
     service._set_document_status_from_items(document)
+    apply_issue_pick_to_order(service._db, item, confirmed_qty)
+    apply_issue_pick_to_reservation(service._db, item, confirmed_qty)
 
     if target_storage_unit_id is not None:
         storage_unit = service._db.get(StorageUnit, target_storage_unit_id)

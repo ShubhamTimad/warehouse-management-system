@@ -1,16 +1,64 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { useAuth } from "../context/auth-context";
-import { ApiError, api } from "../lib/api";
-import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "../lib/permissions";
-import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { AdminPage } from "@/components/layout/admin-page";
+import { ListPageHeader } from "@/components/layout/list-page-ui";
+import { WmsAppShellLayout } from "@/components/layout/wms-app-shell-layout";
+import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
+import { useAuth } from "@/context/auth-context";
+import { ApiError, api } from "@/lib/api";
+import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permissions";
+import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
+import { AdminPortalPage } from "@/pages/admin-portal";
+import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import {
+  WarehouseOrderSection,
+  createEmptyWarehouseOrderForm,
+  type WarehouseOrderView,
+} from "@/features/orders/warehouse-order-section";
+import type { WarehouseOrderFormState } from "@/features/orders/order-types";
+import {
+  WarehouseReservationSection,
+  createEmptyWarehouseReservationForm,
+  type WarehouseReservationView,
+} from "@/features/reservations/warehouse-reservation-section";
+import type { WarehouseReservationFormState } from "@/features/reservations/reservation-types";
+import { GoodsReceiptListSection, type GoodsReceiptView } from "@/features/goods-receipts/goods-receipt-list-section";
+import {
+  createGoodsReceiptFormState,
+  createGoodsReceiptLine,
+  type GoodsReceiptFormState,
+  type GoodsReceiptLineDraft,
+} from "@/features/goods-receipts/goods-receipt-types";
+import { EMPTY_MATERIAL_FORM, type MaterialFormState } from "@/features/admin/types";
+import {
+  createMaterial,
+  loadMaterialGoodsReceiptHistory,
+  loadMaterialInventoryQuants,
+  loadMaterials,
+  updateMaterial,
+} from "@/features/materials/material-api";
+import { WorkspaceInboundSection, type InboundSectionView } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
-import { WorkspaceIssueSection } from "./workspace/workspace-issue-section";
+import {
+  IssueAgainstMasterSection,
+  type IssueAgainstMasterView,
+} from "@/features/issue/issue-against-master-section";
+import { SupplierReturnSection, type SupplierReturnView } from "@/features/returns/supplier-return-section";
+import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
 import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
-import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
-import { WorkspaceStockSection } from "./workspace/workspace-stock-section";
-import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section";
+import {
+  ReturnAgainstMasterSection,
+  type ReturnAgainstMasterView,
+} from "@/features/returns/return-against-master-section";
+import { WorkspaceStockSection, type StockSectionView } from "./workspace/workspace-stock-section";
+import { WorkspaceTransferSection, type TransferSectionView } from "./workspace/workspace-transfer-section";
+import {
+  formatQuantityWithUom,
+  normalizeUomForForm,
+  resolveGoodsReceiptLineUom,
+} from "./workspace/workspace-shared";
 import type {
   BinTransferConfirmRequest,
   BinTransferCreateRequest,
@@ -19,6 +67,8 @@ import type {
   GoodsReceiptFormOptionsPublic,
   ImportResult,
   InventoryQuantPublic,
+  MaterialGoodsReceiptHistoryPublic,
+  MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
   WarehouseTaskScanResponse,
@@ -29,6 +79,10 @@ import type {
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
   WarehouseLabelPublic,
+  WarehouseOrderFormOptionsPublic,
+  WarehouseOrderPublic,
+  WarehouseReservationFormOptionsPublic,
+  WarehouseReservationPublic,
   WarehouseTaskPublic,
 } from "../types/api";
 
@@ -58,20 +112,36 @@ const WORKSPACE_PAGE_KEYS = [
   "bin-transfer",
   "plant-transfer",
   "storage-location-transfer",
+  "warehouse-orders",
+  "warehouse-reservations",
   "issue-documents",
+  "issue-order",
+  "issue-reservation",
   "issue-execution",
   "return-reservation",
   "return-order",
   "supplier-return",
   "physical-documents",
   "physical-counts",
+  "material-master",
+  "admin-masters",
+  "admin-users",
+  "admin-roles",
+  "admin-permissions",
+  "admin-settings",
 ] as const;
 
+const HIDDEN_ROUTABLE_WORKSPACE_PAGES: WorkspacePageKey[] = [
+  "issue-documents",
+  "issue-execution",
+  "return-order",
+  "return-reservation",
+];
+
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
-type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "issue" | "return" | "physical";
+type WorkspaceTab = "overview" | "inbound" | "stock" | "transfer" | "orders" | "reservations" | "issue" | "return" | "physical" | "masters";
 type FlashState = { type: "success" | "error"; text: string } | null;
 type MenuGroupKey = "overview" | Exclude<WorkspaceTab, "overview">;
-type GoodsReceiptFormMode = "create" | "edit";
 
 interface WorkspaceMenuItem {
   key: WorkspacePageKey;
@@ -101,37 +171,6 @@ interface WorkspacePageMeta {
   groupKey: MenuGroupKey;
   title: string;
   description: string;
-}
-
-interface GoodsReceiptLineDraft {
-  rowKey: string;
-  po_item_id: string;
-  material_code: string;
-  material_name: string;
-  material_description: string;
-  base_uom: string;
-  material_group: string;
-  is_batch_managed: boolean;
-  is_serial_managed: boolean;
-  batch_code: string;
-  su_no: string;
-  from_bin_code: string;
-  quantity: string;
-  uom: string;
-  movement_code: string;
-  item_text: string;
-}
-
-interface GoodsReceiptFormState {
-  document_no: string;
-  posting_date: string;
-  document_date: string;
-  plant_code: string;
-  warehouse_code: string;
-  supplier_code: string;
-  po_reference_no: string;
-  remarks: string;
-  items: GoodsReceiptLineDraft[];
 }
 
 interface OccupiedBinSummary {
@@ -170,9 +209,9 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     description: "Use the collapsible sidebar to open each warehouse page directly based on role permissions.",
   },
   "goods-receipts": {
-    groupKey: "inbound",
-    title: "Goods Received List",
-    description: "Review movement type 101 GR documents before label print and PutAway.",
+    groupKey: "masters",
+    title: "Goods Receipt List",
+    description: "",
   },
   "label-print": {
     groupKey: "inbound",
@@ -214,25 +253,45 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     title: "Storage Location Transfer",
     description: "Review the storage-location transfer flow while the workspace UI is still being activated.",
   },
+  "warehouse-orders": {
+    groupKey: "orders",
+    title: "Warehouse Orders",
+    description: "Create orders, issue stock, and process returns from the order master.",
+  },
+  "warehouse-reservations": {
+    groupKey: "reservations",
+    title: "Warehouse Reservations",
+    description: "Create reservations, issue stock, and process returns from the reservation master.",
+  },
   "issue-documents": {
     groupKey: "issue",
     title: "Issue Documents",
-    description: "Review warehouse demand documents and create issue tasks from reservations or order demand.",
+    description: "Legacy issue document inquiry. Create issues from Warehouse Orders or Reservations instead.",
+  },
+  "issue-order": {
+    groupKey: "issue",
+    title: "Issue Against Order",
+    description: "Select a warehouse order, create issue documents, generate pick tasks, and confirm picks.",
+  },
+  "issue-reservation": {
+    groupKey: "issue",
+    title: "Issue Against Reservation",
+    description: "Select a warehouse reservation, create issue documents, generate pick tasks, and confirm picks.",
   },
   "issue-execution": {
     groupKey: "issue",
     title: "Issue Execution",
-    description: "Confirm picks from source bins and complete issue tasks from the desktop operator view.",
+    description: "Legacy pick task queue. Use Issue Against Order or Issue Against Reservation instead.",
   },
   "return-reservation": {
     groupKey: "return",
     title: "Return Against Reservation",
-    description: "Review reservation return documents currently exposed by the operations API.",
+    description: "Select a warehouse reservation, create return documents, and confirm stock back to the warehouse.",
   },
   "return-order": {
     groupKey: "return",
     title: "Return Against Order",
-    description: "Review order return documents and their current warehouse processing status.",
+    description: "Select a warehouse order, create return documents, and confirm stock back to the warehouse.",
   },
   "supplier-return": {
     groupKey: "return",
@@ -248,6 +307,36 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
     groupKey: "physical",
     title: "Count and Verify",
     description: "Count stock, review variances, and verify inventory count items from the desktop drawer.",
+  },
+  "material-master": {
+    groupKey: "masters",
+    title: "Material Master",
+    description: "",
+  },
+  "admin-masters": {
+    groupKey: "masters",
+    title: "Masters",
+    description: "Configure plants, warehouses, storage locations, bins, and purchase orders.",
+  },
+  "admin-users": {
+    groupKey: "masters",
+    title: "Users",
+    description: "Create and manage warehouse user accounts and role assignments.",
+  },
+  "admin-roles": {
+    groupKey: "masters",
+    title: "Roles",
+    description: "Define roles and assign permissions for workspace access.",
+  },
+  "admin-permissions": {
+    groupKey: "masters",
+    title: "Permissions",
+    description: "Review the permission catalog and sync module permissions.",
+  },
+  "admin-settings": {
+    groupKey: "masters",
+    title: "Settings",
+    description: "Manage authentication, password policy, session, and warehouse code settings.",
   },
 };
 
@@ -472,6 +561,9 @@ function workspaceNavIconName(pageKey: WorkspacePageKey): WorkspaceIconName {
       return "storage-transfer";
     case "issue-documents":
       return "issue-document";
+    case "issue-order":
+    case "issue-reservation":
+      return "issue-document";
     case "issue-execution":
       return "issue-execution";
     case "return-reservation":
@@ -544,42 +636,6 @@ function todayInputValue(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function createGoodsReceiptLine(rowKey: string): GoodsReceiptLineDraft {
-  return {
-    rowKey,
-    po_item_id: "",
-    material_code: "",
-    material_name: "",
-    material_description: "",
-    base_uom: "",
-    material_group: "",
-    is_batch_managed: false,
-    is_serial_managed: false,
-    batch_code: "",
-    su_no: "",
-    from_bin_code: "",
-    quantity: "",
-    uom: "EA",
-    movement_code: "WMSD-101",
-    item_text: "",
-  };
-}
-
-function createGoodsReceiptFormState(): GoodsReceiptFormState {
-  const today = todayInputValue();
-  return {
-    document_no: "",
-    posting_date: today,
-    document_date: today,
-    plant_code: "",
-    warehouse_code: "",
-    supplier_code: "",
-    po_reference_no: "",
-    remarks: "",
-    items: [createGoodsReceiptLine(`line-${Date.now()}`)],
-  };
-}
-
 export function WarehouseWorkspacePage() {
   const auth = useAuth();
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -600,9 +656,9 @@ export function WarehouseWorkspacePage() {
   const [goodsReceiptImportFile, setGoodsReceiptImportFile] = useState<File | null>(null);
   const [goodsReceiptImportResult, setGoodsReceiptImportResult] = useState<ImportResult | null>(null);
   const [goodsReceiptImportInputKey, setGoodsReceiptImportInputKey] = useState(0);
-  const [isGoodsReceiptCreateOpen, setIsGoodsReceiptCreateOpen] = useState(false);
-  const [isGoodsReceiptDetailsOpen, setIsGoodsReceiptDetailsOpen] = useState(false);
-  const [goodsReceiptFormMode, setGoodsReceiptFormMode] = useState<GoodsReceiptFormMode>("create");
+  const [goodsReceiptFormMode, setGoodsReceiptFormMode] = useState<"create" | "edit" | null>(null);
+  const [goodsReceiptView, setGoodsReceiptView] = useState<GoodsReceiptView>("list");
+  const [goodsReceiptDetailLoading, setGoodsReceiptDetailLoading] = useState(false);
   const [editingGoodsReceiptId, setEditingGoodsReceiptId] = useState<string | null>(null);
   const [goodsReceiptFormOptions, setGoodsReceiptFormOptions] = useState<GoodsReceiptFormOptionsPublic | null>(null);
   const [goodsReceiptForm, setGoodsReceiptForm] = useState<GoodsReceiptFormState>(() => createGoodsReceiptFormState());
@@ -644,6 +700,60 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
   const [inventoryQuants, setInventoryQuants] = useState<InventoryQuantPublic[]>([]);
   const [emptyBins, setEmptyBins] = useState<EmptyBinPublic[]>([]);
+  const [materials, setMaterials] = useState<MaterialPublic[]>([]);
+  const [selectedMaterial, setSelectedMaterial] = useState<MaterialPublic | null>(null);
+  const [selectedMaterialQuants, setSelectedMaterialQuants] = useState<InventoryQuantPublic[]>([]);
+  const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
+    MaterialGoodsReceiptHistoryPublic[]
+  >([]);
+  const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
+  const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
+  const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
+  const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
+  const [stockSectionView, setStockSectionView] = useState<StockSectionView>("list");
+  const [selectedStockBinCode, setSelectedStockBinCode] = useState<string | null>(null);
+  const [inboundSectionView, setInboundSectionView] = useState<InboundSectionView>("list");
+  const [inboundDetailTitle, setInboundDetailTitle] = useState<string | null>(null);
+  const [transferSectionView, setTransferSectionView] = useState<TransferSectionView>("list");
+  const [transferDetailTitle, setTransferDetailTitle] = useState<string | null>(null);
+  const [warehouseOrders, setWarehouseOrders] = useState<WarehouseOrderPublic[]>([]);
+  const [selectedWarehouseOrder, setSelectedWarehouseOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [warehouseOrderFormOptions, setWarehouseOrderFormOptions] = useState<WarehouseOrderFormOptionsPublic | null>(null);
+  const [warehouseOrderForm, setWarehouseOrderForm] = useState<WarehouseOrderFormState>(createEmptyWarehouseOrderForm());
+  const [warehouseOrderDetailLoading, setWarehouseOrderDetailLoading] = useState(false);
+  const [warehouseOrderView, setWarehouseOrderView] = useState<WarehouseOrderView>("list");
+  const [warehouseOrderDetailTitle, setWarehouseOrderDetailTitle] = useState<string | null>(null);
+  const [warehouseReservations, setWarehouseReservations] = useState<WarehouseReservationPublic[]>([]);
+  const [selectedWarehouseReservation, setSelectedWarehouseReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [warehouseReservationFormOptions, setWarehouseReservationFormOptions] =
+    useState<WarehouseReservationFormOptionsPublic | null>(null);
+  const [warehouseReservationForm, setWarehouseReservationForm] = useState<WarehouseReservationFormState>(
+    createEmptyWarehouseReservationForm(),
+  );
+  const [warehouseReservationDetailLoading, setWarehouseReservationDetailLoading] = useState(false);
+  const [warehouseReservationView, setWarehouseReservationView] = useState<WarehouseReservationView>("list");
+  const [warehouseReservationDetailTitle, setWarehouseReservationDetailTitle] = useState<string | null>(null);
+  const [issueOrderView, setIssueOrderView] = useState<IssueAgainstMasterView>("list");
+  const [issueOrderDetailTitle, setIssueOrderDetailTitle] = useState<string | null>(null);
+  const [selectedIssueOrder, setSelectedIssueOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [issueOrderDetailLoading, setIssueOrderDetailLoading] = useState(false);
+  const [issueReservationView, setIssueReservationView] = useState<IssueAgainstMasterView>("list");
+  const [issueReservationDetailTitle, setIssueReservationDetailTitle] = useState<string | null>(null);
+  const [selectedIssueReservation, setSelectedIssueReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [issueReservationDetailLoading, setIssueReservationDetailLoading] = useState(false);
+  const [returnOrderView, setReturnOrderView] = useState<ReturnAgainstMasterView>("list");
+  const [returnOrderDetailTitle, setReturnOrderDetailTitle] = useState<string | null>(null);
+  const [selectedReturnOrder, setSelectedReturnOrder] = useState<WarehouseOrderPublic | null>(null);
+  const [returnOrderDetailLoading, setReturnOrderDetailLoading] = useState(false);
+  const [returnReservationView, setReturnReservationView] = useState<ReturnAgainstMasterView>("list");
+  const [returnReservationDetailTitle, setReturnReservationDetailTitle] = useState<string | null>(null);
+  const [selectedReturnReservation, setSelectedReturnReservation] = useState<WarehouseReservationPublic | null>(null);
+  const [returnReservationDetailLoading, setReturnReservationDetailLoading] = useState(false);
+  const [supplierReturnView, setSupplierReturnView] = useState<SupplierReturnView>("list");
+  const [supplierReturnDetailTitle, setSupplierReturnDetailTitle] = useState<string | null>(null);
+  const [selectedSupplierReturn, setSelectedSupplierReturn] = useState<WarehouseDocumentPublic | null>(null);
+  const [supplierReturnItems, setSupplierReturnItems] = useState<WarehouseDocumentItemPublic[]>([]);
+  const [supplierReturnDetailLoading, setSupplierReturnDetailLoading] = useState(false);
   const [dashboardSummary, setDashboardSummary] = useState<WorkspaceDashboardSummary | null>(null);
 
   const [physicalDocs, setPhysicalDocs] = useState<PhysicalInventoryDocumentPublic[]>([]);
@@ -687,6 +797,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const canScanTasks = hasPermission(permissions, "warehouse_ops.tasks.scan");
   const canConfirmTasks = hasPermission(permissions, "warehouse_ops.tasks.confirm");
   const canViewInventory = hasPermission(permissions, "warehouse_ops.inventory.view");
+  const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
+  const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
   const canViewPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.view");
   const canCountPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.count");
   const canVerifyPhysical = hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
@@ -702,14 +814,114 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [permissions],
   );
 
-  const putawayTasks = useMemo(
-    () => tasks.filter((task) => task.task_type === "PUTAWAY"),
-    [tasks],
-  );
+  const putawayTasks = useMemo(() => {
+    const printedItemIds = new Set(
+      labels
+        .filter((label) => label.status === "ACTIVE" && label.document_item_id)
+        .map((label) => label.document_item_id as string),
+    );
+
+    return tasks.filter(
+      (task) =>
+        task.task_type === "PUTAWAY" &&
+        Boolean(task.document_item_id) &&
+        printedItemIds.has(task.document_item_id as string),
+    );
+  }, [labels, tasks]);
 
   const issueExecutionTasks = useMemo(
-    () => tasks.filter((task) => task.task_type !== "PUTAWAY"),
+    () => tasks.filter((task) => task.task_type === "PICK"),
     [tasks],
+  );
+  const issueOrderPickTasks = useMemo(() => {
+    const orderNumbers = new Set(warehouseOrders.map((order) => order.order_number));
+    const orderIds = new Set(warehouseOrders.map((order) => order.id));
+    const documentIds = new Set(
+      issueOrders
+        .filter(
+          (document) =>
+            (document.external_reference_no && orderNumbers.has(document.external_reference_no)) ||
+            (typeof document.meta_json?.warehouse_order_id === "string" &&
+              orderIds.has(document.meta_json.warehouse_order_id)),
+        )
+        .map((document) => document.id),
+    );
+    return issueExecutionTasks.filter((task) => task.document_id && documentIds.has(task.document_id));
+  }, [issueExecutionTasks, issueOrders, warehouseOrders]);
+
+  const issueReservationPickTasks = useMemo(() => {
+    const reservationNumbers = new Set(warehouseReservations.map((reservation) => reservation.reservation_number));
+    const reservationIds = new Set(warehouseReservations.map((reservation) => reservation.id));
+    const documentIds = new Set(
+      issueReservations
+        .filter(
+          (document) =>
+            (document.external_reference_no && reservationNumbers.has(document.external_reference_no)) ||
+            (typeof document.meta_json?.warehouse_reservation_id === "string" &&
+              reservationIds.has(document.meta_json.warehouse_reservation_id)),
+        )
+        .map((document) => document.id),
+    );
+    return issueExecutionTasks.filter((task) => task.document_id && documentIds.has(task.document_id));
+  }, [issueExecutionTasks, issueReservations, warehouseReservations]);
+
+  const issueWarehouseOrders = useMemo(
+    () => warehouseOrders.filter((order) => order.process_type === "ISSUE"),
+    [warehouseOrders],
+  );
+
+  const returnWarehouseOrders = useMemo(
+    () => warehouseOrders.filter((order) => order.process_type === "RETURN"),
+    [warehouseOrders],
+  );
+
+  const issueWarehouseReservations = useMemo(
+    () => warehouseReservations.filter((reservation) => reservation.process_type === "ISSUE"),
+    [warehouseReservations],
+  );
+
+  const returnWarehouseReservations = useMemo(
+    () => warehouseReservations.filter((reservation) => reservation.process_type === "RETURN"),
+    [warehouseReservations],
+  );
+
+  const ordersReadyForIssue = useMemo(
+    () => issueWarehouseOrders.filter((order) => order.open_item_count > 0).length,
+    [issueWarehouseOrders],
+  );
+
+  const reservationsReadyForIssue = useMemo(
+    () => issueWarehouseReservations.filter((reservation) => reservation.open_item_count > 0).length,
+    [issueWarehouseReservations],
+  );
+
+  const ordersReadyForReturn = useMemo(
+    () =>
+      returnWarehouseOrders.filter((order) =>
+        order.items.some((item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0),
+      ).length,
+    [returnWarehouseOrders],
+  );
+
+  const reservationsReadyForReturn = useMemo(
+    () =>
+      returnWarehouseReservations.filter((reservation) =>
+        reservation.items.some(
+          (item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0,
+        ),
+      ).length,
+    [returnWarehouseReservations],
+  );
+
+  const openOrderReturnDocuments = useMemo(
+    () => returnOrders.filter((document) => ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase())).length,
+    [returnOrders],
+  );
+
+  const openReservationReturnDocuments = useMemo(
+    () =>
+      returnReservations.filter((document) => ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase())).length,
+    [returnReservations],
   );
 
   const activePutawayTask = useMemo(
@@ -1016,6 +1228,24 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [issueOrders, issueReservations],
   );
 
+  const linkedOrderReturns = useMemo(
+    () =>
+      selectedWarehouseOrder
+        ? returnOrders.filter((document) => document.external_reference_no === selectedWarehouseOrder.order_number)
+        : [],
+    [returnOrders, selectedWarehouseOrder],
+  );
+
+  const linkedReservationReturns = useMemo(
+    () =>
+      selectedWarehouseReservation
+        ? returnReservations.filter(
+            (document) => document.external_reference_no === selectedWarehouseReservation.reservation_number,
+          )
+        : [],
+    [returnReservations, selectedWarehouseReservation],
+  );
+
   const occupiedBinCount = occupiedBinSummaries.length;
   const totalKnownBinCount = useMemo(() => {
     const keys = new Set<string>();
@@ -1046,6 +1276,15 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
 
     return warehouses.size;
   }, [emptyBins, inventoryQuants]);
+
+  const inventoryByMaterialCode = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const quant of inventoryQuants) {
+      const current = totals.get(quant.material_code) ?? 0;
+      totals.set(quant.material_code, current + Number(quant.available_qty));
+    }
+    return totals;
+  }, [inventoryQuants]);
 
   const overviewMetrics = useMemo(
     () => [
@@ -1155,6 +1394,9 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         loadInventoryData(),
         loadPhysicalData(),
         loadTransferData(),
+        loadMaterialsData(),
+        loadWarehouseOrdersData(),
+        loadWarehouseReservationsData(),
       ]);
 
       const failed = results.find((result) => result.status === "rejected");
@@ -1174,6 +1416,582 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setDashboardSummary(summary);
   }
 
+  async function loadMaterialsData() {
+    if (!canViewMaterials) {
+      return;
+    }
+
+    const nextMaterials = await loadMaterials();
+    setMaterials(nextMaterials);
+  }
+
+  async function loadWarehouseOrdersData() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const response = await api.get<{ items: WarehouseOrderPublic[] }>("/warehouse/orders?limit=200", { auth: true });
+    setWarehouseOrders(response.items);
+  }
+
+  async function loadWarehouseOrderFormOptions() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const options = await api.get<WarehouseOrderFormOptionsPublic>("/warehouse/orders/form-options", { auth: true });
+    setWarehouseOrderFormOptions(options);
+  }
+
+  async function openWarehouseOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setWarehouseOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedWarehouseOrder(detail);
+    } finally {
+      setWarehouseOrderDetailLoading(false);
+    }
+  }
+
+  function closeWarehouseOrderDetail() {
+    setSelectedWarehouseOrder(null);
+  }
+
+  async function openIssueOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setIssueOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedIssueOrder(detail);
+    } finally {
+      setIssueOrderDetailLoading(false);
+    }
+  }
+
+  function closeIssueOrderDetail() {
+    setSelectedIssueOrder(null);
+  }
+
+  async function openIssueReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setIssueReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedIssueReservation(detail);
+    } finally {
+      setIssueReservationDetailLoading(false);
+    }
+  }
+
+  function closeIssueReservationDetail() {
+    setSelectedIssueReservation(null);
+  }
+
+  async function openReturnOrderDetail(order: WarehouseOrderPublic): Promise<void> {
+    setReturnOrderDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder(detail);
+    } finally {
+      setReturnOrderDetailLoading(false);
+    }
+  }
+
+  function closeReturnOrderDetail() {
+    setSelectedReturnOrder(null);
+  }
+
+  async function openReturnReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setReturnReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedReturnReservation(detail);
+    } finally {
+      setReturnReservationDetailLoading(false);
+    }
+  }
+
+  function closeReturnReservationDetail() {
+    setSelectedReturnReservation(null);
+  }
+
+  function startWarehouseOrderCreate() {
+    setWarehouseOrderForm(createEmptyWarehouseOrderForm());
+    void loadWarehouseOrderFormOptions();
+  }
+
+  async function handleCreateWarehouseOrder() {
+    if (!warehouseOrderForm.plant_code.trim()) {
+      toast.error("Plant is required.");
+      return;
+    }
+    if (!warehouseOrderForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
+      toast.error("Add at least one material line with quantity.");
+      return;
+    }
+
+    setWorking("create-warehouse-order");
+    try {
+      const created = await api.post<WarehouseOrderPublic>(
+        "/warehouse/orders",
+        {
+          order_number: warehouseOrderForm.order_number.trim() || undefined,
+          order_date: warehouseOrderForm.order_date || undefined,
+          plant_code: warehouseOrderForm.plant_code.trim(),
+          warehouse_code: warehouseOrderForm.warehouse_code.trim() || undefined,
+          external_reference_no: warehouseOrderForm.external_reference_no.trim() || undefined,
+          process_type: warehouseOrderForm.process_type,
+          remarks: warehouseOrderForm.remarks.trim() || undefined,
+          items: warehouseOrderForm.lines
+            .filter((line) => line.material_code.trim() && line.quantity.trim())
+            .map((line) => ({
+              material_code: line.material_code.trim(),
+              material_name: line.material_name.trim() || undefined,
+              quantity: line.quantity.trim(),
+              uom: line.uom.trim() || "EA",
+              item_text: line.item_text.trim() || undefined,
+            })),
+        },
+        { auth: true },
+      );
+      await loadWarehouseOrdersData();
+      setSelectedWarehouseOrder(created);
+      setWarehouseOrderView("detail");
+      setWarehouseOrderDetailTitle(created.order_number);
+      toast.success(`Order ${created.order_number} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create warehouse order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateIssueFromOrder(order: WarehouseOrderPublic) {
+    if (!order.warehouse_code) {
+      toast.error("Set a warehouse on the order before creating an issue document.");
+      return;
+    }
+    if (order.open_item_count <= 0) {
+      toast.error("No open order lines are available to issue.");
+      return;
+    }
+
+    setWorking("create-issue-from-order");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/issues`,
+        {
+          remarks: `Issued from warehouse order ${order.order_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTaskData(), loadWarehouseOrdersData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedIssueOrder(refreshed);
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      setSelectedIssueDocument(document);
+      setIssueOrderView("detail");
+      setIssueOrderDetailTitle(order.order_number);
+      if (activePage !== "issue-order") {
+        openWorkspacePage("issue-order");
+      }
+      toast.success(`Issue document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create issue document from order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateReturnFromOrder(order: WarehouseOrderPublic, toBinCode: string) {
+    if (!toBinCode.trim()) {
+      toast.error("Return destination bin is required.");
+      return;
+    }
+    if (!order.warehouse_code) {
+      toast.error("Set a warehouse on the order before creating a return document.");
+      return;
+    }
+
+    setWorking("create-return-from-order");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/returns`,
+        {
+          to_bin_code: toBinCode.trim(),
+          remarks: `Return from warehouse order ${order.order_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseOrdersData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder(refreshed);
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      setReturnOrderView("detail");
+      setReturnOrderDetailTitle(order.order_number);
+      if (activePage !== "return-order") {
+        openWorkspacePage("return-order");
+      }
+      toast.success(`Return document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create return document from order."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleConfirmReturnFromOrder(order: WarehouseOrderPublic, documentId: string) {
+    setWorking(`confirm-return-${documentId}`);
+    try {
+      await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/returns/${documentId}/confirm`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseOrdersData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder((current) => (current?.id === order.id ? refreshed : current));
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      toast.success("Return document confirmed and stock posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm return document."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateIssueFromReservation(reservation: WarehouseReservationPublic) {
+    if (!reservation.warehouse_code) {
+      toast.error("Set a warehouse on the reservation before creating an issue document.");
+      return;
+    }
+    if (reservation.open_item_count <= 0) {
+      toast.error("No open reservation lines are available to issue.");
+      return;
+    }
+
+    setWorking("create-issue-from-reservation");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/issues`,
+        {
+          remarks: `Issued from warehouse reservation ${reservation.reservation_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTaskData(), loadWarehouseReservationsData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, {
+        auth: true,
+      });
+      setSelectedIssueReservation(refreshed);
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setSelectedIssueDocument(document);
+      setIssueReservationView("detail");
+      setIssueReservationDetailTitle(reservation.reservation_number);
+      if (activePage !== "issue-reservation") {
+        openWorkspacePage("issue-reservation");
+      }
+      toast.success(`Issue document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create issue document from reservation."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleCreateReturnFromReservation(reservation: WarehouseReservationPublic, toBinCode: string) {
+    if (!toBinCode.trim()) {
+      toast.error("Return destination bin is required.");
+      return;
+    }
+    if (!reservation.warehouse_code) {
+      toast.error("Set a warehouse on the reservation before creating a return document.");
+      return;
+    }
+
+    setWorking("create-return-from-reservation");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/returns`,
+        {
+          to_bin_code: toBinCode.trim(),
+          remarks: `Return from warehouse reservation ${reservation.reservation_number}`,
+        },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseReservationsData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${reservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation(refreshed);
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setReturnReservationView("detail");
+      setReturnReservationDetailTitle(reservation.reservation_number);
+      if (activePage !== "return-reservation") {
+        openWorkspacePage("return-reservation");
+      }
+      toast.success(`Return document ${document.document_no} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create return document from reservation."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleConfirmReturnFromReservation(reservation: WarehouseReservationPublic, documentId: string) {
+    setWorking(`confirm-reservation-return-${documentId}`);
+    try {
+      await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/returns/${documentId}/confirm`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseReservationsData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${reservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      toast.success("Return document confirmed and stock posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm return document."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function loadWarehouseReservationsData() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const response = await api.get<{ items: WarehouseReservationPublic[] }>("/warehouse/reservations?limit=200", {
+      auth: true,
+    });
+    setWarehouseReservations(response.items);
+  }
+
+  async function loadWarehouseReservationFormOptions() {
+    if (!canViewTasks) {
+      return;
+    }
+
+    const options = await api.get<WarehouseReservationFormOptionsPublic>("/warehouse/reservations/form-options", {
+      auth: true,
+    });
+    setWarehouseReservationFormOptions(options);
+  }
+
+  async function openWarehouseReservationDetail(reservation: WarehouseReservationPublic): Promise<void> {
+    setWarehouseReservationDetailLoading(true);
+    try {
+      const detail = await api.get<WarehouseReservationPublic>(`/warehouse/reservations/${reservation.id}`, { auth: true });
+      setSelectedWarehouseReservation(detail);
+    } finally {
+      setWarehouseReservationDetailLoading(false);
+    }
+  }
+
+  function closeWarehouseReservationDetail() {
+    setSelectedWarehouseReservation(null);
+  }
+
+  function startWarehouseReservationCreate() {
+    setWarehouseReservationForm(createEmptyWarehouseReservationForm());
+    void loadWarehouseReservationFormOptions();
+  }
+
+  async function handleCreateWarehouseReservation() {
+    if (!warehouseReservationForm.plant_code.trim()) {
+      toast.error("Plant is required.");
+      return;
+    }
+    if (!warehouseReservationForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
+      toast.error("Add at least one material line with quantity.");
+      return;
+    }
+
+    setWorking("create-warehouse-reservation");
+    try {
+      const created = await api.post<WarehouseReservationPublic>(
+        "/warehouse/reservations",
+        {
+          reservation_number: warehouseReservationForm.reservation_number.trim() || undefined,
+          reservation_date: warehouseReservationForm.reservation_date || undefined,
+          plant_code: warehouseReservationForm.plant_code.trim(),
+          warehouse_code: warehouseReservationForm.warehouse_code.trim() || undefined,
+          external_reference_no: warehouseReservationForm.external_reference_no.trim() || undefined,
+          process_type: warehouseReservationForm.process_type,
+          remarks: warehouseReservationForm.remarks.trim() || undefined,
+          items: warehouseReservationForm.lines
+            .filter((line) => line.material_code.trim() && line.quantity.trim())
+            .map((line) => ({
+              material_code: line.material_code.trim(),
+              material_name: line.material_name.trim() || undefined,
+              quantity: line.quantity.trim(),
+              uom: line.uom.trim() || "EA",
+              item_text: line.item_text.trim() || undefined,
+            })),
+        },
+        { auth: true },
+      );
+      await loadWarehouseReservationsData();
+      setSelectedWarehouseReservation(created);
+      setWarehouseReservationView("detail");
+      setWarehouseReservationDetailTitle(created.reservation_number);
+      toast.success(`Reservation ${created.reservation_number} created.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to create warehouse reservation."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function refreshMaterialsData() {
+    await loadMaterialsData();
+    await loadInventoryData();
+  }
+
+  async function handleCreateMaterial() {
+    if (!canCreateMaterials) {
+      setFlash({
+        type: "error",
+        text: "You do not have permission to create materials.",
+      });
+      return;
+    }
+
+    if (!materialForm.material_code.trim() || !materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Material number, description, and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("create-material");
+    setFlash(null);
+
+    try {
+      await createMaterial(materialForm);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material created." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to create the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleUpdateMaterial() {
+    if (!canCreateMaterials) {
+      setFlash({
+        type: "error",
+        text: "You do not have permission to update materials.",
+      });
+      return;
+    }
+
+    if (!selectedMaterial) {
+      return;
+    }
+
+    if (!materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
+      setFlash({
+        type: "error",
+        text: "Description and base unit of measure are required.",
+      });
+      return;
+    }
+
+    setWorking("update-material");
+    setFlash(null);
+
+    try {
+      const updated = await updateMaterial(selectedMaterial.material_code, materialForm);
+      setSelectedMaterial(updated);
+      setMaterialForm(EMPTY_MATERIAL_FORM);
+      await refreshMaterialsData();
+      setFlash({ type: "success", text: "Material updated." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to update the material."),
+      });
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleOpenMaterial(material: MaterialPublic) {
+    setSelectedMaterial(material);
+    setMaterialDetailLoading(true);
+    setMaterialGoodsReceiptsLoading(true);
+    setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
+
+    try {
+      const [quants, goodsReceipts] = await Promise.all([
+        loadMaterialInventoryQuants(material.material_code),
+        loadMaterialGoodsReceiptHistory(material.material_code),
+      ]);
+      setSelectedMaterialQuants(quants);
+      setSelectedMaterialGoodsReceipts(goodsReceipts);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderError(caught, "Unable to load material details."),
+      });
+    } finally {
+      setMaterialDetailLoading(false);
+      setMaterialGoodsReceiptsLoading(false);
+    }
+  }
+
+  function handleCloseGoodsReceipt() {
+    setSelectedGoodsReceipt(null);
+    setGoodsReceiptItems([]);
+    setSelectedGoodsReceiptItem(null);
+  }
+
+  function handleCloseMaterial() {
+    setSelectedMaterial(null);
+    setSelectedMaterialQuants([]);
+    setSelectedMaterialGoodsReceipts([]);
+  }
+
+  function handleExportMaterials() {
+    const rows = [
+      ["Material Number", "Material Description", "Base Unit of Measure", "Inventory"],
+      ...materials.map((material) => [
+        material.material_code,
+        material.material_name,
+        material.base_uom,
+        String(inventoryByMaterialCode.get(material.material_code) ?? 0),
+      ]),
+    ];
+    const csv = rows
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "materials.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function loadLabelData() {
     if (!canViewLabels) {
       return;
@@ -1188,11 +2006,19 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setPendingPrintItems(pending);
     setLabels(labelRows);
     setGoodsReceipts(receiptRows);
-    setSelectedPrintItem((current) => current ?? pending[0] ?? null);
+    setSelectedPrintItem((current) => {
+      if (current && pending.some((item) => item.item_id === current.item_id)) {
+        return current;
+      }
+      return pending[0] ?? null;
+    });
     setSelectedLabel((current) => current ?? labelRows[0] ?? null);
 
-    const nextGoodsReceipt =
-      receiptRows.find((document) => document.id === selectedGoodsReceipt?.id) ?? receiptRows[0] ?? null;
+    const pendingItemIds = new Set(pending.map((item) => item.item_id));
+
+    const nextGoodsReceipt = selectedGoodsReceipt
+      ? receiptRows.find((document) => document.id === selectedGoodsReceipt.id) ?? null
+      : null;
     if (!nextGoodsReceipt) {
       setSelectedGoodsReceipt(null);
       setGoodsReceiptItems([]);
@@ -1206,11 +2032,17 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     );
     setSelectedGoodsReceipt(nextGoodsReceipt);
     setGoodsReceiptItems(receiptItems);
-    setSelectedGoodsReceiptItem(
-      receiptItems.find((item) => item.id === selectedGoodsReceiptItem?.id)
-        ?? receiptItems[0]
-        ?? null,
-    );
+
+    const pendingForDocument = pending.filter((item) => item.document_id === nextGoodsReceipt.id);
+    const nextSelectedItem =
+      (selectedGoodsReceiptItem && pendingItemIds.has(selectedGoodsReceiptItem.id)
+        ? receiptItems.find((item) => item.id === selectedGoodsReceiptItem.id)
+        : null) ??
+      (pendingForDocument[0]
+        ? receiptItems.find((item) => item.id === pendingForDocument[0].item_id)
+        : null) ??
+      null;
+    setSelectedGoodsReceiptItem(nextSelectedItem);
   }
 
   async function openGoodsReceiptCreateModal() {
@@ -1222,9 +2054,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       const defaultPlant = options.plants[0]?.code ?? "";
       const defaultWarehouse =
         options.warehouses.find((warehouse) => warehouse.plant_code === defaultPlant)?.warehouse_code ?? "";
-      const defaultBin =
-        options.bins.find((bin) => bin.plant_code === defaultPlant && bin.warehouse_code === defaultWarehouse)?.bin_code
-        ?? "";
 
       setGoodsReceiptFormMode("create");
       setEditingGoodsReceiptId(null);
@@ -1233,37 +2062,28 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         plant_code: defaultPlant,
         warehouse_code: defaultWarehouse,
         supplier_code: options.suppliers[0]?.supplier_code ?? "",
-        items: [
-          {
-            ...createGoodsReceiptLine(`line-${Date.now()}`),
-            from_bin_code: defaultBin,
-          },
-        ],
+        items: [createGoodsReceiptLine(`line-${Date.now()}`)],
       });
-      setIsGoodsReceiptCreateOpen(true);
+      setGoodsReceiptFormMode("create");
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load the GR creation form."),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
   }
 
-  function closeGoodsReceiptFormModal() {
-    setIsGoodsReceiptCreateOpen(false);
-    setGoodsReceiptFormMode("create");
+  function closeGoodsReceiptForm() {
+    setGoodsReceiptFormMode(null);
     setEditingGoodsReceiptId(null);
     setGoodsReceiptForm(createGoodsReceiptFormState());
   }
 
-  async function openGoodsReceiptDetailsModal(document: WarehouseDocumentPublic) {
-    const items = await handleOpenGoodsReceipt(document);
-    if (!items) {
-      return;
-    }
-    setIsGoodsReceiptDetailsOpen(true);
+  async function openGoodsReceiptDetail(document: WarehouseDocumentPublic) {
+    await handleOpenGoodsReceipt(document);
   }
 
   async function openGoodsReceiptEditModal(document: WarehouseDocumentPublic) {
@@ -1283,13 +2103,13 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       setGoodsReceiptFormMode("edit");
       setEditingGoodsReceiptId(document.id);
       setGoodsReceiptForm(buildGoodsReceiptFormStateFromDocument(document, items, options));
-      setIsGoodsReceiptDetailsOpen(false);
-      setIsGoodsReceiptCreateOpen(true);
+      setGoodsReceiptFormMode("edit");
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to load the goods receipt edit form."),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1344,10 +2164,6 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
   ): GoodsReceiptFormState {
     const today = todayInputValue();
     const materialMap = new Map(options.materials.map((material) => [material.material_code, material]));
-    const fallbackBin =
-      options.bins.find(
-        (bin) => bin.plant_code === document.plant_code && bin.warehouse_code === document.warehouse_code,
-      )?.bin_code ?? "";
 
     return {
       document_no: document.document_no,
@@ -1373,19 +2189,14 @@ function parseWarehouseQr(value: string): ParsedWarehouseQr {
               is_serial_managed: item.is_serial_managed,
               batch_code: item.batch_code ?? "",
               su_no: item.su_no ?? "",
-              from_bin_code: item.from_bin_code ?? fallbackBin,
+              from_bin_code: "",
               quantity: item.quantity,
-              uom: item.uom,
+              uom: normalizeUomForForm(item.uom || matchedMaterial?.base_uom),
               movement_code: item.movement_code ?? "WMSD-101",
               item_text: item.item_text ?? "",
             };
           })
-        : [
-            {
-              ...createGoodsReceiptLine(`edit-${document.id}-line-1`),
-              from_bin_code: fallbackBin,
-            },
-          ],
+        : [createGoodsReceiptLine(`edit-${document.id}-line-1`)],
     };
   }
 
@@ -1532,7 +2343,6 @@ function CameraQrModal({
           items: current.items.map((item) => ({
             ...item,
             po_item_id: "",
-            from_bin_code: "",
           })),
         };
       }
@@ -1544,7 +2354,6 @@ function CameraQrModal({
           items: current.items.map((item) => ({
             ...item,
             po_item_id: "",
-            from_bin_code: "",
           })),
         };
       }
@@ -1590,15 +2399,17 @@ function CameraQrModal({
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
+            const normalizedUom =
+              matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT"
+                ? "UNIT"
+                : matchedMaterial.base_uom;
             nextItem.material_name = matchedMaterial.material_name;
             nextItem.material_description = matchedMaterial.material_description ?? "";
             nextItem.base_uom = matchedMaterial.base_uom;
             nextItem.material_group = matchedMaterial.material_group ?? "";
             nextItem.is_batch_managed = matchedMaterial.is_batch_managed;
             nextItem.is_serial_managed = matchedMaterial.is_serial_managed;
-            if (!nextItem.uom) {
-              nextItem.uom = matchedMaterial.base_uom;
-            }
+            nextItem.uom = normalizedUom;
           }
         }
 
@@ -1615,8 +2426,6 @@ function CameraQrModal({
             nextItem.batch_code = value.toUpperCase();
           } else if (field === "su_no") {
             nextItem.su_no = value.toUpperCase();
-          } else if (field === "from_bin_code") {
-            nextItem.from_bin_code = value.toUpperCase();
           } else if (field === "material_group") {
             nextItem.material_group = value.toUpperCase();
           }
@@ -1683,9 +2492,9 @@ function CameraQrModal({
           is_serial_managed: item.is_serial_managed,
           batch_code: item.batch_code.trim().toUpperCase() || null,
           su_no: item.su_no.trim().toUpperCase() || null,
-          from_bin_code: item.from_bin_code.trim().toUpperCase() || null,
+          from_bin_code: null,
           quantity: item.quantity,
-          uom: item.uom.trim().toUpperCase(),
+          uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
           movement_code: item.movement_code.trim().toUpperCase() || "WMSD-101",
           item_text: item.item_text.trim() || null,
         })),
@@ -1728,10 +2537,7 @@ function CameraQrModal({
           ? `${saved.document_no} updated successfully.`
           : `${saved.document_no} created successfully.`,
       });
-      closeGoodsReceiptFormModal();
-      if (isEditing) {
-        setIsGoodsReceiptDetailsOpen(true);
-      }
+      closeGoodsReceiptForm();
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1740,6 +2546,7 @@ function CameraQrModal({
           isEditing ? "Unable to update the goods receipt." : "Unable to create the goods receipt.",
         ),
       });
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1964,19 +2771,7 @@ function CameraQrModal({
     setBinTransferFeedback(null);
   }
 
-  function handleSelectTransferMaterial() {
-    if (!transferSourceCandidates.length) {
-      setBinTransferFeedback({
-        type: "error",
-        text: "No stock position matches the entered material or bin search.",
-      });
-      return;
-    }
-
-    selectBinTransferSource(transferSourceCandidates[0]);
-  }
-
-  async function handleOpenBinTransferDocument(document: WarehouseDocumentPublic) {
+  async function handleOpenBinTransferDocument(document: WarehouseDocumentPublic): Promise<boolean> {
     setWorking(`bin-transfer-${document.id}`);
     setBinTransferFeedback(null);
 
@@ -1985,16 +2780,31 @@ function CameraQrModal({
         `/warehouse/transfers/bin-to-bin/${document.id}/items`,
         { auth: true },
       );
-    setSelectedBinTransfer(document);
-    setSelectedBinTransferItems(items);
-  } catch (caught) {
-    setBinTransferFeedback({
-      type: "error",
+      setSelectedBinTransfer(document);
+      setSelectedBinTransferItems(items);
+      return true;
+    } catch (caught) {
+      setBinTransferFeedback({
+        type: "error",
         text: renderError(caught, "Unable to load the bin transfer document."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  function startNewBinTransfer() {
+    setSelectedBinTransfer(null);
+    setSelectedBinTransferItems([]);
+    setSelectedBinTransferQuantId("");
+    setBinTransferMaterialQuery("");
+    setBinTransferQuantity("");
+    setBinTransferFromBinCode("");
+    setBinTransferToBinCode("");
+    setBinTransferReferenceNo("");
+    setBinTransferRemarks("");
+    setBinTransferFeedback(null);
   }
 
 function handleBinTransferMaterialScan(scannedValue: string) {
@@ -2312,19 +3122,7 @@ function handleBinTransferBinScan(scannedValue: string) {
     setPlantTransferFeedback(null);
   }
 
-  function handleSelectPlantTransferMaterial() {
-    if (!plantTransferSourceCandidates.length) {
-      setPlantTransferFeedback({
-        type: "error",
-        text: "No stock position matches the entered material or bin search.",
-      });
-      return;
-    }
-
-    selectPlantTransferSource(plantTransferSourceCandidates[0]);
-  }
-
-  async function handleOpenPlantTransferDocument(document: WarehouseDocumentPublic) {
+  async function handleOpenPlantTransferDocument(document: WarehouseDocumentPublic): Promise<boolean> {
     setWorking(`plant-transfer-${document.id}`);
     setPlantTransferFeedback(null);
 
@@ -2335,14 +3133,29 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setSelectedPlantTransfer(document);
       setSelectedPlantTransferItems(items);
+      return true;
     } catch (caught) {
       setPlantTransferFeedback({
         type: "error",
         text: renderError(caught, "Unable to load the plant transfer document."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  function startNewPlantTransfer() {
+    setSelectedPlantTransfer(null);
+    setSelectedPlantTransferItems([]);
+    setSelectedPlantTransferQuantId("");
+    setPlantTransferMaterialQuery("");
+    setPlantTransferQuantity("");
+    setPlantTransferFromBinCode("");
+    setPlantTransferToBinCode("");
+    setPlantTransferReferenceNo("");
+    setPlantTransferRemarks("");
+    setPlantTransferFeedback(null);
   }
 
   async function handleSubmitPlantTransfer() {
@@ -2644,6 +3457,7 @@ function handleBinTransferBinScan(scannedValue: string) {
 
   async function handleOpenGoodsReceipt(document: WarehouseDocumentPublic) {
     setWorking(`goods-receipt-${document.id}`);
+    setGoodsReceiptDetailLoading(true);
     setFlash(null);
 
     try {
@@ -2662,6 +3476,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       });
       return null;
     } finally {
+      setGoodsReceiptDetailLoading(false);
       setWorking(null);
     }
   }
@@ -2671,8 +3486,12 @@ function handleBinTransferBinScan(scannedValue: string) {
     if (!loadedItems) {
       return false;
     }
+
+    const firstPendingItem =
+      loadedItems.find((item) => pendingPrintItems.some((pending) => pending.item_id === item.id)) ?? null;
+    setSelectedGoodsReceiptItem(firstPendingItem);
     openWorkspacePage("label-print");
-    return true;
+    return firstPendingItem !== null;
   }
 
   function openLabelPrintForItem(item: WarehouseDocumentItemPublic) {
@@ -2704,7 +3523,7 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setFlash({
         type: "success",
-        text: "Labels queued for printing. PutAway remains available for this GR line.",
+        text: "Label printed successfully. The line has moved out of the print queue.",
       });
       await Promise.all([loadLabelData(), loadTaskData()]);
       return true;
@@ -2780,6 +3599,17 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
       setFlash({ type: "success", text: "Issue tasks created." });
       await loadTaskData();
+      if (selectedIssueOrder) {
+        const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
+        setSelectedIssueOrder(refreshed);
+      }
+      if (selectedIssueReservation) {
+        const refreshed = await api.get<WarehouseReservationPublic>(
+          `/warehouse/reservations/${selectedIssueReservation.id}`,
+          { auth: true },
+        );
+        setSelectedIssueReservation(refreshed);
+      }
     } catch (caught) {
       setFlash({
         type: "error",
@@ -2835,36 +3665,94 @@ function handleBinTransferBinScan(scannedValue: string) {
     }
   }
 
-  async function handleConfirmIssueTask() {
-    if (!activeIssueTask) {
-      return;
-    }
-
+  async function handleConfirmIssueTask(payload: {
+    task: WarehouseTaskPublic;
+    sourceBinId: string;
+    storageUnitId: string | null;
+    confirmedQty: string;
+  }) {
     setWorking("confirm-issue");
     setFlash(null);
 
     try {
-      if (!activeIssueTask.from_bin_id) {
-        throw new Error("This issue task does not have a source bin assigned yet.");
+      const normalizedQty = Number(payload.confirmedQty);
+      if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
+        throw new Error("Enter a valid confirmed quantity.");
+      }
+      if (!payload.sourceBinId.trim()) {
+        throw new Error("Select a source bin before confirming the pick.");
       }
 
       await api.post(
-        `/warehouse/tasks/${activeIssueTask.id}/confirm-pick`,
+        `/warehouse/tasks/${payload.task.id}/confirm-pick`,
         {
-          source_bin_id: activeIssueTask.from_bin_id,
-          storage_unit_id: issueStorageUnitId.trim() || null,
-          confirmed_qty: Number(issueConfirmQty),
+          source_bin_id: payload.sourceBinId,
+          storage_unit_id: payload.storageUnitId,
+          confirmed_qty: normalizedQty,
         },
         { auth: true },
       );
 
       setFlash({ type: "success", text: "Issue task confirmed." });
-      await loadTaskData();
+      await Promise.all([loadTaskData(), loadWarehouseOrdersData(), loadWarehouseReservationsData()]);
+      if (selectedIssueOrder) {
+        const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
+        setSelectedIssueOrder(refreshed);
+      }
+      if (selectedIssueReservation) {
+        const refreshed = await api.get<WarehouseReservationPublic>(
+          `/warehouse/reservations/${selectedIssueReservation.id}`,
+          { auth: true },
+        );
+        setSelectedIssueReservation(refreshed);
+      }
+      toast.success("Pick confirmed.");
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderError(caught, "Unable to confirm the issue task."),
-      });
+      toast.error(renderError(caught, "Unable to confirm the issue task."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function openSupplierReturnDetail(document: WarehouseDocumentPublic) {
+    setSupplierReturnDetailLoading(true);
+    try {
+      const [detail, items] = await Promise.all([
+        api.get<WarehouseDocumentPublic>(`/warehouse/supplier-returns/${document.id}`, { auth: true }),
+        api.get<WarehouseDocumentItemPublic[]>(`/warehouse/supplier-returns/${document.id}/items`, { auth: true }),
+      ]);
+      setSelectedSupplierReturn(detail);
+      setSupplierReturnItems(items);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to load supplier return."));
+    } finally {
+      setSupplierReturnDetailLoading(false);
+    }
+  }
+
+  function closeSupplierReturnDetail() {
+    setSelectedSupplierReturn(null);
+    setSupplierReturnItems([]);
+  }
+
+  async function handleDispatchSupplierReturn(document: WarehouseDocumentPublic) {
+    setWorking("dispatch-supplier-return");
+    try {
+      const updated = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/supplier-returns/${document.id}/dispatch`,
+        {},
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadInventoryData()]);
+      setSelectedSupplierReturn(updated);
+      const items = await api.get<WarehouseDocumentItemPublic[]>(
+        `/warehouse/supplier-returns/${document.id}/items`,
+        { auth: true },
+      );
+      setSupplierReturnItems(items);
+      toast.success(`Supplier return ${updated.document_no} dispatched.`);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to dispatch supplier return."));
     } finally {
       setWorking(null);
     }
@@ -3094,18 +3982,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "inbound",
         label: "Inbound Process",
-        hint: "GR list, label print, reprint, and PutAway",
+        hint: "Label print, reprint, and PutAway",
         visible: canViewLabels || canViewTasks,
-        badge: goodsReceipts.length,
+        badge: pendingPrintItems.length + putawayTasks.length,
         items: [
-          {
-            key: "goods-receipts",
-            label: "Goods Received List",
-            hint: "Goods received entries",
-            pageKey: "goods-receipts",
-            visible: canViewLabels,
-            badge: goodsReceipts.length,
-          },
           {
             key: "label-print",
             label: "Label Print",
@@ -3193,28 +4073,92 @@ function handleBinTransferBinScan(scannedValue: string) {
         ],
       },
       {
+        key: "orders",
+        label: "Orders",
+        hint: "Warehouse order demand",
+        visible: false,
+        badge: warehouseOrders.length,
+        items: [
+          {
+            key: "warehouse-orders",
+            label: "Warehouse Orders",
+            hint: canConfirmTasks ? "Create and review orders" : "View warehouse orders",
+            pageKey: "warehouse-orders",
+            visible: false,
+            badge: warehouseOrders.length,
+          },
+        ],
+      },
+      {
+        key: "reservations",
+        label: "Reservations",
+        hint: "Warehouse reservation demand",
+        visible: false,
+        badge: warehouseReservations.length,
+        items: [
+          {
+            key: "warehouse-reservations",
+            label: "Warehouse Reservations",
+            hint: canConfirmTasks ? "Create and review reservations" : "View warehouse reservations",
+            pageKey: "warehouse-reservations",
+            visible: false,
+            badge: warehouseReservations.length,
+          },
+        ],
+      },
+      {
         key: "issue",
         label: "Issue Process",
-        hint: "Reservations, orders, and pick confirmation",
+        hint: "Orders, reservations, and pick execution",
         visible: canViewTasks,
-        badge: issueDocuments.length,
+        badge: ordersReadyForIssue + reservationsReadyForIssue + issueOrderPickTasks.length + issueReservationPickTasks.length,
         items: [
+          {
+            key: "warehouse-orders",
+            label: "Warehouse Orders",
+            hint: canConfirmTasks ? "Create orders and issue stock" : "View warehouse orders",
+            pageKey: "warehouse-orders",
+            visible: canViewTasks,
+            badge: warehouseOrders.length,
+          },
+          {
+            key: "warehouse-reservations",
+            label: "Warehouse Reservations",
+            hint: canConfirmTasks ? "Create reservations and issue stock" : "View warehouse reservations",
+            pageKey: "warehouse-reservations",
+            visible: canViewTasks,
+            badge: warehouseReservations.length,
+          },
+          {
+            key: "issue-order",
+            label: "Issue Against Order",
+            hint: canConfirmTasks ? "Issue stock from warehouse orders" : "View order issue queue",
+            pageKey: "issue-order",
+            visible: canViewTasks,
+            badge: ordersReadyForIssue + issueOrderPickTasks.length,
+          },
+          {
+            key: "issue-reservation",
+            label: "Issue Against Reservation",
+            hint: canConfirmTasks ? "Issue stock from warehouse reservations" : "View reservation issue queue",
+            pageKey: "issue-reservation",
+            visible: canViewTasks,
+            badge: reservationsReadyForIssue + issueReservationPickTasks.length,
+          },
           {
             key: "issue-documents",
             label: "Issue Documents",
             hint: canConfirmTasks ? "Create tasks" : "View demand documents",
             pageKey: "issue-documents",
-            visible: canViewTasks,
+            visible: false,
             badge: issueDocuments.length,
           },
           {
             key: "issue-execution",
             label: "Issue Execution",
-            hint: canConfirmTasks
-              ? (canScanTasks ? "Scan / confirm picks" : "Confirm picks")
-              : "View task queue",
+            hint: "Legacy pick task queue",
             pageKey: "issue-execution",
-            visible: canViewTasks,
+            visible: false,
             badge: issueExecutionTasks.length,
           },
         ],
@@ -3222,25 +4166,30 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "return",
         label: "Return Process",
-        hint: "Reservation, order, and supplier returns",
+        hint: "Order, reservation, and supplier returns",
         visible: canViewTasks,
-        badge: returnOrders.length + returnReservations.length + supplierReturns.length,
+        badge:
+          ordersReadyForReturn +
+          reservationsReadyForReturn +
+          openOrderReturnDocuments +
+          openReservationReturnDocuments +
+          supplierReturns.length,
         items: [
-          {
-            key: "return-reservation",
-            label: "Return Against Reservation",
-            hint: "Reservation returns",
-            pageKey: "return-reservation",
-            visible: canViewTasks,
-            badge: returnReservations.length,
-          },
           {
             key: "return-order",
             label: "Return Against Order",
-            hint: "Order returns",
+            hint: canConfirmTasks ? "Return stock from warehouse orders" : "View order return queue",
             pageKey: "return-order",
             visible: canViewTasks,
-            badge: returnOrders.length,
+            badge: ordersReadyForReturn + openOrderReturnDocuments,
+          },
+          {
+            key: "return-reservation",
+            label: "Return Against Reservation",
+            hint: canConfirmTasks ? "Return stock from warehouse reservations" : "View reservation return queue",
+            pageKey: "return-reservation",
+            visible: canViewTasks,
+            badge: reservationsReadyForReturn + openReservationReturnDocuments,
           },
           {
             key: "supplier-return",
@@ -3249,6 +4198,31 @@ function handleBinTransferBinScan(scannedValue: string) {
             pageKey: "supplier-return",
             visible: canViewTasks,
             badge: supplierReturns.length,
+          },
+        ],
+      },
+      {
+        key: "masters",
+        label: "Operations",
+        hint: "Goods receipt list, material master, and daily warehouse operations",
+        visible: canViewMaterials || canViewLabels,
+        badge: materials.length + goodsReceipts.length,
+        items: [
+          {
+            key: "goods-receipts",
+            label: "Goods Receipt List",
+            hint: "Goods received documents",
+            pageKey: "goods-receipts",
+            visible: canViewLabels,
+            badge: goodsReceipts.length,
+          },
+          {
+            key: "material-master",
+            label: "Material Master",
+            hint: "Material number, description, and inventory",
+            pageKey: "material-master",
+            visible: canViewMaterials,
+            badge: materials.length,
           },
         ],
       },
@@ -3285,24 +4259,36 @@ function handleBinTransferBinScan(scannedValue: string) {
     },
     [
       canConfirmTasks,
+      canCreateMaterials,
       canPrintLabels,
       canReprintLabels,
       canViewInventory,
       canViewLabels,
+      canViewMaterials,
       canViewPhysical,
       canViewTasks,
       canVerifyPhysical,
       emptyBins.length,
       goodsReceipts.length,
       issueDocuments.length,
-      issueExecutionTasks.length,
+      issueOrderPickTasks.length,
+      issueReservationPickTasks.length,
+      ordersReadyForIssue,
+      reservationsReadyForIssue,
       inventoryQuants.length,
       labels.length,
+      materials.length,
       pendingPrintItems.length,
       physicalDocs.length,
       physicalItems.length,
       plantTransfers.length,
       putawayTasks.length,
+      warehouseOrders.length,
+      warehouseReservations.length,
+      ordersReadyForReturn,
+      reservationsReadyForReturn,
+      openOrderReturnDocuments,
+      openReservationReturnDocuments,
       returnOrders.length,
       returnReservations.length,
       supplierReturns.length,
@@ -3310,9 +4296,18 @@ function handleBinTransferBinScan(scannedValue: string) {
     ],
   );
 
+  const adminSidebarNavItems = useMemo(
+    () => getVisibleAdminNavItems(auth.permissions, auth.user?.is_superuser ?? false),
+    [auth.permissions, auth.user?.is_superuser],
+  );
   const visiblePageKeys = useMemo<WorkspacePageKey[]>(
-    () => ["overview", ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey))],
-    [menuGroups],
+    () => [
+      "overview",
+      ...menuGroups.flatMap((group) => group.items.map((item) => item.pageKey)),
+      ...HIDDEN_ROUTABLE_WORKSPACE_PAGES,
+      ...adminSidebarNavItems.map((item) => item.pageKey as WorkspacePageKey),
+    ],
+    [adminSidebarNavItems, menuGroups],
   );
   const visibleMenuItems = useMemo<WorkspaceMenuItem[]>(
     () => [
@@ -3325,6 +4320,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       },
       ...menuGroups.flatMap((group) => group.items),
     ],
+    [menuGroups],
+  );
+  const sidebarOperationItems = useMemo<WorkspaceMenuItem[]>(
+    () => menuGroups.find((group) => group.key === "masters")?.items ?? [],
     [menuGroups],
   );
   const sidebarSections = useMemo<WorkspaceSidebarSection[]>(
@@ -3367,15 +4366,10 @@ function handleBinTransferBinScan(scannedValue: string) {
   const pageParam = searchParams.get("page");
   const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
   const activePage = visiblePageKeys.includes(requestedPage) ? requestedPage : "overview";
+  const embeddedAdminTab = adminTabForWorkspacePage(activePage);
   const activePageMeta = WORKSPACE_PAGE_META[activePage];
   const activeTab = activePageMeta.groupKey;
   const activeModule = activeTab === "overview" ? null : availableModules.find((module) => module.key === activeTab) ?? null;
-  const activeGroupLabel =
-    activePage === "overview"
-      ? "Overview"
-      : sidebarSections.find((section) => section.items.some((item) => item.pageKey === activePage))?.label ??
-        "Overview";
-  const pageHeading = activePage === "overview" ? "Dashboard" : activePageMeta.title;
   const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
   const workspaceUserRole = auth.user?.role ?? "Warehouse operator";
   const workspaceOrgUnit = auth.user?.org_unit ?? "TAKEDA";
@@ -3390,6 +4384,132 @@ function handleBinTransferBinScan(scannedValue: string) {
       goodsReceipts[0]?.warehouse_code,
     ) ?? "WMSD-WH1";
   const stockMaterialCount = new Set(inventoryQuants.map((quant) => quant.material_code)).size;
+  const workspacePageTitle = useMemo(() => {
+    if (activePage === "overview") {
+      return "Dashboard";
+    }
+    if (activePage === "material-master") {
+      if (materialMasterView === "create") {
+        return "Create Material";
+      }
+      if (materialMasterView === "edit" && selectedMaterial) {
+        return `Edit ${selectedMaterial.material_code}`;
+      }
+      if (materialMasterView === "detail" && selectedMaterial) {
+        return selectedMaterial.material_name;
+      }
+    }
+    if (activePage === "goods-receipts") {
+      if (goodsReceiptView === "create") {
+        return "Create Goods Receipt";
+      }
+      if (goodsReceiptView === "edit") {
+        return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt";
+      }
+      if (goodsReceiptView === "detail" && selectedGoodsReceipt) {
+        return selectedGoodsReceipt.document_no;
+      }
+      return "Goods Receipt List";
+    }
+    if (activePage === "stock-view") {
+      if (stockSectionView === "detail" && selectedStockBinCode) {
+        return selectedStockBinCode;
+      }
+      return "Bin Stock";
+    }
+    if (activePage === "empty-bins") {
+      return "Empty Bins";
+    }
+    if (activePage === "label-print") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Label Print";
+    }
+    if (activePage === "reprint") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Label Reprint";
+    }
+    if (activePage === "putaway") {
+      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
+      return "Putaway";
+    }
+    if (activePage === "warehouse-orders") {
+      if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
+      if (warehouseOrderView === "create") return "Create Order";
+      return "Warehouse Orders";
+    }
+    if (activePage === "warehouse-reservations") {
+      if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
+      if (warehouseReservationView === "create") return "Create Reservation";
+      return "Warehouse Reservations";
+    }
+    if (activePage === "issue-order") {
+      if (issueOrderView === "pick" && issueOrderDetailTitle) return issueOrderDetailTitle;
+      if (issueOrderView === "detail" && issueOrderDetailTitle) return issueOrderDetailTitle;
+      return "Issue Against Order";
+    }
+    if (activePage === "issue-reservation") {
+      if (issueReservationView === "pick" && issueReservationDetailTitle) return issueReservationDetailTitle;
+      if (issueReservationView === "detail" && issueReservationDetailTitle) return issueReservationDetailTitle;
+      return "Issue Against Reservation";
+    }
+    if (activePage === "issue-execution") {
+      return "Issue Execution";
+    }
+    if (activePage === "return-order") {
+      if (returnOrderView === "detail" && returnOrderDetailTitle) return returnOrderDetailTitle;
+      return "Return Against Order";
+    }
+    if (activePage === "return-reservation") {
+      if (returnReservationView === "detail" && returnReservationDetailTitle) return returnReservationDetailTitle;
+      return "Return Against Reservation";
+    }
+    if (activePage === "supplier-return") {
+      if (supplierReturnView === "detail" && supplierReturnDetailTitle) return supplierReturnDetailTitle;
+      return "Supplier Return";
+    }
+    if (activePage === "bin-transfer") {
+      if (transferSectionView === "detail" && transferDetailTitle) return transferDetailTitle;
+      if (transferSectionView === "create") return "New Bin Transfer";
+      return "Bin-to-Bin Transfer";
+    }
+    if (activePage === "plant-transfer") {
+      if (transferSectionView === "detail" && transferDetailTitle) return transferDetailTitle;
+      if (transferSectionView === "create") return "New Plant Transfer";
+      return "Plant-to-Plant Transfer";
+    }
+    if (activePage === "storage-location-transfer") {
+      return "Storage Location Transfer";
+    }
+    return activePageMeta.title;
+  }, [
+    activePage,
+    activePageMeta.title,
+    goodsReceiptForm.document_no,
+    goodsReceiptView,
+    inboundDetailTitle,
+    inboundSectionView,
+    materialMasterView,
+    selectedGoodsReceipt,
+    selectedMaterial,
+    selectedStockBinCode,
+    stockSectionView,
+    transferDetailTitle,
+    transferSectionView,
+    warehouseOrderDetailTitle,
+    warehouseOrderView,
+    warehouseReservationDetailTitle,
+    warehouseReservationView,
+    issueOrderDetailTitle,
+    issueOrderView,
+    issueReservationDetailTitle,
+    issueReservationView,
+    returnOrderDetailTitle,
+    returnOrderView,
+    returnReservationDetailTitle,
+    returnReservationView,
+    supplierReturnDetailTitle,
+    supplierReturnView,
+  ]);
   const isDesktopSidebarCollapsed = !isMobileShell && isSidebarCollapsed;
   const showSidebarMenuIcons = isDesktopSidebarCollapsed;
 
@@ -3485,7 +4605,62 @@ function handleBinTransferBinScan(scannedValue: string) {
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
   function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
-    setIsGoodsReceiptDetailsOpen(false);
+    if (pageKey !== "material-master") {
+      setMaterialMasterView("list");
+      handleCloseMaterial();
+    }
+    if (pageKey !== "stock-view") {
+      setStockSectionView("list");
+      setSelectedStockBinCode(null);
+    }
+    if (!["label-print", "reprint", "putaway"].includes(pageKey)) {
+      setInboundSectionView("list");
+      setInboundDetailTitle(null);
+    }
+    if (!["bin-transfer", "plant-transfer", "storage-location-transfer"].includes(pageKey)) {
+      setTransferSectionView("list");
+      setTransferDetailTitle(null);
+    }
+    if (pageKey !== "warehouse-orders") {
+      setWarehouseOrderView("list");
+      setWarehouseOrderDetailTitle(null);
+      closeWarehouseOrderDetail();
+    }
+    if (pageKey !== "warehouse-reservations") {
+      setWarehouseReservationView("list");
+      setWarehouseReservationDetailTitle(null);
+      closeWarehouseReservationDetail();
+    }
+    if (pageKey !== "issue-order") {
+      setIssueOrderView("list");
+      setIssueOrderDetailTitle(null);
+      closeIssueOrderDetail();
+    }
+    if (pageKey !== "issue-reservation") {
+      setIssueReservationView("list");
+      setIssueReservationDetailTitle(null);
+      closeIssueReservationDetail();
+    }
+    if (pageKey !== "return-order") {
+      setReturnOrderView("list");
+      setReturnOrderDetailTitle(null);
+      closeReturnOrderDetail();
+    }
+    if (pageKey !== "return-reservation") {
+      setReturnReservationView("list");
+      setReturnReservationDetailTitle(null);
+      closeReturnReservationDetail();
+    }
+    if (pageKey !== "supplier-return") {
+      setSupplierReturnView("list");
+      setSupplierReturnDetailTitle(null);
+      closeSupplierReturnDetail();
+    }
+    if (pageKey === "goods-receipts") {
+      setGoodsReceiptView("list");
+    }
+    handleCloseGoodsReceipt();
+    closeGoodsReceiptForm();
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
     }
@@ -3503,247 +4678,45 @@ function handleBinTransferBinScan(scannedValue: string) {
 
     setSearchParams(nextParams);
   }
+  useEffect(() => {
+    if (!flash) return;
+    if (flash.type === "error") toast.error(flash.text);
+    else toast.success(flash.text);
+  }, [flash]);
+
   if (loading) {
     return (
-      <main className="screen-center">
-        <div className="loading-panel">
-          <span className="dot-pulse" />
-          <p>Loading warehouse workspace...</p>
-        </div>
-      </main>
+      <div className="flex min-h-svh items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">Loading warehouse workspace...</p>
+      </div>
     );
   }
 
   return (
-    <main className="workspace-web-shell">
-      <div
-        className={
-          isDesktopSidebarCollapsed
-            ? "shell-layout workspace-shell-layout workspace-shell-layout--collapsed"
-            : "shell-layout workspace-shell-layout"
-        }
-      >
-        <aside
-          className={
-            [
-              "shell-sidebar",
-              "workspace-sidebar",
-              "workspace-shell-sidebar",
-              isDesktopSidebarCollapsed ? "workspace-shell-sidebar--collapsed" : "",
-              isMobileShell ? "workspace-shell-sidebar--mobile" : "",
-              isMobileShell && !isMobileSidebarOpen ? "workspace-shell-sidebar--mobile-hidden" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")
-          }
-        >
-          <div className="workspace-sidebar-main">
-            <div className="sidebar-brand">
-              <span className="workspace-brand-mark">WM</span>
-              <div>
-                <strong>WMSD</strong>
-                {!isDesktopSidebarCollapsed ? <p>Warehouse Management</p> : null}
-              </div>
-            </div>
-
-            <nav className="workspace-menu">
-              <button
-                type="button"
-                className={activePage === "overview" ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
-                onClick={() => openWorkspacePage("overview")}
-                title="Dashboard"
-              >
-                {showSidebarMenuIcons ? (
-                  <span className="workspace-nav-item__icon">
-                    <WorkspaceIcon name={workspaceNavIconName("overview")} />
-                  </span>
-                ) : null}
-                {!isDesktopSidebarCollapsed ? (
-                  <span className="workspace-nav-item__copy">
-                    <span>Dashboard</span>
-                  </span>
-                ) : null}
-              </button>
-
-              {sidebarSections.map((group) => (
-                <section key={group.key} className="workspace-nav-section">
-                  {!isDesktopSidebarCollapsed ? (
-                    <span className="sidebar-section-label">{group.label}</span>
-                  ) : null}
-                  <div className="workspace-nav-section__items">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={activePage === item.pageKey ? "workspace-submenu-item workspace-menu-item workspace-nav-item active" : "workspace-submenu-item workspace-menu-item workspace-nav-item"}
-                        onClick={() => openWorkspacePage(item.pageKey)}
-                        title={item.label}
-                      >
-                        {showSidebarMenuIcons ? (
-                          <span className="workspace-nav-item__icon">
-                            <WorkspaceIcon name={workspaceNavIconName(item.pageKey)} />
-                          </span>
-                        ) : null}
-                        {!isDesktopSidebarCollapsed ? (
-                          <>
-                            <span className="workspace-nav-item__copy">
-                              <span>{item.label}</span>
-                            </span>
-                          </>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </nav>
-          </div>
-
-          <div className="sidebar-footer">
-            {!isDesktopSidebarCollapsed && auth.canOpenAdmin ? (
-              <Link className="sidebar-utility-link" to="/admin">
-                Open admin panel
-              </Link>
-            ) : null}
-            <button type="button" className="workspace-nav-item workspace-nav-item--logout" onClick={() => auth.logout()}>
-              {showSidebarMenuIcons ? (
-                <span className="workspace-nav-item__icon">
-                  <WorkspaceIcon name="logout" />
-                </span>
-              ) : null}
-              {!isDesktopSidebarCollapsed ? <span className="workspace-nav-item__copy"><span>Log Out</span></span> : null}
-            </button>
-          </div>
-        </aside>
-
-        {isMobileShell && isMobileSidebarOpen ? (
-          <button
-            type="button"
-            className="workspace-shell-backdrop"
-            onClick={() => setIsMobileSidebarOpen(false)}
-            aria-label="Close navigation"
+    <WmsAppShellLayout
+      pageTitle={workspacePageTitle}
+      sidebar={
+        <WorkspaceSidebarNav
+          activePage={activePage}
+          operationItems={sidebarOperationItems}
+          groups={sidebarSections}
+          adminNavItems={adminSidebarNavItems}
+          onNavigate={(pageKey) => openWorkspacePage(pageKey as WorkspacePageKey)}
+        />
+      }
+      userName={workspaceUserName}
+      userRole={workspaceUserRole}
+      userContact={workspacePlantName}
+      onSignOut={() => auth.logout()}
+    >
+      <AdminPage fullWidth>
+        {activeTab !== "masters" && !isWorkspaceAdminEmbedPage(activePage) && activeTab !== "stock" && activeTab !== "inbound" && activeTab !== "transfer" && activeTab !== "orders" && activeTab !== "reservations" && activeTab !== "issue" && activeTab !== "return" ? (
+          <ListPageHeader
+            title={activePageMeta.title}
+            description={activePageMeta.description || undefined}
           />
         ) : null}
 
-        <section className="shell-content workspace-content-shell">
-          <header className="workspace-page-bar">
-            <div className="workspace-page-bar-leading">
-              <button
-                type="button"
-                className="workspace-sidebar-toggle"
-                onClick={() => {
-                  if (isMobileShell) {
-                    setIsMobileSidebarOpen((current) => !current);
-                    return;
-                  }
-
-                  setIsSidebarCollapsed((current) => !current);
-                }}
-                aria-label={
-                  isMobileShell
-                    ? isMobileSidebarOpen
-                      ? "Close navigation"
-                      : "Open navigation"
-                    : isDesktopSidebarCollapsed
-                      ? "Expand navigation"
-                      : "Collapse navigation"
-                }
-                aria-expanded={isMobileShell ? isMobileSidebarOpen : !isDesktopSidebarCollapsed}
-              >
-                <WorkspaceIcon name="menu" />
-              </button>
-              <div className="workspace-page-bar-copy">
-                <span className="workspace-page-kicker">{activeGroupLabel}</span>
-                <h1>{pageHeading}</h1>
-              </div>
-            </div>
-            <div className="workspace-page-bar-meta">
-              <div className="workspace-user-menu" ref={userMenuRef}>
-                <button
-                  type="button"
-                  className="workspace-user-menu__trigger"
-                  onClick={() => setIsUserMenuOpen((current) => !current)}
-                  aria-expanded={isUserMenuOpen}
-                  aria-haspopup="menu"
-                >
-                  <span className="workspace-page-avatar">{workspaceUserInitials}</span>
-                  <span className="workspace-user-menu__name">{workspaceUserName}</span>
-                  <span className="workspace-page-identity__chevron">
-                    <WorkspaceIcon name="chevron-down" />
-                  </span>
-                </button>
-
-                {isUserMenuOpen ? (
-                  <div className="workspace-user-menu__panel" role="menu">
-                    <div className="workspace-user-menu__summary">
-                      <strong>{workspaceUserName}</strong>
-                      <span>{workspaceUserRole}</span>
-                    </div>
-
-                    <div className="workspace-user-menu__details">
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="plant" />
-                        </span>
-                        <div>
-                          <small>Plant</small>
-                          <strong>{workspacePlantName}</strong>
-                        </div>
-                      </div>
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="warehouse" />
-                        </span>
-                        <div>
-                          <small>Warehouse</small>
-                          <strong>{workspaceWarehouseCode}</strong>
-                        </div>
-                      </div>
-                      <div className="workspace-user-menu__detail">
-                        <span className="workspace-user-menu__detail-icon">
-                          <WorkspaceIcon name="role" />
-                        </span>
-                        <div>
-                          <small>Role</small>
-                          <strong>{workspaceUserRole}</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="workspace-user-menu__actions">
-                      {auth.canOpenAdmin ? (
-                        <Link className="workspace-user-menu__action workspace-user-menu__action--link" to="/admin">
-                          Open admin panel
-                        </Link>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="workspace-user-menu__action"
-                        onClick={() => auth.logout()}
-                      >
-                        <WorkspaceIcon name="logout" />
-                        <span>Log Out</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </header>
-
-          {flash ? (
-            <div className={flash.type === "error" ? "form-error" : "inline-note"}>{flash.text}</div>
-          ) : null}
-
-          {/* <section className="workspace-stage-header">
-            <div>
-              <span className="eyebrow">Selected area</span>
-              <h2>{activePageMeta.title}</h2>
-            </div>
-            <p>{activePageMeta.description}</p>
-          </section> */}
-
-          <section className="workspace-stage">
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             canViewInventory={canViewInventory}
@@ -3757,9 +4730,47 @@ function handleBinTransferBinScan(scannedValue: string) {
           />
         ) : null}
 
+        {activePage === "goods-receipts" ? (
+          <GoodsReceiptListSection
+            embedded
+            working={working}
+            goodsReceipts={goodsReceipts}
+            goodsReceiptItems={goodsReceiptItems}
+            selectedGoodsReceipt={selectedGoodsReceipt}
+            detailLoading={goodsReceiptDetailLoading}
+            formMode={goodsReceiptFormMode}
+            form={goodsReceiptForm}
+            formLoadingOptions={working === "goods-receipt-form-options"}
+            plants={goodsReceiptPlants}
+            warehouses={goodsReceiptWarehouses}
+            suppliers={goodsReceiptSuppliers}
+            materials={goodsReceiptMaterials}
+            getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
+            importFile={goodsReceiptImportFile}
+            importInputKey={goodsReceiptImportInputKey}
+            importResult={goodsReceiptImportResult}
+            canCreate={canPrintLabels}
+            onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
+            onCloseDocument={handleCloseGoodsReceipt}
+            onStartEdit={(document) => openGoodsReceiptEditModal(document)}
+            onStartCreate={() => openGoodsReceiptCreateModal()}
+            onCloseForm={closeGoodsReceiptForm}
+            onSaveForm={() => handleSaveGoodsReceipt()}
+            onUpdateForm={updateGoodsReceiptForm}
+            onUpdateLine={updateGoodsReceiptLine}
+            onAddLine={addGoodsReceiptLine}
+            onRemoveLine={removeGoodsReceiptLine}
+            onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
+            onImport={() => void handleImportGoodsReceipts()}
+            onViewChange={setGoodsReceiptView}
+          />
+        ) : null}
+
         {activeTab === "inbound" ? (
           <WorkspaceInboundSection
-            activePage={activePage as "goods-receipts" | "label-print" | "reprint" | "putaway"}
+            embedded
+            activePage={activePage as "label-print" | "reprint" | "putaway"}
             activePutawayTask={activePutawayTask}
             availablePutawayBins={availablePutawayBins}
             canConfirmTasks={canConfirmTasks}
@@ -3768,12 +4779,8 @@ function handleBinTransferBinScan(scannedValue: string) {
             canScanTasks={canScanTasks}
             canViewLabels={canViewLabels}
             canViewTasks={canViewTasks}
-            goodsReceiptImportFile={goodsReceiptImportFile}
-            goodsReceiptImportInputKey={goodsReceiptImportInputKey}
-            goodsReceiptImportResult={goodsReceiptImportResult}
             goodsReceiptItems={goodsReceiptItems}
             goodsReceipts={goodsReceipts}
-            isGoodsReceiptDetailsOpen={isGoodsReceiptDetailsOpen}
             labels={labels}
             pendingPrintItems={pendingPrintItems}
             printCopies={printCopies}
@@ -3796,16 +4803,9 @@ function handleBinTransferBinScan(scannedValue: string) {
             selectedLabel={selectedLabel}
             selectedPutawayBin={selectedPutawayBin}
             working={working}
-            onCloseGoodsReceiptDetails={() => setIsGoodsReceiptDetailsOpen(false)}
             onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
-            onDownloadGoodsReceiptTemplate={() => void handleDownloadGoodsReceiptTemplate()}
-            onEditGoodsReceipt={(document) => void openGoodsReceiptEditModal(document)}
-            onGoodsReceiptImportFileChange={(file) => setGoodsReceiptImportFile(file)}
-            onHandleImportGoodsReceipts={() => void handleImportGoodsReceipts()}
             onHandleOpenGoodsReceipt={(document) => void handleOpenGoodsReceipt(document)}
-            onOpenGoodsReceiptDetails={(document) => void openGoodsReceiptDetailsModal(document)}
             onHandleReprintLabel={() => void handleReprintLabel()}
-            onOpenGoodsReceiptCreateModal={() => void openGoodsReceiptCreateModal()}
             onOpenLabelPreview={openLabelPreview}
             onOpenLabelPrintPage={() => openWorkspacePage("label-print")}
             onOpenPutawayTaskPage={openPutawayTaskPage}
@@ -3830,22 +4830,33 @@ function handleBinTransferBinScan(scannedValue: string) {
             onStartLabelPrintForItem={openLabelPrintForItem}
             onSelectPutawayTask={focusTask}
             onSelectSuggestedPutawayBin={(binCode) => void handleValidatePutawayBin(binCode)}
+            onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
             onValidatePutawayBin={() => void handleValidatePutawayBin()}
+            onViewChange={(view, title) => {
+              setInboundSectionView(view);
+              setInboundDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 
         {activeTab === "stock" ? (
           <WorkspaceStockSection
+            embedded
             activePage={activePage as "stock-view" | "empty-bins"}
             emptyBins={emptyBins}
             inventoryQuants={inventoryQuants}
-            stockMaterialCount={stockMaterialCount}
-            warehouseCoverageCount={warehouseCoverageCount}
+            labels={labels}
+            tasks={tasks}
+            onViewChange={(view, selectedBin) => {
+              setStockSectionView(view);
+              setSelectedStockBinCode(selectedBin?.binCode ?? null);
+            }}
           />
         ) : null}
 
         {activeTab === "transfer" ? (
           <WorkspaceTransferSection
+            embedded
             activePage={activePage as "bin-transfer" | "plant-transfer" | "storage-location-transfer"}
             binTransferFeedback={binTransferFeedback}
             binTransferFromBinCode={binTransferFromBinCode}
@@ -3898,9 +4909,11 @@ function handleBinTransferBinScan(scannedValue: string) {
               setBinTransferFeedback(null);
             }}
             onOpenBinTransferBinScanner={() => setCameraScanTarget("bin-transfer-bin")}
-            onOpenBinTransferDocument={(document) => void handleOpenBinTransferDocument(document)}
+            onOpenBinTransferDocument={(document) => handleOpenBinTransferDocument(document)}
             onOpenBinTransferMaterialScanner={() => setCameraScanTarget("bin-transfer-material")}
-            onOpenPlantTransferDocument={(document) => void handleOpenPlantTransferDocument(document)}
+            onOpenPlantTransferDocument={(document) => handleOpenPlantTransferDocument(document)}
+            onStartNewBinTransfer={startNewBinTransfer}
+            onStartNewPlantTransfer={startNewPlantTransfer}
             onPlantTransferFromBinCodeChange={(value) => {
               setPlantTransferFromBinCode(value.toUpperCase());
               setPlantTransferFeedback(null);
@@ -3920,43 +4933,249 @@ function handleBinTransferBinScan(scannedValue: string) {
               setPlantTransferFeedback(null);
             }}
             onSelectBinTransferSource={selectBinTransferSource}
-            onSelectPlantTransferMaterial={handleSelectPlantTransferMaterial}
             onSelectPlantTransferSource={selectPlantTransferSource}
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
+            onViewChange={(view, title) => {
+              setTransferSectionView(view);
+              setTransferDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 
-        {activeTab === "issue" ? (
-          <WorkspaceIssueSection
-            activePage={activePage as "issue-documents" | "issue-execution"}
-            activeIssueTask={activeIssueTask}
-            canConfirmTasks={canConfirmTasks}
-            issueConfirmQty={issueConfirmQty}
+        {activeTab === "orders" ? (
+          <WarehouseOrderSection
+            embedded
+            orders={warehouseOrders}
+            formOptions={warehouseOrderFormOptions}
+            form={warehouseOrderForm}
+            selectedOrder={selectedWarehouseOrder}
+            detailLoading={warehouseOrderDetailLoading}
+            working={working}
+            canCreate={canConfirmTasks}
+            setForm={setWarehouseOrderForm}
+            onOpenOrder={openWarehouseOrderDetail}
+            onCloseOrder={closeWarehouseOrderDetail}
+            onStartCreate={startWarehouseOrderCreate}
+            onSaveCreate={handleCreateWarehouseOrder}
+            canIssue={canConfirmTasks}
+            onIssueFromOrder={() =>
+              selectedWarehouseOrder ? handleCreateIssueFromOrder(selectedWarehouseOrder) : undefined
+            }
+            canReturn={canConfirmTasks}
+            linkedReturnDocuments={linkedOrderReturns}
+            onCreateReturnFromOrder={(toBinCode) =>
+              selectedWarehouseOrder
+                ? handleCreateReturnFromOrder(selectedWarehouseOrder, toBinCode)
+                : undefined
+            }
+            onConfirmReturnFromOrder={(documentId) =>
+              selectedWarehouseOrder
+                ? handleConfirmReturnFromOrder(selectedWarehouseOrder, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setWarehouseOrderView(view);
+              setWarehouseOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activeTab === "reservations" ? (
+          <WarehouseReservationSection
+            embedded
+            reservations={warehouseReservations}
+            formOptions={warehouseReservationFormOptions}
+            form={warehouseReservationForm}
+            selectedReservation={selectedWarehouseReservation}
+            detailLoading={warehouseReservationDetailLoading}
+            working={working}
+            canCreate={canConfirmTasks}
+            setForm={setWarehouseReservationForm}
+            onOpenReservation={openWarehouseReservationDetail}
+            onCloseReservation={closeWarehouseReservationDetail}
+            onStartCreate={startWarehouseReservationCreate}
+            onSaveCreate={handleCreateWarehouseReservation}
+            canIssue={canConfirmTasks}
+            onIssueFromReservation={() =>
+              selectedWarehouseReservation
+                ? handleCreateIssueFromReservation(selectedWarehouseReservation)
+                : undefined
+            }
+            canReturn={canConfirmTasks}
+            linkedReturnDocuments={linkedReservationReturns}
+            onCreateReturnFromReservation={(toBinCode) =>
+              selectedWarehouseReservation
+                ? handleCreateReturnFromReservation(selectedWarehouseReservation, toBinCode)
+                : undefined
+            }
+            onConfirmReturnFromReservation={(documentId) =>
+              selectedWarehouseReservation
+                ? handleConfirmReturnFromReservation(selectedWarehouseReservation, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setWarehouseReservationView(view);
+              setWarehouseReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "issue-documents" ? (
+          <WorkspaceIssueDocumentsSection
             issueDocuments={issueDocuments}
-            issueExecutionTasks={issueExecutionTasks}
-            issueStorageUnitId={issueStorageUnitId}
             selectedIssueDocument={selectedIssueDocument}
+            canConfirmTasks={canConfirmTasks}
             taskDueAt={taskDueAt}
             taskPriority={taskPriority}
             working={working}
-            onConfirmIssueTask={() => void handleConfirmIssueTask()}
             onCreateTasks={() => void handleCreateTasks()}
-            onIssueConfirmQtyChange={setIssueConfirmQty}
-            onIssueStorageUnitIdChange={setIssueStorageUnitId}
             onSelectIssueDocument={setSelectedIssueDocument}
-            onSelectIssueTask={focusTask}
             onTaskDueAtChange={setTaskDueAt}
             onTaskPriorityChange={setTaskPriority}
           />
         ) : null}
 
-        {activeTab === "return" ? (
-          <WorkspaceReturnSection
-            activePage={activePage as "return-reservation" | "return-order" | "supplier-return"}
-            returnOrders={returnOrders}
-            returnReservations={returnReservations}
-            supplierReturns={supplierReturns}
+        {activePage === "issue-order" ? (
+          <IssueAgainstMasterSection
+            sourceType="order"
+            orders={issueWarehouseOrders}
+            reservations={issueWarehouseReservations}
+            issueDocuments={issueOrders}
+            tasks={tasks}
+            selectedOrder={selectedIssueOrder}
+            selectedReservation={null}
+            selectedIssueDocument={selectedIssueDocument}
+            detailLoading={issueOrderDetailLoading}
+            working={working}
+            canIssue={canConfirmTasks}
+            taskDueAt={taskDueAt}
+            taskPriority={taskPriority}
+            onOpenOrder={openIssueOrderDetail}
+            onOpenReservation={openIssueReservationDetail}
+            onCloseSource={closeIssueOrderDetail}
+            onCreateIssue={() =>
+              selectedIssueOrder ? handleCreateIssueFromOrder(selectedIssueOrder) : undefined
+            }
+            onSelectIssueDocument={setSelectedIssueDocument}
+            onCreateTasks={() => void handleCreateTasks()}
+            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
+            onTaskDueAtChange={setTaskDueAt}
+            onTaskPriorityChange={setTaskPriority}
+            onViewChange={(view, title) => {
+              setIssueOrderView(view);
+              setIssueOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "issue-reservation" ? (
+          <IssueAgainstMasterSection
+            sourceType="reservation"
+            orders={issueWarehouseOrders}
+            reservations={issueWarehouseReservations}
+            issueDocuments={issueReservations}
+            tasks={tasks}
+            selectedOrder={null}
+            selectedReservation={selectedIssueReservation}
+            selectedIssueDocument={selectedIssueDocument}
+            detailLoading={issueReservationDetailLoading}
+            working={working}
+            canIssue={canConfirmTasks}
+            taskDueAt={taskDueAt}
+            taskPriority={taskPriority}
+            onOpenOrder={openIssueOrderDetail}
+            onOpenReservation={openIssueReservationDetail}
+            onCloseSource={closeIssueReservationDetail}
+            onCreateIssue={() =>
+              selectedIssueReservation ? handleCreateIssueFromReservation(selectedIssueReservation) : undefined
+            }
+            onSelectIssueDocument={setSelectedIssueDocument}
+            onCreateTasks={() => void handleCreateTasks()}
+            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
+            onTaskDueAtChange={setTaskDueAt}
+            onTaskPriorityChange={setTaskPriority}
+            onViewChange={(view, title) => {
+              setIssueReservationView(view);
+              setIssueReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "return-order" ? (
+          <ReturnAgainstMasterSection
+            sourceType="order"
+            orders={returnWarehouseOrders}
+            reservations={returnWarehouseReservations}
+            returnDocuments={returnOrders}
+            selectedOrder={selectedReturnOrder}
+            selectedReservation={null}
+            detailLoading={returnOrderDetailLoading}
+            working={working}
+            canReturn={canConfirmTasks}
+            onOpenOrder={openReturnOrderDetail}
+            onOpenReservation={openReturnReservationDetail}
+            onCloseSource={closeReturnOrderDetail}
+            onCreateReturn={(toBinCode) =>
+              selectedReturnOrder ? handleCreateReturnFromOrder(selectedReturnOrder, toBinCode) : undefined
+            }
+            onConfirmReturn={(documentId) =>
+              selectedReturnOrder ? handleConfirmReturnFromOrder(selectedReturnOrder, documentId) : undefined
+            }
+            onViewChange={(view, title) => {
+              setReturnOrderView(view);
+              setReturnOrderDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "return-reservation" ? (
+          <ReturnAgainstMasterSection
+            sourceType="reservation"
+            orders={returnWarehouseOrders}
+            reservations={returnWarehouseReservations}
+            returnDocuments={returnReservations}
+            selectedOrder={null}
+            selectedReservation={selectedReturnReservation}
+            detailLoading={returnReservationDetailLoading}
+            working={working}
+            canReturn={canConfirmTasks}
+            onOpenOrder={openReturnOrderDetail}
+            onOpenReservation={openReturnReservationDetail}
+            onCloseSource={closeReturnReservationDetail}
+            onCreateReturn={(toBinCode) =>
+              selectedReturnReservation
+                ? handleCreateReturnFromReservation(selectedReturnReservation, toBinCode)
+                : undefined
+            }
+            onConfirmReturn={(documentId) =>
+              selectedReturnReservation
+                ? handleConfirmReturnFromReservation(selectedReturnReservation, documentId)
+                : undefined
+            }
+            onViewChange={(view, title) => {
+              setReturnReservationView(view);
+              setReturnReservationDetailTitle(title ?? null);
+            }}
+          />
+        ) : null}
+
+        {activePage === "supplier-return" ? (
+          <SupplierReturnSection
+            embedded
+            documents={supplierReturns}
+            selectedDocument={selectedSupplierReturn}
+            items={supplierReturnItems}
+            detailLoading={supplierReturnDetailLoading}
+            working={working}
+            canDispatch={canConfirmTasks}
+            onOpenDocument={openSupplierReturnDetail}
+            onCloseDocument={closeSupplierReturnDetail}
+            onDispatchDocument={(document) => void handleDispatchSupplierReturn(document)}
+            onViewChange={(view, title) => {
+              setSupplierReturnView(view);
+              setSupplierReturnDetailTitle(title ?? null);
+            }}
           />
         ) : null}
 
@@ -3983,346 +5202,34 @@ function handleBinTransferBinScan(scannedValue: string) {
             onVerifyRemarksChange={setVerifyRemarks}
           />
         ) : null}
-          </section>
 
-          {isGoodsReceiptCreateOpen ? (
-            <div
-              className="modal-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="goods-receipt-form-title"
-            >
-              <div className="modal-card goods-receipt-create-modal">
-                <div className="panel-head">
-                  <div>
-                    <h3 id="goods-receipt-form-title">
-                      {goodsReceiptFormMode === "edit" ? "Edit goods receipt" : "Create goods receipt"}
-                    </h3>
-                    <p className="muted-copy">
-                      Use existing plant, warehouse, supplier, and receiving-bin masters. Add material lines directly here instead of only using Excel import.
-                    </p>
-                  </div>
-                  <div className="action-row modal-actions">
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={() => closeGoodsReceiptFormModal()}
-                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
-                    >
-                      Close
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void handleSaveGoodsReceipt()}
-                      disabled={working === "goods-receipt-create" || working === "goods-receipt-update"}
-                    >
-                      {working === "goods-receipt-create"
-                        ? "Creating..."
-                        : working === "goods-receipt-update"
-                          ? "Saving..."
-                          : goodsReceiptFormMode === "edit"
-                            ? "Save changes"
-                            : "Create GR"}
-                    </button>
-                  </div>
-                </div>
+        {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
+          <AdminPortalPage embedded forcedTab={embeddedAdminTab} />
+        ) : null}
 
-                <div className="goods-receipt-create-body">
-                  <div className="inline-note">
-                    Material code can be an existing material or a new one. Reference no. is optional and manual. If
-                    the code is new, fill material name and base UOM in that line.
-                  </div>
-
-                  <div className="form-grid goods-receipt-create-grid">
-                    <label>
-                      <span>GR number</span>
-                      <input
-                        value={goodsReceiptForm.document_no}
-                        onChange={(event) => updateGoodsReceiptForm("document_no", event.target.value.toUpperCase())}
-                        placeholder="Leave blank for auto number"
-                      />
-                    </label>
-                    <label>
-                      <span>Posting date</span>
-                      <input
-                        type="date"
-                        value={goodsReceiptForm.posting_date}
-                        onChange={(event) => updateGoodsReceiptForm("posting_date", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Document date</span>
-                      <input
-                        type="date"
-                        value={goodsReceiptForm.document_date}
-                        onChange={(event) => updateGoodsReceiptForm("document_date", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Plant</span>
-                      <select
-                        value={goodsReceiptForm.plant_code}
-                        onChange={(event) => updateGoodsReceiptForm("plant_code", event.target.value)}
-                      >
-                        <option value="">Select plant</option>
-                        {goodsReceiptPlants.map((plant) => (
-                          <option key={plant.id} value={plant.code}>
-                            {plant.code} - {plant.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Warehouse</span>
-                      <select
-                        value={goodsReceiptForm.warehouse_code}
-                        onChange={(event) => updateGoodsReceiptForm("warehouse_code", event.target.value)}
-                      >
-                        <option value="">Select warehouse</option>
-                        {goodsReceiptWarehouses.map((warehouse) => (
-                          <option key={warehouse.id} value={warehouse.warehouse_code}>
-                            {warehouse.warehouse_code} - {warehouse.warehouse_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Supplier</span>
-                      <select
-                        value={goodsReceiptForm.supplier_code}
-                        onChange={(event) => updateGoodsReceiptForm("supplier_code", event.target.value)}
-                      >
-                        <option value="">Select supplier</option>
-                        {goodsReceiptSuppliers.map((supplier) => (
-                          <option key={supplier.id} value={supplier.supplier_code}>
-                            {supplier.supplier_code} - {supplier.supplier_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>PO No. (optional)</span>
-                      <input
-                        value={goodsReceiptForm.po_reference_no}
-                        onChange={(event) => updateGoodsReceiptForm("po_reference_no", event.target.value)}
-                        placeholder="Enter PO no. if available"
-                      />
-                    </label>
-                    <label className="full-span">
-                      <span>Remarks</span>
-                      <textarea
-                        rows={2}
-                        value={goodsReceiptForm.remarks}
-                        onChange={(event) => updateGoodsReceiptForm("remarks", event.target.value)}
-                        placeholder="Optional GR remarks"
-                      />
-                    </label>
-                  </div>
-
-                  <datalist id="gr-material-codes">
-                    {goodsReceiptMaterials.map((material) => (
-                      <option key={material.id} value={material.material_code}>
-                        {material.material_name}
-                      </option>
-                    ))}
-                  </datalist>
-                  <datalist id="gr-bin-codes">
-                    {goodsReceiptBins.map((bin) => (
-                      <option key={bin.id} value={bin.bin_code}>
-                        {bin.bin_name}
-                      </option>
-                    ))}
-                  </datalist>
-
-                  <div className="panel-head panel-head--nested">
-                    <div>
-                      <h4>GR line items</h4>
-                      <p className="muted-copy">Add material rows that belong to this goods receipt document.</p>
-                    </div>
-                    <button type="button" className="secondary-button" onClick={() => addGoodsReceiptLine()}>
-                      Add line
-                    </button>
-                  </div>
-
-                  <div className="goods-receipt-line-stack">
-                    {goodsReceiptForm.items.map((item, index) => {
-                      const matchedMaterial = goodsReceiptMaterialMap.get(item.material_code);
-
-                      return (
-                        <section key={item.rowKey} className="goods-receipt-line-card">
-                          <div className="panel-head panel-head--nested">
-                            <div>
-                              <h4>Line {index + 1}</h4>
-                              <p className="muted-copy">
-                                {matchedMaterial
-                                  ? `Existing material: ${matchedMaterial.material_name}`
-                                  : "Enter a new or existing material code."}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              className="ghost-button"
-                              onClick={() => removeGoodsReceiptLine(item.rowKey)}
-                              disabled={goodsReceiptForm.items.length === 1}
-                            >
-                              Remove
-                            </button>
-                          </div>
-
-                          <div className="form-grid goods-receipt-line-grid">
-                            <label>
-                              <span>Material code</span>
-                              <input
-                                list="gr-material-codes"
-                                value={item.material_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_code", event.target.value)
-                                }
-                                placeholder="WMSD-MAT-001"
-                              />
-                            </label>
-                            <label>
-                              <span>Material name</span>
-                              <input
-                                value={item.material_name}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_name", event.target.value)
-                                }
-                                placeholder="Required only for new material"
-                              />
-                            </label>
-                            <label>
-                              <span>Quantity</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.001"
-                                value={item.quantity}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "quantity", event.target.value)
-                                }
-                                placeholder="0"
-                              />
-                            </label>
-                            <label>
-                              <span>UOM</span>
-                              <input
-                                value={item.uom}
-                                onChange={(event) => updateGoodsReceiptLine(item.rowKey, "uom", event.target.value)}
-                                placeholder="EA"
-                              />
-                            </label>
-                            <label>
-                              <span>Base UOM</span>
-                              <input
-                                value={item.base_uom}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "base_uom", event.target.value)
-                                }
-                                placeholder="EA"
-                              />
-                            </label>
-                            <label>
-                              <span>Material group</span>
-                              <input
-                                value={item.material_group}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_group", event.target.value)
-                                }
-                                placeholder="RAW"
-                              />
-                            </label>
-                            <label>
-                              <span>Batch code</span>
-                              <input
-                                value={item.batch_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "batch_code", event.target.value)
-                                }
-                                placeholder="Optional or required for batch-managed"
-                              />
-                            </label>
-                            <label>
-                              <span>Storage unit</span>
-                              <input
-                                value={item.su_no}
-                                onChange={(event) => updateGoodsReceiptLine(item.rowKey, "su_no", event.target.value)}
-                                placeholder="SU / pallet number"
-                              />
-                            </label>
-                            <label>
-                              <span>Receiving bin</span>
-                              <input
-                                list="gr-bin-codes"
-                                value={item.from_bin_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "from_bin_code", event.target.value)
-                                }
-                                placeholder="Receiving / staging bin"
-                              />
-                            </label>
-                            <label>
-                              <span>Movement code</span>
-                              <input
-                                value={item.movement_code}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "movement_code", event.target.value)
-                                }
-                                placeholder="WMSD-101"
-                              />
-                            </label>
-                            <label className="goods-receipt-line-toggle">
-                              <input
-                                type="checkbox"
-                                checked={item.is_batch_managed}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "is_batch_managed", event.target.checked)
-                                }
-                              />
-                              <span>Batch managed</span>
-                            </label>
-                            <label className="goods-receipt-line-toggle">
-                              <input
-                                type="checkbox"
-                                checked={item.is_serial_managed}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "is_serial_managed", event.target.checked)
-                                }
-                              />
-                              <span>Serial managed</span>
-                            </label>
-                            <label className="full-span">
-                              <span>Material description</span>
-                              <textarea
-                                rows={2}
-                                value={item.material_description}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "material_description", event.target.value)
-                                }
-                                placeholder="Optional material description"
-                              />
-                            </label>
-                            <label className="full-span">
-                              <span>Item text</span>
-                              <textarea
-                                rows={2}
-                                value={item.item_text}
-                                onChange={(event) =>
-                                  updateGoodsReceiptLine(item.rowKey, "item_text", event.target.value)
-                                }
-                                placeholder="Optional line text"
-                              />
-                            </label>
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
+        {activePage === "material-master" ? (
+          <MaterialMasterSection
+            embedded
+            working={working}
+            materials={materials}
+            inventoryByMaterialCode={inventoryByMaterialCode}
+            materialForm={materialForm}
+            emptyMaterialForm={EMPTY_MATERIAL_FORM}
+            selectedMaterial={selectedMaterial}
+            selectedMaterialQuants={selectedMaterialQuants}
+            selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+            detailLoading={materialDetailLoading}
+            goodsReceiptsLoading={materialGoodsReceiptsLoading}
+            canCreate={canCreateMaterials}
+            setMaterialForm={setMaterialForm}
+            onOpenMaterial={(material) => void handleOpenMaterial(material)}
+            onCloseMaterial={handleCloseMaterial}
+            onCreateMaterial={() => void handleCreateMaterial()}
+            onUpdateMaterial={() => void handleUpdateMaterial()}
+            onExportMaterials={handleExportMaterials}
+            onViewChange={setMaterialMasterView}
+          />
+        ) : null}
 
           {isLabelPreviewOpen && printTarget ? (
             <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="label-preview-title">
@@ -4379,7 +5286,7 @@ function handleBinTransferBinScan(scannedValue: string) {
                       <div className="label-preview-field">
                         <span>Received Quantity</span>
                         <strong>
-                          {printTarget.quantity} {printTarget.uom}
+                          {formatQuantityWithUom(printTarget.quantity, printTarget.uom)}
                         </strong>
                       </div>
                       <div className="label-preview-field">
@@ -4469,8 +5376,7 @@ function handleBinTransferBinScan(scannedValue: string) {
               }}
             />
           ) : null}
-        </section>
-      </div>
-    </main>
+      </AdminPage>
+    </WmsAppShellLayout>
   );
 }
