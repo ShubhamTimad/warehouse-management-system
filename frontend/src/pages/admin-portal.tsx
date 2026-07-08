@@ -94,9 +94,15 @@ import type {
 export type AdminPortalPageProps = {
   embedded?: boolean;
   forcedTab?: AdminTab;
+  /** Incremented by workspace sidebar when re-opening an embedded admin page. */
+  entryResetSignal?: number;
 };
 
-export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPageProps = {}) {
+export function AdminPortalPage({
+  embedded = false,
+  forcedTab,
+  entryResetSignal = 0,
+}: AdminPortalPageProps = {}) {
   const auth = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -149,6 +155,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
   const [binForm, setBinForm] = useState<BinFormState>(EMPTY_BIN_FORM);
   const [purchaseOrderForm, setPurchaseOrderForm] = useState<PurchaseOrderFormState>(createPurchaseOrderFormState());
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
+  const [tabResetKeys, setTabResetKeys] = useState<Partial<Record<AdminTab, number>>>({});
 
   const [passwordPolicy, setPasswordPolicy] = useState<PasswordPolicyPublic>({
     min_length: 8,
@@ -226,10 +233,49 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     }
   }, [activeTab, embedded, setSearchParams, visibleAdminTabs]);
 
+  function bumpAdminTabResetKey(tab: AdminTab) {
+    setTabResetKeys((current) => ({ ...current, [tab]: (current[tab] ?? 0) + 1 }));
+  }
+
+  function resetAdminTabEntry(tab: AdminTab) {
+    switch (tab) {
+      case "materials":
+        handleCloseMaterial();
+        setMaterialForm(EMPTY_MATERIAL_FORM);
+        break;
+      case "masters":
+        setPlantForm(EMPTY_PLANT_FORM);
+        setWarehouseForm(EMPTY_WAREHOUSE_FORM);
+        setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
+        setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
+        setBinForm(EMPTY_BIN_FORM);
+        setPurchaseOrderForm(createPurchaseOrderFormState());
+        break;
+      case "users":
+        setUserForm(EMPTY_USER_FORM);
+        break;
+      case "roles":
+        setRoleForm(EMPTY_ROLE_FORM);
+        break;
+      default:
+        break;
+    }
+  }
+
   function navigateAdminTab(tab: AdminTab) {
+    resetAdminTabEntry(tab);
+    bumpAdminTabResetKey(tab);
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   }
+
+  useEffect(() => {
+    if (!embedded || !forcedTab || entryResetSignal <= 0) {
+      return;
+    }
+    resetAdminTabEntry(forcedTab);
+    bumpAdminTabResetKey(forcedTab);
+  }, [embedded, entryResetSignal, forcedTab]);
 
   const permissionRows = useMemo(
     () => flattenPermissionCatalog(permissionCatalog.modules),
@@ -984,6 +1030,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
 
           {activeTab === "masters" ? (
             <MasterSetupSection
+              key={`masters-${tabResetKeys.masters ?? 0}`}
               working={working}
               plants={plants}
               warehouses={warehouses}
@@ -1036,6 +1083,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
 
           {activeTab === "materials" ? (
             <MaterialMasterSection
+              key={`materials-${tabResetKeys.materials ?? 0}`}
               working={working}
               materials={materials}
               inventoryByMaterialCode={inventoryByMaterialCode}

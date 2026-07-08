@@ -822,6 +822,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [materialMovementHistoryLoading, setMaterialMovementHistoryLoading] = useState(false);
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
   const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
+  const [materialMasterResetKey, setMaterialMasterResetKey] = useState(0);
+  const [adminEmbedResetSignal, setAdminEmbedResetSignal] = useState(0);
   const [stockSectionView, setStockSectionView] = useState<StockSectionView>("list");
   const [selectedStockBinCode, setSelectedStockBinCode] = useState<string | null>(null);
   const [inboundSectionView, setInboundSectionView] = useState<InboundSectionView>("list");
@@ -5264,7 +5266,113 @@ function CameraQrModal({
     setSearchParams(nextParams, { replace: true });
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
+  function resetPhysicalInventoryView() {
+    setSelectedPhysicalDoc(null);
+    setSelectedPhysicalItem(null);
+    setPhysicalItems([]);
+    setCountRemarks("");
+    setCountedQty("");
+    setVerifyRemarks("");
+  }
+
+  function resetWorkspacePageEntry(
+    pageKey: WorkspacePageKey,
+    options?: { putawayStage?: "list" | "detail" },
+  ) {
+    switch (pageKey) {
+      case "material-master":
+        setMaterialMasterView("list");
+        handleCloseMaterial();
+        setMaterialMasterResetKey((current) => current + 1);
+        break;
+      case "stock-view":
+      case "empty-bins":
+        setStockSectionView("list");
+        setSelectedStockBinCode(null);
+        break;
+      case "label-print":
+      case "reprint":
+        setInboundSectionView("list");
+        setInboundDetailTitle(null);
+        break;
+      case "putaway":
+        setInboundSectionView("list");
+        setInboundDetailTitle(null);
+        setPutawayEntryStage(options?.putawayStage ?? "list");
+        break;
+      case "bin-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        resetBinTransfer();
+        break;
+      case "plant-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        startNewPlantTransfer();
+        break;
+      case "storage-location-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        resetStorageLocationTransfer();
+        break;
+      case "warehouse-orders":
+        setWarehouseOrderView("list");
+        setWarehouseOrderDetailTitle(null);
+        closeWarehouseOrderDetail();
+        break;
+      case "warehouse-reservations":
+        setWarehouseReservationView("list");
+        setWarehouseReservationDetailTitle(null);
+        closeWarehouseReservationDetail();
+        break;
+      case "issue-order":
+        setIssueOrderView("list");
+        setIssueOrderDetailTitle(null);
+        closeIssueOrderDetail();
+        break;
+      case "issue-reservation":
+        setIssueReservationView("list");
+        setIssueReservationDetailTitle(null);
+        closeIssueReservationDetail();
+        break;
+      case "return-order":
+        setReturnOrderView("list");
+        setReturnOrderDetailTitle(null);
+        closeReturnOrderDetail();
+        break;
+      case "return-reservation":
+        setReturnReservationView("list");
+        setReturnReservationDetailTitle(null);
+        closeReturnReservationDetail();
+        break;
+      case "supplier-return":
+        setSupplierReturnView("list");
+        setSupplierReturnDetailTitle(null);
+        closeSupplierReturnDetail();
+        break;
+      case "goods-receipts":
+        setGoodsReceiptView("list");
+        handleCloseGoodsReceipt();
+        closeGoodsReceiptForm();
+        break;
+      case "issue-documents":
+        setSelectedIssueDocument(null);
+        break;
+      case "issue-execution":
+        setSelectedTask(null);
+        break;
+      case "physical-documents":
+      case "physical-counts":
+        resetPhysicalInventoryView();
+        break;
+      default:
+        break;
+    }
+  }
+
   function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
+    resetWorkspacePageEntry(pageKey, options);
+
     if (pageKey !== "material-master") {
       setMaterialMasterView("list");
       handleCloseMaterial();
@@ -5316,17 +5424,16 @@ function CameraQrModal({
       setSupplierReturnDetailTitle(null);
       closeSupplierReturnDetail();
     }
-    if (pageKey === "goods-receipts") {
-      setGoodsReceiptView("list");
+    if (pageKey !== "goods-receipts") {
+      handleCloseGoodsReceipt();
+      closeGoodsReceiptForm();
     }
-    handleCloseGoodsReceipt();
-    closeGoodsReceiptForm();
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
     }
 
-    if (pageKey === "putaway") {
-      setPutawayEntryStage(options?.putawayStage ?? "list");
+    if (isWorkspaceAdminEmbedPage(pageKey)) {
+      setAdminEmbedResetSignal((current) => current + 1);
     }
 
     const nextParams = new URLSearchParams(searchParams);
@@ -5875,11 +5982,16 @@ function CameraQrModal({
         ) : null}
 
         {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
-          <AdminPortalPage embedded forcedTab={embeddedAdminTab} />
+          <AdminPortalPage
+            embedded
+            forcedTab={embeddedAdminTab}
+            entryResetSignal={adminEmbedResetSignal}
+          />
         ) : null}
 
         {activePage === "material-master" ? (
           <MaterialMasterSection
+            key={`material-master-${materialMasterResetKey}`}
             embedded
             working={working}
             materials={materials}
