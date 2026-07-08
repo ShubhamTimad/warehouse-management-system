@@ -60,8 +60,8 @@ import {
   resolveGoodsReceiptLineUom,
 } from "./workspace/workspace-shared";
 import type {
-  BinTransferConfirmRequest,
-  BinTransferCreateRequest,
+  BinTransferExecuteRequest,
+  BinTransferExecuteResult,
   EmptyBinPublic,
   GoodsReceiptCreateRequest,
   GoodsReceiptFormOptionsPublic,
@@ -241,7 +241,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "bin-transfer": {
     groupKey: "transfer",
     title: "Bin-to-Bin Transfer",
-    description: "Search stock by material, select source stock, and move quantity from one warehouse bin to another.",
+    description: "Select or scan source bin, pick material and quantity, then select or scan destination bin.",
   },
   "plant-transfer": {
     groupKey: "transfer",
@@ -271,12 +271,12 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "issue-order": {
     groupKey: "issue",
     title: "Issue Against Order",
-    description: "Select a warehouse order, create issue documents, generate pick tasks, and confirm picks.",
+    description: "Open an ISSUE order, scan source bins, and confirm quantity until the order closes.",
   },
   "issue-reservation": {
     groupKey: "issue",
     title: "Issue Against Reservation",
-    description: "Select a warehouse reservation, create issue documents, generate pick tasks, and confirm picks.",
+    description: "Open an ISSUE reservation, scan source bins, and confirm quantity until it closes.",
   },
   "issue-execution": {
     groupKey: "issue",
@@ -286,12 +286,12 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "return-reservation": {
     groupKey: "return",
     title: "Return Against Reservation",
-    description: "Select a warehouse reservation, create return documents, and confirm stock back to the warehouse.",
+    description: "Open a RETURN reservation, scan return bins, and confirm quantity until returnable stock is cleared.",
   },
   "return-order": {
     groupKey: "return",
     title: "Return Against Order",
-    description: "Select a warehouse order, create return documents, and confirm stock back to the warehouse.",
+    description: "Open a RETURN order, scan return bins, and confirm quantity until returnable stock is cleared.",
   },
   "supplier-return": {
     groupKey: "return",
@@ -636,6 +636,38 @@ function todayInputValue(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function isOpenDocumentStatus(status: string): boolean {
+  return ["OPEN", "IN_PROGRESS"].includes(status.toUpperCase());
+}
+
+function findOpenIssueDocumentForOrder(
+  order: WarehouseOrderPublic,
+  documents: WarehouseDocumentPublic[],
+): WarehouseDocumentPublic | null {
+  return (
+    documents.find(
+      (document) =>
+        isOpenDocumentStatus(document.status) &&
+        (document.external_reference_no === order.order_number ||
+          document.meta_json?.warehouse_order_id === order.id),
+    ) ?? null
+  );
+}
+
+function findOpenIssueDocumentForReservation(
+  reservation: WarehouseReservationPublic,
+  documents: WarehouseDocumentPublic[],
+): WarehouseDocumentPublic | null {
+  return (
+    documents.find(
+      (document) =>
+        isOpenDocumentStatus(document.status) &&
+        (document.external_reference_no === reservation.reservation_number ||
+          document.meta_json?.warehouse_reservation_id === reservation.id),
+    ) ?? null
+  );
+}
+
 export function WarehouseWorkspacePage() {
   const auth = useAuth();
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -691,8 +723,8 @@ export function WarehouseWorkspacePage() {
   type CameraScanTarget =
   | "putaway-material"
   | "putaway-bin"
-  | "bin-transfer-material"
-  | "bin-transfer-bin";
+  | "bin-transfer-source-bin"
+  | "bin-transfer-dest-bin";
 
 const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null>(null);
   const [issueConfirmQty, setIssueConfirmQty] = useState("");
@@ -741,6 +773,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [issueReservationDetailTitle, setIssueReservationDetailTitle] = useState<string | null>(null);
   const [selectedIssueReservation, setSelectedIssueReservation] = useState<WarehouseReservationPublic | null>(null);
   const [issueReservationDetailLoading, setIssueReservationDetailLoading] = useState(false);
+  const [preparingIssueExecution, setPreparingIssueExecution] = useState(false);
   const [returnOrderView, setReturnOrderView] = useState<ReturnAgainstMasterView>("list");
   const [returnOrderDetailTitle, setReturnOrderDetailTitle] = useState<string | null>(null);
   const [selectedReturnOrder, setSelectedReturnOrder] = useState<WarehouseOrderPublic | null>(null);
@@ -767,18 +800,15 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [returnOrders, setReturnOrders] = useState<WarehouseDocumentPublic[]>([]);
   const [returnReservations, setReturnReservations] = useState<WarehouseDocumentPublic[]>([]);
   const [supplierReturns, setSupplierReturns] = useState<WarehouseDocumentPublic[]>([]);
-  const [binTransfers, setBinTransfers] = useState<WarehouseDocumentPublic[]>([]);
   const [plantTransfers, setPlantTransfers] = useState<WarehouseDocumentPublic[]>([]);
-  const [selectedBinTransfer, setSelectedBinTransfer] = useState<WarehouseDocumentPublic | null>(null);
-  const [selectedBinTransferItems, setSelectedBinTransferItems] = useState<WarehouseDocumentItemPublic[]>([]);
-  const [binTransferMaterialQuery, setBinTransferMaterialQuery] = useState("");
+  const [binTransferSourceBinCode, setBinTransferSourceBinCode] = useState("");
+  const [binTransferSourceQuants, setBinTransferSourceQuants] = useState<InventoryQuantPublic[]>([]);
+  const [binTransferSourceQuantsLoading, setBinTransferSourceQuantsLoading] = useState(false);
   const [selectedBinTransferQuantId, setSelectedBinTransferQuantId] = useState("");
   const [binTransferQuantity, setBinTransferQuantity] = useState("");
-  const [binTransferFromBinCode, setBinTransferFromBinCode] = useState("");
   const [binTransferToBinCode, setBinTransferToBinCode] = useState("");
-  const [binTransferReferenceNo, setBinTransferReferenceNo] = useState("");
-  const [binTransferRemarks, setBinTransferRemarks] = useState("");
   const [binTransferFeedback, setBinTransferFeedback] = useState<FlashState>(null);
+  const [lastBinTransferResult, setLastBinTransferResult] = useState<BinTransferExecuteResult | null>(null);
   const [selectedPlantTransfer, setSelectedPlantTransfer] = useState<WarehouseDocumentPublic | null>(null);
   const [selectedPlantTransferItems, setSelectedPlantTransferItems] = useState<WarehouseDocumentItemPublic[]>([]);
   const [plantTransferMaterialQuery, setPlantTransferMaterialQuery] = useState("");
@@ -885,6 +915,16 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [warehouseReservations],
   );
 
+  const activeIssueDocumentId = useMemo(() => {
+    if (selectedIssueOrder) {
+      return findOpenIssueDocumentForOrder(selectedIssueOrder, issueOrders)?.id ?? null;
+    }
+    if (selectedIssueReservation) {
+      return findOpenIssueDocumentForReservation(selectedIssueReservation, issueReservations)?.id ?? null;
+    }
+    return null;
+  }, [issueOrders, issueReservations, selectedIssueOrder, selectedIssueReservation]);
+
   const ordersReadyForIssue = useMemo(
     () => issueWarehouseOrders.filter((order) => order.open_item_count > 0).length,
     [issueWarehouseOrders],
@@ -983,8 +1023,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   }, [activePutawayTask]);
 
   const selectedBinTransferQuant = useMemo(
-    () => inventoryQuants.find((quant) => quant.id === selectedBinTransferQuantId) ?? null,
-    [inventoryQuants, selectedBinTransferQuantId],
+    () => binTransferSourceQuants.find((quant) => quant.id === selectedBinTransferQuantId) ?? null,
+    [binTransferSourceQuants, selectedBinTransferQuantId],
   );
 
   const selectedPlantTransferQuant = useMemo(
@@ -1017,43 +1057,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     () => new Map(goodsReceiptMaterials.map((material) => [material.material_code, material])),
     [goodsReceiptMaterials],
   );
-
-  const transferSourceCandidates = useMemo(() => {
-    const normalizedQuery = binTransferMaterialQuery.trim().toLowerCase();
-    const candidates = inventoryQuants
-      .filter((quant) => quant.bin_code && Number.parseFloat(quant.available_qty) > 0)
-      .sort((left, right) => {
-        const codeCompare = left.material_code.localeCompare(right.material_code);
-        if (codeCompare !== 0) {
-          return codeCompare;
-        }
-
-        return Number.parseFloat(right.available_qty) - Number.parseFloat(left.available_qty);
-      });
-
-    if (!normalizedQuery) {
-      return candidates.slice(0, 8);
-    }
-
-    const exactCodeMatches = candidates.filter((quant) => quant.material_code.toLowerCase() === normalizedQuery);
-    const partialMatches = candidates.filter((quant) => {
-      const haystack = [
-        quant.material_code,
-        quant.material_name,
-        quant.bin_code ?? "",
-        quant.batch_code ?? "",
-        quant.su_no ?? "",
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      return haystack.includes(normalizedQuery);
-    });
-
-    return [...exactCodeMatches, ...partialMatches.filter((quant) => quant.material_code.toLowerCase() !== normalizedQuery)]
-      .filter((quant, index, rows) => rows.findIndex((row) => row.id === quant.id) === index)
-      .slice(0, 12);
-  }, [binTransferMaterialQuery, inventoryQuants]);
 
   const plantTransferSourceCandidates = useMemo(() => {
     const normalizedQuery = plantTransferMaterialQuery.trim().toLowerCase();
@@ -1139,24 +1142,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     return bins;
   }, [emptyBins, inventoryQuants]);
 
-  const suggestedTransferBins = useMemo(() => {
-    if (!selectedBinTransferQuant?.warehouse_code) {
-      return emptyBins.slice(0, 6);
-    }
-
-    const sameWarehouseBins = emptyBins.filter(
-      (bin) => bin.warehouse_code === selectedBinTransferQuant.warehouse_code,
-    );
-    if (sameWarehouseBins.length > 0) {
-      return sameWarehouseBins.slice(0, 6);
-    }
-
-    const samePlantBins = emptyBins.filter(
-      (bin) => bin.plant_code === selectedBinTransferQuant.plant_code,
-    );
-    return (samePlantBins.length > 0 ? samePlantBins : emptyBins).slice(0, 6);
-  }, [emptyBins, selectedBinTransferQuant?.plant_code, selectedBinTransferQuant?.warehouse_code]);
-
   const suggestedPlantTransferBins = useMemo(() => {
     if (!selectedPlantTransferQuant?.plant_code) {
       return emptyBins.slice(0, 6);
@@ -1222,6 +1207,48 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       }))
       .sort((left, right) => right.stockPositions - left.stockPositions || left.binCode.localeCompare(right.binCode));
   }, [inventoryQuants]);
+
+  const binTransferSourceBinOptions = useMemo(
+    () =>
+      occupiedBinSummaries.map((summary) => ({
+        bin_code: summary.binCode,
+        bin_name: null,
+        warehouse_code: summary.warehouseCode === "-" ? null : summary.warehouseCode,
+        plant_code: null,
+        storage_type_code: summary.storageTypeCode === "-" ? null : summary.storageTypeCode,
+        stock_positions: summary.stockPositions,
+      })),
+    [occupiedBinSummaries],
+  );
+
+  const binTransferDestinationBinOptions = useMemo(() => {
+    const sourceWarehouse =
+      selectedBinTransferQuant?.warehouse_code ?? binTransferSourceQuants[0]?.warehouse_code ?? null;
+    const normalizedSource = binTransferSourceBinCode.trim().toUpperCase();
+
+    return Array.from(knownTransferBins.values())
+      .filter((bin) => bin.bin_code !== normalizedSource)
+      .filter((bin) => !sourceWarehouse || bin.warehouse_code === sourceWarehouse)
+      .sort((left, right) => left.bin_code.localeCompare(right.bin_code));
+  }, [
+    binTransferSourceBinCode,
+    binTransferSourceQuants,
+    knownTransferBins,
+    selectedBinTransferQuant?.warehouse_code,
+  ]);
+
+  const binTransferSuggestedDestinationBins = useMemo(() => {
+    const sourceWarehouse =
+      selectedBinTransferQuant?.warehouse_code ?? binTransferSourceQuants[0]?.warehouse_code ?? null;
+    const normalizedSource = binTransferSourceBinCode.trim().toUpperCase();
+
+    return emptyBins
+      .filter(
+        (bin) =>
+          bin.bin_code !== normalizedSource && (!sourceWarehouse || bin.warehouse_code === sourceWarehouse),
+      )
+      .slice(0, 8);
+  }, [binTransferSourceBinCode, binTransferSourceQuants, emptyBins, selectedBinTransferQuant?.warehouse_code]);
 
   const issueDocuments = useMemo(
     () => [...issueOrders, ...issueReservations],
@@ -1357,13 +1384,10 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   useEffect(() => {
     if (!selectedBinTransferQuant) {
       setBinTransferQuantity("");
-      setBinTransferFromBinCode("");
       setBinTransferToBinCode("");
       return;
     }
 
-    setBinTransferQuantity("");
-    setBinTransferFromBinCode(selectedBinTransferQuant.bin_code ?? "");
     setBinTransferToBinCode("");
     setBinTransferFeedback(null);
   }, [selectedBinTransferQuant?.id]);
@@ -1529,6 +1553,10 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     }
     if (!warehouseOrderForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
       toast.error("Add at least one material line with quantity.");
+      return;
+    }
+    if (warehouseOrderForm.lines.some((line) => line.material_code.trim() && !line.uom.trim())) {
+      toast.error("Select a material from master so UOM can be filled automatically.");
       return;
     }
 
@@ -1812,6 +1840,10 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     }
     if (!warehouseReservationForm.lines.some((line) => line.material_code.trim() && line.quantity.trim())) {
       toast.error("Add at least one material line with quantity.");
+      return;
+    }
+    if (warehouseReservationForm.lines.some((line) => line.material_code.trim() && !line.uom.trim())) {
+      toast.error("Select a material from master so UOM can be filled automatically.");
       return;
     }
 
@@ -2712,13 +2744,12 @@ function CameraQrModal({
       return;
     }
 
-    const [orders, reservations, suppliers, bins, plants] = await Promise.all([
+    const [orders, reservations, suppliers, plants] = await Promise.all([
       api.get<WarehouseDocumentPublic[]>("/warehouse/returns/orders?limit=100", { auth: true }),
       api.get<WarehouseDocumentPublic[]>("/warehouse/returns/reservations?limit=100", {
         auth: true,
       }),
       api.get<WarehouseDocumentPublic[]>("/warehouse/supplier-returns?limit=100", { auth: true }),
-      api.get<WarehouseDocumentPublic[]>("/warehouse/transfers/bin-to-bin?limit=100", { auth: true }),
       api.get<WarehouseDocumentPublic[]>("/warehouse/transfers/plant-to-plant?limit=100", {
         auth: true,
       }),
@@ -2727,250 +2758,195 @@ function CameraQrModal({
     setReturnOrders(orders);
     setReturnReservations(reservations);
     setSupplierReturns(suppliers);
-    setBinTransfers(bins);
     setPlantTransfers(plants);
 
-    const nextBinTransfer =
-      bins.find((document) => document.id === selectedBinTransfer?.id) ??
-      bins[0] ??
-      null;
     const nextPlantTransfer =
       plants.find((document) => document.id === selectedPlantTransfer?.id) ??
       plants[0] ??
       null;
 
-    setSelectedBinTransfer(nextBinTransfer);
     setSelectedPlantTransfer(nextPlantTransfer);
 
-    const [binItems, plantItems] = await Promise.all([
-      nextBinTransfer
-        ? api.get<WarehouseDocumentItemPublic[]>(
-            `/warehouse/transfers/bin-to-bin/${nextBinTransfer.id}/items`,
-            { auth: true },
-          )
-        : Promise.resolve([]),
-      nextPlantTransfer
-        ? api.get<WarehouseDocumentItemPublic[]>(
-            `/warehouse/transfers/plant-to-plant/${nextPlantTransfer.id}/items`,
-            { auth: true },
-          )
-        : Promise.resolve([]),
-    ]);
+    const plantItems = nextPlantTransfer
+      ? await api.get<WarehouseDocumentItemPublic[]>(
+          `/warehouse/transfers/plant-to-plant/${nextPlantTransfer.id}/items`,
+          { auth: true },
+        )
+      : [];
 
-    setSelectedBinTransferItems(binItems);
     setSelectedPlantTransferItems(plantItems);
+  }
+
+  function resetBinTransfer() {
+    setBinTransferSourceBinCode("");
+    setBinTransferSourceQuants([]);
+    setSelectedBinTransferQuantId("");
+    setBinTransferQuantity("");
+    setBinTransferToBinCode("");
+    setBinTransferFeedback(null);
+    setLastBinTransferResult(null);
   }
 
   function selectBinTransferSource(quant: InventoryQuantPublic) {
     setSelectedBinTransferQuantId(quant.id);
-    setBinTransferMaterialQuery(quant.material_code);
-    setBinTransferFromBinCode(quant.bin_code ?? "");
+    setBinTransferQuantity(quant.available_qty);
     setBinTransferToBinCode("");
-    setBinTransferReferenceNo("");
-    setBinTransferRemarks("");
     setBinTransferFeedback(null);
+    setLastBinTransferResult(null);
   }
 
-  async function handleOpenBinTransferDocument(document: WarehouseDocumentPublic): Promise<boolean> {
-    setWorking(`bin-transfer-${document.id}`);
-    setBinTransferFeedback(null);
+  function handleSelectBinTransferSourceBin(binCode: string) {
+    const normalizedBinCode = binCode.trim().toUpperCase();
+    setBinTransferSourceBinCode(normalizedBinCode);
+    void loadBinTransferSourceQuants(normalizedBinCode);
+  }
 
-    try {
-      const items = await api.get<WarehouseDocumentItemPublic[]>(
-        `/warehouse/transfers/bin-to-bin/${document.id}/items`,
-        { auth: true },
-      );
-      setSelectedBinTransfer(document);
-      setSelectedBinTransferItems(items);
-      return true;
-    } catch (caught) {
+  function handleSelectBinTransferDestinationBin(binCode: string) {
+    handleBinTransferDestinationBinScan(binCode);
+  }
+
+  async function loadBinTransferSourceQuants(binCode?: string) {
+    const normalizedBinCode = (binCode ?? binTransferSourceBinCode).trim().toUpperCase();
+    if (!normalizedBinCode) {
       setBinTransferFeedback({
         type: "error",
-        text: renderError(caught, "Unable to load the bin transfer document."),
+        text: "Enter or scan a source bin code first.",
       });
-      return false;
+      return;
+    }
+
+    setWorking("load-bin-transfer-source");
+    setBinTransferFeedback(null);
+    setBinTransferSourceQuantsLoading(true);
+    setSelectedBinTransferQuantId("");
+    setBinTransferQuantity("");
+    setBinTransferToBinCode("");
+    setLastBinTransferResult(null);
+
+    try {
+      const quants = await api.get<InventoryQuantPublic[]>(
+        `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
+        { auth: true },
+      );
+      setBinTransferSourceBinCode(normalizedBinCode);
+      setBinTransferSourceQuants(quants);
+      if (!quants.length) {
+        setBinTransferFeedback({
+          type: "error",
+          text: `No available stock found in bin ${normalizedBinCode}.`,
+        });
+      } else {
+        setBinTransferFeedback({
+          type: "success",
+          text: `${quants.length} stock position${quants.length === 1 ? "" : "s"} loaded from ${normalizedBinCode}.`,
+        });
+      }
+    } catch (caught) {
+      setBinTransferSourceQuants([]);
+      setBinTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to load stock for the source bin."),
+      });
     } finally {
+      setBinTransferSourceQuantsLoading(false);
       setWorking(null);
     }
   }
 
-  function startNewBinTransfer() {
-    setSelectedBinTransfer(null);
-    setSelectedBinTransferItems([]);
-    setSelectedBinTransferQuantId("");
-    setBinTransferMaterialQuery("");
-    setBinTransferQuantity("");
-    setBinTransferFromBinCode("");
-    setBinTransferToBinCode("");
-    setBinTransferReferenceNo("");
-    setBinTransferRemarks("");
-    setBinTransferFeedback(null);
-  }
-
-function handleBinTransferMaterialScan(scannedValue: string) {
-  const parsed = parseWarehouseQr(scannedValue);
-  const normalizedRaw = parsed.raw.toUpperCase();
-
-  const matchedLabel = labels.find(
-    (label) => label.label_no.toUpperCase() === normalizedRaw,
-  );
-
-  const materialCode = matchedLabel?.material_code ?? parsed.materialCode;
-  const batchCode = matchedLabel?.batch_code ?? parsed.batchCode;
-  const suNo = matchedLabel?.su_no ?? parsed.suNo;
-  const scannedQty = matchedLabel?.quantity ?? parsed.quantity;
-
-  const matchingQuants = inventoryQuants.filter((quant) => {
-    if (Number.parseFloat(quant.available_qty) <= 0) {
-      return false;
+  function handleBinTransferSourceBinScan(scannedValue: string) {
+    const normalizedBinCode = scannedValue.trim().toUpperCase();
+    if (!normalizedBinCode) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Source bin code is required.",
+      });
+      return;
     }
 
-    const materialMatches =
-      materialCode &&
-      quant.material_code.toUpperCase() === materialCode.toUpperCase();
-
-    const suMatches =
-      suNo &&
-      quant.su_no &&
-      quant.su_no.toUpperCase() === suNo.toUpperCase();
-
-    const batchMatches =
-      batchCode &&
-      quant.batch_code &&
-      quant.batch_code.toUpperCase() === batchCode.toUpperCase();
-
-    const rawMatches =
-      quant.material_code.toUpperCase() === normalizedRaw ||
-      quant.su_no?.toUpperCase() === normalizedRaw ||
-      quant.batch_code?.toUpperCase() === normalizedRaw;
-
-    if (!materialMatches && !suMatches && !batchMatches && !rawMatches) {
-      return false;
-    }
-
-    if (materialCode && quant.material_code.toUpperCase() !== materialCode.toUpperCase()) {
-      return false;
-    }
-
-    if (suNo && quant.su_no?.toUpperCase() !== suNo.toUpperCase()) {
-      return false;
-    }
-
-    if (batchCode && quant.batch_code?.toUpperCase() !== batchCode.toUpperCase()) {
-      return false;
-    }
-
-    return true;
-  });
-
-  if (!matchingQuants.length) {
-    setBinTransferMaterialQuery(materialCode ?? normalizedRaw);
-    setBinTransferFeedback({
-      type: "error",
-      text: "No available stock found for this scanned material / label / SU.",
-    });
-    return;
+    setBinTransferSourceBinCode(normalizedBinCode);
+    void loadBinTransferSourceQuants(normalizedBinCode);
   }
 
-  if (matchingQuants.length > 1) {
-    setBinTransferMaterialQuery(materialCode ?? normalizedRaw);
-    setBinTransferFeedback({
-      type: "error",
-      text: "Multiple stock positions found. Select the exact source stock card.",
-    });
-    return;
-  }
-
-  const selectedQuant = matchingQuants[0];
-  selectBinTransferSource(selectedQuant);
-
-  const availableQty = Number.parseFloat(selectedQuant.available_qty);
-  const parsedScanQty = scannedQty ? Number.parseFloat(scannedQty) : availableQty;
-
-  setBinTransferQuantity(
-    Number.isFinite(parsedScanQty) && parsedScanQty > 0
-      ? String(Math.min(parsedScanQty, availableQty))
-      : selectedQuant.available_qty,
-  );
-
-  setBinTransferFeedback({
-    type: "success",
-    text: `${selectedQuant.material_code} scanned from source bin ${selectedQuant.bin_code ?? "-"}. Now scan destination bin.`,
-  });
-}
-
-function handleBinTransferBinScan(scannedValue: string) {
-  if (!selectedBinTransferQuant) {
-    setBinTransferFeedback({
-      type: "error",
-      text: "Scan/select material first, then scan destination bin.",
-    });
-    return;
-  }
-
-  const normalizedBinCode = scannedValue.trim().toUpperCase();
-
-  if (!normalizedBinCode) {
-    setBinTransferFeedback({
-      type: "error",
-      text: "Destination bin code is required.",
-    });
-    return;
-  }
-
-  if (normalizedBinCode === selectedBinTransferQuant.bin_code?.toUpperCase()) {
-    setBinTransferFeedback({
-      type: "error",
-      text: "Source bin and destination bin cannot be the same.",
-    });
-    return;
-  }
-
-  const knownDestinationBin = knownTransferBins.get(normalizedBinCode) ?? null;
-
-  if (
-    knownDestinationBin &&
-    selectedBinTransferQuant.plant_code &&
-    knownDestinationBin.plant_code !== selectedBinTransferQuant.plant_code
-  ) {
-    setBinTransferFeedback({
-      type: "error",
-      text: "Bin-to-bin transfer must remain within the same plant.",
-    });
-    return;
-  }
-
-  if (
-    knownDestinationBin &&
-    selectedBinTransferQuant.warehouse_code &&
-    knownDestinationBin.warehouse_code !== selectedBinTransferQuant.warehouse_code
-  ) {
-    setBinTransferFeedback({
-      type: "error",
-      text: "Bin-to-bin transfer must remain within the same warehouse.",
-    });
-    return;
-  }
-
-  setBinTransferToBinCode(normalizedBinCode);
-  setBinTransferFeedback({
-    type: "success",
-    text: `Destination bin ${normalizedBinCode} scanned. Now click Transfer.`,
-  });
-}
-
-  async function handleSubmitBinTransfer() {
+  function handleBinTransferDestinationBinScan(scannedValue: string) {
     if (!selectedBinTransferQuant) {
       setBinTransferFeedback({
         type: "error",
-        text: "Scan or select a source material before creating the transfer.",
+        text: "Select a material from the source bin first.",
+      });
+      return;
+    }
+
+    const normalizedBinCode = scannedValue.trim().toUpperCase();
+    if (!normalizedBinCode) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Destination bin code is required.",
+      });
+      return;
+    }
+
+    if (normalizedBinCode === binTransferSourceBinCode.trim().toUpperCase()) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Source bin and destination bin cannot be the same.",
+      });
+      return;
+    }
+
+    const knownDestinationBin = knownTransferBins.get(normalizedBinCode) ?? null;
+    if (
+      knownDestinationBin &&
+      selectedBinTransferQuant.plant_code &&
+      knownDestinationBin.plant_code !== selectedBinTransferQuant.plant_code
+    ) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Bin-to-bin transfer must remain within the same plant.",
+      });
+      return;
+    }
+
+    if (
+      knownDestinationBin &&
+      selectedBinTransferQuant.warehouse_code &&
+      knownDestinationBin.warehouse_code !== selectedBinTransferQuant.warehouse_code
+    ) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Bin-to-bin transfer must remain within the same warehouse.",
+      });
+      return;
+    }
+
+    setBinTransferToBinCode(normalizedBinCode);
+    setBinTransferFeedback({
+      type: "success",
+      text: `Destination bin ${normalizedBinCode} scanned.`,
+    });
+
+    const parsedQuantity = Number.parseFloat(binTransferQuantity.trim());
+    if (
+      binTransferQuantity.trim() &&
+      Number.isFinite(parsedQuantity) &&
+      parsedQuantity > 0 &&
+      parsedQuantity <= Number.parseFloat(selectedBinTransferQuant.available_qty)
+    ) {
+      void handleSubmitBinTransfer(normalizedBinCode);
+    }
+  }
+
+  async function handleSubmitBinTransfer(destinationBinOverride?: string) {
+    if (!selectedBinTransferQuant) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Select a material from the source bin before transferring.",
       });
       return;
     }
 
     const normalizedQuantity = binTransferQuantity.trim();
-    const normalizedFromBin = binTransferFromBinCode.trim().toUpperCase();
-    const normalizedToBin = binTransferToBinCode.trim().toUpperCase();
+    const normalizedFromBin = binTransferSourceBinCode.trim().toUpperCase();
+    const normalizedToBin = (destinationBinOverride ?? binTransferToBinCode).trim().toUpperCase();
     const parsedQuantity = Number.parseFloat(normalizedQuantity);
     const availableQuantity = Number.parseFloat(selectedBinTransferQuant.available_qty);
 
@@ -3043,69 +3019,38 @@ function handleBinTransferBinScan(scannedValue: string) {
     setBinTransferFeedback(null);
 
     try {
-      const createPayload: BinTransferCreateRequest = {
-        warehouse_code: selectedBinTransferQuant.warehouse_code ?? undefined,
+      const payload: BinTransferExecuteRequest = {
+        from_bin_code: normalizedFromBin,
+        to_bin_code: normalizedToBin,
+        material_code: selectedBinTransferQuant.material_code,
+        quantity: normalizedQuantity,
+        uom: selectedBinTransferQuant.uom,
+        batch_code: selectedBinTransferQuant.batch_code ?? undefined,
+        su_no: selectedBinTransferQuant.su_no ?? undefined,
         movement_code: "WMSD-311",
-        external_reference_no: binTransferReferenceNo.trim() || undefined,
-        remarks: binTransferRemarks.trim() || undefined,
-        items: [
-          {
-            material_code: selectedBinTransferQuant.material_code,
-            quantity: normalizedQuantity,
-            uom: selectedBinTransferQuant.uom,
-            from_bin_code: normalizedFromBin,
-            to_bin_code: normalizedToBin,
-            batch_code: selectedBinTransferQuant.batch_code ?? undefined,
-            su_no: selectedBinTransferQuant.su_no ?? undefined,
-            item_text: `Transfer ${selectedBinTransferQuant.material_code} from ${normalizedFromBin} to ${normalizedToBin}`,
-          },
-        ],
       };
 
-      const created = await api.post<WarehouseDocumentPublic>(
-        "/warehouse/transfers/bin-to-bin",
-        createPayload,
+      const result = await api.post<BinTransferExecuteResult>(
+        "/warehouse/transfers/bin-to-bin/execute",
+        payload,
         { auth: true },
       );
 
-      const confirmPayload: BinTransferConfirmRequest = {
-        remarks:
-          binTransferRemarks.trim() ||
-          `Bin transfer posted from ${normalizedFromBin} to ${normalizedToBin}`,
-      };
+      await Promise.all([loadInventoryData()]);
 
-      const confirmed = await api.post<WarehouseDocumentPublic>(
-        `/warehouse/transfers/bin-to-bin/${created.id}/confirm`,
-        confirmPayload,
-        { auth: true },
-      );
-
-      const [items] = await Promise.all([
-        api.get<WarehouseDocumentItemPublic[]>(
-          `/warehouse/transfers/bin-to-bin/${confirmed.id}/items`,
-          { auth: true },
-        ),
-        loadTransferData(),
-        loadInventoryData(),
-      ]);
-
-      setSelectedBinTransfer(confirmed);
-      setSelectedBinTransferItems(items);
+      setLastBinTransferResult(result);
       setSelectedBinTransferQuantId("");
-      setBinTransferMaterialQuery("");
       setBinTransferQuantity("");
-      setBinTransferFromBinCode("");
       setBinTransferToBinCode("");
-      setBinTransferReferenceNo("");
-      setBinTransferRemarks("");
       setBinTransferFeedback({
         type: "success",
-        text: `${confirmed.document_no} posted successfully. Stock moved from ${normalizedFromBin} to ${normalizedToBin}.`,
+        text: `${result.material_code} moved from ${result.from_bin_code} to ${result.to_bin_code}.`,
       });
+      void loadBinTransferSourceQuants(normalizedFromBin);
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
-        text: renderError(caught, "Unable to submit the bin transfer."),
+        text: renderError(caught, "Unable to complete the bin transfer."),
       });
     } finally {
       setWorking(null);
@@ -3694,7 +3639,12 @@ function handleBinTransferBinScan(scannedValue: string) {
       );
 
       setFlash({ type: "success", text: "Issue task confirmed." });
-      await Promise.all([loadTaskData(), loadWarehouseOrdersData(), loadWarehouseReservationsData()]);
+      await Promise.all([
+        loadTaskData(),
+        loadWarehouseOrdersData(),
+        loadWarehouseReservationsData(),
+        loadInventoryData(),
+      ]);
       if (selectedIssueOrder) {
         const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
         setSelectedIssueOrder(refreshed);
@@ -3709,6 +3659,195 @@ function handleBinTransferBinScan(scannedValue: string) {
       toast.success("Pick confirmed.");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm the issue task."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handlePrepareIssueExecution() {
+    const order = selectedIssueOrder;
+    const reservation = selectedIssueReservation;
+    if (!order && !reservation) {
+      return;
+    }
+
+    setPreparingIssueExecution(true);
+    try {
+      const issueDocs = order
+        ? await api.get<WarehouseDocumentPublic[]>("/warehouse/issues/orders?limit=100", { auth: true })
+        : await api.get<WarehouseDocumentPublic[]>("/warehouse/issues/reservations?limit=100", { auth: true });
+
+      let issueDocument = order
+        ? findOpenIssueDocumentForOrder(order, issueDocs)
+        : findOpenIssueDocumentForReservation(reservation!, issueDocs);
+
+      if (!issueDocument) {
+        if (order) {
+          issueDocument = await api.post<WarehouseDocumentPublic>(
+            `/warehouse/orders/${order.id}/issues`,
+            { remarks: `Issued from warehouse order ${order.order_number}` },
+            { auth: true },
+          );
+        } else {
+          issueDocument = await api.post<WarehouseDocumentPublic>(
+            `/warehouse/reservations/${reservation!.id}/issues`,
+            { remarks: `Issued from warehouse reservation ${reservation!.reservation_number}` },
+            { auth: true },
+          );
+        }
+      }
+
+      if (!issueDocument) {
+        return;
+      }
+
+      const taskRows = await api.get<WarehouseTaskPublic[]>("/warehouse/tasks?limit=200", { auth: true });
+      const hasOpenPickTasks = taskRows.some(
+        (task) =>
+          task.document_id === issueDocument.id &&
+          task.task_type === "PICK" &&
+          isOpenDocumentStatus(task.status),
+      );
+
+      if (!hasOpenPickTasks) {
+        await api.post(
+          `/warehouse/issues/${issueDocument.id}/tasks`,
+          {
+            assigned_to_user_id: auth.user?.id ?? null,
+            priority: taskPriority,
+            due_at: taskDueAt ? new Date(taskDueAt).toISOString() : null,
+          },
+          { auth: true },
+        );
+      }
+
+      await loadTaskData();
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to prepare issue execution."));
+    } finally {
+      setPreparingIssueExecution(false);
+    }
+  }
+
+  async function handleRefreshIssueSource() {
+    await Promise.all([
+      loadTaskData(),
+      loadWarehouseOrdersData(),
+      loadWarehouseReservationsData(),
+      loadInventoryData(),
+    ]);
+
+    if (selectedIssueOrder) {
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedIssueOrder.id}`, { auth: true });
+      setSelectedIssueOrder(refreshed);
+    }
+    if (selectedIssueReservation) {
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${selectedIssueReservation.id}`,
+        { auth: true },
+      );
+      setSelectedIssueReservation(refreshed);
+    }
+  }
+
+  async function handleRefreshReturnSource() {
+    await Promise.all([loadTransferData(), loadWarehouseOrdersData(), loadWarehouseReservationsData(), loadInventoryData()]);
+
+    if (selectedReturnOrder) {
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${selectedReturnOrder.id}`, { auth: true });
+      setSelectedReturnOrder(refreshed);
+    }
+    if (selectedReturnReservation) {
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${selectedReturnReservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation(refreshed);
+    }
+  }
+
+  async function handleReturnLineFromOrder(
+    order: WarehouseOrderPublic,
+    payload: { lineItemId: string; quantity: string; toBinCode: string },
+  ) {
+    setWorking("return-line");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/orders/${order.id}/returns`,
+        {
+          to_bin_code: payload.toBinCode,
+          items: [
+            {
+              order_item_id: payload.lineItemId,
+              quantity: payload.quantity,
+              to_bin_code: payload.toBinCode,
+            },
+          ],
+          remarks: `Return from warehouse order ${order.order_number}`,
+        },
+        { auth: true },
+      );
+      const items = await api.get<WarehouseDocumentItemPublic[]>(
+        `/warehouse/returns/orders/${document.id}/items`,
+        { auth: true },
+      );
+      await api.post(
+        `/warehouse/orders/${order.id}/returns/${document.id}/confirm`,
+        { item_ids: items.map((item) => item.id) },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseOrdersData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseOrderPublic>(`/warehouse/orders/${order.id}`, { auth: true });
+      setSelectedReturnOrder(refreshed);
+      setSelectedWarehouseOrder((current) => (current?.id === order.id ? refreshed : current));
+      toast.success("Return posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to post return."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleReturnLineFromReservation(
+    reservation: WarehouseReservationPublic,
+    payload: { lineItemId: string; quantity: string; toBinCode: string },
+  ) {
+    setWorking("return-line");
+    try {
+      const document = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/reservations/${reservation.id}/returns`,
+        {
+          to_bin_code: payload.toBinCode,
+          items: [
+            {
+              reservation_item_id: payload.lineItemId,
+              quantity: payload.quantity,
+              to_bin_code: payload.toBinCode,
+            },
+          ],
+          remarks: `Return from warehouse reservation ${reservation.reservation_number}`,
+        },
+        { auth: true },
+      );
+      const items = await api.get<WarehouseDocumentItemPublic[]>(
+        `/warehouse/returns/reservations/${document.id}/items`,
+        { auth: true },
+      );
+      await api.post(
+        `/warehouse/reservations/${reservation.id}/returns/${document.id}/confirm`,
+        { item_ids: items.map((item) => item.id) },
+        { auth: true },
+      );
+      await Promise.all([loadTransferData(), loadWarehouseReservationsData(), loadInventoryData()]);
+      const refreshed = await api.get<WarehouseReservationPublic>(
+        `/warehouse/reservations/${reservation.id}`,
+        { auth: true },
+      );
+      setSelectedReturnReservation(refreshed);
+      setSelectedWarehouseReservation((current) => (current?.id === reservation.id ? refreshed : current));
+      toast.success("Return posted.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to post return."));
     } finally {
       setWorking(null);
     }
@@ -4042,17 +4181,16 @@ function handleBinTransferBinScan(scannedValue: string) {
       {
         key: "transfer",
         label: "Transfer Operations",
-        hint: "Internal warehouse movement documents",
+        hint: "Internal warehouse movements",
         visible: canViewTasks,
-        badge: binTransfers.length + plantTransfers.length,
+        badge: plantTransfers.length,
         items: [
           {
             key: "bin-transfer",
             label: "Bin-to-Bin Transfer",
-            hint: "Internal bin movement",
+            hint: "Scan bins and move stock",
             pageKey: "bin-transfer",
             visible: canViewTasks,
-            badge: binTransfers.length,
           },
           {
             key: "plant-transfer",
@@ -4292,7 +4430,6 @@ function handleBinTransferBinScan(scannedValue: string) {
       returnOrders.length,
       returnReservations.length,
       supplierReturns.length,
-      binTransfers.length,
     ],
   );
 
@@ -4443,12 +4580,10 @@ function handleBinTransferBinScan(scannedValue: string) {
       return "Warehouse Reservations";
     }
     if (activePage === "issue-order") {
-      if (issueOrderView === "pick" && issueOrderDetailTitle) return issueOrderDetailTitle;
       if (issueOrderView === "detail" && issueOrderDetailTitle) return issueOrderDetailTitle;
       return "Issue Against Order";
     }
     if (activePage === "issue-reservation") {
-      if (issueReservationView === "pick" && issueReservationDetailTitle) return issueReservationDetailTitle;
       if (issueReservationView === "detail" && issueReservationDetailTitle) return issueReservationDetailTitle;
       return "Issue Against Reservation";
     }
@@ -4859,13 +4994,15 @@ function handleBinTransferBinScan(scannedValue: string) {
             embedded
             activePage={activePage as "bin-transfer" | "plant-transfer" | "storage-location-transfer"}
             binTransferFeedback={binTransferFeedback}
-            binTransferFromBinCode={binTransferFromBinCode}
-            binTransferMaterialQuery={binTransferMaterialQuery}
+            binTransferSourceBinCode={binTransferSourceBinCode}
+            binTransferSourceBinOptions={binTransferSourceBinOptions}
+            binTransferSourceQuants={binTransferSourceQuants}
+            binTransferSourceQuantsLoading={binTransferSourceQuantsLoading}
             binTransferQuantity={binTransferQuantity}
-            binTransferReferenceNo={binTransferReferenceNo}
-            binTransferRemarks={binTransferRemarks}
             binTransferToBinCode={binTransferToBinCode}
-            binTransfers={binTransfers}
+            binTransferDestinationBinOptions={binTransferDestinationBinOptions}
+            binTransferSuggestedDestinationBins={binTransferSuggestedDestinationBins}
+            lastBinTransferResult={lastBinTransferResult}
             canConfirmTasks={canConfirmTasks}
             canViewInventory={canViewInventory}
             plantTransferFeedback={plantTransferFeedback}
@@ -4876,8 +5013,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             plantTransferRemarks={plantTransferRemarks}
             plantTransferToBinCode={plantTransferToBinCode}
             plantTransfers={plantTransfers}
-            selectedBinTransfer={selectedBinTransfer}
-            selectedBinTransferItems={selectedBinTransferItems}
             selectedBinTransferQuant={selectedBinTransferQuant}
             selectedBinTransferQuantId={selectedBinTransferQuantId}
             selectedPlantTransfer={selectedPlantTransfer}
@@ -4886,33 +5021,26 @@ function handleBinTransferBinScan(scannedValue: string) {
             selectedPlantTransferQuant={selectedPlantTransferQuant}
             selectedPlantTransferQuantId={selectedPlantTransferQuantId}
             suggestedPlantTransferBins={suggestedPlantTransferBins}
-            suggestedTransferBins={suggestedTransferBins}
-            transferSourceCandidates={transferSourceCandidates}
             plantTransferSourceCandidates={plantTransferSourceCandidates}
             working={working}
-            onBinTransferFromBinCodeChange={(value) => {
-              setBinTransferFromBinCode(value.toUpperCase());
+            onBinTransferSourceBinCodeChange={(value) => {
+              setBinTransferSourceBinCode(value.toUpperCase());
               setBinTransferFeedback(null);
             }}
-            onBinTransferMaterialQueryChange={(value) => {
-              setBinTransferMaterialQuery(value.toUpperCase());
-              setBinTransferFeedback(null);
-            }}
+            onSelectBinTransferSourceBin={handleSelectBinTransferSourceBin}
+            onLoadBinTransferSourceBin={() => void loadBinTransferSourceQuants()}
+            onOpenBinTransferSourceBinScanner={() => setCameraScanTarget("bin-transfer-source-bin")}
             onBinTransferQuantityChange={(value) => {
               setBinTransferQuantity(value);
               setBinTransferFeedback(null);
             }}
-            onBinTransferReferenceNoChange={(value) => setBinTransferReferenceNo(value.toUpperCase())}
-            onBinTransferRemarksChange={setBinTransferRemarks}
             onBinTransferToBinCodeChange={(value) => {
               setBinTransferToBinCode(value.toUpperCase());
               setBinTransferFeedback(null);
             }}
-            onOpenBinTransferBinScanner={() => setCameraScanTarget("bin-transfer-bin")}
-            onOpenBinTransferDocument={(document) => handleOpenBinTransferDocument(document)}
-            onOpenBinTransferMaterialScanner={() => setCameraScanTarget("bin-transfer-material")}
+            onSelectBinTransferDestinationBin={handleSelectBinTransferDestinationBin}
+            onOpenBinTransferDestinationBinScanner={() => setCameraScanTarget("bin-transfer-dest-bin")}
             onOpenPlantTransferDocument={(document) => handleOpenPlantTransferDocument(document)}
-            onStartNewBinTransfer={startNewBinTransfer}
             onStartNewPlantTransfer={startNewPlantTransfer}
             onPlantTransferFromBinCodeChange={(value) => {
               setPlantTransferFromBinCode(value.toUpperCase());
@@ -4935,6 +5063,7 @@ function handleBinTransferBinScan(scannedValue: string) {
             onSelectBinTransferSource={selectBinTransferSource}
             onSelectPlantTransferSource={selectPlantTransferSource}
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
+            onResetBinTransfer={resetBinTransfer}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
             onViewChange={(view, title) => {
               setTransferSectionView(view);
@@ -5041,27 +5170,21 @@ function handleBinTransferBinScan(scannedValue: string) {
             sourceType="order"
             orders={issueWarehouseOrders}
             reservations={issueWarehouseReservations}
-            issueDocuments={issueOrders}
+            issueDocumentId={activeIssueDocumentId}
             tasks={tasks}
+            inventoryQuants={inventoryQuants}
             selectedOrder={selectedIssueOrder}
             selectedReservation={null}
-            selectedIssueDocument={selectedIssueDocument}
             detailLoading={issueOrderDetailLoading}
             working={working}
+            preparingExecution={preparingIssueExecution}
             canIssue={canConfirmTasks}
-            taskDueAt={taskDueAt}
-            taskPriority={taskPriority}
             onOpenOrder={openIssueOrderDetail}
             onOpenReservation={openIssueReservationDetail}
             onCloseSource={closeIssueOrderDetail}
-            onCreateIssue={() =>
-              selectedIssueOrder ? handleCreateIssueFromOrder(selectedIssueOrder) : undefined
-            }
-            onSelectIssueDocument={setSelectedIssueDocument}
-            onCreateTasks={() => void handleCreateTasks()}
-            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
-            onTaskDueAtChange={setTaskDueAt}
-            onTaskPriorityChange={setTaskPriority}
+            onPrepareExecution={() => void handlePrepareIssueExecution()}
+            onConfirmPick={(payload) => void handleConfirmIssueTask(payload)}
+            onRefreshSource={() => void handleRefreshIssueSource()}
             onViewChange={(view, title) => {
               setIssueOrderView(view);
               setIssueOrderDetailTitle(title ?? null);
@@ -5074,27 +5197,21 @@ function handleBinTransferBinScan(scannedValue: string) {
             sourceType="reservation"
             orders={issueWarehouseOrders}
             reservations={issueWarehouseReservations}
-            issueDocuments={issueReservations}
+            issueDocumentId={activeIssueDocumentId}
             tasks={tasks}
+            inventoryQuants={inventoryQuants}
             selectedOrder={null}
             selectedReservation={selectedIssueReservation}
-            selectedIssueDocument={selectedIssueDocument}
             detailLoading={issueReservationDetailLoading}
             working={working}
+            preparingExecution={preparingIssueExecution}
             canIssue={canConfirmTasks}
-            taskDueAt={taskDueAt}
-            taskPriority={taskPriority}
             onOpenOrder={openIssueOrderDetail}
             onOpenReservation={openIssueReservationDetail}
             onCloseSource={closeIssueReservationDetail}
-            onCreateIssue={() =>
-              selectedIssueReservation ? handleCreateIssueFromReservation(selectedIssueReservation) : undefined
-            }
-            onSelectIssueDocument={setSelectedIssueDocument}
-            onCreateTasks={() => void handleCreateTasks()}
-            onConfirmTask={(payload) => void handleConfirmIssueTask(payload)}
-            onTaskDueAtChange={setTaskDueAt}
-            onTaskPriorityChange={setTaskPriority}
+            onPrepareExecution={() => void handlePrepareIssueExecution()}
+            onConfirmPick={(payload) => void handleConfirmIssueTask(payload)}
+            onRefreshSource={() => void handleRefreshIssueSource()}
             onViewChange={(view, title) => {
               setIssueReservationView(view);
               setIssueReservationDetailTitle(title ?? null);
@@ -5107,7 +5224,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             sourceType="order"
             orders={returnWarehouseOrders}
             reservations={returnWarehouseReservations}
-            returnDocuments={returnOrders}
             selectedOrder={selectedReturnOrder}
             selectedReservation={null}
             detailLoading={returnOrderDetailLoading}
@@ -5116,12 +5232,10 @@ function handleBinTransferBinScan(scannedValue: string) {
             onOpenOrder={openReturnOrderDetail}
             onOpenReservation={openReturnReservationDetail}
             onCloseSource={closeReturnOrderDetail}
-            onCreateReturn={(toBinCode) =>
-              selectedReturnOrder ? handleCreateReturnFromOrder(selectedReturnOrder, toBinCode) : undefined
+            onReturnLine={(payload) =>
+              selectedReturnOrder ? handleReturnLineFromOrder(selectedReturnOrder, payload) : undefined
             }
-            onConfirmReturn={(documentId) =>
-              selectedReturnOrder ? handleConfirmReturnFromOrder(selectedReturnOrder, documentId) : undefined
-            }
+            onRefreshSource={() => void handleRefreshReturnSource()}
             onViewChange={(view, title) => {
               setReturnOrderView(view);
               setReturnOrderDetailTitle(title ?? null);
@@ -5134,7 +5248,6 @@ function handleBinTransferBinScan(scannedValue: string) {
             sourceType="reservation"
             orders={returnWarehouseOrders}
             reservations={returnWarehouseReservations}
-            returnDocuments={returnReservations}
             selectedOrder={null}
             selectedReservation={selectedReturnReservation}
             detailLoading={returnReservationDetailLoading}
@@ -5143,16 +5256,12 @@ function handleBinTransferBinScan(scannedValue: string) {
             onOpenOrder={openReturnOrderDetail}
             onOpenReservation={openReturnReservationDetail}
             onCloseSource={closeReturnReservationDetail}
-            onCreateReturn={(toBinCode) =>
+            onReturnLine={(payload) =>
               selectedReturnReservation
-                ? handleCreateReturnFromReservation(selectedReturnReservation, toBinCode)
+                ? handleReturnLineFromReservation(selectedReturnReservation, payload)
                 : undefined
             }
-            onConfirmReturn={(documentId) =>
-              selectedReturnReservation
-                ? handleConfirmReturnFromReservation(selectedReturnReservation, documentId)
-                : undefined
-            }
+            onRefreshSource={() => void handleRefreshReturnSource()}
             onViewChange={(view, title) => {
               setReturnReservationView(view);
               setReturnReservationDetailTitle(title ?? null);
@@ -5346,9 +5455,9 @@ function handleBinTransferBinScan(scannedValue: string) {
                   ? "Scan PutAway Material QR"
                   : cameraScanTarget === "putaway-bin"
                     ? "Scan PutAway Destination Bin"
-                    : cameraScanTarget === "bin-transfer-material"
-                      ? "Scan Transfer Material QR"
-                      : "Scan Transfer Destination Bin"
+                    : cameraScanTarget === "bin-transfer-source-bin"
+                      ? "Scan Source Bin"
+                      : "Scan Destination Bin"
               }
               onClose={() => setCameraScanTarget(null)}
               onResult={(value) => {
@@ -5365,13 +5474,13 @@ function handleBinTransferBinScan(scannedValue: string) {
                   return;
                 }
 
-                if (target === "bin-transfer-material") {
-                  handleBinTransferMaterialScan(value);
+                if (target === "bin-transfer-source-bin") {
+                  handleBinTransferSourceBinScan(value);
                   return;
                 }
 
-                if (target === "bin-transfer-bin") {
-                  handleBinTransferBinScan(value);
+                if (target === "bin-transfer-dest-bin") {
+                  handleBinTransferDestinationBinScan(value);
                 }
               }}
             />

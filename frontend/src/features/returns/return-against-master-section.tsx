@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, RotateCcw, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
@@ -14,37 +14,16 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatDate, normalizeStatus, StatusBadge } from "@/pages/workspace/workspace-shared";
-import type { WarehouseDocumentPublic, WarehouseOrderPublic, WarehouseReservationPublic } from "@/types/api";
+import type { WarehouseOrderPublic, WarehouseReservationPublic } from "@/types/api";
+import { MasterReturnScanPanel } from "@/features/warehouse/master-return-scan-panel";
 
 export type ReturnAgainstMasterView = "list" | "detail";
 export type ReturnSourceType = "order" | "reservation";
 
 const compactCellClass = "py-2.5";
-const DEFAULT_RETURN_BIN = "WMSD-RET-01";
 
 function returnableQuantity(item: { issued_quantity: string; returned_quantity: string }): number {
   return Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity));
-}
-
-function documentBelongsToOrder(document: WarehouseDocumentPublic, order: WarehouseOrderPublic): boolean {
-  return (
-    document.external_reference_no === order.order_number ||
-    document.meta_json?.warehouse_order_id === order.id
-  );
-}
-
-function documentBelongsToReservation(
-  document: WarehouseDocumentPublic,
-  reservation: WarehouseReservationPublic,
-): boolean {
-  return (
-    document.external_reference_no === reservation.reservation_number ||
-    document.meta_json?.warehouse_reservation_id === reservation.id
-  );
-}
-
-function hasOpenReturnDocument(documents: WarehouseDocumentPublic[]): boolean {
-  return documents.some((document) => ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase()));
 }
 
 function sourceReturnableLineCount(source: WarehouseOrderPublic | WarehouseReservationPublic): number {
@@ -55,7 +34,6 @@ interface ReturnAgainstMasterSectionProps {
   sourceType: ReturnSourceType;
   orders: WarehouseOrderPublic[];
   reservations: WarehouseReservationPublic[];
-  returnDocuments: WarehouseDocumentPublic[];
   selectedOrder: WarehouseOrderPublic | null;
   selectedReservation: WarehouseReservationPublic | null;
   detailLoading: boolean;
@@ -64,8 +42,8 @@ interface ReturnAgainstMasterSectionProps {
   onOpenOrder: (order: WarehouseOrderPublic) => void | Promise<void>;
   onOpenReservation: (reservation: WarehouseReservationPublic) => void | Promise<void>;
   onCloseSource: () => void;
-  onCreateReturn: (toBinCode: string) => void | Promise<void>;
-  onConfirmReturn: (documentId: string) => void | Promise<void>;
+  onReturnLine: (payload: { lineItemId: string; quantity: string; toBinCode: string }) => void | Promise<void>;
+  onRefreshSource: () => void | Promise<void>;
   onViewChange?: (view: ReturnAgainstMasterView, title?: string | null) => void;
 }
 
@@ -73,7 +51,6 @@ export function ReturnAgainstMasterSection({
   sourceType,
   orders,
   reservations,
-  returnDocuments,
   selectedOrder,
   selectedReservation,
   detailLoading,
@@ -82,28 +59,14 @@ export function ReturnAgainstMasterSection({
   onOpenOrder,
   onOpenReservation,
   onCloseSource,
-  onCreateReturn,
-  onConfirmReturn,
+  onReturnLine,
+  onRefreshSource,
   onViewChange,
 }: ReturnAgainstMasterSectionProps) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<ReturnAgainstMasterView>("list");
-  const [returnBinCode, setReturnBinCode] = useState(DEFAULT_RETURN_BIN);
 
   const selectedSource = sourceType === "order" ? selectedOrder : selectedReservation;
-
-  const linkedReturnDocuments = useMemo(() => {
-    if (!selectedSource) {
-      return [];
-    }
-    return returnDocuments
-      .filter((document) =>
-        sourceType === "order"
-          ? documentBelongsToOrder(document, selectedSource as WarehouseOrderPublic)
-          : documentBelongsToReservation(document, selectedSource as WarehouseReservationPublic),
-      )
-      .sort((left, right) => right.document_no.localeCompare(left.document_no));
-  }, [returnDocuments, selectedSource, sourceType]);
 
   const filteredOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -178,7 +141,6 @@ export function ReturnAgainstMasterSection({
     } else {
       await onOpenReservation(orderOrReservation as WarehouseReservationPublic);
     }
-    setReturnBinCode(DEFAULT_RETURN_BIN);
     setView("detail");
   }
 
@@ -192,15 +154,6 @@ export function ReturnAgainstMasterSection({
         ? (selectedSource as WarehouseOrderPublic).order_date
         : (selectedSource as WarehouseReservationPublic).reservation_date;
     const returnableLineCount = sourceReturnableLineCount(selectedSource);
-    const openReturnExists = hasOpenReturnDocument(linkedReturnDocuments);
-    const canCreateReturn =
-      canReturn &&
-      selectedSource.process_type === "RETURN" &&
-      returnableLineCount > 0 &&
-      !openReturnExists &&
-      Boolean(selectedSource.warehouse_code);
-    const createWorkingKey = sourceType === "order" ? "create-return-from-order" : "create-return-from-reservation";
-    const confirmWorkingPrefix = sourceType === "order" ? "confirm-return-" : "confirm-reservation-return-";
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -211,7 +164,7 @@ export function ReturnAgainstMasterSection({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={sourceType === "order" ? "Warehouse order" : "Warehouse reservation"}
-            description="Source demand used to create and confirm return documents."
+            description="Scan return bins and confirm quantity until all returnable stock is posted back."
           >
             {detailLoading ? (
               <p className="p-4 text-sm text-muted-foreground">Loading...</p>
@@ -223,7 +176,6 @@ export function ReturnAgainstMasterSection({
                     ["Date", formatDate(sourceDate)],
                     ["Plant", selectedSource.plant_code ?? "—"],
                     ["Warehouse", selectedSource.warehouse_code ?? "—"],
-                    ["Reference", selectedSource.external_reference_no ?? "—"],
                     ["Status", normalizeStatus(selectedSource.status)],
                     ["Returnable lines", String(returnableLineCount)],
                   ].map(([label, value]) => (
@@ -236,41 +188,6 @@ export function ReturnAgainstMasterSection({
                 <div className="border-t border-border/50 px-4 py-3">
                   <StatusBadge status={selectedSource.status} />
                 </div>
-                {canCreateReturn ? (
-                  <div className="space-y-3 border-t border-border/50 px-4 py-3">
-                    <label className="space-y-1.5 text-sm">
-                      <span className="text-xs font-medium text-muted-foreground">Return destination bin</span>
-                      <Input
-                        value={returnBinCode}
-                        onChange={(event) => setReturnBinCode(event.target.value.toUpperCase())}
-                        placeholder={DEFAULT_RETURN_BIN}
-                      />
-                    </label>
-                    <Button
-                      type="button"
-                      className="w-full"
-                      onClick={() => void onCreateReturn(returnBinCode.trim())}
-                      disabled={working === createWorkingKey || !returnBinCode.trim()}
-                    >
-                      <RotateCcw className="size-4" aria-hidden />
-                      {working === createWorkingKey ? "Creating return..." : "Create return document"}
-                    </Button>
-                    <p className="text-xs text-muted-foreground">
-                      Creates a {sourceType === "order" ? "RETURN_ORDER" : "RETURN_RESERVATION"} document for issued
-                      quantities not yet returned.
-                    </p>
-                  </div>
-                ) : null}
-                {openReturnExists ? (
-                  <p className="border-t border-border/50 px-4 py-3 text-xs text-muted-foreground">
-                    An open return document already exists for this {sourceType}. Confirm it below to post stock back.
-                  </p>
-                ) : null}
-                {!returnableLineCount && !linkedReturnDocuments.length ? (
-                  <p className="border-t border-border/50 px-4 py-3 text-xs text-muted-foreground">
-                    No issued quantities are available to return on this {sourceType}.
-                  </p>
-                ) : null}
               </>
             )}
           </AdminPanel>
@@ -306,56 +223,13 @@ export function ReturnAgainstMasterSection({
           </AdminDataTable>
         </div>
 
-        <AdminDataTable title="Return documents" description={`Return documents linked to ${sourceNumber}.`}>
-          <Table>
-            <TableHeader>
-              <AdminTableHeaderRow>
-                <AdminTableHeadCell>Document</AdminTableHeadCell>
-                <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">Action</AdminTableHeadCell>
-              </AdminTableHeaderRow>
-            </TableHeader>
-            <TableBody>
-              {linkedReturnDocuments.length ? (
-                linkedReturnDocuments.map((document) => {
-                  const canConfirm =
-                    canReturn && ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase());
-                  return (
-                    <AdminTableBodyRow key={document.id}>
-                      <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-semibold")}>
-                        {document.document_no}
-                      </AdminTableCell>
-                      <AdminTableCell className={compactCellClass}>{document.warehouse_code ?? "—"}</AdminTableCell>
-                      <AdminTableCell className={compactCellClass}>
-                        <StatusBadge status={document.status} />
-                      </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-right")}>
-                        {canConfirm ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => void onConfirmReturn(document.id)}
-                            disabled={working === `${confirmWorkingPrefix}${document.id}`}
-                          >
-                            {working === `${confirmWorkingPrefix}${document.id}` ? "Confirming..." : "Confirm return"}
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </AdminTableCell>
-                    </AdminTableBodyRow>
-                  );
-                })
-              ) : (
-                <AdminTableEmptyRow colSpan={4}>
-                  No return documents yet. Create one when issued quantities are available to return.
-                </AdminTableEmptyRow>
-              )}
-            </TableBody>
-          </Table>
-        </AdminDataTable>
+        <MasterReturnScanPanel
+          source={selectedSource}
+          working={working}
+          canExecute={canReturn}
+          onReturnLine={onReturnLine}
+          onComplete={() => void onRefreshSource()}
+        />
       </div>
     );
   }
@@ -418,7 +292,7 @@ export function ReturnAgainstMasterSection({
               ))
             ) : (
               <AdminTableEmptyRow colSpan={7}>
-                {orders.length ? "No matching warehouse orders." : "No warehouse orders yet. Create one under Warehouse Orders."}
+                {orders.length ? "No matching warehouse orders." : "No return orders yet. Create a RETURN order under Warehouse Orders."}
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
@@ -445,7 +319,7 @@ export function ReturnAgainstMasterSection({
             <AdminTableEmptyRow colSpan={7}>
               {reservations.length
                 ? "No matching warehouse reservations."
-                : "No warehouse reservations yet. Create one under Warehouse Reservations."}
+                : "No return reservations yet. Create a RETURN reservation under Warehouse Reservations."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

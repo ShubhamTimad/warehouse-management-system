@@ -1,10 +1,12 @@
 import type {
+  BinTransferExecuteResult,
   EmptyBinPublic,
   InventoryQuantPublic,
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
 } from "../../types/api";
 import { BinTransferInboundView, type BinTransferView } from "@/features/transfer/bin-transfer-view";
+import type { TransferBinOption } from "@/features/transfer/transfer-shared";
 import { PlantTransferInboundView, type PlantTransferView } from "@/features/transfer/plant-transfer-view";
 import { StorageLocationTransferView } from "@/features/transfer/storage-location-transfer-view";
 import type { FlashState } from "./workspace-types";
@@ -19,18 +21,22 @@ interface KnownTransferBin {
   storage_type_code: string | null;
 }
 
-export type TransferSectionView = "list" | "detail" | "create";
+export type TransferSectionView = "list" | "detail" | "create" | "scan" | "done";
 
 interface WorkspaceTransferSectionProps {
   activePage: "bin-transfer" | "plant-transfer" | "storage-location-transfer";
   binTransferFeedback: FlashState;
-  binTransferFromBinCode: string;
-  binTransferMaterialQuery: string;
+  binTransferSourceBinCode: string;
+  binTransferSourceBinOptions: TransferBinOption[];
+  binTransferSourceQuants: InventoryQuantPublic[];
+  binTransferSourceQuantsLoading: boolean;
+  selectedBinTransferQuant: InventoryQuantPublic | null;
+  selectedBinTransferQuantId: string;
   binTransferQuantity: string;
-  binTransferReferenceNo: string;
-  binTransferRemarks: string;
   binTransferToBinCode: string;
-  binTransfers: WarehouseDocumentPublic[];
+  binTransferDestinationBinOptions: TransferBinOption[];
+  binTransferSuggestedDestinationBins: EmptyBinPublic[];
+  lastBinTransferResult: BinTransferExecuteResult | null;
   canConfirmTasks: boolean;
   canViewInventory: boolean;
   plantTransferFeedback: FlashState;
@@ -41,30 +47,26 @@ interface WorkspaceTransferSectionProps {
   plantTransferRemarks: string;
   plantTransferToBinCode: string;
   plantTransfers: WarehouseDocumentPublic[];
-  selectedBinTransfer: WarehouseDocumentPublic | null;
-  selectedBinTransferItems: WarehouseDocumentItemPublic[];
-  selectedBinTransferQuant: InventoryQuantPublic | null;
-  selectedBinTransferQuantId: string;
   selectedPlantTransfer: WarehouseDocumentPublic | null;
   selectedPlantTransferDestination: KnownTransferBin | null;
   selectedPlantTransferItems: WarehouseDocumentItemPublic[];
   selectedPlantTransferQuant: InventoryQuantPublic | null;
   selectedPlantTransferQuantId: string;
   suggestedPlantTransferBins: EmptyBinPublic[];
-  suggestedTransferBins: EmptyBinPublic[];
-  transferSourceCandidates: InventoryQuantPublic[];
   plantTransferSourceCandidates: InventoryQuantPublic[];
   working: string | null;
   embedded?: boolean;
-  onBinTransferFromBinCodeChange: (value: string) => void;
-  onBinTransferMaterialQueryChange: (value: string) => void;
+  onBinTransferSourceBinCodeChange: (value: string) => void;
+  onSelectBinTransferSourceBin: (binCode: string) => void;
+  onLoadBinTransferSourceBin: () => void;
+  onOpenBinTransferSourceBinScanner: () => void;
+  onSelectBinTransferSource: (quant: InventoryQuantPublic) => void;
   onBinTransferQuantityChange: (value: string) => void;
-  onBinTransferReferenceNoChange: (value: string) => void;
-  onBinTransferRemarksChange: (value: string) => void;
   onBinTransferToBinCodeChange: (value: string) => void;
-  onOpenBinTransferBinScanner: () => void;
-  onOpenBinTransferDocument: (document: WarehouseDocumentPublic) => Promise<boolean>;
-  onOpenBinTransferMaterialScanner: () => void;
+  onSelectBinTransferDestinationBin: (binCode: string) => void;
+  onOpenBinTransferDestinationBinScanner: () => void;
+  onSubmitBinTransfer: () => void;
+  onResetBinTransfer: () => void;
   onOpenPlantTransferDocument: (document: WarehouseDocumentPublic) => Promise<boolean>;
   onPlantTransferFromBinCodeChange: (value: string) => void;
   onPlantTransferMaterialQueryChange: (value: string) => void;
@@ -72,11 +74,8 @@ interface WorkspaceTransferSectionProps {
   onPlantTransferReferenceNoChange: (value: string) => void;
   onPlantTransferRemarksChange: (value: string) => void;
   onPlantTransferToBinCodeChange: (value: string) => void;
-  onSelectBinTransferSource: (quant: InventoryQuantPublic) => void;
   onSelectPlantTransferSource: (quant: InventoryQuantPublic) => void;
-  onStartNewBinTransfer: () => void;
   onStartNewPlantTransfer: () => void;
-  onSubmitBinTransfer: () => void;
   onSubmitPlantTransfer: () => void;
   onViewChange?: (view: TransferSectionView, title?: string | null) => void;
 }
@@ -84,13 +83,17 @@ interface WorkspaceTransferSectionProps {
 export function WorkspaceTransferSection({
   activePage,
   binTransferFeedback,
-  binTransferFromBinCode,
-  binTransferMaterialQuery,
+  binTransferSourceBinCode,
+  binTransferSourceBinOptions,
+  binTransferSourceQuants,
+  binTransferSourceQuantsLoading,
+  selectedBinTransferQuant,
+  selectedBinTransferQuantId,
   binTransferQuantity,
-  binTransferReferenceNo,
-  binTransferRemarks,
   binTransferToBinCode,
-  binTransfers,
+  binTransferDestinationBinOptions,
+  binTransferSuggestedDestinationBins,
+  lastBinTransferResult,
   canConfirmTasks,
   canViewInventory,
   plantTransferFeedback,
@@ -101,30 +104,26 @@ export function WorkspaceTransferSection({
   plantTransferRemarks,
   plantTransferToBinCode,
   plantTransfers,
-  selectedBinTransfer,
-  selectedBinTransferItems,
-  selectedBinTransferQuant,
-  selectedBinTransferQuantId,
   selectedPlantTransfer,
   selectedPlantTransferDestination,
   selectedPlantTransferItems,
   selectedPlantTransferQuant,
   selectedPlantTransferQuantId,
   suggestedPlantTransferBins,
-  suggestedTransferBins,
-  transferSourceCandidates,
   plantTransferSourceCandidates,
   working,
   embedded = true,
-  onBinTransferFromBinCodeChange,
-  onBinTransferMaterialQueryChange,
+  onBinTransferSourceBinCodeChange,
+  onSelectBinTransferSourceBin,
+  onLoadBinTransferSourceBin,
+  onOpenBinTransferSourceBinScanner,
+  onSelectBinTransferSource,
   onBinTransferQuantityChange,
-  onBinTransferReferenceNoChange,
-  onBinTransferRemarksChange,
   onBinTransferToBinCodeChange,
-  onOpenBinTransferBinScanner,
-  onOpenBinTransferDocument,
-  onOpenBinTransferMaterialScanner,
+  onSelectBinTransferDestinationBin,
+  onOpenBinTransferDestinationBinScanner,
+  onSubmitBinTransfer,
+  onResetBinTransfer,
   onOpenPlantTransferDocument,
   onPlantTransferFromBinCodeChange,
   onPlantTransferMaterialQueryChange,
@@ -132,11 +131,8 @@ export function WorkspaceTransferSection({
   onPlantTransferReferenceNoChange,
   onPlantTransferRemarksChange,
   onPlantTransferToBinCodeChange,
-  onSelectBinTransferSource,
   onSelectPlantTransferSource,
-  onStartNewBinTransfer,
   onStartNewPlantTransfer,
-  onSubmitBinTransfer,
   onSubmitPlantTransfer,
   onViewChange,
 }: WorkspaceTransferSectionProps) {
@@ -148,35 +144,32 @@ export function WorkspaceTransferSection({
     <div className={embedded ? "flex min-h-0 flex-1 flex-col" : "desktop-stack"}>
       {activePage === "bin-transfer" ? (
         <BinTransferInboundView
-          binTransfers={binTransfers}
-          transferSourceCandidates={transferSourceCandidates}
-          selectedBinTransfer={selectedBinTransfer}
-          selectedBinTransferItems={selectedBinTransferItems}
-          selectedBinTransferQuant={selectedBinTransferQuant}
-          selectedBinTransferQuantId={selectedBinTransferQuantId}
-          binTransferMaterialQuery={binTransferMaterialQuery}
-          binTransferQuantity={binTransferQuantity}
-          binTransferFromBinCode={binTransferFromBinCode}
-          binTransferToBinCode={binTransferToBinCode}
-          binTransferReferenceNo={binTransferReferenceNo}
-          binTransferRemarks={binTransferRemarks}
-          binTransferFeedback={binTransferFeedback}
-          suggestedTransferBins={suggestedTransferBins}
+          sourceBinCode={binTransferSourceBinCode}
+          sourceBinOptions={binTransferSourceBinOptions}
+          sourceQuants={binTransferSourceQuants}
+          sourceQuantsLoading={binTransferSourceQuantsLoading}
+          selectedQuant={selectedBinTransferQuant}
+          selectedQuantId={selectedBinTransferQuantId}
+          transferQuantity={binTransferQuantity}
+          destinationBinCode={binTransferToBinCode}
+          destinationBinOptions={binTransferDestinationBinOptions}
+          suggestedDestinationBins={binTransferSuggestedDestinationBins}
+          feedback={binTransferFeedback}
+          lastTransferResult={lastBinTransferResult}
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
-          onOpenDocument={onOpenBinTransferDocument}
-          onStartNewTransfer={onStartNewBinTransfer}
-          onBinTransferMaterialQueryChange={onBinTransferMaterialQueryChange}
-          onSelectBinTransferSource={onSelectBinTransferSource}
-          onBinTransferQuantityChange={onBinTransferQuantityChange}
-          onBinTransferFromBinCodeChange={onBinTransferFromBinCodeChange}
-          onBinTransferToBinCodeChange={onBinTransferToBinCodeChange}
-          onBinTransferReferenceNoChange={onBinTransferReferenceNoChange}
-          onBinTransferRemarksChange={onBinTransferRemarksChange}
-          onOpenBinTransferMaterialScanner={onOpenBinTransferMaterialScanner}
-          onOpenBinTransferBinScanner={onOpenBinTransferBinScanner}
-          onSubmitBinTransfer={onSubmitBinTransfer}
+          onSourceBinCodeChange={onBinTransferSourceBinCodeChange}
+          onSelectSourceBin={onSelectBinTransferSourceBin}
+          onLoadSourceBin={onLoadBinTransferSourceBin}
+          onOpenSourceBinScanner={onOpenBinTransferSourceBinScanner}
+          onSelectQuant={onSelectBinTransferSource}
+          onTransferQuantityChange={onBinTransferQuantityChange}
+          onDestinationBinCodeChange={onBinTransferToBinCodeChange}
+          onSelectDestinationBin={onSelectBinTransferDestinationBin}
+          onOpenDestinationBinScanner={onOpenBinTransferDestinationBinScanner}
+          onExecuteTransfer={onSubmitBinTransfer}
+          onReset={onResetBinTransfer}
           onViewChange={handleTransferViewChange}
         />
       ) : null}

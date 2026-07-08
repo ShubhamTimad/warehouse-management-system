@@ -1,3 +1,4 @@
 {
-  "files": []
+  "extends": "./tsconfig.app.json",
+  "include": ["src"]
 }
