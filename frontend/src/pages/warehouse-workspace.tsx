@@ -865,32 +865,52 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     return issueExecutionTasks.filter((task) => task.document_id && documentIds.has(task.document_id));
   }, [issueExecutionTasks, issueReservations, warehouseReservations]);
 
-  const ordersReadyForIssue = useMemo(
-    () => warehouseOrders.filter((order) => order.open_item_count > 0).length,
+  const issueWarehouseOrders = useMemo(
+    () => warehouseOrders.filter((order) => order.process_type === "ISSUE"),
     [warehouseOrders],
   );
 
-  const reservationsReadyForIssue = useMemo(
-    () => warehouseReservations.filter((reservation) => reservation.open_item_count > 0).length,
+  const returnWarehouseOrders = useMemo(
+    () => warehouseOrders.filter((order) => order.process_type === "RETURN"),
+    [warehouseOrders],
+  );
+
+  const issueWarehouseReservations = useMemo(
+    () => warehouseReservations.filter((reservation) => reservation.process_type === "ISSUE"),
     [warehouseReservations],
+  );
+
+  const returnWarehouseReservations = useMemo(
+    () => warehouseReservations.filter((reservation) => reservation.process_type === "RETURN"),
+    [warehouseReservations],
+  );
+
+  const ordersReadyForIssue = useMemo(
+    () => issueWarehouseOrders.filter((order) => order.open_item_count > 0).length,
+    [issueWarehouseOrders],
+  );
+
+  const reservationsReadyForIssue = useMemo(
+    () => issueWarehouseReservations.filter((reservation) => reservation.open_item_count > 0).length,
+    [issueWarehouseReservations],
   );
 
   const ordersReadyForReturn = useMemo(
     () =>
-      warehouseOrders.filter((order) =>
+      returnWarehouseOrders.filter((order) =>
         order.items.some((item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0),
       ).length,
-    [warehouseOrders],
+    [returnWarehouseOrders],
   );
 
   const reservationsReadyForReturn = useMemo(
     () =>
-      warehouseReservations.filter((reservation) =>
+      returnWarehouseReservations.filter((reservation) =>
         reservation.items.some(
           (item) => Math.max(0, Number(item.issued_quantity) - Number(item.returned_quantity)) > 0,
         ),
       ).length,
-    [warehouseReservations],
+    [returnWarehouseReservations],
   );
 
   const openOrderReturnDocuments = useMemo(
@@ -1522,6 +1542,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
           plant_code: warehouseOrderForm.plant_code.trim(),
           warehouse_code: warehouseOrderForm.warehouse_code.trim() || undefined,
           external_reference_no: warehouseOrderForm.external_reference_no.trim() || undefined,
+          process_type: warehouseOrderForm.process_type,
           remarks: warehouseOrderForm.remarks.trim() || undefined,
           items: warehouseOrderForm.lines
             .filter((line) => line.material_code.trim() && line.quantity.trim())
@@ -1804,6 +1825,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
           plant_code: warehouseReservationForm.plant_code.trim(),
           warehouse_code: warehouseReservationForm.warehouse_code.trim() || undefined,
           external_reference_no: warehouseReservationForm.external_reference_no.trim() || undefined,
+          process_type: warehouseReservationForm.process_type,
           remarks: warehouseReservationForm.remarks.trim() || undefined,
           items: warehouseReservationForm.lines
             .filter((line) => line.material_code.trim() && line.quantity.trim())
@@ -5017,8 +5039,8 @@ function handleBinTransferBinScan(scannedValue: string) {
         {activePage === "issue-order" ? (
           <IssueAgainstMasterSection
             sourceType="order"
-            orders={warehouseOrders}
-            reservations={warehouseReservations}
+            orders={issueWarehouseOrders}
+            reservations={issueWarehouseReservations}
             issueDocuments={issueOrders}
             tasks={tasks}
             selectedOrder={selectedIssueOrder}
@@ -5050,8 +5072,8 @@ function handleBinTransferBinScan(scannedValue: string) {
         {activePage === "issue-reservation" ? (
           <IssueAgainstMasterSection
             sourceType="reservation"
-            orders={warehouseOrders}
-            reservations={warehouseReservations}
+            orders={issueWarehouseOrders}
+            reservations={issueWarehouseReservations}
             issueDocuments={issueReservations}
             tasks={tasks}
             selectedOrder={null}
@@ -5083,8 +5105,8 @@ function handleBinTransferBinScan(scannedValue: string) {
         {activePage === "return-order" ? (
           <ReturnAgainstMasterSection
             sourceType="order"
-            orders={warehouseOrders}
-            reservations={warehouseReservations}
+            orders={returnWarehouseOrders}
+            reservations={returnWarehouseReservations}
             returnDocuments={returnOrders}
             selectedOrder={selectedReturnOrder}
             selectedReservation={null}
@@ -5110,8 +5132,8 @@ function handleBinTransferBinScan(scannedValue: string) {
         {activePage === "return-reservation" ? (
           <ReturnAgainstMasterSection
             sourceType="reservation"
-            orders={warehouseOrders}
-            reservations={warehouseReservations}
+            orders={returnWarehouseOrders}
+            reservations={returnWarehouseReservations}
             returnDocuments={returnReservations}
             selectedOrder={null}
             selectedReservation={selectedReturnReservation}

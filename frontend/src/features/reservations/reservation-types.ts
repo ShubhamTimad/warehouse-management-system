@@ -12,6 +12,7 @@ export interface WarehouseReservationFormState {
   plant_code: string;
   warehouse_code: string;
   external_reference_no: string;
+  process_type: "ISSUE" | "RETURN";
   remarks: string;
   lines: WarehouseReservationLineDraft[];
 }
@@ -33,6 +34,7 @@ export function createEmptyWarehouseReservationForm(): WarehouseReservationFormS
     plant_code: "",
     warehouse_code: "",
     external_reference_no: "",
+    process_type: "ISSUE",
     remarks: "",
     lines: [createWarehouseReservationLine()],
   };

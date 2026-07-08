@@ -4,7 +4,11 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
+WarehouseProcessType = Literal["ISSUE", "RETURN"]
 
 
 class WarehouseOrderItemCreate(BaseModel):
@@ -26,6 +30,7 @@ class WarehouseOrderCreate(BaseModel):
     plant_code: str = Field(min_length=1, max_length=64)
     warehouse_code: str | None = Field(default=None, max_length=64)
     external_reference_no: str | None = Field(default=None, max_length=128)
+    process_type: WarehouseProcessType = "ISSUE"
     remarks: str | None = None
     items: list[WarehouseOrderItemCreate] = Field(min_length=1)
 
@@ -64,6 +69,7 @@ class WarehouseOrderPublic(BaseModel):
     warehouse_code: str | None = None
     warehouse_name: str | None = None
     external_reference_no: str | None = None
+    process_type: WarehouseProcessType
     status: str
     source_system: str
     remarks: str | None = None

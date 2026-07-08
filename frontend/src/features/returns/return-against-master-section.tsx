@@ -194,7 +194,11 @@ export function ReturnAgainstMasterSection({
     const returnableLineCount = sourceReturnableLineCount(selectedSource);
     const openReturnExists = hasOpenReturnDocument(linkedReturnDocuments);
     const canCreateReturn =
-      canReturn && returnableLineCount > 0 && !openReturnExists && Boolean(selectedSource.warehouse_code);
+      canReturn &&
+      selectedSource.process_type === "RETURN" &&
+      returnableLineCount > 0 &&
+      !openReturnExists &&
+      Boolean(selectedSource.warehouse_code);
     const createWorkingKey = sourceType === "order" ? "create-return-from-order" : "create-return-from-reservation";
     const confirmWorkingPrefix = sourceType === "order" ? "confirm-return-" : "confirm-reservation-return-";
 

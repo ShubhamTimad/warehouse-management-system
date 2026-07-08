@@ -17,6 +17,12 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatDate, normalizeStatus, StatusBadge } from "@/pages/workspace/workspace-shared";
+import {
+  applyMasterMaterialSelection,
+  formatWarehouseProcessType,
+  MasterMaterialSelect,
+  MasterProcessTypeSelect,
+} from "@/features/warehouse/master-form-fields";
 import type { WarehouseDocumentPublic, WarehouseOrderFormOptionsPublic, WarehouseOrderPublic } from "@/types/api";
 import {
   createEmptyWarehouseOrderForm,
@@ -38,6 +44,7 @@ function matchesOrderSearch(order: WarehouseOrderPublic, query: string): boolean
   return [
     order.order_number,
     order.external_reference_no ?? "",
+    order.process_type,
     order.plant_code ?? "",
     order.warehouse_code ?? "",
     order.status,
@@ -174,6 +181,8 @@ export function WarehouseOrderSection({
     return (formOptions?.warehouses ?? []).filter((warehouse) => warehouse.plant_code === form.plant_code);
   }, [form.plant_code, formOptions?.warehouses]);
 
+  const materials = useMemo(() => formOptions?.materials ?? [], [formOptions?.materials]);
+
   useEffect(() => {
     onViewChange?.(view, view === "detail" ? selectedOrder?.order_number ?? null : view === "create" ? "Create Order" : null);
   }, [onViewChange, selectedOrder?.order_number, view]);
@@ -223,9 +232,23 @@ export function WarehouseOrderSection({
         <Button type="button" variant="ghost" size="sm" className="h-8 w-fit px-2 text-muted-foreground" onClick={backToList}>
           Back to list
         </Button>
-        <AdminPanel title="Create warehouse order" description="Define demand lines before issuing stock from the warehouse.">
+        <AdminPanel
+          title="Create warehouse order"
+          description={
+            form.process_type === "RETURN"
+              ? "Define return demand lines before posting stock back to the warehouse."
+              : "Define issue demand lines before issuing stock from the warehouse."
+          }
+        >
           <div className="space-y-4 p-4">
             <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">Process type</span>
+                <MasterProcessTypeSelect
+                  value={form.process_type}
+                  onChange={(process_type) => setForm((current) => ({ ...current, process_type }))}
+                />
+              </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Order number (optional)</span>
                 <Input value={form.order_number} onChange={(e) => setForm((c) => ({ ...c, order_number: e.target.value.toUpperCase() }))} placeholder="Auto-generated if blank" />
@@ -278,11 +301,30 @@ export function WarehouseOrderSection({
                 </Button>
               </div>
               {form.lines.map((line, index) => (
-                <div key={index} className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-4">
-                  <Input value={line.material_code} onChange={(e) => updateLine(index, { material_code: e.target.value.toUpperCase() })} placeholder="Material code" />
-                  <Input value={line.material_name} onChange={(e) => updateLine(index, { material_name: e.target.value })} placeholder="Material name" />
-                  <Input value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} placeholder="Qty" />
-                  <Input value={line.uom} onChange={(e) => updateLine(index, { uom: e.target.value.toUpperCase() })} placeholder="UOM" />
+                <div key={index} className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]">
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Material</span>
+                    <MasterMaterialSelect
+                      value={line.material_code}
+                      materials={materials}
+                      onChange={(materialCode) => {
+                        const selection = applyMasterMaterialSelection(materialCode, materials);
+                        updateLine(index, selection);
+                      }}
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Description</span>
+                    <Input value={line.material_name} readOnly placeholder="From material master" />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Qty</span>
+                    <Input value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} placeholder="Qty" />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">UOM</span>
+                    <Input value={line.uom} readOnly />
+                  </label>
                 </div>
               ))}
             </div>
@@ -320,6 +362,7 @@ export function WarehouseOrderSection({
                     ["Plant", selectedOrder.plant_code ?? "—"],
                     ["Warehouse", selectedOrder.warehouse_code ?? "—"],
                     ["Reference", selectedOrder.external_reference_no ?? "—"],
+                    ["Process", formatWarehouseProcessType(selectedOrder.process_type)],
                     ["Status", normalizeStatus(selectedOrder.status)],
                     ["Open lines", String(selectedOrder.open_item_count)],
                   ].map(([label, value]) => (
@@ -332,7 +375,7 @@ export function WarehouseOrderSection({
                 <div className="border-t border-border/50 px-4 py-3">
                   <StatusBadge status={selectedOrder.status} />
                 </div>
-                {canIssue && selectedOrder.open_item_count > 0 ? (
+                {canIssue && selectedOrder.process_type === "ISSUE" && selectedOrder.open_item_count > 0 ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
@@ -348,7 +391,7 @@ export function WarehouseOrderSection({
                     </p>
                   </div>
                 ) : null}
-                {canReturn && returnableItemCount > 0 && openLinkedReturns.length === 0 ? (
+                {canReturn && selectedOrder.process_type === "RETURN" && returnableItemCount > 0 && openLinkedReturns.length === 0 ? (
                   <div className="space-y-3 border-t border-border/50 px-4 py-3">
                     <label className="space-y-1.5 text-sm">
                       <span className="text-xs font-medium text-muted-foreground">Return destination bin</span>
@@ -460,6 +503,7 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+            <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">Open lines</AdminTableHeadCell>
             <AdminTableHeadCell className="w-10"><span className="sr-only">Open</span></AdminTableHeadCell>
@@ -473,13 +517,18 @@ export function WarehouseOrderSection({
                 <AdminTableCell className={cn(compactCellClass, "text-muted-foreground")}>{formatDate(order.order_date)}</AdminTableCell>
                 <AdminTableCell className={compactCellClass}>{order.plant_code ?? "—"}</AdminTableCell>
                 <AdminTableCell className={compactCellClass}>{order.warehouse_code ?? "—"}</AdminTableCell>
+                <AdminTableCell className={compactCellClass}>
+                  <AdminPillBadge tone={order.process_type === "RETURN" ? "warning" : "info"}>
+                    {formatWarehouseProcessType(order.process_type)}
+                  </AdminPillBadge>
+                </AdminTableCell>
                 <AdminTableCell className={compactCellClass}><AdminPillBadge tone="info">{normalizeStatus(order.status)}</AdminPillBadge></AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-right tabular-nums")}>{order.open_item_count}</AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "w-10 text-muted-foreground/50")}><ChevronRight className="ml-auto size-4" aria-hidden /></AdminTableCell>
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={7}>{orders.length ? "No matching orders." : "No warehouse orders yet."}</AdminTableEmptyRow>
+            <AdminTableEmptyRow colSpan={8}>{orders.length ? "No matching orders." : "No warehouse orders yet."}</AdminTableEmptyRow>
           )}
         </TableBody>
       </Table>

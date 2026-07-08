@@ -271,7 +271,7 @@ export function IssueAgainstMasterSection({
         : (selectedSource as WarehouseReservationPublic).reservation_date;
     const openIssueExists = hasOpenIssueDocument(linkedIssueDocuments);
     const canCreateIssue =
-      canIssue && selectedSource.open_item_count > 0 && !openIssueExists && Boolean(selectedSource.warehouse_code);
+      canIssue && selectedSource.process_type === "ISSUE" && selectedSource.open_item_count > 0 && !openIssueExists && Boolean(selectedSource.warehouse_code);
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">

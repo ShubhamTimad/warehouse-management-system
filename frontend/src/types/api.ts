@@ -285,6 +285,7 @@ export interface WarehouseOrderPublic {
   warehouse_code: string | null;
   warehouse_name: string | null;
   external_reference_no: string | null;
+  process_type: "ISSUE" | "RETURN";
   status: string;
   source_system: string;
   remarks: string | null;
@@ -339,6 +340,7 @@ export interface WarehouseReservationPublic {
   warehouse_code: string | null;
   warehouse_name: string | null;
   external_reference_no: string | null;
+  process_type: "ISSUE" | "RETURN";
   status: string;
   source_system: string;
   remarks: string | null;

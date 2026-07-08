@@ -12,6 +12,7 @@ export interface WarehouseOrderFormState {
   plant_code: string;
   warehouse_code: string;
   external_reference_no: string;
+  process_type: "ISSUE" | "RETURN";
   remarks: string;
   lines: WarehouseOrderLineDraft[];
 }
@@ -33,6 +34,7 @@ export function createEmptyWarehouseOrderForm(): WarehouseOrderFormState {
     plant_code: "",
     warehouse_code: "",
     external_reference_no: "",
+    process_type: "ISSUE",
     remarks: "",
     lines: [createWarehouseOrderLine()],
   };

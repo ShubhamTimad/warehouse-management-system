@@ -14,6 +14,12 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatDate, normalizeStatus, StatusBadge } from "@/pages/workspace/workspace-shared";
+import {
+  applyMasterMaterialSelection,
+  formatWarehouseProcessType,
+  MasterMaterialSelect,
+  MasterProcessTypeSelect,
+} from "@/features/warehouse/master-form-fields";
 import type {
   WarehouseDocumentPublic,
   WarehouseReservationFormOptionsPublic,
@@ -39,6 +45,7 @@ function matchesReservationSearch(reservation: WarehouseReservationPublic, query
   return [
     reservation.reservation_number,
     reservation.external_reference_no ?? "",
+    reservation.process_type,
     reservation.plant_code ?? "",
     reservation.warehouse_code ?? "",
     reservation.status,
@@ -179,6 +186,8 @@ export function WarehouseReservationSection({
     return (formOptions?.warehouses ?? []).filter((warehouse) => warehouse.plant_code === form.plant_code);
   }, [form.plant_code, formOptions?.warehouses]);
 
+  const materials = useMemo(() => formOptions?.materials ?? [], [formOptions?.materials]);
+
   useEffect(() => {
     onViewChange?.(
       view,
@@ -235,9 +244,23 @@ export function WarehouseReservationSection({
         <Button type="button" variant="ghost" size="sm" className="h-8 w-fit px-2 text-muted-foreground" onClick={backToList}>
           Back to list
         </Button>
-        <AdminPanel title="Create warehouse reservation" description="Define reserved demand before issuing stock.">
+        <AdminPanel
+          title="Create warehouse reservation"
+          description={
+            form.process_type === "RETURN"
+              ? "Define return reservation lines before posting stock back to the warehouse."
+              : "Define reserved demand before issuing stock."
+          }
+        >
           <div className="space-y-4 p-4">
             <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">Process type</span>
+                <MasterProcessTypeSelect
+                  value={form.process_type}
+                  onChange={(process_type) => setForm((current) => ({ ...current, process_type }))}
+                />
+              </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Reservation number (optional)</span>
                 <Input
@@ -311,19 +334,30 @@ export function WarehouseReservationSection({
                 </Button>
               </div>
               {form.lines.map((line, index) => (
-                <div key={index} className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-4">
-                  <Input
-                    value={line.material_code}
-                    onChange={(e) => updateLine(index, { material_code: e.target.value.toUpperCase() })}
-                    placeholder="Material code"
-                  />
-                  <Input
-                    value={line.material_name}
-                    onChange={(e) => updateLine(index, { material_name: e.target.value })}
-                    placeholder="Material name"
-                  />
-                  <Input value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} placeholder="Qty" />
-                  <Input value={line.uom} onChange={(e) => updateLine(index, { uom: e.target.value.toUpperCase() })} placeholder="UOM" />
+                <div key={index} className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]">
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Material</span>
+                    <MasterMaterialSelect
+                      value={line.material_code}
+                      materials={materials}
+                      onChange={(materialCode) => {
+                        const selection = applyMasterMaterialSelection(materialCode, materials);
+                        updateLine(index, selection);
+                      }}
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Description</span>
+                    <Input value={line.material_name} readOnly placeholder="From material master" />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">Qty</span>
+                    <Input value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} placeholder="Qty" />
+                  </label>
+                  <label className="space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">UOM</span>
+                    <Input value={line.uom} readOnly />
+                  </label>
                 </div>
               ))}
             </div>
@@ -366,6 +400,7 @@ export function WarehouseReservationSection({
                     ["Plant", selectedReservation.plant_code ?? "—"],
                     ["Warehouse", selectedReservation.warehouse_code ?? "—"],
                     ["Reference", selectedReservation.external_reference_no ?? "—"],
+                    ["Process", formatWarehouseProcessType(selectedReservation.process_type)],
                     ["Status", normalizeStatus(selectedReservation.status)],
                     ["Open lines", String(selectedReservation.open_item_count)],
                   ].map(([label, value]) => (
@@ -378,7 +413,7 @@ export function WarehouseReservationSection({
                 <div className="border-t border-border/50 px-4 py-3">
                   <StatusBadge status={selectedReservation.status} />
                 </div>
-                {canIssue && selectedReservation.open_item_count > 0 ? (
+                {canIssue && selectedReservation.process_type === "ISSUE" && selectedReservation.open_item_count > 0 ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
@@ -394,7 +429,7 @@ export function WarehouseReservationSection({
                     </p>
                   </div>
                 ) : null}
-                {canReturn && returnableItemCount > 0 && openLinkedReturns.length === 0 ? (
+                {canReturn && selectedReservation.process_type === "RETURN" && returnableItemCount > 0 && openLinkedReturns.length === 0 ? (
                   <div className="space-y-3 border-t border-border/50 px-4 py-3">
                     <label className="space-y-1.5 text-sm">
                       <span className="text-xs font-medium text-muted-foreground">Return destination bin</span>
@@ -508,6 +543,7 @@ export function WarehouseReservationSection({
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+            <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">Open lines</AdminTableHeadCell>
             <AdminTableHeadCell className="w-10">
@@ -528,6 +564,11 @@ export function WarehouseReservationSection({
                 <AdminTableCell className={compactCellClass}>{reservation.plant_code ?? "—"}</AdminTableCell>
                 <AdminTableCell className={compactCellClass}>{reservation.warehouse_code ?? "—"}</AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
+                  <AdminPillBadge tone={reservation.process_type === "RETURN" ? "warning" : "info"}>
+                    {formatWarehouseProcessType(reservation.process_type)}
+                  </AdminPillBadge>
+                </AdminTableCell>
+                <AdminTableCell className={compactCellClass}>
                   <AdminPillBadge tone="info">{normalizeStatus(reservation.status)}</AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-right tabular-nums")}>
@@ -539,7 +580,7 @@ export function WarehouseReservationSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={7}>
+            <AdminTableEmptyRow colSpan={8}>
               {reservations.length ? "No matching reservations." : "No warehouse reservations yet."}
             </AdminTableEmptyRow>
           )}

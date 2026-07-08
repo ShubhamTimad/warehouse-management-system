@@ -23,6 +23,7 @@ class WarehouseOrder(Base):
         index=True,
     )
     external_reference_no: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    process_type: Mapped[str] = mapped_column(String(16), nullable=False, server_default="ISSUE", index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="OPEN", index=True)
     source_system: Mapped[str] = mapped_column(String(32), nullable=False, server_default="MANUAL")
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)

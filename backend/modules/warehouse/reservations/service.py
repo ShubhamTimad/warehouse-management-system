@@ -256,6 +256,7 @@ class WarehouseReservationService:
             if warehouse_reservation.warehouse is not None
             else None,
             external_reference_no=warehouse_reservation.external_reference_no,
+            process_type=warehouse_reservation.process_type,
             status=warehouse_reservation.status,
             source_system=warehouse_reservation.source_system,
             remarks=warehouse_reservation.remarks,
@@ -290,6 +291,7 @@ class WarehouseReservationService:
             external_reference_no=payload.external_reference_no.strip().upper()
             if payload.external_reference_no
             else None,
+            process_type=payload.process_type,
             status="OPEN",
             source_system="MANUAL",
             remarks=payload.remarks,
