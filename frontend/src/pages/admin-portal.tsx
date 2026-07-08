@@ -471,13 +471,13 @@ export function AdminPortalPage({
     setRoles(response);
   }
 
-  async function handleCreatePlant() {
+  async function handleCreatePlant(): Promise<boolean> {
     if (!plantForm.name.trim() || !plantForm.code.trim()) {
       setFlash({
         type: "error",
         text: "Plant name and plant code are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-plant");
@@ -488,23 +488,25 @@ export function AdminPortalPage({
       setPlantForm(EMPTY_PLANT_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Plant created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the plant."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateWarehouse() {
+  async function handleCreateWarehouse(): Promise<boolean> {
     if (!warehouseForm.plant_id || !warehouseForm.warehouse_code.trim() || !warehouseForm.warehouse_name.trim()) {
       setFlash({
         type: "error",
         text: "Plant, warehouse code, and warehouse name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-warehouse");
@@ -515,17 +517,19 @@ export function AdminPortalPage({
       setWarehouseForm(EMPTY_WAREHOUSE_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Warehouse created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the warehouse."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateStorageLocation() {
+  async function handleCreateStorageLocation(): Promise<boolean> {
     if (
       !storageLocationForm.warehouse_id ||
       !storageLocationForm.storage_location_code.trim() ||
@@ -535,7 +539,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Warehouse, storage location code, and storage location name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-storage-location");
@@ -546,17 +550,19 @@ export function AdminPortalPage({
       setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Storage location created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the storage location."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateStorageType() {
+  async function handleCreateStorageType(): Promise<boolean> {
     if (
       !storageTypeForm.storage_location_id ||
       !storageTypeForm.storage_type_code.trim() ||
@@ -566,7 +572,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Storage location, storage type code, and storage type name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-storage-type");
@@ -577,23 +583,25 @@ export function AdminPortalPage({
       setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Storage type created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the storage type."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateBin() {
+  async function handleCreateBin(): Promise<boolean> {
     if (!binForm.storage_type_id || !binForm.bin_code.trim() || !binForm.bin_name.trim()) {
       setFlash({
         type: "error",
         text: "Storage type, destination bin code, and destination bin name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-bin");
@@ -604,11 +612,13 @@ export function AdminPortalPage({
       setBinForm(EMPTY_BIN_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Destination bin created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the destination bin."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
@@ -1071,11 +1081,11 @@ export function AdminPortalPage({
               setStorageTypeForm={setStorageTypeForm}
               setBinForm={setBinForm}
               setPurchaseOrderForm={setPurchaseOrderForm}
-              onCreatePlant={() => void handleCreatePlant()}
-              onCreateWarehouse={() => void handleCreateWarehouse()}
-              onCreateStorageLocation={() => void handleCreateStorageLocation()}
-              onCreateStorageType={() => void handleCreateStorageType()}
-              onCreateBin={() => void handleCreateBin()}
+              onCreatePlant={() => handleCreatePlant()}
+              onCreateWarehouse={() => handleCreateWarehouse()}
+              onCreateStorageLocation={() => handleCreateStorageLocation()}
+              onCreateStorageType={() => handleCreateStorageType()}
+              onCreateBin={() => handleCreateBin()}
               onCreatePurchaseOrder={() => void handleCreatePurchaseOrder()}
               onResetPurchaseOrderForm={() => setPurchaseOrderForm(createPurchaseOrderFormState())}
             />
