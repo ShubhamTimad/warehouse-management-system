@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatDate, normalizeStatus, StatusBadge } from "@/pages/workspace/workspace-shared";
 import {
   applyMasterMaterialSelection,
+  formatMasterLineUom,
   formatWarehouseProcessType,
   MasterMaterialSelect,
   MasterProcessTypeSelect,
@@ -184,6 +185,32 @@ export function WarehouseOrderSection({
   const materials = useMemo(() => formOptions?.materials ?? [], [formOptions?.materials]);
 
   useEffect(() => {
+    if (!materials.length) {
+      return;
+    }
+
+    setForm((current) => {
+      let changed = false;
+      const nextLines = current.lines.map((line) => {
+        if (!line.material_code.trim()) {
+          return line;
+        }
+        const selection = applyMasterMaterialSelection(line.material_code, materials);
+        if (!selection.material_code) {
+          return line;
+        }
+        if (line.material_name === selection.material_name && line.uom === selection.uom) {
+          return line;
+        }
+        changed = true;
+        return { ...line, ...selection };
+      });
+
+      return changed ? { ...current, lines: nextLines } : current;
+    });
+  }, [materials]);
+
+  useEffect(() => {
     onViewChange?.(view, view === "detail" ? selectedOrder?.order_number ?? null : view === "create" ? "Create Order" : null);
   }, [onViewChange, selectedOrder?.order_number, view]);
 
@@ -323,7 +350,12 @@ export function WarehouseOrderSection({
                   </label>
                   <label className="space-y-1.5 text-sm">
                     <span className="text-xs font-medium text-muted-foreground">UOM</span>
-                    <Input value={line.uom} readOnly />
+                    <Input
+                      value={formatMasterLineUom(line.uom, line.material_code)}
+                      readOnly
+                      placeholder="Select material"
+                      className="bg-muted/20"
+                    />
                   </label>
                 </div>
               ))}

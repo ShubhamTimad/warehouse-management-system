@@ -22,7 +22,7 @@ export function createWarehouseReservationLine(): WarehouseReservationLineDraft 
     material_code: "",
     material_name: "",
     quantity: "",
-    uom: "EA",
+    uom: "",
     item_text: "",
   };
 }

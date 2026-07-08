@@ -2,6 +2,30 @@ import type { InventoryQuantPublic, WarehouseDocumentPublic } from "@/types/api"
 
 export { downloadCsv } from "@/features/inbound/inbound-shared";
 
+export interface TransferBinOption {
+  bin_code: string;
+  bin_name: string | null;
+  warehouse_code: string | null;
+  plant_code: string | null;
+  storage_type_code: string | null;
+  stock_positions?: number;
+}
+
+export function matchesTransferBinSearch(bin: TransferBinOption, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+  return [
+    bin.bin_code,
+    bin.bin_name ?? "",
+    bin.warehouse_code ?? "",
+    bin.plant_code ?? "",
+    bin.storage_type_code ?? "",
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(normalized);
+}
+
 export function matchesTransferDocumentSearch(document: WarehouseDocumentPublic, query: string): boolean {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;

@@ -11,7 +11,7 @@ This script is idempotent for the demo identities it manages. It creates:
 - a dedicated normal warehouse user login for the workspace
 - a warehouse operator role with ``warehouse_ops.*`` permissions
 - warehouse demo transactions by reusing ``seed_warehouse_demo_data.py``
-  (materials + posted goods receipts only; no putaway/inventory processing)
+  (materials, posted goods receipts, warehouse stock, and issue/return masters)
 """
 
 from __future__ import annotations
