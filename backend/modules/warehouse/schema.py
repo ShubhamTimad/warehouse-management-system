@@ -754,6 +754,55 @@ class BinTransferConfirmRequest(BaseModel):
         return normalized or None
 
 
+class BinTransferExecuteRequest(BaseModel):
+    from_bin_code: str = Field(min_length=1, max_length=64)
+    to_bin_code: str = Field(min_length=1, max_length=64)
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str | None = Field(default=None, min_length=1, max_length=32)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("from_bin_code", "to_bin_code", "material_code", "batch_code", "su_no", "movement_code")
+    @classmethod
+    def normalize_code_value(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, "uom").upper()
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class BinTransferExecuteResult(BaseModel):
+    transaction_no: str
+    from_bin_code: str
+    to_bin_code: str
+    material_code: str
+    material_name: str
+    quantity: Decimal
+    uom: str
+    batch_code: str | None = None
+    su_no: str | None = None
+    warehouse_code: str | None = None
+    plant_code: str | None = None
+    posted_at: datetime
+
+
 class PlantTransferItemCreateRequest(BinTransferItemCreateRequest):
     pass
 

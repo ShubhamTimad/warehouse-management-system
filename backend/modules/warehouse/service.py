@@ -40,6 +40,8 @@ from modules.warehouse.model import (
 from modules.warehouse.schema import (
     BinTransferConfirmRequest,
     BinTransferCreateRequest,
+    BinTransferExecuteRequest,
+    BinTransferExecuteResult,
     EmptyBinPublic,
     GoodsReceiptCreateRequest,
     GeneratedCodePublic,
@@ -1504,6 +1506,7 @@ class WarehouseOpsService:
         storage_location_id: uuid.UUID | None = None,
         storage_type_id: uuid.UUID | None = None,
         bin_id: uuid.UUID | None = None,
+        bin_code: str | None = None,
         material_code: str | None = None,
         batch_code: str | None = None,
         su_no: str | None = None,
@@ -1538,6 +1541,9 @@ class WarehouseOpsService:
             stmt = stmt.where(InventoryQuant.storage_type_id == storage_type_id)
         if bin_id is not None:
             stmt = stmt.where(InventoryQuant.bin_id == bin_id)
+        if bin_code is not None:
+            normalized_bin_code = bin_code.strip().upper()
+            stmt = stmt.join(InventoryQuant.bin).where(Bin.bin_code == normalized_bin_code)
         if only_positive:
             stmt = stmt.where(InventoryQuant.available_qty > 0)
         if material_code is not None:
@@ -1777,6 +1783,18 @@ class WarehouseOpsService:
         return transfers.confirm_bin_transfer_document(
             self,
             document_id,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def execute_bin_transfer(
+        self,
+        payload: BinTransferExecuteRequest,
+        *,
+        actor_user_id: int,
+    ) -> BinTransferExecuteResult:
+        return transfers.execute_bin_transfer(
+            self,
             payload,
             actor_user_id=actor_user_id,
         )

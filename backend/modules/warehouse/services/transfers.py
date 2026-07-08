@@ -19,6 +19,8 @@ from modules.warehouse.model import (
 from modules.warehouse.schema import (
     BinTransferConfirmRequest,
     BinTransferCreateRequest,
+    BinTransferExecuteRequest,
+    BinTransferExecuteResult,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
     WarehouseDocumentPublic,
@@ -31,6 +33,174 @@ if TYPE_CHECKING:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def execute_bin_transfer(
+    service: WarehouseOpsService,
+    payload: BinTransferExecuteRequest,
+    *,
+    actor_user_id: int,
+) -> BinTransferExecuteResult:
+    movement_code = payload.movement_code or "WMSD-311"
+    movement_type = service._get_movement_type_by_code(movement_code)
+    if movement_type.direction != "TRANSFER" or movement_type.reference_type not in (
+        None,
+        "TRANSFER",
+    ):
+        raise InvalidWarehouseOperationError(
+            f"movement_code {movement_type.movement_code} is not valid for bin-to-bin transfer."
+        )
+
+    from_bin = service._get_bin_by_code(payload.from_bin_code)
+    to_bin = service._get_bin_by_code(payload.to_bin_code)
+    if from_bin.id == to_bin.id:
+        raise InvalidWarehouseOperationError(
+            "Source bin and destination bin must be different."
+        )
+
+    source_context = service._get_bin_context(from_bin.id)
+    destination_context = service._get_bin_context(to_bin.id)
+    if source_context.plant.id != destination_context.plant.id:
+        raise InvalidWarehouseOperationError(
+            "Bin-to-bin transfer must remain within the same plant."
+        )
+    if source_context.warehouse.id != destination_context.warehouse.id:
+        raise InvalidWarehouseOperationError(
+            "Bin-to-bin transfer must remain within the same warehouse."
+        )
+
+    material = service._get_material_by_code(payload.material_code)
+    batch = (
+        service._get_material_batch_by_code(
+            material_id=material.id,
+            batch_code=payload.batch_code,
+        )
+        if payload.batch_code is not None
+        else None
+    )
+    storage_unit = (
+        service._get_storage_unit_by_no(payload.su_no)
+        if payload.su_no is not None
+        else None
+    )
+    if storage_unit is not None and storage_unit.current_bin_id not in (
+        None,
+        source_context.bin.id,
+    ):
+        raise InvalidWarehouseOperationError(
+            f"Storage unit {storage_unit.su_no} is not currently located in source bin {source_context.bin.bin_code}."
+        )
+
+    resolved_batch_id = batch.id if batch is not None else None
+    resolved_storage_unit_id = storage_unit.id if storage_unit is not None else None
+
+    source_quant = service._resolve_bin_transfer_source_quant(
+        source_bin_id=source_context.bin.id,
+        warehouse_id=source_context.warehouse.id,
+        material_id=material.id,
+        batch_id=resolved_batch_id,
+        storage_unit_id=resolved_storage_unit_id,
+    )
+    if Decimal(source_quant.available_qty) < payload.quantity:
+        raise ConflictError(
+            "Source stock does not have enough available quantity for this transfer."
+        )
+
+    resolved_uom = payload.uom or source_quant.uom
+    if normalize_code(source_quant.uom) != normalize_code(resolved_uom):
+        raise InvalidWarehouseOperationError(
+            f"Transfer UOM {resolved_uom} does not match source stock UOM {source_quant.uom}."
+        )
+
+    resolved_batch_id = batch.id if batch is not None else source_quant.batch_id
+    resolved_storage_unit_id = (
+        storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
+    )
+
+    source_quant.available_qty = Decimal(source_quant.available_qty) - payload.quantity
+    source_quant.last_inventory_date = date.today()
+
+    destination_quant = service._get_or_create_quant(
+        context=destination_context,
+        material_id=material.id,
+        batch_id=resolved_batch_id,
+        storage_unit_id=resolved_storage_unit_id,
+        supplier_id=source_quant.supplier_id,
+        uom=resolved_uom,
+    )
+    destination_quant.available_qty = Decimal(destination_quant.available_qty) + payload.quantity
+    destination_quant.last_inventory_date = date.today()
+
+    posted_at = _utcnow()
+    transaction_no = service._generate_number("WHTXN")
+    remarks = payload.remarks or (
+        f"Bin transfer {material.material_code} from {source_context.bin.bin_code} "
+        f"to {destination_context.bin.bin_code}"
+    )
+
+    service._db.add(
+        InventoryTransaction(
+            transaction_no=transaction_no,
+            movement_type_id=movement_type.id,
+            transaction_type="BIN_TRANSFER",
+            reference_document_type="BIN_TRANSFER",
+            reference_document_no=transaction_no,
+            reference_item_no="1",
+            plant_id=source_context.plant.id,
+            warehouse_id=source_context.warehouse.id,
+            from_bin_id=source_context.bin.id,
+            to_bin_id=destination_context.bin.id,
+            from_storage_unit_id=resolved_storage_unit_id,
+            to_storage_unit_id=resolved_storage_unit_id,
+            material_id=material.id,
+            batch_id=resolved_batch_id,
+            quantity=payload.quantity,
+            uom=resolved_uom,
+            posting_date=posted_at,
+            performed_by=actor_user_id,
+            status="POSTED",
+            remarks=remarks,
+        )
+    )
+
+    if resolved_storage_unit_id is not None:
+        storage_unit_row = service._db.get(StorageUnit, resolved_storage_unit_id)
+        if storage_unit_row is not None:
+            remaining_su_qty_in_source = service._db.scalar(
+                select(func.coalesce(func.sum(InventoryQuant.available_qty), 0)).where(
+                    InventoryQuant.storage_unit_id == resolved_storage_unit_id,
+                    InventoryQuant.bin_id == source_context.bin.id,
+                )
+            )
+            if Decimal(remaining_su_qty_in_source or 0) <= 0:
+                storage_unit_row.current_bin_id = destination_context.bin.id
+            storage_unit_row.warehouse_id = destination_context.warehouse.id
+            storage_unit_row.status = "STORED"
+            storage_unit_row.last_inventory_date = date.today()
+
+    service._db.commit()
+
+    batch_code = source_quant.batch.batch_code if source_quant.batch is not None else None
+    su_no_value = None
+    if resolved_storage_unit_id is not None:
+        su_row = service._db.get(StorageUnit, resolved_storage_unit_id)
+        if su_row is not None:
+            su_no_value = su_row.su_no
+
+    return BinTransferExecuteResult(
+        transaction_no=transaction_no,
+        from_bin_code=source_context.bin.bin_code,
+        to_bin_code=destination_context.bin.bin_code,
+        material_code=material.material_code,
+        material_name=material.material_name,
+        quantity=payload.quantity,
+        uom=resolved_uom,
+        batch_code=batch_code,
+        su_no=su_no_value,
+        warehouse_code=source_context.warehouse.warehouse_code,
+        plant_code=source_context.plant.code,
+        posted_at=posted_at,
+    )
 
 
 def create_bin_transfer_document(

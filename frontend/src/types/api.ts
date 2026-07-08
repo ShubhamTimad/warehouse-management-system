@@ -767,6 +767,33 @@ export interface BinTransferConfirmRequest {
   remarks?: string;
 }
 
+export interface BinTransferExecuteRequest {
+  from_bin_code: string;
+  to_bin_code: string;
+  material_code: string;
+  quantity: string;
+  uom?: string;
+  batch_code?: string;
+  su_no?: string;
+  movement_code?: string;
+  remarks?: string;
+}
+
+export interface BinTransferExecuteResult {
+  transaction_no: string;
+  from_bin_code: string;
+  to_bin_code: string;
+  material_code: string;
+  material_name: string;
+  quantity: string;
+  uom: string;
+  batch_code: string | null;
+  su_no: string | null;
+  warehouse_code: string | null;
+  plant_code: string | null;
+  posted_at: string;
+}
+
 export interface PlantTransferItemCreateRequest {
   material_code: string;
   quantity: string;

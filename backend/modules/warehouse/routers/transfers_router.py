@@ -15,7 +15,7 @@ from modules.warehouse.routers.common import (
     get_warehouse_ops_service,
     translate_warehouse_error,
 )
-from modules.warehouse.schema import BinTransferConfirmRequest, BinTransferCreateRequest, PlantTransferConfirmRequest, PlantTransferCreateRequest, WarehouseDocumentItemPublic, WarehouseDocumentPublic
+from modules.warehouse.schema import BinTransferConfirmRequest, BinTransferCreateRequest, BinTransferExecuteRequest, BinTransferExecuteResult, PlantTransferConfirmRequest, PlantTransferCreateRequest, WarehouseDocumentItemPublic, WarehouseDocumentPublic
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 router = APIRouter(tags=["transfers"])
@@ -66,6 +66,19 @@ def list_bin_transfer_items(
     try:
         return svc.list_document_items(document_id, allowed_types=BIN_TRANSFER_DOCUMENT_TYPES)
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/transfers/bin-to-bin/execute", response_model=BinTransferExecuteResult)
+def execute_bin_transfer(
+    payload: BinTransferExecuteRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> BinTransferExecuteResult:
+    try:
+        return svc.execute_bin_transfer(payload, actor_user_id=get_actor_user_id(current))
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
 

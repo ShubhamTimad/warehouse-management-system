@@ -51,6 +51,8 @@ from modules.warehouse.model import (
     WarehouseTask,
     WarehouseTaskScan,
 )
+from modules.warehouse.orders.model import WarehouseOrder, WarehouseOrderItem
+from modules.warehouse.reservations.model import WarehouseReservation, WarehouseReservationItem
 
 
 SEED_PREFIX = "WMSD-"
@@ -72,6 +74,11 @@ MINIMAL_BATCH_SPECS: tuple[tuple[str, str, str, int, int], ...] = (
     ("WMSD-BATCH-003", "WMSD-MAT-003", "VB-003", 45, 365),
     ("WMSD-BATCH-005", "WMSD-MAT-005", "VB-005", 7, 90),
 )
+
+DEMO_ISSUE_ORDER_NUMBER = "WMSD-WO-ISS-0001"
+DEMO_RETURN_ORDER_NUMBER = "WMSD-WO-RET-0001"
+DEMO_ISSUE_RESERVATION_NUMBER = "WMSD-RSV-ISS-0001"
+DEMO_RETURN_RESERVATION_NUMBER = "WMSD-RSV-RET-0001"
 
 MINIMAL_GOODS_RECEIPT_SPECS: tuple[tuple[str, str, str, str | None, str], ...] = (
     ("WMSD-GR-0001", "WMSD-MAT-001", "40", "WMSD-BATCH-001", "Posted goods receipt for raw material"),
@@ -123,6 +130,45 @@ def _get_or_create_plant(db: Session, code: str, name: str) -> OrgUnit:
     return plant
 
 
+def _purge_warehouse_masters(db: Session) -> dict[str, int]:
+    order_ids = list(
+        db.scalars(select(WarehouseOrder.id).where(WarehouseOrder.order_number.like(f"{SEED_PREFIX}%"))).all()
+    )
+    reservation_ids = list(
+        db.scalars(
+            select(WarehouseReservation.id).where(WarehouseReservation.reservation_number.like(f"{SEED_PREFIX}%"))
+        ).all()
+    )
+
+    counts = {
+        "warehouse_order_items": 0,
+        "warehouse_orders": 0,
+        "warehouse_reservation_items": 0,
+        "warehouse_reservations": 0,
+    }
+    if order_ids:
+        counts["warehouse_order_items"] = (
+            db.execute(delete(WarehouseOrderItem).where(WarehouseOrderItem.warehouse_order_id.in_(order_ids))).rowcount
+            or 0
+        )
+        counts["warehouse_orders"] = (
+            db.execute(delete(WarehouseOrder).where(WarehouseOrder.id.in_(order_ids))).rowcount or 0
+        )
+    if reservation_ids:
+        counts["warehouse_reservation_items"] = (
+            db.execute(
+                delete(WarehouseReservationItem).where(
+                    WarehouseReservationItem.warehouse_reservation_id.in_(reservation_ids)
+                )
+            ).rowcount
+            or 0
+        )
+        counts["warehouse_reservations"] = (
+            db.execute(delete(WarehouseReservation).where(WarehouseReservation.id.in_(reservation_ids))).rowcount or 0
+        )
+    return counts
+
+
 def _purge_all_warehouse_operational_data(db: Session) -> dict[str, int]:
     """Remove all warehouse transactions/tasks while keeping user accounts."""
     return {
@@ -147,6 +193,7 @@ def _purge_all_warehouse_operational_data(db: Session) -> dict[str, int]:
 
 def _purge_seed_data(db: Session) -> dict[str, int]:
     counts = _purge_all_warehouse_operational_data(db)
+    counts.update(_purge_warehouse_masters(db))
     counts.update(
         {
             "plants": 0,
@@ -2018,6 +2065,339 @@ def _create_physical_inventory(
     return document, items
 
 
+def _ensure_issue_return_movement_types(db: Session) -> dict[str, MovementType]:
+    movement_types: dict[str, MovementType] = {}
+    for code, name, direction, reference_type in [
+        ("WMSD-201", "Issue to Order", "OUT", "ISSUE"),
+        ("WMSD-122", "Return Movement", "IN", "RETURN"),
+        ("WMSD-561", "Opening Balance", "IN", "OPENING"),
+    ]:
+        row = db.scalar(select(MovementType).where(MovementType.movement_code == code))
+        if row is None:
+            row = MovementType(
+                movement_code=code,
+                movement_name=name,
+                direction=direction,
+                reference_type=reference_type,
+                is_active=True,
+            )
+            db.add(row)
+            db.flush()
+        movement_types[code] = row
+    return movement_types
+
+
+def _create_minimal_inventory_for_masters(
+    db: Session,
+    *,
+    plant: OrgUnit,
+    warehouse: Warehouse,
+    storage_location: StorageLocation,
+    storage_types: dict[str, StorageType],
+    bins: dict[str, Bin],
+    materials: dict[str, Material],
+    batches: dict[str, MaterialBatch],
+    supplier: Supplier,
+) -> list[InventoryQuant]:
+    specs: tuple[tuple[str, str, str | None, str, str], ...] = (
+        ("WMSD-MAT-001", "WMSD-GR-01", "WMSD-BATCH-001", "WMSD-GR", "40"),
+        ("WMSD-MAT-001", "WMSD-RACK-01", "WMSD-BATCH-001", "WMSD-RACK", "25"),
+        ("WMSD-MAT-002", "WMSD-PICK-01", None, "WMSD-PICK", "95"),
+        ("WMSD-MAT-002", "WMSD-PICK-02", None, "WMSD-PICK", "30"),
+        ("WMSD-MAT-003", "WMSD-RACK-02", "WMSD-BATCH-003", "WMSD-RACK", "30"),
+        ("WMSD-MAT-004", "WMSD-RACK-03", None, "WMSD-RACK", "12"),
+        ("WMSD-MAT-005", "WMSD-RET-01", "WMSD-BATCH-005", "WMSD-RET", "20"),
+    )
+
+    quants: list[InventoryQuant] = []
+    for material_code, bin_code, batch_code, storage_type_code, quantity in specs:
+        batch = batches.get(batch_code) if batch_code is not None else None
+        row = InventoryQuant(
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            storage_location_id=storage_location.id,
+            storage_type_id=storage_types[storage_type_code].id,
+            bin_id=bins[bin_code].id,
+            material_id=materials[material_code].id,
+            batch_id=batch.id if batch is not None else None,
+            storage_unit_id=None,
+            supplier_id=supplier.id if material_code in {"WMSD-MAT-001", "WMSD-MAT-003", "WMSD-MAT-005"} else None,
+            stock_category="UNRESTRICTED",
+            special_stock_indicator=None,
+            available_qty=Decimal(quantity),
+            allocated_qty=Decimal("0"),
+            blocked_qty=Decimal("0"),
+            uom="EA",
+            last_inventory_date=date.today(),
+        )
+        db.add(row)
+        quants.append(row)
+
+    db.flush()
+    return quants
+
+
+def _create_warehouse_master_demo_data(
+    db: Session,
+    *,
+    plant: OrgUnit,
+    warehouse: Warehouse,
+    materials: dict[str, Material],
+) -> dict[str, object]:
+    _purge_warehouse_masters(db)
+
+    issue_order = WarehouseOrder(
+        order_number=DEMO_ISSUE_ORDER_NUMBER,
+        order_date=date.today(),
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="DEMO-ISSUE-ORDER-01",
+        process_type="ISSUE",
+        status="OPEN",
+        source_system="DEMO",
+        remarks="Demo ISSUE order for scan-based issue testing (2 lines, stock in pick/rack bins).",
+        is_active=True,
+    )
+    return_order = WarehouseOrder(
+        order_number=DEMO_RETURN_ORDER_NUMBER,
+        order_date=date.today(),
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="DEMO-RETURN-ORDER-01",
+        process_type="RETURN",
+        status="PARTIAL",
+        source_system="DEMO",
+        remarks="Demo RETURN order with issued quantities ready for scan-based return testing.",
+        is_active=True,
+    )
+    issue_reservation = WarehouseReservation(
+        reservation_number=DEMO_ISSUE_RESERVATION_NUMBER,
+        reservation_date=date.today(),
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="DEMO-ISSUE-RSV-01",
+        process_type="ISSUE",
+        status="OPEN",
+        source_system="DEMO",
+        remarks="Demo ISSUE reservation for scan-based issue testing.",
+        is_active=True,
+    )
+    return_reservation = WarehouseReservation(
+        reservation_number=DEMO_RETURN_RESERVATION_NUMBER,
+        reservation_date=date.today(),
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        external_reference_no="DEMO-RETURN-RSV-01",
+        process_type="RETURN",
+        status="PARTIAL",
+        source_system="DEMO",
+        remarks="Demo RETURN reservation with issued quantities ready for scan-based return testing.",
+        is_active=True,
+    )
+    db.add_all([issue_order, return_order, issue_reservation, return_reservation])
+    db.flush()
+
+    order_items = [
+        WarehouseOrderItem(
+            warehouse_order_id=issue_order.id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-001"].id,
+            quantity=Decimal("30"),
+            issued_quantity=Decimal("0"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("30"),
+            uom="EA",
+            item_text="Issue raw material A from WMSD-GR-01 or WMSD-RACK-01",
+        ),
+        WarehouseOrderItem(
+            warehouse_order_id=issue_order.id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-002"].id,
+            quantity=Decimal("20"),
+            issued_quantity=Decimal("0"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("20"),
+            uom="EA",
+            item_text="Issue finished good B from WMSD-PICK-01 or WMSD-PICK-02",
+        ),
+        WarehouseOrderItem(
+            warehouse_order_id=return_order.id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-002"].id,
+            quantity=Decimal("25"),
+            issued_quantity=Decimal("20"),
+            returned_quantity=Decimal("5"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Returnable finished good B (15 EA remaining)",
+        ),
+        WarehouseOrderItem(
+            warehouse_order_id=return_order.id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-001"].id,
+            quantity=Decimal("15"),
+            issued_quantity=Decimal("15"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Returnable raw material A (15 EA remaining)",
+        ),
+    ]
+    reservation_items = [
+        WarehouseReservationItem(
+            warehouse_reservation_id=issue_reservation.id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-001"].id,
+            quantity=Decimal("15"),
+            issued_quantity=Decimal("0"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("15"),
+            uom="EA",
+            item_text="Issue raw material A from rack/gr bins",
+        ),
+        WarehouseReservationItem(
+            warehouse_reservation_id=issue_reservation.id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-003"].id,
+            quantity=Decimal("10"),
+            issued_quantity=Decimal("0"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("10"),
+            uom="EA",
+            item_text="Issue packaging material C from WMSD-RACK-02",
+        ),
+        WarehouseReservationItem(
+            warehouse_reservation_id=return_reservation.id,
+            line_no=10,
+            material_id=materials["WMSD-MAT-003"].id,
+            quantity=Decimal("12"),
+            issued_quantity=Decimal("12"),
+            returned_quantity=Decimal("2"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Returnable packaging material C (10 EA remaining)",
+        ),
+        WarehouseReservationItem(
+            warehouse_reservation_id=return_reservation.id,
+            line_no=20,
+            material_id=materials["WMSD-MAT-002"].id,
+            quantity=Decimal("8"),
+            issued_quantity=Decimal("8"),
+            returned_quantity=Decimal("0"),
+            open_quantity=Decimal("0"),
+            uom="EA",
+            item_text="Returnable finished good B (8 EA remaining)",
+        ),
+    ]
+    db.add_all(order_items)
+    db.add_all(reservation_items)
+    db.flush()
+
+    return {
+        "issue_order": issue_order,
+        "return_order": return_order,
+        "issue_reservation": issue_reservation,
+        "return_reservation": return_reservation,
+        "order_items": order_items,
+        "reservation_items": reservation_items,
+    }
+
+
+def seed_warehouse_masters_only(db: Session) -> dict[str, object]:
+    """Add inventory and warehouse order/reservation masters without purging other data."""
+    plant = _get_or_create_plant(db, LOCAL_PLANT_CODE, "Takeda")
+    warehouse = db.scalar(select(Warehouse).where(Warehouse.warehouse_code == "WMSD-WH1"))
+    if warehouse is None:
+        hierarchy = _create_minimal_hierarchy(db, plant)
+        warehouse = hierarchy["warehouse"]
+    else:
+        hierarchy = {
+            "warehouse": warehouse,
+            "storage_location": db.scalar(
+                select(StorageLocation).where(
+                    StorageLocation.warehouse_id == warehouse.id,
+                    StorageLocation.storage_location_code == "WMSD-SL1",
+                )
+            ),
+            "bins": {
+                row.bin_code: row
+                for row in db.scalars(
+                    select(Bin)
+                    .join(StorageType, Bin.storage_type_id == StorageType.id)
+                    .join(StorageLocation, StorageType.storage_location_id == StorageLocation.id)
+                    .where(StorageLocation.warehouse_id == warehouse.id, Bin.bin_code.like(f"{SEED_PREFIX}%"))
+                ).all()
+            },
+            "storage_types": {
+                row.storage_type_code: row
+                for row in db.scalars(
+                    select(StorageType)
+                    .join(StorageLocation, StorageType.storage_location_id == StorageLocation.id)
+                    .where(StorageLocation.warehouse_id == warehouse.id, StorageType.storage_type_code.like(f"{SEED_PREFIX}%"))
+                ).all()
+            },
+        }
+        if hierarchy["storage_location"] is None:
+            hierarchy = _create_minimal_hierarchy(db, plant)
+
+    materials = {
+        row.material_code: row
+        for row in db.scalars(
+            select(Material).where(Material.material_code.in_([spec[0] for spec in MINIMAL_MATERIAL_SPECS]))
+        ).all()
+    }
+    if len(materials) < len(MINIMAL_MATERIAL_SPECS):
+        reference = _create_minimal_reference_data(db)
+        materials = reference["materials"]
+        batches = reference["batches"]
+        supplier = reference["supplier"]
+    else:
+        batches = {
+            row.batch_code: row
+            for row in db.scalars(select(MaterialBatch).where(MaterialBatch.batch_code.like(f"{SEED_PREFIX}%"))).all()
+        }
+        supplier = db.scalar(select(Supplier).where(Supplier.supplier_code == "WMSD-SUP-001"))
+        if supplier is None:
+            supplier = _create_minimal_reference_data(db)["supplier"]
+
+    db.execute(delete(InventoryQuant).where(InventoryQuant.bin_id.in_([bin_row.id for bin_row in hierarchy["bins"].values()])))
+    movement_types = _ensure_issue_return_movement_types(db)
+    inventory_quants = _create_minimal_inventory_for_masters(
+        db,
+        plant=plant,
+        warehouse=hierarchy["warehouse"],
+        storage_location=hierarchy["storage_location"],
+        storage_types=hierarchy["storage_types"],
+        bins=hierarchy["bins"],
+        materials=materials,
+        batches=batches,
+        supplier=supplier,
+    )
+    masters = _create_warehouse_master_demo_data(
+        db,
+        plant=plant,
+        warehouse=hierarchy["warehouse"],
+        materials=materials,
+    )
+    db.commit()
+
+    return {
+        "inventory_quants": len(inventory_quants),
+        "warehouse_orders": 2,
+        "warehouse_reservations": 2,
+        "movement_types": len(movement_types),
+        "references": {
+            "plant_code": plant.code,
+            "warehouse_code": hierarchy["warehouse"].warehouse_code,
+            "issue_order_number": DEMO_ISSUE_ORDER_NUMBER,
+            "return_order_number": DEMO_RETURN_ORDER_NUMBER,
+            "issue_reservation_number": DEMO_ISSUE_RESERVATION_NUMBER,
+            "return_reservation_number": DEMO_RETURN_RESERVATION_NUMBER,
+            "return_bin": "WMSD-RET-01",
+        },
+    }
+
+
 def seed_warehouse_demo(db: Session) -> dict[str, object]:
     _purge_seed_data(db)
 
@@ -2038,6 +2418,24 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         operator=operator,
         approver=approver,
     )
+    movement_types = _ensure_issue_return_movement_types(db)
+    inventory_quants = _create_minimal_inventory_for_masters(
+        db,
+        plant=plant,
+        warehouse=hierarchy["warehouse"],
+        storage_location=hierarchy["storage_location"],
+        storage_types=hierarchy["storage_types"],
+        bins=hierarchy["bins"],
+        materials=reference["materials"],
+        batches=reference["batches"],
+        supplier=reference["supplier"],
+    )
+    masters = _create_warehouse_master_demo_data(
+        db,
+        plant=plant,
+        warehouse=hierarchy["warehouse"],
+        materials=reference["materials"],
+    )
 
     db.commit()
 
@@ -2054,9 +2452,9 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         "batches": len(reference["batches"]),
         "suppliers": 1,
         "purchase_orders": 0,
-        "movement_types": 1,
+        "movement_types": len(reference["movement_types"]) + len(movement_types),
         "storage_units": 0,
-        "inventory_quants": 0,
+        "inventory_quants": len(inventory_quants),
         "inventory_transactions": 0,
         "warehouse_documents": len(goods_receipts["documents"]),
         "warehouse_document_items": len(goods_receipts["document_items"]),
@@ -2065,15 +2463,27 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         "warehouse_labels": 0,
         "physical_inventory_documents": 0,
         "physical_inventory_items": 0,
+        "warehouse_orders": 2,
+        "warehouse_reservations": 2,
         "references": {
             "plant_code": plant.code,
             "warehouse_code": hierarchy["warehouse"].warehouse_code,
             "goods_receipts": goods_receipt_nos,
             "material_codes": material_codes,
+            "issue_order_number": DEMO_ISSUE_ORDER_NUMBER,
+            "return_order_number": DEMO_RETURN_ORDER_NUMBER,
+            "issue_reservation_number": DEMO_ISSUE_RESERVATION_NUMBER,
+            "return_reservation_number": DEMO_RETURN_RESERVATION_NUMBER,
+            "issue_bins": {
+                "WMSD-MAT-001": ["WMSD-GR-01", "WMSD-RACK-01"],
+                "WMSD-MAT-002": ["WMSD-PICK-01", "WMSD-PICK-02"],
+                "WMSD-MAT-003": ["WMSD-RACK-02"],
+            },
+            "return_bin": "WMSD-RET-01",
             "notes": [
                 "Users and roles are not modified by this seed.",
-                "Only materials and posted OPEN goods receipts are created.",
-                "No putaway tasks, labels, inventory, or downstream processing is seeded.",
+                "Materials, posted goods receipts, warehouse stock, and demo masters are created.",
+                "Use Issue Against Order/Reservation and Return Against Order/Reservation menus to test scan flows.",
             ],
         },
     }
@@ -2330,6 +2740,11 @@ def main() -> int:
         action="store_true",
         help="Add demo empty bins to WMSD-WH1 without purging existing data.",
     )
+    parser.add_argument(
+        "--masters-only",
+        action="store_true",
+        help="Add demo inventory and warehouse order/reservation masters without purging existing data.",
+    )
     args = parser.parse_args()
 
     db = SessionLocal()
@@ -2344,6 +2759,13 @@ def main() -> int:
         if args.empty_bins_only:
             summary = seed_empty_bins_only(db)
             print("Empty bins seeded successfully:")
+            for key, value in summary.items():
+                print(f"  {key}: {value}")
+            return 0
+
+        if args.masters_only:
+            summary = seed_warehouse_masters_only(db)
+            print("Warehouse master demo data seeded successfully:")
             for key, value in summary.items():
                 print(f"  {key}: {value}")
             return 0

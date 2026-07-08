@@ -1,3 +1,5 @@
+import { formatUomDisplay, normalizeUomForForm } from "@/pages/workspace/workspace-shared";
+
 export type WarehouseProcessType = "ISSUE" | "RETURN";
 
 export const WAREHOUSE_PROCESS_TYPE_OPTIONS: Array<{ value: WarehouseProcessType; label: string }> = [
@@ -9,25 +11,47 @@ export function formatWarehouseProcessType(value: WarehouseProcessType): string 
   return value === "ISSUE" ? "Issue" : "Return";
 }
 
-interface MasterMaterialOption {
+export interface MasterMaterialOption {
   material_code: string;
   material_name: string;
   base_uom: string;
+}
+
+export function buildMaterialMap(materials: MasterMaterialOption[]): Map<string, MasterMaterialOption> {
+  return new Map(materials.map((material) => [material.material_code.trim().toUpperCase(), material]));
+}
+
+export function findMasterMaterial(
+  materialCode: string,
+  materials: MasterMaterialOption[],
+): MasterMaterialOption | undefined {
+  const normalizedCode = materialCode.trim().toUpperCase();
+  if (!normalizedCode) {
+    return undefined;
+  }
+  return buildMaterialMap(materials).get(normalizedCode);
 }
 
 export function applyMasterMaterialSelection(
   materialCode: string,
   materials: MasterMaterialOption[],
 ): { material_code: string; material_name: string; uom: string } {
-  const material = materials.find((row) => row.material_code === materialCode);
+  const material = findMasterMaterial(materialCode, materials);
   if (!material) {
-    return { material_code: "", material_name: "", uom: "EA" };
+    return { material_code: "", material_name: "", uom: "" };
   }
   return {
     material_code: material.material_code,
     material_name: material.material_name,
-    uom: material.base_uom || "EA",
+    uom: normalizeUomForForm(material.base_uom),
   };
+}
+
+export function formatMasterLineUom(uom: string, materialCode: string): string {
+  if (!materialCode.trim() || !uom.trim()) {
+    return "";
+  }
+  return formatUomDisplay(uom);
 }
 
 const selectClassName = "flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm";
@@ -36,14 +60,21 @@ export function MasterMaterialSelect({
   value,
   materials,
   onChange,
+  disabled = false,
 }: {
   value: string;
   materials: MasterMaterialOption[];
   onChange: (materialCode: string) => void;
+  disabled?: boolean;
 }) {
   return (
-    <select className={selectClassName} value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">Select material</option>
+    <select
+      className={selectClassName}
+      value={value}
+      disabled={disabled || materials.length === 0}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{materials.length ? "Select material" : "Loading materials..."}</option>
       {materials.map((material) => (
         <option key={material.material_code} value={material.material_code}>
           {material.material_code} — {material.material_name}

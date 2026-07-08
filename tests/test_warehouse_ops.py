@@ -26,6 +26,7 @@ from modules.warehouse.model import (
     WarehouseDocumentItem,
 )
 from modules.warehouse.schema import (
+    BinTransferExecuteRequest,
     MaterialCreateRequest,
     MaterialUpdateRequest,
     PhysicalInventoryDocumentCreateRequest,
@@ -682,4 +683,70 @@ def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Sessio
     assert Decimal(updated_quant.available_qty) == Decimal("3")
 
     transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
+    assert transaction_count == 1
+
+
+def test_execute_bin_transfer_moves_stock_without_document(db: Session) -> None:
+    plant, warehouse, storage_location, storage_type, source_bin, destination_bin = _warehouse_tree(db)
+    user = _user(db, username="bin-transfer-operator")
+    material = _material(db, code="MAT-BTR")
+    _movement_type(
+        db,
+        code="WMSD-311",
+        name="Bin Transfer",
+        direction="TRANSFER",
+        reference_type="TRANSFER",
+    )
+
+    source_quant = InventoryQuant(
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        storage_location_id=storage_location.id,
+        storage_type_id=storage_type.id,
+        bin_id=source_bin.id,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        supplier_id=None,
+        available_qty=Decimal("10"),
+        allocated_qty=Decimal("0"),
+        blocked_qty=Decimal("0"),
+        uom="EA",
+    )
+    db.add(source_quant)
+    db.commit()
+    db.refresh(source_quant)
+
+    svc = WarehouseOpsService(db)
+    result = svc.execute_bin_transfer(
+        BinTransferExecuteRequest(
+            from_bin_code=source_bin.bin_code,
+            to_bin_code=destination_bin.bin_code,
+            material_code=material.material_code,
+            quantity=Decimal("4"),
+            uom="EA",
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert result.from_bin_code == source_bin.bin_code
+    assert result.to_bin_code == destination_bin.bin_code
+    assert result.material_code == material.material_code
+    assert Decimal(result.quantity) == Decimal("4")
+
+    updated_source = db.get(InventoryQuant, source_quant.id)
+    destination_quant = db.scalar(
+        select(InventoryQuant).where(
+            InventoryQuant.bin_id == destination_bin.id,
+            InventoryQuant.material_id == material.id,
+        )
+    )
+    document_count = db.scalar(select(func.count(WarehouseDocument.id)))
+    transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
+
+    assert updated_source is not None
+    assert Decimal(updated_source.available_qty) == Decimal("6")
+    assert destination_quant is not None
+    assert Decimal(destination_quant.available_qty) == Decimal("4")
+    assert document_count == 0
     assert transaction_count == 1
