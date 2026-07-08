@@ -64,6 +64,8 @@ from modules.warehouse.schema import (
     PhysicalInventoryItemPublic,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
+    StorageLocationTransferConfirmRequest,
+    StorageLocationTransferCreateRequest,
     StorageUnitPublic,
     SupplierReturnCreateRequest,
     SupplierReturnDispatchRequest,
@@ -100,7 +102,11 @@ GOODS_RECEIPT_DOCUMENT_TYPES = ("GOODS_RECEIPT",)
 PUTAWAY_DOCUMENT_TYPES = ("PUTAWAY", "GOODS_RECEIPT")
 ISSUE_DOCUMENT_TYPES = ("ISSUE_ORDER", "ISSUE_RESERVATION")
 RETURN_DOCUMENT_TYPES = ("RETURN_ORDER", "RETURN_RESERVATION", "SUPPLIER_RETURN")
-TRANSFER_DOCUMENT_TYPES = ("BIN_TRANSFER", "PLANT_TRANSFER")
+TRANSFER_DOCUMENT_TYPES = (
+    "BIN_TRANSFER",
+    "PLANT_TRANSFER",
+    "STORAGE_LOCATION_TRANSFER",
+)
 
 GOODS_RECEIPT_IMPORT_HEADERS = [
     "document_no",
@@ -1801,6 +1807,32 @@ class WarehouseOpsService:
         actor_user_id: int,
     ) -> WarehouseDocumentPublic:
         return transfers.confirm_plant_transfer_document(
+            self,
+            document_id,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def create_storage_location_transfer_document(
+        self,
+        payload: StorageLocationTransferCreateRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        return transfers.create_storage_location_transfer_document(
+            self,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def confirm_storage_location_transfer_document(
+        self,
+        document_id: uuid.UUID,
+        payload: StorageLocationTransferConfirmRequest,
+        *,
+        actor_user_id: int,
+    ) -> WarehouseDocumentPublic:
+        return transfers.confirm_storage_location_transfer_document(
             self,
             document_id,
             payload,

@@ -215,7 +215,18 @@ export function WorkspaceTransferSection({
         />
       ) : null}
 
-      {activePage === "storage-location-transfer" ? <StorageLocationTransferView /> : null}
+      {activePage === "storage-location-transfer" ? (
+        <article className="desktop-panel">
+          <div className="panel-head">
+            <h3>Storage Location Transfer</h3>
+            <span className="table-caption">UI Activation Pending</span>
+          </div>
+          <div className="inline-note">
+            The backend API is now available for storage-location-to-storage-location transfer. This workspace panel
+            is still a placeholder until the create/list interaction is wired into the web UI.
+          </div>
+        </article>
+      ) : null}
     </div>
   );
 }

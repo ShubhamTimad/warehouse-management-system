@@ -45,7 +45,7 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
     key: "transfer",
     title: "Warehouse Transfer Operations",
     description:
-      "Review bin-to-bin and plant-to-plant transfer documents; storage-location transfer remains planned.",
+      "Review bin-to-bin, storage-location, and plant-to-plant transfer documents in the workspace.",
     status: "read-only",
     permissions: ["warehouse_ops.tasks.view"],
   },

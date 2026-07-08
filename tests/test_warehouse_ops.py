@@ -31,10 +31,12 @@ from modules.warehouse.schema import (
     PhysicalInventoryDocumentCreateRequest,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
+    StorageLocationTransferConfirmRequest,
+    StorageLocationTransferCreateRequest,
     SupplierReturnCreateRequest,
     SupplierReturnDispatchRequest,
 )
-from modules.warehouse.service import WarehouseOpsService
+from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 
 @pytest.fixture()
@@ -120,6 +122,54 @@ def _warehouse_tree(db: Session) -> tuple[OrgUnit, Warehouse, StorageLocation, S
     db.refresh(source_bin)
     db.refresh(destination_bin)
     return plant, warehouse, storage_location, storage_type, source_bin, destination_bin
+
+
+def _storage_branch(
+    db: Session,
+    *,
+    warehouse: Warehouse,
+    storage_location_code: str,
+    storage_type_code: str,
+    primary_bin_code: str,
+    secondary_bin_code: str,
+) -> tuple[StorageLocation, StorageType, Bin, Bin]:
+    storage_location = StorageLocation(
+        storage_location_code=storage_location_code,
+        storage_location_name=f"Storage Location {storage_location_code}",
+        warehouse_id=warehouse.id,
+        is_active=True,
+    )
+    db.add(storage_location)
+    db.commit()
+    db.refresh(storage_location)
+
+    storage_type = StorageType(
+        storage_type_code=storage_type_code,
+        storage_type_name=f"Storage Type {storage_type_code}",
+        storage_location_id=storage_location.id,
+        is_active=True,
+    )
+    db.add(storage_type)
+    db.commit()
+    db.refresh(storage_type)
+
+    primary_bin = Bin(
+        bin_code=primary_bin_code,
+        bin_name=f"Bin {primary_bin_code}",
+        storage_type_id=storage_type.id,
+        is_active=True,
+    )
+    secondary_bin = Bin(
+        bin_code=secondary_bin_code,
+        bin_name=f"Bin {secondary_bin_code}",
+        storage_type_id=storage_type.id,
+        is_active=True,
+    )
+    db.add_all([primary_bin, secondary_bin])
+    db.commit()
+    db.refresh(primary_bin)
+    db.refresh(secondary_bin)
+    return storage_location, storage_type, primary_bin, secondary_bin
 
 
 def _material(db: Session, *, code: str = "MAT-01") -> Material:
@@ -604,6 +654,241 @@ def test_create_and_confirm_return_order_updates_destination_inventory(db: Sessi
 
     transaction_count = db.scalar(select(func.count(InventoryTransaction.id)))
     assert transaction_count == 1
+
+
+def test_create_and_confirm_storage_location_transfer_moves_inventory(db: Session) -> None:
+    plant, warehouse, source_location, source_type, source_bin, _ = _warehouse_tree(db)
+    destination_location, destination_type, destination_bin, _ = _storage_branch(
+        db,
+        warehouse=warehouse,
+        storage_location_code="SL-02",
+        storage_type_code="ST-02",
+        primary_bin_code="BIN-03",
+        secondary_bin_code="BIN-04",
+    )
+    user = _user(db, username="sloc-transfer-operator")
+    material = _material(db, code="MAT-SLT")
+    _movement_type(
+        db,
+        code="WMSD-311",
+        name="Bin Transfer",
+        direction="TRANSFER",
+        reference_type="TRANSFER",
+    )
+
+    source_quant = InventoryQuant(
+        plant_id=plant.id,
+        warehouse_id=warehouse.id,
+        storage_location_id=source_location.id,
+        storage_type_id=source_type.id,
+        bin_id=source_bin.id,
+        material_id=material.id,
+        batch_id=None,
+        storage_unit_id=None,
+        supplier_id=None,
+        available_qty=Decimal("8"),
+        allocated_qty=Decimal("0"),
+        blocked_qty=Decimal("0"),
+        uom="EA",
+    )
+    db.add(source_quant)
+    db.commit()
+    db.refresh(source_quant)
+
+    svc = WarehouseOpsService(db)
+    created = svc.create_storage_location_transfer_document(
+        StorageLocationTransferCreateRequest(
+            document_no="slt-0001",
+            source_warehouse_code=warehouse.warehouse_code,
+            source_storage_location_code=source_location.storage_location_code,
+            destination_warehouse_code=warehouse.warehouse_code,
+            destination_storage_location_code=destination_location.storage_location_code,
+            items=[
+                {
+                    "material_code": material.material_code,
+                    "quantity": "5",
+                    "uom": "EA",
+                    "from_bin_code": source_bin.bin_code,
+                    "to_bin_code": destination_bin.bin_code,
+                    "item_text": "Storage location transfer",
+                }
+            ],
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert created.document_no == "SLT-0001"
+    assert created.document_type == "STORAGE_LOCATION_TRANSFER"
+    assert created.status == "OPEN"
+    assert created.meta_json is not None
+    assert created.meta_json["destination_storage_location_code"] == destination_location.storage_location_code
+
+    item = db.scalar(
+        select(WarehouseDocumentItem).where(WarehouseDocumentItem.document_id == created.id)
+    )
+    assert item is not None
+
+    confirmed = svc.confirm_storage_location_transfer_document(
+        created.id,
+        StorageLocationTransferConfirmRequest(
+            item_ids=[item.id],
+            remarks="Transferred to destination storage location",
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert confirmed.status == "COMPLETED"
+
+    updated_document = db.get(WarehouseDocument, created.id)
+    updated_item = db.get(WarehouseDocumentItem, item.id)
+    updated_source_quant = db.get(InventoryQuant, source_quant.id)
+    destination_quant = db.scalar(
+        select(InventoryQuant).where(
+            InventoryQuant.bin_id == destination_bin.id,
+            InventoryQuant.material_id == material.id,
+        )
+    )
+
+    assert updated_document is not None
+    assert updated_document.status == "COMPLETED"
+    assert updated_item is not None
+    assert updated_item.status == "COMPLETED"
+    assert Decimal(updated_item.processed_quantity) == Decimal("5")
+    assert updated_source_quant is not None
+    assert Decimal(updated_source_quant.available_qty) == Decimal("3")
+    assert destination_quant is not None
+    assert destination_quant.storage_location_id == destination_location.id
+    assert destination_quant.storage_type_id == destination_type.id
+    assert Decimal(destination_quant.available_qty) == Decimal("5")
+
+    transaction = db.scalar(select(InventoryTransaction))
+    assert transaction is not None
+    assert transaction.transaction_type == "STORAGE_LOCATION_TRANSFER_CONFIRM"
+
+
+def test_create_storage_location_transfer_rejects_same_storage_location(db: Session) -> None:
+    plant, warehouse, source_location, source_type, source_bin, destination_bin = _warehouse_tree(db)
+    user = _user(db, username="sloc-transfer-invalid")
+    material = _material(db, code="MAT-SLT-SAME")
+    _movement_type(
+        db,
+        code="WMSD-311",
+        name="Bin Transfer",
+        direction="TRANSFER",
+        reference_type="TRANSFER",
+    )
+
+    db.add(
+        InventoryQuant(
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            storage_location_id=source_location.id,
+            storage_type_id=source_type.id,
+            bin_id=source_bin.id,
+            material_id=material.id,
+            batch_id=None,
+            storage_unit_id=None,
+            supplier_id=None,
+            available_qty=Decimal("2"),
+            allocated_qty=Decimal("0"),
+            blocked_qty=Decimal("0"),
+            uom="EA",
+        )
+    )
+    db.commit()
+
+    svc = WarehouseOpsService(db)
+
+    with pytest.raises(
+        InvalidWarehouseOperationError,
+        match="must move stock to a different storage location",
+    ):
+        svc.create_storage_location_transfer_document(
+            StorageLocationTransferCreateRequest(
+                items=[
+                    {
+                        "material_code": material.material_code,
+                        "quantity": "1",
+                        "uom": "EA",
+                        "from_bin_code": source_bin.bin_code,
+                        "to_bin_code": destination_bin.bin_code,
+                    }
+                ]
+            ),
+            actor_user_id=user.id,
+        )
+
+
+def test_create_storage_location_transfer_rejects_cross_plant_destination(db: Session) -> None:
+    plant, warehouse, source_location, source_type, source_bin, _ = _warehouse_tree(db)
+    other_plant = _org_unit(db, code="P002", org_type="PLANT")
+    other_warehouse = Warehouse(
+        warehouse_code="WH-02",
+        warehouse_name="Remote Warehouse",
+        plant_id=other_plant.id,
+        is_active=True,
+    )
+    db.add(other_warehouse)
+    db.commit()
+    db.refresh(other_warehouse)
+
+    _, _, destination_bin, _ = _storage_branch(
+        db,
+        warehouse=other_warehouse,
+        storage_location_code="SL-03",
+        storage_type_code="ST-03",
+        primary_bin_code="BIN-05",
+        secondary_bin_code="BIN-06",
+    )
+    user = _user(db, username="sloc-transfer-cross-plant")
+    material = _material(db, code="MAT-SLT-PLANT")
+    _movement_type(
+        db,
+        code="WMSD-311",
+        name="Bin Transfer",
+        direction="TRANSFER",
+        reference_type="TRANSFER",
+    )
+
+    db.add(
+        InventoryQuant(
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            storage_location_id=source_location.id,
+            storage_type_id=source_type.id,
+            bin_id=source_bin.id,
+            material_id=material.id,
+            batch_id=None,
+            storage_unit_id=None,
+            supplier_id=None,
+            available_qty=Decimal("2"),
+            allocated_qty=Decimal("0"),
+            blocked_qty=Decimal("0"),
+            uom="EA",
+        )
+    )
+    db.commit()
+
+    svc = WarehouseOpsService(db)
+
+    with pytest.raises(
+        InvalidWarehouseOperationError,
+        match="must remain within the same plant",
+    ):
+        svc.create_storage_location_transfer_document(
+            StorageLocationTransferCreateRequest(
+                items=[
+                    {
+                        "material_code": material.material_code,
+                        "quantity": "1",
+                        "uom": "EA",
+                        "from_bin_code": source_bin.bin_code,
+                        "to_bin_code": destination_bin.bin_code,
+                    }
+                ]
+            ),
+            actor_user_id=user.id,
+        )
 
 
 def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Session) -> None:
