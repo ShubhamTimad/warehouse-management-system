@@ -40,6 +40,7 @@ from modules.platform.org_units.model import OrgUnit
 from modules.platform.permissions.model import Permission
 from modules.platform.roles.model import Role
 from modules.platform.users.model import User
+from modules.platform.warehouse.model import Warehouse
 from modules.rbac_association import user_org_unit
 from modules.rbac_sync import sync_all_modules_to_db
 from seed_warehouse_demo_data import seed_warehouse_demo
@@ -47,6 +48,7 @@ from seed_warehouse_demo_data import seed_warehouse_demo
 
 TAKEDA_PLANT_CODE = "TAKEDA"
 DEFAULT_PASSWORD = "ChangeMe@123"
+DEMO_WAREHOUSE_CODE = "WMSD-WH1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -425,6 +427,12 @@ def seed_demo_accounts(db: Session, *, password: str) -> dict[str, object]:
     }
 
 
+def has_existing_demo_warehouse_data(db: Session) -> bool:
+    return db.scalar(
+        select(Warehouse.id).where(Warehouse.warehouse_code == DEMO_WAREHOUSE_CODE)
+    ) is not None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed demo data for the React WMS frontend.")
     parser.add_argument(
@@ -436,6 +444,11 @@ def main() -> int:
         "--accounts-only",
         action="store_true",
         help="Seed only demo users/roles and skip warehouse transaction data.",
+    )
+    parser.add_argument(
+        "--reset-warehouse",
+        action="store_true",
+        help="Purge and reseed WMS demo warehouse data even if it already exists.",
     )
     args = parser.parse_args()
 
@@ -467,6 +480,12 @@ def main() -> int:
         print(f"  password: {account_summary['password']}")
 
         if args.accounts_only:
+            return 0
+
+        if not args.reset_warehouse and has_existing_demo_warehouse_data(db):
+            print()
+            print("Warehouse demo data already exists; skipping reset to preserve storage locations, types, and bins.")
+            print("Run again with --reset-warehouse to purge and reseed the WMS demo warehouse data.")
             return 0
 
         warehouse_summary = seed_warehouse_demo(db)

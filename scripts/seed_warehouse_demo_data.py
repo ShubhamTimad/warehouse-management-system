@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1] / "backend"
@@ -184,6 +184,10 @@ def _purge_all_warehouse_operational_data(db: Session) -> dict[str, int]:
         "inventory_transactions": db.execute(delete(InventoryTransaction)).rowcount or 0,
         "inventory_quants": db.execute(delete(InventoryQuant)).rowcount or 0,
         "storage_units": db.execute(delete(StorageUnit)).rowcount or 0,
+        "warehouse_order_items": db.execute(delete(WarehouseOrderItem)).rowcount or 0,
+        "warehouse_orders": db.execute(delete(WarehouseOrder)).rowcount or 0,
+        "warehouse_reservation_items": db.execute(delete(WarehouseReservationItem)).rowcount or 0,
+        "warehouse_reservations": db.execute(delete(WarehouseReservation)).rowcount or 0,
         "purchase_order_items": db.execute(delete(PurchaseOrderItem)).rowcount or 0,
         "purchase_orders": db.execute(delete(PurchaseOrder)).rowcount or 0,
         "material_batches": db.execute(delete(MaterialBatch)).rowcount or 0,
@@ -217,6 +221,42 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
     seeded_warehouse_condition = seeded_warehouse_conditions[0]
     for extra in seeded_warehouse_conditions[1:]:
         seeded_warehouse_condition = seeded_warehouse_condition | extra
+    seeded_warehouse_ids = list(
+        db.scalars(select(Warehouse.id).where(seeded_warehouse_condition)).all()
+    )
+
+    storage_location_conditions = [
+        StorageLocation.storage_location_code.like(f"{SEED_PREFIX}%")
+    ]
+    if seeded_warehouse_ids:
+        storage_location_conditions.append(
+            StorageLocation.warehouse_id.in_(seeded_warehouse_ids)
+        )
+    seeded_storage_location_ids = list(
+        db.scalars(
+            select(StorageLocation.id).where(or_(*storage_location_conditions))
+        ).all()
+    )
+
+    storage_type_conditions = [
+        StorageType.storage_type_code.like(f"{SEED_PREFIX}%")
+    ]
+    if seeded_storage_location_ids:
+        storage_type_conditions.append(
+            StorageType.storage_location_id.in_(seeded_storage_location_ids)
+        )
+    seeded_storage_type_ids = list(
+        db.scalars(
+            select(StorageType.id).where(or_(*storage_type_conditions))
+        ).all()
+    )
+
+    bin_conditions = [Bin.bin_code.like(f"{SEED_PREFIX}%")]
+    if seeded_storage_type_ids:
+        bin_conditions.append(Bin.storage_type_id.in_(seeded_storage_type_ids))
+    seeded_bin_ids = list(
+        db.scalars(select(Bin.id).where(or_(*bin_conditions))).all()
+    )
 
     counts["suppliers"] = db.execute(
         delete(Supplier).where(Supplier.supplier_code.like(f"{SEED_PREFIX}%"))
@@ -224,14 +264,24 @@ def _purge_seed_data(db: Session) -> dict[str, int]:
     counts["movement_types"] = db.execute(
         delete(MovementType).where(MovementType.movement_code.like(f"{SEED_PREFIX}%"))
     ).rowcount or 0
-    counts["bins"] = db.execute(delete(Bin).where(Bin.bin_code.like(f"{SEED_PREFIX}%"))).rowcount or 0
-    counts["storage_types"] = db.execute(
-        delete(StorageType).where(StorageType.storage_type_code.like(f"{SEED_PREFIX}%"))
-    ).rowcount or 0
-    counts["storage_locations"] = db.execute(
-        delete(StorageLocation).where(StorageLocation.storage_location_code.like(f"{SEED_PREFIX}%"))
-    ).rowcount or 0
-    counts["warehouses"] = db.execute(delete(Warehouse).where(seeded_warehouse_condition)).rowcount or 0
+    if seeded_bin_ids:
+        counts["bins"] = db.execute(
+            delete(Bin).where(Bin.id.in_(seeded_bin_ids))
+        ).rowcount or 0
+    if seeded_storage_type_ids:
+        counts["storage_types"] = db.execute(
+            delete(StorageType).where(StorageType.id.in_(seeded_storage_type_ids))
+        ).rowcount or 0
+    if seeded_storage_location_ids:
+        counts["storage_locations"] = db.execute(
+            delete(StorageLocation).where(
+                StorageLocation.id.in_(seeded_storage_location_ids)
+            )
+        ).rowcount or 0
+    if seeded_warehouse_ids:
+        counts["warehouses"] = db.execute(
+            delete(Warehouse).where(Warehouse.id.in_(seeded_warehouse_ids))
+        ).rowcount or 0
     if seeded_plant_ids:
         counts["plants"] = db.execute(delete(OrgUnit).where(OrgUnit.id.in_(seeded_plant_ids))).rowcount or 0
 
@@ -2065,11 +2115,14 @@ def _create_physical_inventory(
     return document, items
 
 
-def _ensure_issue_return_movement_types(db: Session) -> dict[str, MovementType]:
+def _ensure_default_movement_types(db: Session) -> dict[str, MovementType]:
     movement_types: dict[str, MovementType] = {}
     for code, name, direction, reference_type in [
+        ("WMSD-101", "Goods Receipt", "IN", "GOODS_RECEIPT"),
         ("WMSD-201", "Issue to Order", "OUT", "ISSUE"),
         ("WMSD-122", "Return Movement", "IN", "RETURN"),
+        ("WMSD-311", "Bin Transfer", "TRANSFER", "TRANSFER"),
+        ("WMSD-351", "Plant Transfer", "TRANSFER", "TRANSFER"),
         ("WMSD-561", "Opening Balance", "IN", "OPENING"),
     ]:
         row = db.scalar(select(MovementType).where(MovementType.movement_code == code))
@@ -2361,7 +2414,7 @@ def seed_warehouse_masters_only(db: Session) -> dict[str, object]:
             supplier = _create_minimal_reference_data(db)["supplier"]
 
     db.execute(delete(InventoryQuant).where(InventoryQuant.bin_id.in_([bin_row.id for bin_row in hierarchy["bins"].values()])))
-    movement_types = _ensure_issue_return_movement_types(db)
+    movement_types = _ensure_default_movement_types(db)
     inventory_quants = _create_minimal_inventory_for_masters(
         db,
         plant=plant,
@@ -2418,7 +2471,7 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         operator=operator,
         approver=approver,
     )
-    movement_types = _ensure_issue_return_movement_types(db)
+    movement_types = _ensure_default_movement_types(db)
     inventory_quants = _create_minimal_inventory_for_masters(
         db,
         plant=plant,

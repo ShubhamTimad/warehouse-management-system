@@ -7,8 +7,18 @@ export interface TransferBinOption {
   bin_name: string | null;
   warehouse_code: string | null;
   plant_code: string | null;
+  storage_location_code?: string | null;
+  storage_location_name?: string | null;
   storage_type_code: string | null;
   stock_positions?: number;
+}
+
+export interface TransferBinDetails extends TransferBinOption {
+  plant_name: string | null;
+  warehouse_name: string | null;
+  storage_location_code: string | null;
+  storage_location_name: string | null;
+  storage_type_name: string | null;
 }
 
 export function matchesTransferBinSearch(bin: TransferBinOption, query: string): boolean {
@@ -19,6 +29,8 @@ export function matchesTransferBinSearch(bin: TransferBinOption, query: string):
     bin.bin_name ?? "",
     bin.warehouse_code ?? "",
     bin.plant_code ?? "",
+    bin.storage_location_code ?? "",
+    bin.storage_location_name ?? "",
     bin.storage_type_code ?? "",
   ]
     .join(" ")

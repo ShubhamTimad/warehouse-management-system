@@ -6,20 +6,13 @@ import type {
   WarehouseDocumentPublic,
 } from "../../types/api";
 import { BinTransferInboundView, type BinTransferView } from "@/features/transfer/bin-transfer-view";
-import type { TransferBinOption } from "@/features/transfer/transfer-shared";
+import {
+  StorageLocationTransferView,
+  type StorageLocationTransferResult,
+} from "@/features/transfer/storage-location-transfer-view";
+import type { TransferBinDetails, TransferBinOption } from "@/features/transfer/transfer-shared";
 import { PlantTransferInboundView, type PlantTransferView } from "@/features/transfer/plant-transfer-view";
-import { StorageLocationTransferView } from "@/features/transfer/storage-location-transfer-view";
 import type { FlashState } from "./workspace-types";
-
-interface KnownTransferBin {
-  bin_code: string;
-  bin_name: string | null;
-  plant_code: string | null;
-  plant_name: string | null;
-  warehouse_code: string | null;
-  warehouse_name: string | null;
-  storage_type_code: string | null;
-}
 
 export type TransferSectionView = "list" | "detail" | "create" | "scan" | "done";
 
@@ -48,12 +41,25 @@ interface WorkspaceTransferSectionProps {
   plantTransferToBinCode: string;
   plantTransfers: WarehouseDocumentPublic[];
   selectedPlantTransfer: WarehouseDocumentPublic | null;
-  selectedPlantTransferDestination: KnownTransferBin | null;
+  selectedPlantTransferDestination: TransferBinDetails | null;
   selectedPlantTransferItems: WarehouseDocumentItemPublic[];
   selectedPlantTransferQuant: InventoryQuantPublic | null;
   selectedPlantTransferQuantId: string;
   suggestedPlantTransferBins: EmptyBinPublic[];
   plantTransferSourceCandidates: InventoryQuantPublic[];
+  storageLocationTransferFeedback: FlashState;
+  storageLocationTransferSourceBinCode: string;
+  storageLocationTransferSourceBinOptions: TransferBinOption[];
+  storageLocationTransferSourceQuants: InventoryQuantPublic[];
+  storageLocationTransferSourceQuantsLoading: boolean;
+  selectedStorageLocationTransferQuant: InventoryQuantPublic | null;
+  selectedStorageLocationTransferQuantId: string;
+  storageLocationTransferQuantity: string;
+  storageLocationTransferToBinCode: string;
+  storageLocationTransferDestinationBinOptions: TransferBinOption[];
+  selectedStorageLocationTransferSourceBin: TransferBinDetails | null;
+  selectedStorageLocationTransferDestination: TransferBinDetails | null;
+  lastStorageLocationTransferResult: StorageLocationTransferResult | null;
   working: string | null;
   embedded?: boolean;
   onBinTransferSourceBinCodeChange: (value: string) => void;
@@ -77,6 +83,17 @@ interface WorkspaceTransferSectionProps {
   onSelectPlantTransferSource: (quant: InventoryQuantPublic) => void;
   onStartNewPlantTransfer: () => void;
   onSubmitPlantTransfer: () => void;
+  onStorageLocationTransferSourceBinCodeChange: (value: string) => void;
+  onSelectStorageLocationTransferSourceBin: (binCode: string) => void;
+  onLoadStorageLocationTransferSourceBin: () => void;
+  onOpenStorageLocationTransferSourceBinScanner: () => void;
+  onSelectStorageLocationTransferSource: (quant: InventoryQuantPublic) => void;
+  onStorageLocationTransferQuantityChange: (value: string) => void;
+  onStorageLocationTransferToBinCodeChange: (value: string) => void;
+  onSelectStorageLocationTransferDestinationBin: (binCode: string) => void;
+  onOpenStorageLocationTransferDestinationBinScanner: () => void;
+  onSubmitStorageLocationTransfer: () => void;
+  onResetStorageLocationTransfer: () => void;
   onViewChange?: (view: TransferSectionView, title?: string | null) => void;
 }
 
@@ -111,6 +128,19 @@ export function WorkspaceTransferSection({
   selectedPlantTransferQuantId,
   suggestedPlantTransferBins,
   plantTransferSourceCandidates,
+  storageLocationTransferFeedback,
+  storageLocationTransferSourceBinCode,
+  storageLocationTransferSourceBinOptions,
+  storageLocationTransferSourceQuants,
+  storageLocationTransferSourceQuantsLoading,
+  selectedStorageLocationTransferQuant,
+  selectedStorageLocationTransferQuantId,
+  storageLocationTransferQuantity,
+  storageLocationTransferToBinCode,
+  storageLocationTransferDestinationBinOptions,
+  selectedStorageLocationTransferSourceBin,
+  selectedStorageLocationTransferDestination,
+  lastStorageLocationTransferResult,
   working,
   embedded = true,
   onBinTransferSourceBinCodeChange,
@@ -134,6 +164,17 @@ export function WorkspaceTransferSection({
   onSelectPlantTransferSource,
   onStartNewPlantTransfer,
   onSubmitPlantTransfer,
+  onStorageLocationTransferSourceBinCodeChange,
+  onSelectStorageLocationTransferSourceBin,
+  onLoadStorageLocationTransferSourceBin,
+  onOpenStorageLocationTransferSourceBinScanner,
+  onSelectStorageLocationTransferSource,
+  onStorageLocationTransferQuantityChange,
+  onStorageLocationTransferToBinCodeChange,
+  onSelectStorageLocationTransferDestinationBin,
+  onOpenStorageLocationTransferDestinationBinScanner,
+  onSubmitStorageLocationTransfer,
+  onResetStorageLocationTransfer,
   onViewChange,
 }: WorkspaceTransferSectionProps) {
   function handleTransferViewChange(view: BinTransferView | PlantTransferView, title?: string | null) {
@@ -209,16 +250,35 @@ export function WorkspaceTransferSection({
       ) : null}
 
       {activePage === "storage-location-transfer" ? (
-        <article className="desktop-panel">
-          <div className="panel-head">
-            <h3>Storage Location Transfer</h3>
-            <span className="table-caption">UI Activation Pending</span>
-          </div>
-          <div className="inline-note">
-            The backend API is now available for storage-location-to-storage-location transfer. This workspace panel
-            is still a placeholder until the create/list interaction is wired into the web UI.
-          </div>
-        </article>
+        <StorageLocationTransferView
+          sourceBinCode={storageLocationTransferSourceBinCode}
+          sourceBinOptions={storageLocationTransferSourceBinOptions}
+          sourceQuants={storageLocationTransferSourceQuants}
+          sourceQuantsLoading={storageLocationTransferSourceQuantsLoading}
+          selectedQuant={selectedStorageLocationTransferQuant}
+          selectedQuantId={selectedStorageLocationTransferQuantId}
+          transferQuantity={storageLocationTransferQuantity}
+          destinationBinCode={storageLocationTransferToBinCode}
+          destinationBinOptions={storageLocationTransferDestinationBinOptions}
+          selectedSourceBin={selectedStorageLocationTransferSourceBin}
+          selectedDestinationBin={selectedStorageLocationTransferDestination}
+          feedback={storageLocationTransferFeedback}
+          lastTransferResult={lastStorageLocationTransferResult}
+          canViewInventory={canViewInventory}
+          canConfirmTasks={canConfirmTasks}
+          working={working}
+          onSourceBinCodeChange={onStorageLocationTransferSourceBinCodeChange}
+          onSelectSourceBin={onSelectStorageLocationTransferSourceBin}
+          onLoadSourceBin={onLoadStorageLocationTransferSourceBin}
+          onOpenSourceBinScanner={onOpenStorageLocationTransferSourceBinScanner}
+          onSelectQuant={onSelectStorageLocationTransferSource}
+          onTransferQuantityChange={onStorageLocationTransferQuantityChange}
+          onDestinationBinCodeChange={onStorageLocationTransferToBinCodeChange}
+          onSelectDestinationBin={onSelectStorageLocationTransferDestinationBin}
+          onOpenDestinationBinScanner={onOpenStorageLocationTransferDestinationBinScanner}
+          onExecuteTransfer={onSubmitStorageLocationTransfer}
+          onReset={onResetStorageLocationTransfer}
+        />
       ) : null}
     </div>
   );

@@ -11,6 +11,7 @@ from modules.warehouse.schema import (
     BarcodeGenerateRequest,
     GeneratedCodePublic,
     QrCodeGenerateRequest,
+    WarehouseBinLookupPublic,
     WarehouseCodeEntityRequest,
     WarehouseCodeScanHistoryPublic,
     WarehouseCodeScanRequest,
@@ -200,6 +201,18 @@ def render_bin_barcode_svg(
             WarehouseCodeEntityRequest(target_type="BIN", bin_code=bin_code),
         )
         return _svg_response(result, filename=f"{bin_code.strip().upper()}-barcode.svg")
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/utils/bins/{bin_code}", response_model=WarehouseBinLookupPublic)
+def get_bin_lookup(
+    bin_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission("warehouse_ops.inventory.view"))],
+) -> WarehouseBinLookupPublic:
+    try:
+        return svc.get_bin_lookup(bin_code)
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
 

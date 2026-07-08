@@ -790,7 +790,7 @@ def confirm_storage_location_transfer_document(
             InventoryTransaction(
                 transaction_no=service._generate_number("WHTXN"),
                 movement_type_id=item.movement_type_id,
-                transaction_type="STORAGE_LOCATION_TRANSFER_CONFIRM",
+                transaction_type="STORAGE_LOC_TRANSFER_CONFIRM",
                 reference_document_type=document.document_type,
                 reference_document_no=document.document_no,
                 reference_item_no=str(item.line_no),

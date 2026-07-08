@@ -71,6 +71,7 @@ from modules.warehouse.schema import (
     StorageUnitPublic,
     SupplierReturnCreateRequest,
     SupplierReturnDispatchRequest,
+    WarehouseBinLookupPublic,
     WarehouseCodeScanResponse,
     WarehouseDocumentItemPublic,
     WarehouseDocumentPublic,
@@ -471,6 +472,27 @@ class WarehouseOpsService:
         if bin_ is None:
             raise NotFoundError("Bin", normalized_code)
         return bin_
+
+    def get_bin_lookup(self, bin_code: str) -> WarehouseBinLookupPublic:
+        bin_ = self._get_bin_by_code(bin_code)
+        context = self._get_bin_context(bin_.id)
+        return WarehouseBinLookupPublic(
+            id=bin_.id,
+            bin_code=bin_.bin_code,
+            bin_name=bin_.bin_name,
+            plant_id=context.plant.id,
+            plant_code=context.plant.code,
+            plant_name=context.plant.name,
+            warehouse_id=context.warehouse.id,
+            warehouse_code=context.warehouse.warehouse_code,
+            warehouse_name=context.warehouse.warehouse_name,
+            storage_location_id=context.storage_location.id,
+            storage_location_code=context.storage_location.storage_location_code,
+            storage_location_name=context.storage_location.storage_location_name,
+            storage_type_id=context.storage_type.id,
+            storage_type_code=context.storage_type.storage_type_code,
+            storage_type_name=context.storage_type.storage_type_name,
+        )
 
     def _clean_optional_text(self, value: object | None) -> str | None:
         if value is None:
