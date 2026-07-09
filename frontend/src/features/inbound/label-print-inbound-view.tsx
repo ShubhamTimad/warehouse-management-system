@@ -1,7 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { InboundListToolbar, inboundCompactCellClass } from "@/features/inbound/inbound-list-toolbar";
-import { downloadCsv, formatItemQuantity, managementTypeLabel } from "@/features/inbound/inbound-shared";
+import {
+  buildLabelPrintReceiptSummaries,
+  buildLabelPrintTarget,
+  downloadCsv,
+  formatItemQuantity,
+  managementTypeLabel,
+  resolveLabelPrintDocument,
+  resolveLabelPrintLineItems,
+} from "@/features/inbound/inbound-shared";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { AdminTableCell, AdminTableEmptyRow, AdminTableHeadCell, AdminTableHeaderRow } from "@/components/layout/admin-ui";
@@ -37,24 +45,14 @@ interface LabelPrintInboundViewProps {
   onSelectPrintCopies: (value: number) => void;
   onSelectPrinterName: (value: string) => void;
   onOpenLabelPreview: () => void;
+  onCloseDocument?: () => void;
   onViewChange?: (view: LabelPrintView, documentNo?: string | null) => void;
 }
 
-function matchesGrSearch(document: WarehouseDocumentPublic, query: string): boolean {
+function matchesReceiptSummarySearch(summary: { searchText: string }, query: string): boolean {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
-  return [
-    document.document_no,
-    document.external_reference_no ?? "",
-    document.supplier_code ?? "",
-    document.supplier_name ?? "",
-    document.plant_code ?? "",
-    document.warehouse_code ?? "",
-    document.material_codes.join(" "),
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(normalized);
+  return summary.searchText.includes(normalized);
 }
 
 export function LabelPrintInboundView({
@@ -74,70 +72,131 @@ export function LabelPrintInboundView({
   onSelectPrintCopies,
   onSelectPrinterName,
   onOpenLabelPreview,
+  onCloseDocument,
   onViewChange,
 }: LabelPrintInboundViewProps) {
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState<LabelPrintView>("list");
+  const [openingDocument, setOpeningDocument] = useState<WarehouseDocumentPublic | null>(null);
 
-  const pendingItemIds = useMemo(() => new Set(pendingPrintItems.map((item) => item.item_id)), [pendingPrintItems]);
+  const activeDocument = selectedGoodsReceipt ?? openingDocument;
 
-  const receiptsWithPending = useMemo(
-    () => goodsReceipts.filter((document) => pendingPrintItems.some((item) => item.document_id === document.id)),
+  useEffect(() => {
+    if (selectedGoodsReceipt) {
+      setOpeningDocument(null);
+    }
+  }, [selectedGoodsReceipt]);
+
+  const receiptSummaries = useMemo(
+    () => buildLabelPrintReceiptSummaries(pendingPrintItems, goodsReceipts),
     [goodsReceipts, pendingPrintItems],
   );
 
   const filteredReceipts = useMemo(
-    () =>
-      receiptsWithPending
-        .filter((document) => matchesGrSearch(document, search))
-        .sort((left, right) => left.document_no.localeCompare(right.document_no)),
-    [receiptsWithPending, search],
+    () => receiptSummaries.filter((summary) => matchesReceiptSummarySearch(summary, search)),
+    [receiptSummaries, search],
   );
 
   const lineItems = useMemo(() => {
-    if (!selectedGoodsReceipt) return [];
-    return goodsReceiptItems.filter(
-      (item) => item.document_id === selectedGoodsReceipt.id && pendingItemIds.has(item.id),
-    );
-  }, [goodsReceiptItems, pendingItemIds, selectedGoodsReceipt]);
+    if (!activeDocument) return [];
+    return resolveLabelPrintLineItems(activeDocument.id, pendingPrintItems, goodsReceiptItems);
+  }, [activeDocument, goodsReceiptItems, pendingPrintItems]);
+
+  const activeLineItem = useMemo(() => {
+    if (selectedGoodsReceiptItem && lineItems.some((item) => item.id === selectedGoodsReceiptItem.id)) {
+      return selectedGoodsReceiptItem;
+    }
+    return lineItems[0] ?? null;
+  }, [lineItems, selectedGoodsReceiptItem]);
+
+  const activePrintTarget = useMemo(() => {
+    if (!activeLineItem) return null;
+    if (printTarget?.itemId === activeLineItem.id) {
+      return printTarget;
+    }
+    return buildLabelPrintTarget(activeLineItem, activeDocument);
+  }, [activeDocument, activeLineItem, printTarget]);
 
   const printedCount = useMemo(() => {
-    if (!selectedGoodsReceiptItem) return 0;
+    if (!activeLineItem) return 0;
     return labels
-      .filter((label) => label.document_item_id === selectedGoodsReceiptItem.id && label.status === "ACTIVE")
+      .filter((label) => label.document_item_id === activeLineItem.id && label.status === "ACTIVE")
       .reduce((total, label) => total + label.print_count, 0);
-  }, [labels, selectedGoodsReceiptItem]);
+  }, [activeLineItem, labels]);
 
-  const isPending = selectedGoodsReceiptItem ? pendingItemIds.has(selectedGoodsReceiptItem.id) : false;
+  const canPrintActiveLine = activeLineItem
+    ? lineItems.some((item) => item.id === activeLineItem.id)
+    : false;
 
-  async function openDocument(document: WarehouseDocumentPublic) {
-    const loaded = await onOpenDocument(document);
-    if (loaded) {
-      setStage("detail");
-      onViewChange?.("detail", document.document_no);
+  useEffect(() => {
+    if (stage !== "detail" || !activeDocument) {
+      return;
+    }
+
+    const hasPrintableLines = pendingPrintItems.some((item) => item.document_id === activeDocument.id);
+    if (!hasPrintableLines) {
+      setStage("list");
+      setOpeningDocument(null);
+      onViewChange?.("list", null);
+      onCloseDocument?.();
+    }
+  }, [activeDocument, onCloseDocument, onViewChange, pendingPrintItems, stage]);
+
+  function handleOpenPreview() {
+    if (activeLineItem) {
+      onSelectItem(activeLineItem);
+    }
+    onOpenLabelPreview();
+  }
+
+  async function openDocument(summary: (typeof receiptSummaries)[number]) {
+    const document = resolveLabelPrintDocument(summary, goodsReceipts);
+    setOpeningDocument(document);
+    setStage("detail");
+    onViewChange?.("detail", document.document_no);
+
+    try {
+      const loaded = await onOpenDocument(document);
+      if (!loaded) {
+        setStage("list");
+        setOpeningDocument(null);
+        onViewChange?.("list", null);
+        return;
+      }
+
+      const pendingLines = resolveLabelPrintLineItems(document.id, pendingPrintItems, goodsReceiptItems);
+      if (pendingLines[0]) {
+        onSelectItem(pendingLines[0]);
+      }
+    } catch {
+      setStage("list");
+      setOpeningDocument(null);
+      onViewChange?.("list", null);
     }
   }
 
   function backToList() {
     setStage("list");
+    setOpeningDocument(null);
     onViewChange?.("list", null);
+    onCloseDocument?.();
   }
 
   function exportList() {
     downloadCsv(
       "label-print-gr-list.csv",
-      ["GR No", "GR Date", "Supplier", "Items", "Total Qty"],
-      filteredReceipts.map((document) => [
-        document.document_no,
-        formatDate(document.posting_date),
-        document.supplier_name || document.supplier_code || "",
-        document.item_count,
-        formatQuantityWithUom(document.total_quantity, document.quantity_uom),
+      ["GR No", "GR Date", "Supplier", "Pending items", "Pending qty"],
+      filteredReceipts.map((summary) => [
+        summary.documentNo,
+        formatDate(summary.postingDate),
+        summary.supplierLabel,
+        summary.pendingItemCount,
+        summary.pendingQuantityDisplay,
       ]),
     );
   }
 
-  if (stage === "detail" && selectedGoodsReceipt) {
+  if (stage === "detail" && activeDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <Button
@@ -153,7 +212,7 @@ export function LabelPrintInboundView({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <AdminDataTable
             title="GR line items"
-            description={`Pending label print lines for ${selectedGoodsReceipt.document_no}.`}
+            description={`Pending label print lines for ${activeDocument.document_no}.`}
             className="min-h-[18rem]"
           >
             <Table>
@@ -171,7 +230,7 @@ export function LabelPrintInboundView({
                     <AdminTableBodyRow
                       key={item.id}
                       onClick={() => onSelectItem(item)}
-                      className={selectedGoodsReceiptItem?.id === item.id ? "bg-muted/40" : undefined}
+                      className={activeLineItem?.id === item.id ? "bg-muted/40" : undefined}
                     >
                       <AdminTableCell className={inboundCompactCellClass}>{item.line_no}</AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
@@ -194,21 +253,21 @@ export function LabelPrintInboundView({
           </AdminDataTable>
 
           <AdminPanel title="Print summary" description="Review the selected line and print labels.">
-            {selectedGoodsReceiptItem && printTarget && isPending ? (
+            {activeLineItem && activePrintTarget ? (
               <div className="space-y-4 p-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <p className="text-xs text-muted-foreground">GR no.</p>
-                    <p className="font-mono text-sm font-semibold">{printTarget.documentNo}</p>
+                    <p className="font-mono text-sm font-semibold">{activePrintTarget.documentNo}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Material</p>
-                    <p className="font-mono text-sm font-semibold">{printTarget.materialCode}</p>
-                    <p className="text-xs text-muted-foreground">{printTarget.materialName}</p>
+                    <p className="font-mono text-sm font-semibold">{activePrintTarget.materialCode}</p>
+                    <p className="text-xs text-muted-foreground">{activePrintTarget.materialName}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Open qty</p>
-                    <p className="text-sm font-medium">{formatItemQuantity(selectedGoodsReceiptItem)}</p>
+                    <p className="text-sm font-medium">{formatItemQuantity(activeLineItem)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Printed labels</p>
@@ -245,22 +304,22 @@ export function LabelPrintInboundView({
 
                 <div className="rounded-lg border border-border/60 bg-muted/20 p-4 text-sm">
                   <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Label preview</p>
-                  <p className="mt-2 font-mono font-semibold">{printTarget.materialCode}</p>
-                  <p className="text-muted-foreground">{printTarget.materialName}</p>
+                  <p className="mt-2 font-mono font-semibold">{activePrintTarget.materialCode}</p>
+                  <p className="text-muted-foreground">{activePrintTarget.materialName}</p>
                   <p className="mt-3 text-xs text-muted-foreground">GR / Qty</p>
                   <p className="font-medium">
-                    {printTarget.documentNo} · {formatQuantityWithUom(printTarget.quantity, printTarget.uom)}
+                    {activePrintTarget.documentNo} · {formatQuantityWithUom(activePrintTarget.quantity, activePrintTarget.uom)}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    UOM: {formatUomDisplay(selectedGoodsReceiptItem.uom)}
+                    UOM: {formatUomDisplay(activeLineItem.uom)}
                   </p>
                 </div>
 
                 <Button
                   type="button"
                   className="w-full"
-                  onClick={onOpenLabelPreview}
-                  disabled={working === "print-labels" || !canPrintLabels || !isPending}
+                  onClick={handleOpenPreview}
+                  disabled={working === "print-labels" || !canPrintLabels || !canPrintActiveLine}
                 >
                   {working === "print-labels" ? "Printing..." : printCopies > 1 ? `Print ${printCopies} labels` : "Print label"}
                 </Button>
@@ -281,7 +340,7 @@ export function LabelPrintInboundView({
           search={search}
           onSearchChange={setSearch}
           filteredCount={filteredReceipts.length}
-          totalCount={receiptsWithPending.length}
+          totalCount={receiptSummaries.length}
           placeholder="Search GR no., supplier, plant, or warehouse"
           onExport={exportList}
         />
@@ -291,8 +350,8 @@ export function LabelPrintInboundView({
               <AdminTableHeadCell>GR number</AdminTableHeadCell>
               <AdminTableHeadCell>GR date</AdminTableHeadCell>
               <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">Items</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">Total qty</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Pending items</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Pending qty</AdminTableHeadCell>
               <AdminTableHeadCell className="w-10">
                 <span className="sr-only">Open</span>
               </AdminTableHeadCell>
@@ -300,22 +359,20 @@ export function LabelPrintInboundView({
           </TableHeader>
           <TableBody>
             {filteredReceipts.length ? (
-              filteredReceipts.map((document) => (
-                <AdminTableBodyRow key={document.id} onClick={() => void openDocument(document)}>
+              filteredReceipts.map((summary) => (
+                <AdminTableBodyRow key={summary.documentId} onClick={() => void openDocument(summary)}>
                   <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-semibold")}>
-                    {document.document_no}
+                    {summary.documentNo}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "text-muted-foreground")}>
-                    {formatDate(document.posting_date)}
+                    {formatDate(summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    {document.supplier_name || document.supplier_code || "—"}
+                  <AdminTableCell className={inboundCompactCellClass}>{summary.supplierLabel}</AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-right tabular-nums")}>
+                    {summary.pendingItemCount}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "text-right tabular-nums")}>
-                    {document.item_count}
-                  </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass, "text-right tabular-nums")}>
-                    {formatQuantityWithUom(document.total_quantity, document.quantity_uom)}
+                    {summary.pendingQuantityDisplay}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-10 text-muted-foreground/50")}>
                     <ChevronRight className="ml-auto size-4" aria-hidden />
@@ -324,7 +381,7 @@ export function LabelPrintInboundView({
               ))
             ) : (
               <AdminTableEmptyRow colSpan={6}>
-                {receiptsWithPending.length ? "No matching goods receipts." : "No GRs are waiting for label print."}
+                {receiptSummaries.length ? "No matching goods receipts." : "No GRs are waiting for label print."}
               </AdminTableEmptyRow>
             )}
           </TableBody>
