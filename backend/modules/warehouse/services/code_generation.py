@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from modules.errors import NotFoundError
+from modules.platform.storage_location.model import StorageLocation
 from modules.warehouse.label_settings import get_warehouse_code_settings
 from modules.warehouse.model import InventoryQuant, Material, MaterialBatch, StorageUnit, WarehouseDocument, WarehouseLabel
 from modules.warehouse.schema import (
@@ -216,6 +217,28 @@ def _resolve_entity_code_value(
         bin_ = service._get_bin_by_code(bin_code)
         return f"BIN|{bin_.bin_code}"
 
+    if target_type == "STORAGE_LOCATION":
+        storage_location_code = payload.storage_location_code or payload.value
+        if storage_location_code is None:
+            raise ValueError("storage_location_code is required when target_type is STORAGE_LOCATION")
+        location = service._get_storage_location_by_code(storage_location_code)
+        return f"SLOC|{location.storage_location_code}"
+
+    if target_type == "STORAGE_TYPE":
+        storage_type_code = payload.storage_type_code or payload.value
+        if storage_type_code is None:
+            raise ValueError("storage_type_code is required when target_type is STORAGE_TYPE")
+        storage_type = service._get_storage_type_by_code(
+            storage_type_code,
+            storage_location_code=payload.storage_location_code,
+        )
+        location = service._db.scalar(
+            select(StorageLocation).where(StorageLocation.id == storage_type.storage_location_id)
+        )
+        if location is None:
+            raise ValueError("Storage location for storage type was not found.")
+        return f"STYPE|{location.storage_location_code}|{storage_type.storage_type_code}"
+
     if target_type == "MATERIAL":
         material_code = payload.material_code or payload.value
         if material_code is None:
@@ -309,6 +332,10 @@ def _parse_scan_value(scan_value: str) -> tuple[str | None, str | None]:
 
     if len(parts) >= 2 and head == "BIN":
         return "BIN", parts[1].upper()
+    if len(parts) >= 2 and head == "SLOC":
+        return "STORAGE_LOCATION", parts[1].upper()
+    if len(parts) >= 3 and head == "STYPE":
+        return "STORAGE_TYPE", f"{parts[1].upper()}|{parts[2].upper()}"
     if len(parts) >= 2 and head == "MAT":
         return "MATERIAL", parts[1].upper()
     if len(parts) >= 2 and head == "GR":
@@ -349,6 +376,44 @@ def _validate_generic_match(
         except NotFoundError:
             return False, None, "Bin not found."
         return True, MatchedEntityPublic(type="bin", id=str(bin_.id), code=bin_.bin_code, description=bin_.bin_name), "Bin validated."
+
+    if scan_type == "STORAGE_LOCATION":
+        try:
+            location = service._get_storage_location_by_code(scan_value)
+        except NotFoundError:
+            return False, None, "Storage location not found."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="storage_location",
+                id=str(location.id),
+                code=location.storage_location_code,
+                description=location.storage_location_name,
+            ),
+            "Storage location validated.",
+        )
+
+    if scan_type == "STORAGE_TYPE":
+        location_code, type_code = (
+            scan_value.split("|", 1) if "|" in scan_value else (None, scan_value)
+        )
+        try:
+            storage_type = service._get_storage_type_by_code(
+                type_code,
+                storage_location_code=location_code,
+            )
+        except NotFoundError:
+            return False, None, "Storage type not found."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="storage_type",
+                id=str(storage_type.id),
+                code=storage_type.storage_type_code,
+                description=storage_type.storage_type_name,
+            ),
+            "Storage type validated.",
+        )
 
     if scan_type == "SU":
         su = service._db.scalar(select(StorageUnit).where(StorageUnit.su_no == scan_value))

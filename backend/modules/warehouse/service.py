@@ -484,6 +484,39 @@ class WarehouseOpsService:
             raise NotFoundError("Bin", normalized_code)
         return bin_
 
+    def _get_storage_location_by_code(self, storage_location_code: str) -> StorageLocation:
+        normalized_code = normalize_code(storage_location_code)
+        location = self._db.scalar(
+            select(StorageLocation).where(StorageLocation.storage_location_code == normalized_code)
+        )
+        if location is None:
+            raise NotFoundError("StorageLocation", normalized_code)
+        return location
+
+    def _get_storage_type_by_code(
+        self,
+        storage_type_code: str,
+        *,
+        storage_location_code: str | None = None,
+    ) -> StorageType:
+        normalized_code = normalize_code(storage_type_code)
+        if storage_location_code:
+            location = self._get_storage_location_by_code(storage_location_code)
+            storage_type = self._db.scalar(
+                select(StorageType).where(
+                    StorageType.storage_location_id == location.id,
+                    StorageType.storage_type_code == normalized_code,
+                )
+            )
+            if storage_type is None:
+                raise NotFoundError("StorageType", f"{location.storage_location_code}/{normalized_code}")
+            return storage_type
+
+        storage_type = self._db.scalar(select(StorageType).where(StorageType.storage_type_code == normalized_code))
+        if storage_type is None:
+            raise NotFoundError("StorageType", normalized_code)
+        return storage_type
+
     def get_bin_lookup(self, bin_code: str) -> WarehouseBinLookupPublic:
         bin_ = self._get_bin_by_code(bin_code)
         context = self._get_bin_context(bin_.id)

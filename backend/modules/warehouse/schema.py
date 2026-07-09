@@ -615,6 +615,8 @@ class WarehouseCodeEntityRequest(BaseModel):
     target_type: str = Field(default="RAW", min_length=1, max_length=32)
     value: str | None = Field(default=None, max_length=1_024)
     bin_code: str | None = Field(default=None, max_length=64)
+    storage_location_code: str | None = Field(default=None, max_length=64)
+    storage_type_code: str | None = Field(default=None, max_length=64)
     material_code: str | None = Field(default=None, max_length=64)
     document_no: str | None = Field(default=None, max_length=64)
     label_no: str | None = Field(default=None, max_length=64)
@@ -634,6 +636,11 @@ class WarehouseCodeEntityRequest(BaseModel):
             "SERIAL": "SERIAL",
             "RAW": "RAW",
             "BIN": "BIN",
+            "STORAGE_LOCATION": "STORAGE_LOCATION",
+            "STORAGE_LOC": "STORAGE_LOCATION",
+            "SLOC": "STORAGE_LOCATION",
+            "STORAGE_TYPE": "STORAGE_TYPE",
+            "STYPE": "STORAGE_TYPE",
             "MATERIAL": "MATERIAL",
             "GOODS_RECEIPT": "GOODS_RECEIPT",
             "LABEL": "LABEL",
@@ -642,7 +649,16 @@ class WarehouseCodeEntityRequest(BaseModel):
         }
         return aliases.get(normalized, normalized)
 
-    @field_validator("bin_code", "material_code", "document_no", "label_no", "su_no", "batch_code")
+    @field_validator(
+        "bin_code",
+        "storage_location_code",
+        "storage_type_code",
+        "material_code",
+        "document_no",
+        "label_no",
+        "su_no",
+        "batch_code",
+    )
     @classmethod
     def normalize_optional_code_values(cls, value: str | None, info) -> str | None:
         if value is None:

@@ -36,10 +36,13 @@ import type {
   WarehouseFormState,
 } from "../types";
 import { MasterEntityToolbar } from "../components/master-entity-ui";
+import { MasterEntityQrAction } from "../components/master-entity-qr-action";
+import { MasterEntityQrDialog } from "../components/master-entity-qr-dialog";
 import {
   MasterSetupCreateDialog,
   type MasterCreateDialogKey,
 } from "../components/master-setup-create-dialog";
+import type { MasterEntityQrTarget } from "@/utils/master-entity-qr";
 
 type MasterEntityTab =
   | "plants"
@@ -175,6 +178,7 @@ export function MasterSetupSection({
   const [activeTab, setActiveTab] = useState<MasterEntityTab>("plants");
   const [search, setSearch] = useState("");
   const [createDialog, setCreateDialog] = useState<CreateDialogKey | null>(null);
+  const [qrTarget, setQrTarget] = useState<MasterEntityQrTarget | null>(null);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -277,6 +281,8 @@ export function MasterSetupSection({
 
   async function submitCreate(entity: CreateDialogKey) {
     let success = false;
+    let createdQrTarget: MasterEntityQrTarget | null = null;
+
     switch (entity) {
       case "plants":
         success = await onCreatePlant();
@@ -285,17 +291,40 @@ export function MasterSetupSection({
         success = await onCreateWarehouse();
         break;
       case "storage-locations":
+        createdQrTarget = {
+          targetType: "STORAGE_LOCATION",
+          code: storageLocationForm.storage_location_code.trim(),
+          title: storageLocationForm.storage_location_name.trim(),
+        };
         success = await onCreateStorageLocation();
         break;
-      case "storage-types":
+      case "storage-types": {
+        const location = storageLocationsById.get(storageTypeForm.storage_location_id);
+        createdQrTarget = {
+          targetType: "STORAGE_TYPE",
+          code: storageTypeForm.storage_type_code.trim(),
+          title: storageTypeForm.storage_type_name.trim(),
+          storageLocationCode: location?.storage_location_code,
+          subtitle: location?.storage_location_name,
+        };
         success = await onCreateStorageType();
         break;
+      }
       case "destination-bins":
+        createdQrTarget = {
+          targetType: "BIN",
+          code: binForm.bin_code.trim(),
+          title: binForm.bin_name.trim(),
+        };
         success = await onCreateBin();
         break;
     }
+
     if (success) {
       closeCreateDialog();
+      if (createdQrTarget?.code) {
+        setQrTarget(createdQrTarget);
+      }
     }
   }
 
@@ -543,6 +572,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-20 text-right">QR</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -560,11 +590,22 @@ export function MasterSetupSection({
                         <AdminTableCell className={compactCellClass}>
                           <AdminStatusBadge active={location.is_active} />
                         </AdminTableCell>
+                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                          <MasterEntityQrAction
+                            target={{
+                              targetType: "STORAGE_LOCATION",
+                              code: location.storage_location_code,
+                              title: location.storage_location_name,
+                              subtitle: warehouse?.warehouse_code,
+                            }}
+                            onOpen={setQrTarget}
+                          />
+                        </AdminTableCell>
                       </AdminTableBodyRow>
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     {sortedStorageLocations.length
                       ? "No storage locations match your search."
                       : "No storage locations created yet."}
@@ -595,6 +636,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-20 text-right">QR</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -615,11 +657,23 @@ export function MasterSetupSection({
                         <AdminTableCell className={compactCellClass}>
                           <AdminStatusBadge active={type.is_active} />
                         </AdminTableCell>
+                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                          <MasterEntityQrAction
+                            target={{
+                              targetType: "STORAGE_TYPE",
+                              code: type.storage_type_code,
+                              title: type.storage_type_name,
+                              storageLocationCode: location?.storage_location_code,
+                              subtitle: location?.storage_location_name,
+                            }}
+                            onOpen={setQrTarget}
+                          />
+                        </AdminTableCell>
                       </AdminTableBodyRow>
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     {sortedStorageTypes.length ? "No storage types match your search." : "No storage types created yet."}
                   </AdminTableEmptyRow>
                 )}
@@ -652,6 +706,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-20 text-right">QR</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -679,11 +734,22 @@ export function MasterSetupSection({
                         <AdminTableCell className={compactCellClass}>
                           <AdminStatusBadge active={bin.is_active} />
                         </AdminTableCell>
+                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                          <MasterEntityQrAction
+                            target={{
+                              targetType: "BIN",
+                              code: bin.bin_code,
+                              title: bin.bin_name,
+                              subtitle: storageType?.storage_type_code,
+                            }}
+                            onOpen={setQrTarget}
+                          />
+                        </AdminTableCell>
                       </AdminTableBodyRow>
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={7}>
+                  <AdminTableEmptyRow colSpan={8}>
                     {sortedBins.length ? "No destination bins match your search." : "No destination bins created yet."}
                   </AdminTableEmptyRow>
                 )}
@@ -734,6 +800,15 @@ export function MasterSetupSection({
         onCancel={(entity) => {
           clearCreateForm(entity);
           closeCreateDialog();
+        }}
+      />
+
+      <MasterEntityQrDialog
+        target={qrTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setQrTarget(null);
+          }
         }}
       />
     </>
