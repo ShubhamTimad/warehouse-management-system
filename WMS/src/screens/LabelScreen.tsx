@@ -10,7 +10,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import DashboardHeader from '../components/common/DashboardHeader';
 import DashboardCard from '../components/common/DashboardCard';
-import LabelIcon from '../assets/icons/pricetag-outline.svg';
+import PrintIcon from '../assets/icons/print-outline.svg';
+import ReprintIcon from '../assets/icons/reprint-outline.svg';
 import {Colors, Spacing} from '../constants';
 
 const LABEL_OPTIONS = [
@@ -18,15 +19,15 @@ const LABEL_OPTIONS = [
     id: 'print',
     title: 'Print',
     screen: 'Print',
-    icon: LabelIcon,
+    icon: PrintIcon,
     accentColor: '#1565C0',
   },
   {
     id: 'reprint',
     title: 'Reprint',
     screen: 'Reprint',
-    icon: LabelIcon,
-    accentColor: '#0288D1',
+    icon: ReprintIcon,
+    accentColor: '#7B1FA2',
   },
 ];
 
@@ -86,11 +87,12 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     backgroundColor: Colors.background,
-    marginTop: -8,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    marginTop: -8,
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: 24,
+    zIndex: 1,
   },
 
   heading: {

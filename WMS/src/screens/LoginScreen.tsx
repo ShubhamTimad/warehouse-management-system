@@ -115,7 +115,7 @@ export default function LoginScreen({navigation}: any) {
             />
 
             <Text style={styles.version}>
-              Version 1.0.0
+              Version 1.0.2
             </Text>
 
           </AppCard>
