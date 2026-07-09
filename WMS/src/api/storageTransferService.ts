@@ -4,7 +4,7 @@ import {ENDPOINTS} from './endpoints';
 class StorageLocationTransferService {
   async loadStock(binCode: string) {
     const response = await api.get(
-      ENDPOINTS.STORAGE_LOCATION_TRANSFER.LOAD_STOCK,
+      ENDPOINTS.STORAGE_LOCATION_TRANSFER.STOCK,
       {
         params: {
           bin_code: binCode,
@@ -35,6 +35,7 @@ class StorageLocationTransferService {
         documentId,
       ),
       {
+        item_ids: [],
         remarks:
           remarks ??
           'Storage Location Transfer completed via Mobile',
