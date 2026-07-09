@@ -1,30 +1,53 @@
 import React, {useState} from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
   StyleSheet,
+  Text,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableWithoutFeedback,
+  Keyboard,
   Alert,
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import AuthService from '../api/authService';
+
+import Screen from '../components/common/Screen';
+import AppCard from '../components/common/AppCard';
+import AppInput from '../components/common/AppInput';
+import PasswordInput from '../components/common/PasswordInput';
+import PrimaryButton from '../components/common/PrimaryButton';
+import LoadingOverlay from '../components/common/LoadingOverlay';
+
+import {
+  Colors,
+  Spacing,
+  Typography,
+} from '../constants';
 
 export default function LoginScreen({navigation}: any) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
+    if (!username.trim() || !password.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please enter username and password.',
+      );
+      return;
+    }
+
     try {
+      setLoading(true);
+
       const response = await AuthService.login({
         email: username,
-        password: password,
+        password,
       });
 
-      console.log('Login Response:', response);
-
-      // Store tokens
       await AsyncStorage.setItem(
         'access_token',
         response.access_token,
@@ -36,42 +59,70 @@ export default function LoginScreen({navigation}: any) {
       );
 
       navigation.replace('Dashboard');
-    } catch (error: any) {
-      console.log('Login Error:', error);
-
+    } catch (error) {
       Alert.alert(
         'Login Failed',
         'Invalid username or password.',
       );
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>WMS</Text>
-
-      <TextInput
-        placeholder="Username"
-        style={styles.input}
-        value={username}
-        onChangeText={setUsername}
-        autoCapitalize="none"
+    <Screen>
+      <LoadingOverlay
+        visible={loading}
+        message="Signing In..."
       />
 
-      <TextInput
-        placeholder="Password"
-        secureTextEntry
-        style={styles.input}
-        value={password}
-        onChangeText={setPassword}
-      />
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <KeyboardAvoidingView
+          style={styles.container}
+          behavior={
+            Platform.OS === 'ios'
+              ? 'padding'
+              : undefined
+          }>
 
-      <TouchableOpacity
-        style={styles.button}
-        onPress={handleLogin}>
-        <Text style={styles.buttonText}>LOGIN</Text>
-      </TouchableOpacity>
-    </View>
+          <AppCard style={styles.card}>
+
+            <Text style={styles.logo}>
+              WMS
+            </Text>
+
+            <AppInput
+              label="Username"
+              placeholder="Enter username"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <PasswordInput
+              label="Password"
+              placeholder="Enter password"
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={handleLogin}
+            />
+
+            <PrimaryButton
+              title="LOGIN"
+              onPress={handleLogin}
+              loading={loading}
+            />
+
+            <Text style={styles.version}>
+              Version 1.0.2
+            </Text>
+
+          </AppCard>
+
+        </KeyboardAvoidingView>
+      </TouchableWithoutFeedback>
+    </Screen>
   );
 }
 
@@ -79,33 +130,38 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
-    padding: 20,
-    backgroundColor: '#fff',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 40,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    marginBottom: 15,
-    paddingHorizontal: 12,
-    height: 50,
-  },
-  button: {
-    backgroundColor: '#1976D2',
-    height: 50,
-    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
+    paddingHorizontal: Spacing.screenPadding,
+    backgroundColor: Colors.background,
   },
-  buttonText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
+
+  card: {
+    width: '92%',
+    maxWidth: 420,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+  },
+
+  logo: {
+    textAlign: 'center',
+    fontSize: 42,
+    fontWeight: '800',
+    color: Colors.primary,
+    letterSpacing: 4,
+    marginBottom: 10,
+  },
+
+  appName: {
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    marginBottom: 32,
+    ...Typography.body,
+  },
+
+  version: {
+    textAlign: 'center',
+    marginTop: 24,
+    color: Colors.textSecondary,
+    ...Typography.caption,
   },
 });

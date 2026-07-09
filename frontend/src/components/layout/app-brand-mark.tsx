@@ -1,5 +1,7 @@
 import { cn } from "@/lib/utils";
 
+const TIMAD_LOGO_SRC = "/timad-logo.png";
+
 type AppBrandMarkProps = {
   className?: string;
   collapsed?: boolean;
@@ -8,44 +10,51 @@ type AppBrandMarkProps = {
   onDark?: boolean;
 };
 
-const markSizes = {
-  sm: "size-8 text-[10px]",
-  md: "size-9 text-[11px]",
-  lg: "size-11 text-xs",
+const logoHeights = {
+  sm: "h-8",
+  md: "h-10",
+  lg: "h-12",
 } as const;
 
 export function AppBrandMark({
   className,
   collapsed = false,
-  showSubtitle = true,
+  showSubtitle = false,
   size = "md",
   onDark = false,
 }: AppBrandMarkProps) {
-  const mark = (
-    <div
+  const logo = (
+    <img
+      src={TIMAD_LOGO_SRC}
+      alt="TIMAD — Lets Make IT Simple"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg bg-primary font-extrabold tracking-widest text-primary-foreground shadow-sm",
-        markSizes[size],
+        "w-auto max-w-full object-contain object-left",
+        logoHeights[size],
+        collapsed && "max-w-9",
       )}
-    >
-      WM
-    </div>
+    />
+  );
+
+  const logoFrame = onDark ? (
+    <div className="inline-flex shrink-0 items-center rounded-lg bg-white px-2.5 py-1.5 shadow-sm">{logo}</div>
+  ) : (
+    logo
   );
 
   if (collapsed) {
-    return <div className={className}>{mark}</div>;
+    return <div className={className}>{logoFrame}</div>;
   }
 
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      {mark}
+      {logoFrame}
       {showSubtitle ? (
         <div className="min-w-0 leading-tight">
           <p className={cn("truncate text-sm font-semibold", onDark ? "text-white" : "text-foreground")}>
-            WMSD
+            Warehouse Management
           </p>
           <p className={cn("truncate text-xs", onDark ? "text-white/65" : "text-muted-foreground")}>
-            Warehouse Management
+            Enterprise workspace
           </p>
         </div>
       ) : null}

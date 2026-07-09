@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   View,
   Text,
@@ -9,24 +9,46 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 
 import PutawayService from '../api/putawayService';
+import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {getPutawayRemainingQuantity} from '../utils/putaway-shared';
+
+type ScannerTarget = 'material' | 'bin' | null;
 
 export default function PutawayDetailScreen({
   route,
   navigation,
 }: any) {
-  const {item} = route.params;
+  const initialItem = route.params.item;
+  const [task, setTask] = useState(initialItem);
 
-  const plannedQty = Number(item.planned_qty);
-  const confirmedQty = Number(item.confirmed_qty);
+  const plannedQty = Number(task.planned_qty);
+  const confirmedQty = Number(task.confirmed_qty);
 
   const remainingQty = useMemo(() => {
-    return plannedQty - confirmedQty;
-  }, [plannedQty, confirmedQty]);
+    return getPutawayRemainingQuantity(task);
+  }, [task]);
 
-  const [confirmQty, setConfirmQty] = useState(
-    remainingQty.toString(),
+  const [confirmQty, setConfirmQty] = useState(() =>
+    String(getPutawayRemainingQuantity(initialItem)),
+  );
+
+  const refreshTask = useCallback(async () => {
+    try {
+      const latestTask = await PutawayService.getTask(initialItem.id);
+      setTask(latestTask);
+      setConfirmQty(String(getPutawayRemainingQuantity(latestTask)));
+    } catch (error) {
+      console.log('Putaway task refresh error:', error);
+    }
+  }, [initialItem.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshTask();
+    }, [refreshTask]),
   );
 
   const [materialQR, setMaterialQR] = useState('');
@@ -41,7 +63,9 @@ export default function PutawayDetailScreen({
   const [destinationBinId, setDestinationBinId] =
     useState('');
 
-  // Separate loading states
+  const [scannerTarget, setScannerTarget] =
+    useState<ScannerTarget>(null);
+
   const [materialLoading, setMaterialLoading] =
     useState(false);
 
@@ -51,8 +75,10 @@ export default function PutawayDetailScreen({
   const [confirmLoading, setConfirmLoading] =
     useState(false);
 
-  const handleMaterialScan = async () => {
-    if (!materialQR.trim()) {
+  const handleMaterialScan = async (scanValue?: string) => {
+    const value = (scanValue ?? materialQR).trim();
+
+    if (!value) {
       Alert.alert(
         'Validation',
         'Please scan Material QR',
@@ -62,14 +88,13 @@ export default function PutawayDetailScreen({
 
     try {
       setMaterialLoading(true);
+      setMaterialQR(value);
 
       const response =
-        await PutawayService.scan(item.id, {
+        await PutawayService.scan(task.id, {
           scan_type: 'MATERIAL_QR',
-          scan_value: materialQR,
+          scan_value: value,
         });
-
-      console.log('Material Response:', response);
 
       if (response.valid) {
         setMaterialScanned(true);
@@ -105,8 +130,10 @@ export default function PutawayDetailScreen({
     }
   };
 
-  const handleBinScan = async () => {
-    if (!binCode.trim()) {
+  const handleBinScan = async (scanValue?: string) => {
+    const value = (scanValue ?? binCode).trim();
+
+    if (!value) {
       Alert.alert(
         'Validation',
         'Please scan Destination Bin',
@@ -116,14 +143,13 @@ export default function PutawayDetailScreen({
 
     try {
       setBinLoading(true);
+      setBinCode(value);
 
       const response =
-        await PutawayService.scan(item.id, {
+        await PutawayService.scan(task.id, {
           scan_type: 'BIN',
-          scan_value: binCode,
+          scan_value: value,
         });
-
-      console.log('Bin Response:', response);
 
       if (response.valid) {
         setBinScanned(true);
@@ -160,11 +186,11 @@ export default function PutawayDetailScreen({
 
       const errorMessage = Array.isArray(detail)
         ? detail
-            .map((item: any) =>
-              typeof item === 'string'
-                ? item
-                : item.msg ||
-                  JSON.stringify(item),
+            .map((detailItem: any) =>
+              typeof detailItem === 'string'
+                ? detailItem
+                : detailItem.msg ||
+                  JSON.stringify(detailItem),
             )
             .join('\n')
         : detail || 'Bin validation failed';
@@ -175,6 +201,20 @@ export default function PutawayDetailScreen({
       );
     } finally {
       setBinLoading(false);
+    }
+  };
+
+  const handleScannerResult = (value: string) => {
+    const target = scannerTarget;
+    setScannerTarget(null);
+
+    if (target === 'material') {
+      handleMaterialScan(value);
+      return;
+    }
+
+    if (target === 'bin') {
+      handleBinScan(value);
     }
   };
 
@@ -207,11 +247,11 @@ export default function PutawayDetailScreen({
       setConfirmLoading(true);
 
       const response =
-        await PutawayService.confirm(item.id, {
+        await PutawayService.confirm(task.id, {
           destination_bin_id:
             destinationBinId,
           storage_unit_id:
-            item.storage_unit_id,
+            task.storage_unit_id ?? null,
           confirmed_qty:
             Number(confirmQty),
         });
@@ -246,209 +286,237 @@ export default function PutawayDetailScreen({
 
       const errorMessage = Array.isArray(detail)
         ? detail
-            .map((item: any) =>
-              typeof item === 'string'
-                ? item
-                : item.msg ||
-                  JSON.stringify(item),
+            .map((detailItem: any) =>
+              typeof detailItem === 'string'
+                ? detailItem
+                : detailItem.msg ||
+                  JSON.stringify(detailItem),
             )
             .join('\n')
         : detail || 'Confirmation failed';
 
+      const stockHint =
+        typeof errorMessage === 'string' &&
+        errorMessage.includes('enough available quantity')
+          ? '\n\nTry a smaller confirm quantity or complete putaway in multiple batches.'
+          : '';
+
       Alert.alert(
         'Error',
-        errorMessage,
+        `${errorMessage}${stockHint}`,
       );
     } finally {
       setConfirmLoading(false);
     }
   };
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}>
-      <Text style={styles.header}>Putaway Detail</Text>
 
-      <View style={styles.card}>
-        <Text style={styles.label}>Document No</Text>
-        <Text style={styles.value}>{item.document_no}</Text>
+  return (
+    <>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}>
+        <Text style={styles.header}>Putaway Detail</Text>
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Document No</Text>
+        <Text style={styles.value}>{task.document_no}</Text>
 
         <Text style={styles.label}>Task No</Text>
-        <Text style={styles.value}>{item.task_no}</Text>
+        <Text style={styles.value}>{task.task_no}</Text>
 
         <Text style={styles.label}>Material</Text>
         <Text style={styles.value}>
-          {item.material_code}
+          {task.material_code}
         </Text>
 
         <Text style={styles.label}>
           Material Description
         </Text>
         <Text style={styles.value}>
-          {item.material_name}
+          {task.material_name}
         </Text>
 
         <Text style={styles.label}>
           Storage Unit
         </Text>
         <Text style={styles.value}>
-          {item.su_no}
+          {task.su_no}
         </Text>
 
-        <View style={styles.divider} />
+          <View style={styles.divider} />
 
-        <View style={styles.qtyRow}>
-          <Text style={styles.qtyLabel}>
-            Planned Qty
+          <View style={styles.qtyRow}>
+            <Text style={styles.qtyLabel}>
+              Planned Qty
+            </Text>
+
+            <Text style={styles.qtyValue}>
+              {plannedQty} {task.uom}
+            </Text>
+          </View>
+
+          <View style={styles.qtyRow}>
+            <Text style={styles.qtyLabel}>
+              Confirmed Qty
+            </Text>
+
+            <Text style={styles.qtyValue}>
+              {confirmedQty} {task.uom}
+            </Text>
+          </View>
+
+          <View style={styles.qtyRow}>
+            <Text style={styles.qtyLabel}>
+              Remaining Qty
+            </Text>
+
+            <Text style={styles.remaining}>
+              {remainingQty} {task.uom}
+            </Text>
+          </View>
+
+          <Text style={styles.label}>
+            Confirm Quantity
           </Text>
 
-          <Text style={styles.qtyValue}>
-            {plannedQty} {item.uom}
-          </Text>
-        </View>
-
-        <View style={styles.qtyRow}>
-          <Text style={styles.qtyLabel}>
-            Confirmed Qty
-          </Text>
-
-          <Text style={styles.qtyValue}>
-            {confirmedQty} {item.uom}
-          </Text>
-        </View>
-
-        <View style={styles.qtyRow}>
-          <Text style={styles.qtyLabel}>
-            Remaining Qty
+          <TextInput
+            style={styles.input}
+            keyboardType="numeric"
+            value={confirmQty}
+            onChangeText={setConfirmQty}
+          />
+          <Text style={styles.helperText}>
+            Remaining for this task: {remainingQty} {task.uom}
           </Text>
 
-          <Text style={styles.remaining}>
-            {remainingQty} {item.uom}
+          <View style={styles.divider} />
+
+          <Text style={styles.scanTitle}>
+            Material QR Scan
           </Text>
-        </View>
 
-        <Text style={styles.label}>
-          Confirm Quantity
-        </Text>
+          <View style={styles.scannedValueBox}>
+            <Text style={styles.scannedValueLabel}>
+              Scanned Value
+            </Text>
+            <Text style={styles.scannedValue}>
+              {materialQR || 'Not scanned yet'}
+            </Text>
+          </View>
 
-        <TextInput
-          style={styles.input}
-          keyboardType="numeric"
-          value={confirmQty}
-          onChangeText={setConfirmQty}
-        />
+          <TouchableOpacity
+            style={[
+              styles.scanButton,
+              (materialLoading ||
+                materialScanned) &&
+                styles.disabledScanButton,
+            ]}
+            disabled={
+              materialLoading ||
+              materialScanned
+            }
+            onPress={() => setScannerTarget('material')}>
+            {materialLoading ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.scanButtonText}>
+                {materialScanned
+                  ? 'Material Validated'
+                  : 'Scan Material QR'}
+              </Text>
+            )}
+          </TouchableOpacity>
 
-        <View style={styles.divider} />
-
-        <Text style={styles.scanTitle}>
-          Material QR Scan
-        </Text>
-
-        <TextInput
-          style={styles.input}
-          value={materialQR}
-          editable={!materialScanned}
-          placeholder="Scan Material QR"
-          onChangeText={setMaterialQR}
-          onSubmitEditing={handleMaterialScan}
-        />
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={
-            materialLoading ||
-            materialScanned
-          }
-          onPress={handleMaterialScan}>
-          {materialLoading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.scanButtonText}>
-              {materialScanned
-                ? ' Material Validated'
-                : 'Validate Material'}
+          {materialScanned && (
+            <Text style={styles.success}>
+              Material QR Validated
             </Text>
           )}
-        </TouchableOpacity>
 
-        {materialScanned && (
-          <Text style={styles.success}>
-             Material QR Validated
+          <View style={styles.divider} />
+
+          <Text style={styles.scanTitle}>
+            Destination Bin
           </Text>
-        )}
 
-        <View style={styles.divider} />
+          <View style={styles.scannedValueBox}>
+            <Text style={styles.scannedValueLabel}>
+              Scanned Value
+            </Text>
+            <Text style={styles.scannedValue}>
+              {binCode || 'Not scanned yet'}
+            </Text>
+          </View>
 
-        <Text style={styles.scanTitle}>
-          Destination Bin
-        </Text>
+          <TouchableOpacity
+            style={[
+              styles.scanButton,
+              (binLoading || binScanned) &&
+                styles.disabledScanButton,
+            ]}
+            disabled={binLoading || binScanned}
+            onPress={() => setScannerTarget('bin')}>
+            {binLoading ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.scanButtonText}>
+                {binScanned
+                  ? 'Bin Validated'
+                  : 'Scan Destination Bin'}
+              </Text>
+            )}
+          </TouchableOpacity>
 
-        <TextInput
-          style={styles.input}
-          value={binCode}
-          editable={!binScanned}
-          placeholder="Scan Destination Bin"
-          onChangeText={setBinCode}
-          onSubmitEditing={handleBinScan}
-        />
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={
-            binLoading ||
-            binScanned
-          }
-          onPress={handleBinScan}>
-          {binLoading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.scanButtonText}>
-              {binScanned
-                ? ' Bin Validated'
-                : 'Validate Bin'}
+          {binScanned && (
+            <Text style={styles.success}>
+              Destination Bin Validated
             </Text>
           )}
-        </TouchableOpacity>
 
-        {binScanned && (
-          <Text style={styles.success}>
-             Destination Bin Validated
-          </Text>
-        )}
+          <View style={styles.divider} />
 
-        <View style={styles.divider} />
-
-        <TouchableOpacity
-          style={[
-            styles.confirmButton,
-            (!materialScanned ||
+          <TouchableOpacity
+            style={[
+              styles.confirmButton,
+              (!materialScanned ||
+                !binScanned ||
+                confirmLoading) &&
+                styles.disabledButton,
+            ]}
+            disabled={
+              !materialScanned ||
               !binScanned ||
-              confirmLoading) &&
-              styles.disabledButton,
-          ]}
-          disabled={
-            !materialScanned ||
-            !binScanned ||
-            confirmLoading
-          }
-          onPress={handleConfirm}>
-          {confirmLoading ? (
-            <ActivityIndicator
-              color="#FFF"
-            />
-          ) : (
-            <Text
-              style={
-                styles.confirmButtonText
-              }>
-              CONFIRM PUTAWAY
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
-  );
+              confirmLoading
+            }
+            onPress={handleConfirm}>
+            {confirmLoading ? (
+              <ActivityIndicator
+                color="#FFF"
+              />
+            ) : (
+              <Text
+                style={
+                  styles.confirmButtonText
+                }>
+                CONFIRM PUTAWAY
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
 
+      <BarcodeScannerModal
+        visible={scannerTarget !== null}
+        title={
+          scannerTarget === 'material'
+            ? 'Scan Material QR'
+            : 'Scan Destination Bin'
+        }
+        onClose={() => setScannerTarget(null)}
+        onScan={handleScannerResult}
+      />
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -537,8 +605,35 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
+  helperText: {
+    marginTop: 6,
+    fontSize: 12,
+    color: '#777',
+  },
+
+  scannedValueBox: {
+    borderWidth: 1,
+    borderColor: '#D0D0D0',
+    borderRadius: 8,
+    backgroundColor: '#FAFAFA',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+
+  scannedValueLabel: {
+    fontSize: 12,
+    color: '#777',
+    marginBottom: 4,
+  },
+
+  scannedValue: {
+    fontSize: 15,
+    color: '#222',
+    fontWeight: '600',
+  },
+
   scanButton: {
-    marginTop: 10,
     backgroundColor: '#1976D2',
     borderRadius: 8,
     alignItems: 'center',

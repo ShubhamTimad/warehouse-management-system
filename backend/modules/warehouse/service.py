@@ -484,6 +484,39 @@ class WarehouseOpsService:
             raise NotFoundError("Bin", normalized_code)
         return bin_
 
+    def _get_storage_location_by_code(self, storage_location_code: str) -> StorageLocation:
+        normalized_code = normalize_code(storage_location_code)
+        location = self._db.scalar(
+            select(StorageLocation).where(StorageLocation.storage_location_code == normalized_code)
+        )
+        if location is None:
+            raise NotFoundError("StorageLocation", normalized_code)
+        return location
+
+    def _get_storage_type_by_code(
+        self,
+        storage_type_code: str,
+        *,
+        storage_location_code: str | None = None,
+    ) -> StorageType:
+        normalized_code = normalize_code(storage_type_code)
+        if storage_location_code:
+            location = self._get_storage_location_by_code(storage_location_code)
+            storage_type = self._db.scalar(
+                select(StorageType).where(
+                    StorageType.storage_location_id == location.id,
+                    StorageType.storage_type_code == normalized_code,
+                )
+            )
+            if storage_type is None:
+                raise NotFoundError("StorageType", f"{location.storage_location_code}/{normalized_code}")
+            return storage_type
+
+        storage_type = self._db.scalar(select(StorageType).where(StorageType.storage_type_code == normalized_code))
+        if storage_type is None:
+            raise NotFoundError("StorageType", normalized_code)
+        return storage_type
+
     def get_bin_lookup(self, bin_code: str) -> WarehouseBinLookupPublic:
         bin_ = self._get_bin_by_code(bin_code)
         context = self._get_bin_context(bin_.id)
@@ -1080,7 +1113,11 @@ class WarehouseOpsService:
             label_technology=payload.get("label_technology"),
             print_format=payload.get("print_format"),
             barcode_value=payload.get("barcode_value"),
-            qrcode_value=payload.get("qr_value"),
+            qrcode_value=(
+                label.material.material_code.strip().upper()
+                if label.material is not None
+                else payload.get("qr_value")
+            ),
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
             status=label.status,
@@ -2305,6 +2342,7 @@ class WarehouseOpsService:
         material_id: uuid.UUID,
         batch_id: uuid.UUID | None,
         storage_unit_id: uuid.UUID | None,
+        required_qty: Decimal | None = None,
     ) -> InventoryQuant | None:
         stmt = select(InventoryQuant).where(InventoryQuant.material_id == material_id)
         if batch_id is None:
@@ -2317,8 +2355,19 @@ class WarehouseOpsService:
             stmt = stmt.where(InventoryQuant.bin_id == task.from_bin_id)
         elif task.warehouse_id is not None:
             stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
-        stmt = stmt.order_by(InventoryQuant.updated_at.desc())
-        return self._db.scalar(stmt)
+
+        if required_qty is not None:
+            sufficient_quant = self._db.scalar(
+                stmt.where(InventoryQuant.available_qty >= required_qty).order_by(
+                    InventoryQuant.updated_at.desc()
+                )
+            )
+            if sufficient_quant is not None:
+                return sufficient_quant
+
+        return self._db.scalar(
+            stmt.order_by(InventoryQuant.available_qty.desc(), InventoryQuant.updated_at.desc())
+        )
 
     def _get_or_create_quant(
         self,

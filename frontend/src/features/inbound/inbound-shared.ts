@@ -8,6 +8,10 @@ import type {
 import type { LabelPrintTarget } from "@/pages/workspace/workspace-types";
 import { formatDate, formatQuantityWithUom, parseQuantityValue } from "@/pages/workspace/workspace-shared";
 
+export function buildMaterialLabelQrPayload(materialCode: string): string {
+  return materialCode.trim().toUpperCase();
+}
+
 function formatLabelTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -46,14 +50,7 @@ export function buildLabelPrintTarget(
     grDate: formatDate(document?.document_date ?? document?.posting_date ?? null),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload: [
-      documentNo,
-      item.material_code,
-      quantity,
-      item.uom,
-      item.batch_code ?? "",
-      item.su_no ?? "",
-    ].join("|"),
+    qrPayload: buildMaterialLabelQrPayload(item.material_code),
   };
 }
 
@@ -83,16 +80,7 @@ export function buildLabelPrintTargetFromLabel(
     grDate: formatDate(document?.document_date ?? document?.posting_date ?? null),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload:
-      label.qrcode_value
-      ?? [
-        documentNo,
-        label.material_code,
-        quantity,
-        label.uom,
-        label.batch_code ?? "",
-        label.su_no ?? "",
-      ].join("|"),
+    qrPayload: buildMaterialLabelQrPayload(label.material_code),
   };
 }
 

@@ -1,75 +1,108 @@
 import React, {useLayoutEffect} from 'react';
 import {
-  Text,
-  TouchableOpacity,
+  View,
+  FlatList,
   StyleSheet,
-  ScrollView,
+  Text,
+  StatusBar,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
-const modules = [
-  {name: 'Print'},
-  {name: 'Reprint'},
-  {name: 'Putaway'},
-  {name: 'Issue Reservation'},
-  {name: 'Bin Transfer'},
-  {name: 'Storage Transfer'},
-  {name: 'Empty Bin'},
-  {name: 'Physical Inventory'},
-];
+import DashboardCard from '../components/common/DashboardCard';
+import DashboardHeader from '../components/common/DashboardHeader';
+import {DASHBOARD_MODULES, Colors, Spacing} from '../constants';
 
 export default function DashboardScreen({navigation}: any) {
+  const username = 'Admin';
+
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: 'WMS Dashboard',
-      headerRight: () => (
-        <TouchableOpacity
-          onPress={() => navigation.replace('Login')}
-          style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
-      ),
+      headerShown: false,
     });
   }, [navigation]);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      {modules.map(item => (
-        <TouchableOpacity
-          key={item.name}
-          style={styles.card}
-          onPress={() => navigation.navigate(item.name)}>
-          <Text style={styles.cardText}>{item.name}</Text>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.primaryDark} />
+
+      <View style={styles.container}>
+        <DashboardHeader
+          username={username}
+          onLogout={() => navigation.replace('Login')}
+        />
+
+        <View style={styles.content}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Warehouse Modules</Text>
+            <Text style={styles.sectionSubtitle}>
+              Select a process to continue
+            </Text>
+          </View>
+
+          <FlatList
+            data={DASHBOARD_MODULES}
+            keyExtractor={item => item.id}
+            numColumns={2}
+            columnWrapperStyle={styles.row}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContent}
+            renderItem={({item}) => (
+              <DashboardCard
+                title={item.title}
+                icon={item.icon}
+                accentColor={item.accentColor}
+                onPress={() => navigation.navigate(item.screen)}
+              />
+            )}
+          />
+        </View>
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.primaryDark,
+  },
+
   container: {
-    padding: 20,
-    flexGrow: 1,
-    backgroundColor: '#F5F5F5',
+    flex: 1,
+    backgroundColor: Colors.primaryDark,
   },
-  card: {
-    backgroundColor: '#1976D2',
-    padding: 18,
-    borderRadius: 10,
-    marginBottom: 12,
-    elevation: 3,
+
+  content: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -8,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 24,
   },
-  cardText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
+
+  sectionHeader: {
+    marginBottom: 20,
   },
-  logoutButton: {
-    marginRight: 10,
+
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: Colors.text,
   },
-  logoutText: {
-    color: '#D32F2F',
-    fontWeight: 'bold',
-    fontSize: 16,
+
+  sectionSubtitle: {
+    marginTop: 4,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+
+  row: {
+    justifyContent: 'space-between',
+  },
+
+  listContent: {
+    paddingBottom: 24,
   },
 });

@@ -11,6 +11,8 @@ import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permis
 import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
 import { AdminPortalPage } from "@/pages/admin-portal";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import { LabelQrPreview } from "@/components/labels/label-qr-preview";
+import { buildMaterialLabelQrPayload } from "@/features/inbound/inbound-shared";
 import {
   WarehouseOrderSection,
   createEmptyWarehouseOrderForm,
@@ -142,11 +144,18 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-settings",
 ] as const;
 
+const HIDDEN_WEB_UI_WORKSPACE_PAGES: WorkspacePageKey[] = [
+  "plant-transfer",
+  "physical-documents",
+  "physical-counts",
+];
+
 const HIDDEN_ROUTABLE_WORKSPACE_PAGES: WorkspacePageKey[] = [
   "issue-documents",
   "issue-execution",
   "return-order",
   "return-reservation",
+  ...HIDDEN_WEB_UI_WORKSPACE_PAGES,
 ];
 
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
@@ -334,12 +343,12 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "warehouse-orders": {
     groupKey: "orders",
-    title: "Warehouse Orders",
+    title: "Material Orders",
     description: "Create orders, issue stock, and process returns from the order master.",
   },
   "warehouse-reservations": {
     groupKey: "reservations",
-    title: "Warehouse Reservations",
+    title: "Material Reservations",
     description: "Create reservations, issue stock, and process returns from the reservation master.",
   },
   "issue-documents": {
@@ -480,73 +489,6 @@ function formatTime(value: string | null): string {
 function readMetaText(meta: Record<string, unknown> | null | undefined, key: string): string | null {
   const value = meta?.[key];
   return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function buildLabelQrMatrix(value: string, size = 25): boolean[][] {
-  const matrix = Array.from({ length: size }, () => Array.from({ length: size }, () => false));
-
-  const placeFinder = (top: number, left: number) => {
-    for (let row = 0; row < 7; row += 1) {
-      for (let col = 0; col < 7; col += 1) {
-        const border = row === 0 || row === 6 || col === 0 || col === 6;
-        const center = row >= 2 && row <= 4 && col >= 2 && col <= 4;
-        matrix[top + row][left + col] = border || center;
-      }
-    }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
-
-  let hash = 2166136261;
-  for (const character of value) {
-    hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      const inFinderZone =
-        (row < 8 && col < 8) ||
-        (row < 8 && col >= size - 8) ||
-        (row >= size - 8 && col < 8);
-      if (inFinderZone) {
-        continue;
-      }
-
-      const bit =
-        (((hash >>> ((row + col) % 24)) & 1) ^
-          ((row * 13 + col * 7 + value.length) % 2) ^
-          ((row * col) % 3 === 0 ? 1 : 0)) === 1;
-      matrix[row][col] = bit;
-    }
-  }
-
-  return matrix;
-}
-
-function LabelQrPreview({ value }: { value: string }) {
-  const matrix = buildLabelQrMatrix(value);
-  return (
-    <svg viewBox={`0 0 ${matrix.length} ${matrix.length}`} role="img" aria-label="Label QR preview">
-      <rect width={matrix.length} height={matrix.length} fill="#ffffff" />
-      {matrix.flatMap((row, rowIndex) =>
-        row.map((cell, columnIndex) =>
-          cell ? (
-            <rect
-              key={`${rowIndex}-${columnIndex}`}
-              x={columnIndex}
-              y={rowIndex}
-              width={1}
-              height={1}
-              fill="#101018"
-            />
-          ) : null,
-        ),
-      )}
-    </svg>
-  );
 }
 
 function parseQuantityValue(value: string | null | undefined): number {
@@ -1518,7 +1460,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       { label: "GR items pending print", value: pendingPrintItems.length },
       { label: "PutAway tasks", value: putawayTasks.length },
       { label: "Issue execution tasks", value: issueExecutionTasks.length },
-      { label: "PI documents", value: physicalDocs.length },
       ...(canViewInventory
         ? [
             { label: "Empty bins available", value: emptyBins.length },
@@ -1532,7 +1473,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       issueExecutionTasks.length,
       occupiedBinCount,
       pendingPrintItems.length,
-      physicalDocs.length,
       putawayTasks.length,
     ],
   );
@@ -4889,14 +4829,7 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedGoodsReceiptItem.material_code,
-          quantity,
-          selectedGoodsReceiptItem.uom,
-          selectedGoodsReceiptItem.batch_code ?? "",
-          selectedGoodsReceiptItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedGoodsReceiptItem.material_code),
       };
     }
 
@@ -4927,14 +4860,7 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedPrintItem.material_code,
-          quantity,
-          selectedPrintItem.uom,
-          selectedPrintItem.batch_code ?? "",
-          selectedPrintItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedPrintItem.material_code),
       };
     }
 
@@ -5031,7 +4957,6 @@ function CameraQrModal({
         label: "Transfer Operations",
         hint: "Internal warehouse movements",
         visible: canViewTasks,
-        badge: plantTransfers.length,
         items: [
           {
             key: "bin-transfer",
@@ -5041,20 +4966,19 @@ function CameraQrModal({
             visible: canViewTasks,
           },
           {
-            key: "plant-transfer",
-            label: "Plant-to-Plant Transfer",
-            hint: "Cross-plant transfer",
-            pageKey: "plant-transfer",
-            visible: canViewTasks,
-            badge: plantTransfers.length,
-          },
-          {
             key: "storage-location-transfer",
             label: "Storage Location Transfer",
             hint: "Planned in backend",
             pageKey: "storage-location-transfer",
             visible: canViewTasks,
             badge: "Planned",
+          },
+          {
+            key: "plant-transfer",
+            label: "Plant-to-Plant Transfer",
+            hint: "Cross-plant transfer",
+            pageKey: "plant-transfer",
+            visible: false,
           },
         ],
       },
@@ -5067,7 +4991,7 @@ function CameraQrModal({
         items: [
           {
             key: "warehouse-orders",
-            label: "Warehouse Orders",
+            label: "Material Orders",
             hint: canConfirmTasks ? "Create and review orders" : "View warehouse orders",
             pageKey: "warehouse-orders",
             visible: false,
@@ -5101,7 +5025,7 @@ function CameraQrModal({
         items: [
           {
             key: "warehouse-orders",
-            label: "Warehouse Orders",
+            label: "Material Orders",
             hint: canConfirmTasks ? "Create orders and issue stock" : "View warehouse orders",
             pageKey: "warehouse-orders",
             visible: canViewTasks,
@@ -5109,7 +5033,7 @@ function CameraQrModal({
           },
           {
             key: "warehouse-reservations",
-            label: "Warehouse Reservations",
+            label: "Material Reservations",
             hint: canConfirmTasks ? "Create reservations and issue stock" : "View warehouse reservations",
             pageKey: "warehouse-reservations",
             visible: canViewTasks,
@@ -5216,16 +5140,14 @@ function CameraQrModal({
         key: "physical",
         label: "Inventory Count",
         hint: "Count and verify stock differences",
-        visible: canViewPhysical,
-        badge: physicalDocs.length,
+        visible: false,
         items: [
           {
             key: "physical-documents",
             label: "Inventory Count Documents",
             hint: "Count sessions",
             pageKey: "physical-documents",
-            visible: canViewPhysical,
-            badge: physicalDocs.length,
+            visible: false,
           },
           {
             key: "physical-counts",
@@ -5233,7 +5155,6 @@ function CameraQrModal({
             hint: canVerifyPhysical ? "Count and verify items" : "Counting view",
             pageKey: "physical-counts",
             visible: false,
-            badge: physicalItems.length,
           },
         ],
       },
@@ -5324,14 +5245,7 @@ function CameraQrModal({
         {
           key: "inventory",
           label: "Inventory",
-          items: [
-            ...(groupMap.get("stock")?.items ?? []),
-            ...(groupMap.get("physical")?.items ?? []).map((item) =>
-              item.pageKey === "physical-documents"
-                ? { ...item, label: "Physical Inventory" }
-                : item,
-            ),
-          ],
+          items: groupMap.get("stock")?.items ?? [],
         },
         {
           key: "transfers",

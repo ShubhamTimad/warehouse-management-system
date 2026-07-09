@@ -1,242 +1,128 @@
-import React, {useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   View,
   Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
   TextInput,
-  Alert,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 
 import LabelService from '../api/labelService';
+import {
+  formatLabelDate,
+  matchesLabelSearch,
+  type WarehouseLabelItem,
+} from '../utils/label-print';
 
 export default function ReprintScreen({navigation}: any) {
-  const [suNumber, setSuNumber] = useState('');
-  const [showData, setShowData] = useState(false);
+  const [search, setSearch] = useState('');
+  const [data, setData] = useState<WarehouseLabelItem[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const [labelSize, setLabelSize] = useState('75x50');
-  const [labelCount, setLabelCount] = useState('1');
+  useFocusEffect(
+    useCallback(() => {
+      loadLabels();
+    }, []),
+  );
 
-  const [labelData, setLabelData] = useState<any>(null);
-
-  const handleSearch = async () => {
-    if (!suNumber.trim()) {
-      Alert.alert('Validation', 'Please enter SU Number');
-      return;
-    }
-
+  const loadLabels = async () => {
     try {
-      const response = await LabelService.getLabels({
-        su_no: suNumber,
-      });
+      setLoading(true);
 
-      console.log('Search Response:', response);
+      const response = await LabelService.getLabels({limit: 500});
+      const labels = Array.isArray(response) ? response : [];
 
-      if (response.length === 0) {
-        Alert.alert('Not Found', 'No label found.');
-        setShowData(false);
-        return;
-      }
-
-      setLabelData(response[0]);
-      setShowData(true);
-    } catch (error) {
-      console.log('Search Error:', error);
-
-      Alert.alert(
-        'Error',
-        'Unable to fetch label details.',
+      setData(
+        labels.sort((left, right) =>
+          left.label_no.localeCompare(right.label_no),
+        ),
       );
+    } catch (error) {
+      console.log('Label list error:', error);
+      setData([]);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleReprint = () => {
-    Alert.alert(
-      'Success',
-      `${labelCount} label(s) sent to printer`,
-      [
-        {
-          text: 'OK',
-          onPress: () => {
-            setSuNumber('');
-            setShowData(false);
-            setLabelData(null);
-            setLabelSize('75x50');
-            setLabelCount('1');
-          },
-        },
-      ],
-    );
-  };
+  const filteredData = useMemo(
+    () => data.filter(label => matchesLabelSearch(label, search)),
+    [data, search],
+  );
 
-  return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.header}>Reprint Label</Text>
-
-      <View style={styles.card}>
-        <Text style={styles.label}>SU Number</Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="Enter SU Number"
-          value={suNumber}
-          onChangeText={setSuNumber}
-          autoCapitalize="none"
-        />
-
-        <TouchableOpacity
-          style={styles.searchButton}
-          onPress={handleSearch}>
-          <Text style={styles.buttonText}>SEARCH</Text>
-        </TouchableOpacity>
+  const renderItem = ({item}: {item: WarehouseLabelItem}) => (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={() =>
+        navigation.navigate('ReprintDetail', {
+          label: item,
+        })
+      }>
+      <View style={styles.row}>
+        <Text style={styles.labelNo}>{item.label_no}</Text>
+        <Text style={styles.printCount}>{item.print_count} printed</Text>
       </View>
 
-      {showData && (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.label}>Label Number</Text>
-            <Text style={styles.value}>
-              {labelData.label_no}
-            </Text>
+      <Text style={styles.meta}>
+        GR: <Text style={styles.metaValue}>{item.document_no ?? '-'}</Text>
+      </Text>
 
-            <Text style={styles.label}>SU Number</Text>
-            <Text style={styles.value}>
-              {labelData.su_no}
-            </Text>
+      <Text style={styles.materialCode}>{item.material_code}</Text>
+      <Text style={styles.materialName}>{item.material_name}</Text>
 
-            <Text style={styles.label}>Material Code</Text>
-            <Text style={styles.value}>
-              {labelData.material_code}
-            </Text>
+      <Text style={styles.meta}>
+        Batch / SU:{' '}
+        <Text style={styles.metaValue}>
+          {item.batch_code ?? item.su_no ?? '-'}
+        </Text>
+      </Text>
 
-            <Text style={styles.label}>
-              Material Description
-            </Text>
-            <Text style={styles.value}>
-              {labelData.material_name}
-            </Text>
+      <View style={styles.footerRow}>
+        <Text style={styles.status}>{item.status}</Text>
+        <Text style={styles.lastPrinted}>
+          Last: {formatLabelDate(item.last_printed_at)}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
 
-            <Text style={styles.label}>Document Number</Text>
-            <Text style={styles.value}>
-              {labelData.document_no}
-            </Text>
+  if (loading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color="#1976D2" />
+      </View>
+    );
+  }
 
-            <Text style={styles.label}>Batch</Text>
-            <Text style={styles.value}>
-              {labelData.batch_code ?? '-'}
-            </Text>
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Label Reprint</Text>
 
-            <Text style={styles.label}>Quantity</Text>
-            <Text style={styles.value}>
-              {labelData.quantity} {labelData.uom}
-            </Text>
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search label no., GR no., material, or batch"
+        value={search}
+        onChangeText={setSearch}
+        autoCapitalize="none"
+      />
 
-            <Text style={styles.label}>Print Count</Text>
-            <Text style={styles.value}>
-              {labelData.print_count}
-            </Text>
-
-            <Text style={styles.label}>Status</Text>
-            <Text style={styles.value}>
-              {labelData.status}
-            </Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              Label Size
-            </Text>
-
-            <TouchableOpacity
-              style={[
-                styles.radioButton,
-                labelSize === '50x25' &&
-                  styles.selectedButton,
-              ]}
-              onPress={() => setLabelSize('50x25')}>
-              <Text
-                style={[
-                  styles.radioText,
-                  labelSize === '50x25' &&
-                    styles.selectedText,
-                ]}>
-                50 x 25 mm
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.radioButton,
-                labelSize === '75x50' &&
-                  styles.selectedButton,
-              ]}
-              onPress={() => setLabelSize('75x50')}>
-              <Text
-                style={[
-                  styles.radioText,
-                  labelSize === '75x50' &&
-                    styles.selectedText,
-                ]}>
-                75 x 50 mm
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.radioButton,
-                labelSize === '100x75' &&
-                  styles.selectedButton,
-              ]}
-              onPress={() => setLabelSize('100x75')}>
-              <Text
-                style={[
-                  styles.radioText,
-                  labelSize === '100x75' &&
-                    styles.selectedText,
-                ]}>
-                100 x 75 mm
-              </Text>
-            </TouchableOpacity>
-
-            <Text style={[styles.label, {marginTop: 15}]}>
-              Number of Labels
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              keyboardType="numeric"
-              value={labelCount}
-              onChangeText={setLabelCount}
-              placeholder="Enter number of labels"
-            />
-          </View>
-
-          <TouchableOpacity
-            style={styles.previewButton}
-            onPress={() =>
-              navigation.navigate('QRPrint', {
-                labelData,
-                labelSize,
-                labelCount:
-                  Number(labelCount) || 1,
-              })
-            }>
-            <Text style={styles.buttonText}>
-              QR PREVIEW
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.reprintButton}
-            onPress={handleReprint}>
-            <Text style={styles.buttonText}>
-              REPRINT
-            </Text>
-          </TouchableOpacity>
-        </>
-      )}
-    </ScrollView>
+      <FlatList
+        data={filteredData}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={{paddingBottom: 20}}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            {data.length
+              ? 'No matching printed labels.'
+              : 'No printed labels are available for reprint.'}
+          </Text>
+        }
+      />
+    </View>
   );
 }
 
@@ -246,97 +132,86 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F6FA',
     padding: 15,
   },
-
-  header: {
-    fontSize: 24,
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 22,
     fontWeight: 'bold',
     marginBottom: 15,
   },
-
+  searchInput: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 15,
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    marginBottom: 15,
+  },
   card: {
-    backgroundColor: '#FFF',
+    backgroundColor: '#fff',
     borderRadius: 12,
     padding: 15,
-    marginBottom: 15,
+    marginBottom: 12,
     elevation: 2,
   },
-
-  label: {
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  labelNo: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1976D2',
+  },
+  printCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  meta: {
     fontSize: 13,
     color: '#666',
-    marginTop: 10,
+    marginBottom: 4,
   },
-
-  value: {
-    fontSize: 16,
-    fontWeight: '600',
+  metaValue: {
     color: '#222',
+    fontWeight: '600',
   },
-
-  sectionTitle: {
-    fontSize: 16,
+  materialCode: {
+    fontSize: 15,
     fontWeight: '700',
-    marginBottom: 10,
+    color: '#222',
+    marginTop: 4,
   },
-
-  input: {
-    borderWidth: 1,
-    borderColor: '#1976D2',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 50,
+  materialName: {
+    fontSize: 13,
+    color: '#555',
+    marginBottom: 6,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     marginTop: 8,
   },
-
-  searchButton: {
-    backgroundColor: '#1976D2',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 15,
-  },
-
-  radioButton: {
-    borderWidth: 1,
-    borderColor: '#1976D2',
-    borderRadius: 8,
-    padding: 14,
-    marginBottom: 10,
-    alignItems: 'center',
-  },
-
-  selectedButton: {
-    backgroundColor: '#1976D2',
-  },
-
-  radioText: {
+  status: {
+    fontSize: 12,
+    fontWeight: '700',
     color: '#1976D2',
-    fontWeight: '600',
   },
-
-  selectedText: {
-    color: '#FFF',
+  lastPrinted: {
+    fontSize: 12,
+    color: '#777',
   },
-
-  previewButton: {
-    backgroundColor: '#1976D2',
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-
-  reprintButton: {
-    backgroundColor: '#2E7D32',
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-
-  buttonText: {
-    color: '#FFF',
-    fontWeight: 'bold',
+  emptyText: {
+    textAlign: 'center',
+    marginTop: 40,
+    color: '#777',
     fontSize: 16,
   },
 });
