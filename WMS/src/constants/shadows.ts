@@ -3,9 +3,9 @@ import {Platform} from 'react-native';
 const Shadows = {
   card: Platform.select({
     ios: {
-      shadowColor: '#000',
-      shadowOpacity: 0.08,
-      shadowRadius: 8,
+      shadowColor: '#0F172A',
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
       shadowOffset: {
         width: 0,
         height: 4,
@@ -13,7 +13,7 @@ const Shadows = {
     },
 
     android: {
-      elevation: 3,
+      elevation: 4,
     },
   }),
 

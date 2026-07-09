@@ -1,47 +1,82 @@
 import React from 'react';
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   StyleSheet,
   View,
   ViewStyle,
 } from 'react-native';
 
-import {
-  Colors,
-  Shadows,
-} from '../../constants';
+import {Colors, Radius, Shadows} from '../../constants';
+
+type DashboardIconComponent = React.FC<{
+  width?: number;
+  height?: number;
+  color?: string;
+  fill?: string;
+}>;
 
 interface Props {
   title: string;
   onPress: () => void;
-  icon?: React.ReactNode;
+  icon?: DashboardIconComponent;
+  accentColor?: string;
   style?: ViewStyle;
 }
+
+const ICON_SIZE = 28;
 
 const DashboardCard: React.FC<Props> = ({
   title,
   onPress,
-  icon,
+  icon: Icon,
+  accentColor = Colors.primary,
   style,
 }) => {
   return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      style={[styles.card, style]}
-      onPress={onPress}>
+    <Pressable
+      onPress={onPress}
+      style={({pressed}) => [
+        styles.card,
+        {
+          borderColor: pressed ? accentColor : Colors.border,
+          backgroundColor: pressed ? `${accentColor}12` : Colors.surface,
+          transform: [{scale: pressed ? 0.98 : 1}],
+        },
+        style,
+      ]}>
+      {({pressed}) => (
+        <>
+          <View
+            style={[
+              styles.iconBadge,
+              {
+                backgroundColor: pressed ? accentColor : `${accentColor}16`,
+              },
+            ]}>
+            {Icon ? (
+              <Icon
+                width={ICON_SIZE}
+                height={ICON_SIZE}
+                color={pressed ? Colors.white : accentColor}
+              />
+            ) : (
+              <Text
+                style={[
+                  styles.fallbackLetter,
+                  {color: pressed ? Colors.white : accentColor},
+                ]}>
+                {title.charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </View>
 
-      <View style={styles.iconPlaceholder}>
-        {icon}
-      </View>
-
-      <Text
-        numberOfLines={2}
-        style={styles.title}>
-        {title}
-      </Text>
-
-    </TouchableOpacity>
+          <Text numberOfLines={2} style={styles.title}>
+            {title}
+          </Text>
+        </>
+      )}
+    </Pressable>
   );
 };
 
@@ -50,40 +85,36 @@ export default DashboardCard;
 const styles = StyleSheet.create({
   card: {
     width: '47%',
-    height: 125,
-
-    backgroundColor: Colors.primary,
-
-    borderRadius: 16,
-
-    justifyContent: 'space-between',
+    minHeight: 132,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    justifyContent: 'flex-start',
     alignItems: 'center',
-
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-
+    paddingVertical: 16,
+    paddingHorizontal: 12,
     marginBottom: 16,
-
     ...Shadows.card,
   },
 
-  iconPlaceholder: {
-    width: 50,
-    height: 50,
-
-    borderRadius: 14,
-
-    backgroundColor: 'rgba(255,255,255,0.18)',
-
+  iconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 12,
+  },
+
+  fallbackLetter: {
+    fontSize: 22,
+    fontWeight: '700',
   },
 
   title: {
-    color: Colors.white,
+    color: Colors.text,
     textAlign: 'center',
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     lineHeight: 20,
   },
 });
