@@ -168,6 +168,24 @@ class EmptyBinPublic(BaseModel):
     plant_name: str
 
 
+class WarehouseBinLookupPublic(BaseModel):
+    id: uuid.UUID
+    bin_code: str
+    bin_name: str
+    plant_id: int
+    plant_code: str | None = None
+    plant_name: str | None = None
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    warehouse_name: str | None = None
+    storage_location_id: uuid.UUID
+    storage_location_code: str | None = None
+    storage_location_name: str | None = None
+    storage_type_id: uuid.UUID
+    storage_type_code: str | None = None
+    storage_type_name: str | None = None
+
+
 class StorageUnitPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

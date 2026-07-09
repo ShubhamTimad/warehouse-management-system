@@ -16,7 +16,18 @@ from modules.warehouse.routers.common import (
     get_warehouse_ops_service,
     translate_warehouse_error,
 )
-from modules.warehouse.schema import BinTransferConfirmRequest, BinTransferCreateRequest, BinTransferExecuteRequest, BinTransferExecuteResult, PlantTransferConfirmRequest, PlantTransferCreateRequest, WarehouseDocumentItemPublic, WarehouseDocumentPublic
+from modules.warehouse.schema import (
+    BinTransferConfirmRequest,
+    BinTransferCreateRequest,
+    BinTransferExecuteRequest,
+    BinTransferExecuteResult,
+    PlantTransferConfirmRequest,
+    PlantTransferCreateRequest,
+    StorageLocationTransferConfirmRequest,
+    StorageLocationTransferCreateRequest,
+    WarehouseDocumentItemPublic,
+    WarehouseDocumentPublic,
+)
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 router = APIRouter(tags=["transfers"])

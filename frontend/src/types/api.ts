@@ -822,6 +822,36 @@ export interface PlantTransferConfirmRequest {
   remarks?: string;
 }
 
+export interface StorageLocationTransferItemCreateRequest {
+  material_code: string;
+  quantity: string;
+  uom: string;
+  from_bin_code: string;
+  to_bin_code: string;
+  batch_code?: string;
+  su_no?: string;
+  item_text?: string;
+}
+
+export interface StorageLocationTransferCreateRequest {
+  document_no?: string;
+  source_warehouse_code?: string;
+  source_storage_location_code?: string;
+  destination_warehouse_code?: string;
+  destination_storage_location_code?: string;
+  posting_date?: string;
+  document_date?: string;
+  movement_code?: string;
+  external_reference_no?: string;
+  remarks?: string;
+  items: StorageLocationTransferItemCreateRequest[];
+}
+
+export interface StorageLocationTransferConfirmRequest {
+  item_ids?: string[];
+  remarks?: string;
+}
+
 export interface WarehouseTaskPublic {
   id: string;
   task_no: string;
@@ -917,6 +947,24 @@ export interface EmptyBinPublic {
   warehouse_name: string;
   plant_code: string;
   plant_name: string;
+}
+
+export interface WarehouseBinLookupPublic {
+  id: string;
+  bin_code: string;
+  bin_name: string;
+  plant_id: number;
+  plant_code: string | null;
+  plant_name: string | null;
+  warehouse_id: string;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  storage_location_id: string;
+  storage_location_code: string | null;
+  storage_location_name: string | null;
+  storage_type_id: string;
+  storage_type_code: string | null;
+  storage_type_name: string | null;
 }
 
 export interface PhysicalInventoryDocumentPublic {

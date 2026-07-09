@@ -59,6 +59,8 @@ import {
   normalizeUomForForm,
   resolveGoodsReceiptLineUom,
 } from "./workspace/workspace-shared";
+import type { StorageLocationTransferResult } from "@/features/transfer/storage-location-transfer-view";
+import type { TransferBinDetails } from "@/features/transfer/transfer-shared";
 import type {
   BinTransferExecuteRequest,
   BinTransferExecuteResult,
@@ -71,10 +73,13 @@ import type {
   MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
+  StorageLocationTransferConfirmRequest,
+  StorageLocationTransferCreateRequest,
   WarehouseTaskScanResponse,
   PendingLabelItemPublic,
   PhysicalInventoryDocumentPublic,
   PhysicalInventoryItemPublic,
+  WarehouseBinLookupPublic,
   WorkspaceDashboardSummary,
   WarehouseDocumentItemPublic,
   WarehouseDocumentPublic,
@@ -176,7 +181,9 @@ interface WorkspacePageMeta {
 interface OccupiedBinSummary {
   key: string;
   binCode: string;
+  plantCode: string;
   warehouseCode: string;
+  storageLocationCode: string;
   storageTypeCode: string;
   stockPositions: number;
   materialCount: number;
@@ -200,6 +207,72 @@ interface LabelPrintTarget {
   labelDate: string;
   labelTime: string;
   qrPayload: string;
+}
+
+function buildTransferBinDetailsFromQuant(quant: InventoryQuantPublic | null): TransferBinDetails | null {
+  if (!quant?.bin_code) {
+    return null;
+  }
+
+  return {
+    bin_code: quant.bin_code,
+    bin_name: null,
+    plant_code: quant.plant_code,
+    plant_name: quant.plant_name,
+    warehouse_code: quant.warehouse_code,
+    warehouse_name: quant.warehouse_name,
+    storage_location_code: quant.storage_location_code,
+    storage_location_name: quant.storage_location_name,
+    storage_type_code: quant.storage_type_code,
+    storage_type_name: quant.storage_type_name,
+  };
+}
+
+function buildTransferBinDetailsFromLookup(bin: WarehouseBinLookupPublic): TransferBinDetails {
+  return {
+    bin_code: bin.bin_code,
+    bin_name: bin.bin_name,
+    plant_code: bin.plant_code,
+    plant_name: bin.plant_name,
+    warehouse_code: bin.warehouse_code,
+    warehouse_name: bin.warehouse_name,
+    storage_location_code: bin.storage_location_code,
+    storage_location_name: bin.storage_location_name,
+    storage_type_code: bin.storage_type_code,
+    storage_type_name: bin.storage_type_name,
+  };
+}
+
+function formatRemainingTransferQuantity(quantity: number): string {
+  return quantity.toFixed(3).replace(/\.?0+$/, "");
+}
+
+function applyTransferredQuantityToQuants(
+  quants: InventoryQuantPublic[],
+  selectedQuantId: string,
+  transferredQuantity: number,
+): InventoryQuantPublic[] {
+  if (!selectedQuantId || !Number.isFinite(transferredQuantity) || transferredQuantity <= 0) {
+    return quants;
+  }
+
+  return quants.reduce<InventoryQuantPublic[]>((next, quant) => {
+    if (quant.id !== selectedQuantId) {
+      next.push(quant);
+      return next;
+    }
+
+    const remainingQuantity = Number.parseFloat(quant.available_qty) - transferredQuantity;
+    if (!Number.isFinite(remainingQuantity) || remainingQuantity <= 0) {
+      return next;
+    }
+
+    next.push({
+      ...quant,
+      available_qty: formatRemainingTransferQuantity(remainingQuantity),
+    });
+    return next;
+  }, []);
 }
 
 const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
@@ -251,7 +324,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "storage-location-transfer": {
     groupKey: "transfer",
     title: "Storage Location Transfer",
-    description: "Review the storage-location transfer flow while the workspace UI is still being activated.",
+    description: "Scan source and destination bins, let storage location resolve automatically, and post the transfer.",
   },
   "warehouse-orders": {
     groupKey: "orders",
@@ -724,7 +797,9 @@ export function WarehouseWorkspacePage() {
   | "putaway-material"
   | "putaway-bin"
   | "bin-transfer-source-bin"
-  | "bin-transfer-dest-bin";
+  | "bin-transfer-dest-bin"
+  | "storage-location-transfer-source-bin"
+  | "storage-location-transfer-dest-bin";
 
 const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null>(null);
   const [issueConfirmQty, setIssueConfirmQty] = useState("");
@@ -801,6 +876,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [returnReservations, setReturnReservations] = useState<WarehouseDocumentPublic[]>([]);
   const [supplierReturns, setSupplierReturns] = useState<WarehouseDocumentPublic[]>([]);
   const [plantTransfers, setPlantTransfers] = useState<WarehouseDocumentPublic[]>([]);
+  const [resolvedTransferBins, setResolvedTransferBins] = useState<Record<string, TransferBinDetails>>({});
   const [binTransferSourceBinCode, setBinTransferSourceBinCode] = useState("");
   const [binTransferSourceQuants, setBinTransferSourceQuants] = useState<InventoryQuantPublic[]>([]);
   const [binTransferSourceQuantsLoading, setBinTransferSourceQuantsLoading] = useState(false);
@@ -819,6 +895,18 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [plantTransferReferenceNo, setPlantTransferReferenceNo] = useState("");
   const [plantTransferRemarks, setPlantTransferRemarks] = useState("");
   const [plantTransferFeedback, setPlantTransferFeedback] = useState<FlashState>(null);
+  const [storageLocationTransferSourceBinCode, setStorageLocationTransferSourceBinCode] = useState("");
+  const [storageLocationTransferSourceQuants, setStorageLocationTransferSourceQuants] = useState<
+    InventoryQuantPublic[]
+  >([]);
+  const [storageLocationTransferSourceQuantsLoading, setStorageLocationTransferSourceQuantsLoading] =
+    useState(false);
+  const [selectedStorageLocationTransferQuantId, setSelectedStorageLocationTransferQuantId] = useState("");
+  const [storageLocationTransferQuantity, setStorageLocationTransferQuantity] = useState("");
+  const [storageLocationTransferToBinCode, setStorageLocationTransferToBinCode] = useState("");
+  const [storageLocationTransferFeedback, setStorageLocationTransferFeedback] = useState<FlashState>(null);
+  const [lastStorageLocationTransferResult, setLastStorageLocationTransferResult] =
+    useState<StorageLocationTransferResult | null>(null);
 
   const canViewLabels = hasPermission(permissions, "warehouse_ops.labels.view");
   const canPrintLabels = hasPermission(permissions, "warehouse_ops.labels.print");
@@ -1032,6 +1120,13 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     [inventoryQuants, selectedPlantTransferQuantId],
   );
 
+  const selectedStorageLocationTransferQuant = useMemo(
+    () =>
+      storageLocationTransferSourceQuants.find((quant) => quant.id === selectedStorageLocationTransferQuantId) ??
+      null,
+    [selectedStorageLocationTransferQuantId, storageLocationTransferSourceQuants],
+  );
+
   const goodsReceiptPlants = goodsReceiptFormOptions?.plants ?? [];
   const goodsReceiptSuppliers = goodsReceiptFormOptions?.suppliers ?? [];
   const goodsReceiptMaterials = goodsReceiptFormOptions?.materials ?? [];
@@ -1098,18 +1193,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   }, [inventoryQuants, plantTransferMaterialQuery]);
 
   const knownTransferBins = useMemo(() => {
-    const bins = new Map<
-      string,
-      {
-        bin_code: string;
-        bin_name: string | null;
-        plant_code: string | null;
-        plant_name: string | null;
-        warehouse_code: string | null;
-        warehouse_name: string | null;
-        storage_type_code: string | null;
-      }
-    >();
+    const bins = new Map<string, TransferBinDetails>();
 
     emptyBins.forEach((bin) => {
       bins.set(bin.bin_code, {
@@ -1119,28 +1203,28 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         plant_name: bin.plant_name,
         warehouse_code: bin.warehouse_code,
         warehouse_name: bin.warehouse_name,
+        storage_location_code: bin.storage_location_code,
+        storage_location_name: bin.storage_location_name,
         storage_type_code: bin.storage_type_code,
+        storage_type_name: bin.storage_type_name,
       });
     });
 
     inventoryQuants.forEach((quant) => {
-      if (!quant.bin_code || bins.has(quant.bin_code)) {
+      const details = buildTransferBinDetailsFromQuant(quant);
+      if (!details || bins.has(details.bin_code)) {
         return;
       }
 
-      bins.set(quant.bin_code, {
-        bin_code: quant.bin_code,
-        bin_name: null,
-        plant_code: quant.plant_code,
-        plant_name: quant.plant_name,
-        warehouse_code: quant.warehouse_code,
-        warehouse_name: quant.warehouse_name,
-        storage_type_code: quant.storage_type_code,
-      });
+      bins.set(details.bin_code, details);
+    });
+
+    Object.values(resolvedTransferBins).forEach((bin) => {
+      bins.set(bin.bin_code, bin);
     });
 
     return bins;
-  }, [emptyBins, inventoryQuants]);
+  }, [emptyBins, inventoryQuants, resolvedTransferBins]);
 
   const suggestedPlantTransferBins = useMemo(() => {
     if (!selectedPlantTransferQuant?.plant_code) {
@@ -1161,13 +1245,40 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     return knownTransferBins.get(normalizedCode) ?? null;
   }, [knownTransferBins, plantTransferToBinCode]);
 
+  const selectedStorageLocationTransferSourceBin = useMemo(() => {
+    const normalizedCode = storageLocationTransferSourceBinCode.trim().toUpperCase();
+    if (!normalizedCode) {
+      return null;
+    }
+
+    return (
+      knownTransferBins.get(normalizedCode) ??
+      buildTransferBinDetailsFromQuant(selectedStorageLocationTransferQuant ?? storageLocationTransferSourceQuants[0] ?? null)
+    );
+  }, [
+    knownTransferBins,
+    selectedStorageLocationTransferQuant,
+    storageLocationTransferSourceBinCode,
+    storageLocationTransferSourceQuants,
+  ]);
+
+  const selectedStorageLocationTransferDestination = useMemo(() => {
+    const normalizedCode = storageLocationTransferToBinCode.trim().toUpperCase();
+    if (!normalizedCode) {
+      return null;
+    }
+    return knownTransferBins.get(normalizedCode) ?? null;
+  }, [knownTransferBins, storageLocationTransferToBinCode]);
+
   const occupiedBinSummaries = useMemo<OccupiedBinSummary[]>(() => {
     const grouped = new Map<
       string,
       {
         key: string;
         binCode: string;
+        plantCode: string;
         warehouseCode: string;
+        storageLocationCode: string;
         storageTypeCode: string;
         stockPositions: number;
         materialCodes: Set<string>;
@@ -1185,7 +1296,9 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         {
           key,
           binCode: quant.bin_code,
+          plantCode: quant.plant_code ?? "-",
           warehouseCode: quant.warehouse_code ?? "-",
+          storageLocationCode: quant.storage_location_code ?? "-",
           storageTypeCode: quant.storage_type_code ?? "-",
           stockPositions: 0,
           materialCodes: new Set<string>(),
@@ -1200,7 +1313,9 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       .map((entry) => ({
         key: entry.key,
         binCode: entry.binCode,
+        plantCode: entry.plantCode,
         warehouseCode: entry.warehouseCode,
+        storageLocationCode: entry.storageLocationCode,
         storageTypeCode: entry.storageTypeCode,
         stockPositions: entry.stockPositions,
         materialCount: entry.materialCodes.size,
@@ -1214,7 +1329,8 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
         bin_code: summary.binCode,
         bin_name: null,
         warehouse_code: summary.warehouseCode === "-" ? null : summary.warehouseCode,
-        plant_code: null,
+        plant_code: summary.plantCode === "-" ? null : summary.plantCode,
+        storage_location_code: summary.storageLocationCode === "-" ? null : summary.storageLocationCode,
         storage_type_code: summary.storageTypeCode === "-" ? null : summary.storageTypeCode,
         stock_positions: summary.stockPositions,
       })),
@@ -1249,6 +1365,34 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       )
       .slice(0, 8);
   }, [binTransferSourceBinCode, binTransferSourceQuants, emptyBins, selectedBinTransferQuant?.warehouse_code]);
+
+  const storageLocationTransferDestinationBinOptions = useMemo(() => {
+    const sourcePlant =
+      selectedStorageLocationTransferQuant?.plant_code ??
+      storageLocationTransferSourceQuants[0]?.plant_code ??
+      selectedStorageLocationTransferSourceBin?.plant_code ??
+      null;
+    const sourceStorageLocation =
+      selectedStorageLocationTransferQuant?.storage_location_code ??
+      storageLocationTransferSourceQuants[0]?.storage_location_code ??
+      selectedStorageLocationTransferSourceBin?.storage_location_code ??
+      null;
+    const normalizedSource = storageLocationTransferSourceBinCode.trim().toUpperCase();
+
+    return Array.from(knownTransferBins.values())
+      .filter((bin) => bin.bin_code !== normalizedSource)
+      .filter((bin) => !sourcePlant || bin.plant_code === sourcePlant)
+      .filter((bin) => !sourceStorageLocation || bin.storage_location_code !== sourceStorageLocation)
+      .sort((left, right) => left.bin_code.localeCompare(right.bin_code));
+  }, [
+    knownTransferBins,
+    selectedStorageLocationTransferQuant?.plant_code,
+    selectedStorageLocationTransferQuant?.storage_location_code,
+    selectedStorageLocationTransferSourceBin?.plant_code,
+    selectedStorageLocationTransferSourceBin?.storage_location_code,
+    storageLocationTransferSourceBinCode,
+    storageLocationTransferSourceQuants,
+  ]);
 
   const issueDocuments = useMemo(
     () => [...issueOrders, ...issueReservations],
@@ -2777,6 +2921,47 @@ function CameraQrModal({
     setSelectedPlantTransferItems(plantItems);
   }
 
+  function cacheResolvedTransferBin(details: TransferBinDetails | null) {
+    if (!details) {
+      return;
+    }
+
+    setResolvedTransferBins((current) => {
+      const existing = current[details.bin_code];
+      if (
+        existing &&
+        existing.storage_location_code === details.storage_location_code &&
+        existing.warehouse_code === details.warehouse_code &&
+        existing.plant_code === details.plant_code &&
+        existing.storage_type_code === details.storage_type_code
+      ) {
+        return current;
+      }
+
+      return { ...current, [details.bin_code]: details };
+    });
+  }
+
+  async function resolveTransferBin(binCode: string): Promise<TransferBinDetails | null> {
+    const normalizedBinCode = binCode.trim().toUpperCase();
+    if (!normalizedBinCode) {
+      return null;
+    }
+
+    const cached = knownTransferBins.get(normalizedBinCode) ?? null;
+    if (cached) {
+      return cached;
+    }
+
+    const lookedUp = await api.get<WarehouseBinLookupPublic>(
+      `/warehouse/utils/bins/${encodeURIComponent(normalizedBinCode)}`,
+      { auth: true },
+    );
+    const details = buildTransferBinDetailsFromLookup(lookedUp);
+    cacheResolvedTransferBin(details);
+    return details;
+  }
+
   function resetBinTransfer() {
     setBinTransferSourceBinCode("");
     setBinTransferSourceQuants([]);
@@ -2921,18 +3106,8 @@ function CameraQrModal({
     setBinTransferToBinCode(normalizedBinCode);
     setBinTransferFeedback({
       type: "success",
-      text: `Destination bin ${normalizedBinCode} scanned.`,
+      text: `Destination bin ${normalizedBinCode} scanned. Review quantity, then press Transfer.`,
     });
-
-    const parsedQuantity = Number.parseFloat(binTransferQuantity.trim());
-    if (
-      binTransferQuantity.trim() &&
-      Number.isFinite(parsedQuantity) &&
-      parsedQuantity > 0 &&
-      parsedQuantity <= Number.parseFloat(selectedBinTransferQuant.available_qty)
-    ) {
-      void handleSubmitBinTransfer(normalizedBinCode);
-    }
   }
 
   async function handleSubmitBinTransfer(destinationBinOverride?: string) {
@@ -3039,6 +3214,13 @@ function CameraQrModal({
       await Promise.all([loadInventoryData()]);
 
       setLastBinTransferResult(result);
+      setBinTransferSourceQuants((current) =>
+        applyTransferredQuantityToQuants(
+          current,
+          selectedBinTransferQuant.id,
+          Number.parseFloat(normalizedQuantity),
+        ),
+      );
       setSelectedBinTransferQuantId("");
       setBinTransferQuantity("");
       setBinTransferToBinCode("");
@@ -3046,11 +3228,343 @@ function CameraQrModal({
         type: "success",
         text: `${result.material_code} moved from ${result.from_bin_code} to ${result.to_bin_code}.`,
       });
-      void loadBinTransferSourceQuants(normalizedFromBin);
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
         text: renderError(caught, "Unable to complete the bin transfer."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  function resetStorageLocationTransfer() {
+    setStorageLocationTransferSourceBinCode("");
+    setStorageLocationTransferSourceQuants([]);
+    setSelectedStorageLocationTransferQuantId("");
+    setStorageLocationTransferQuantity("");
+    setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferFeedback(null);
+    setLastStorageLocationTransferResult(null);
+  }
+
+  function selectStorageLocationTransferSource(quant: InventoryQuantPublic) {
+    setSelectedStorageLocationTransferQuantId(quant.id);
+    setStorageLocationTransferQuantity(quant.available_qty);
+    setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferFeedback(null);
+    setLastStorageLocationTransferResult(null);
+    cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quant));
+  }
+
+  function handleSelectStorageLocationTransferSourceBin(binCode: string) {
+    const normalizedBinCode = binCode.trim().toUpperCase();
+    setStorageLocationTransferSourceBinCode(normalizedBinCode);
+    void resolveTransferBin(normalizedBinCode).catch(() => undefined);
+    void loadStorageLocationTransferSourceQuants(normalizedBinCode);
+  }
+
+  function handleSelectStorageLocationTransferDestinationBin(binCode: string) {
+    void handleStorageLocationTransferDestinationBinScan(binCode);
+  }
+
+  async function loadStorageLocationTransferSourceQuants(binCode?: string) {
+    const normalizedBinCode = (binCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
+    if (!normalizedBinCode) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Enter or scan a source bin code first.",
+      });
+      return;
+    }
+
+    setWorking("load-storage-location-transfer-source");
+    setStorageLocationTransferFeedback(null);
+    setStorageLocationTransferSourceQuantsLoading(true);
+    setSelectedStorageLocationTransferQuantId("");
+    setStorageLocationTransferQuantity("");
+    setStorageLocationTransferToBinCode("");
+    setLastStorageLocationTransferResult(null);
+
+    try {
+      const quants = await api.get<InventoryQuantPublic[]>(
+        `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
+        { auth: true },
+      );
+
+      setStorageLocationTransferSourceBinCode(normalizedBinCode);
+      setStorageLocationTransferSourceQuants(quants);
+      cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quants[0] ?? null));
+
+      if (!quants.length) {
+        await resolveTransferBin(normalizedBinCode).catch(() => null);
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: `No available stock found in bin ${normalizedBinCode}.`,
+        });
+      } else {
+        setStorageLocationTransferFeedback({
+          type: "success",
+          text: `${quants.length} stock position${quants.length === 1 ? "" : "s"} loaded from ${normalizedBinCode}.`,
+        });
+      }
+    } catch (caught) {
+      setStorageLocationTransferSourceQuants([]);
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to load stock for the source bin."),
+      });
+    } finally {
+      setStorageLocationTransferSourceQuantsLoading(false);
+      setWorking(null);
+    }
+  }
+
+  function handleStorageLocationTransferSourceBinScan(scannedValue: string) {
+    const normalizedBinCode = scannedValue.trim().toUpperCase();
+    if (!normalizedBinCode) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Source bin code is required.",
+      });
+      return;
+    }
+
+    setStorageLocationTransferSourceBinCode(normalizedBinCode);
+    void resolveTransferBin(normalizedBinCode).catch(() => undefined);
+    void loadStorageLocationTransferSourceQuants(normalizedBinCode);
+  }
+
+  async function handleStorageLocationTransferDestinationBinScan(scannedValue: string) {
+    if (!selectedStorageLocationTransferQuant) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a material from the source bin first.",
+      });
+      return;
+    }
+
+    const normalizedBinCode = scannedValue.trim().toUpperCase();
+    if (!normalizedBinCode) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Destination bin code is required.",
+      });
+      return;
+    }
+
+    if (normalizedBinCode === storageLocationTransferSourceBinCode.trim().toUpperCase()) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Source bin and destination bin cannot be the same.",
+      });
+      return;
+    }
+
+    try {
+      const destinationBin = await resolveTransferBin(normalizedBinCode);
+      const sourcePlant =
+        selectedStorageLocationTransferQuant.plant_code ??
+        storageLocationTransferSourceQuants[0]?.plant_code ??
+        selectedStorageLocationTransferSourceBin?.plant_code ??
+        null;
+      const sourceStorageLocation =
+        selectedStorageLocationTransferQuant.storage_location_code ??
+        storageLocationTransferSourceQuants[0]?.storage_location_code ??
+        selectedStorageLocationTransferSourceBin?.storage_location_code ??
+        null;
+
+      if (destinationBin && sourcePlant && destinationBin.plant_code !== sourcePlant) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: "Storage-location transfer must remain within the same plant.",
+        });
+        return;
+      }
+
+      if (
+        destinationBin &&
+        sourceStorageLocation &&
+        destinationBin.storage_location_code === sourceStorageLocation
+      ) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: "Destination bin must belong to a different storage location.",
+        });
+        return;
+      }
+
+      setStorageLocationTransferToBinCode(normalizedBinCode);
+      setStorageLocationTransferFeedback({
+        type: "success",
+        text:
+          `Destination bin ${normalizedBinCode} scanned. Storage location ` +
+          `${destinationBin?.storage_location_code ?? "resolved"} selected. Review quantity, then press Transfer.`,
+      });
+    } catch (caught) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to resolve the destination bin."),
+      });
+    }
+  }
+
+  async function handleSubmitStorageLocationTransfer(
+    destinationBinOverride?: string,
+    destinationDetailsOverride?: TransferBinDetails | null,
+  ) {
+    if (!selectedStorageLocationTransferQuant) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a material from the source bin before transferring.",
+      });
+      return;
+    }
+
+    const normalizedQuantity = storageLocationTransferQuantity.trim();
+    const normalizedFromBin = storageLocationTransferSourceBinCode.trim().toUpperCase();
+    const normalizedToBin = (destinationBinOverride ?? storageLocationTransferToBinCode).trim().toUpperCase();
+    const parsedQuantity = Number.parseFloat(normalizedQuantity);
+    const availableQuantity = Number.parseFloat(selectedStorageLocationTransferQuant.available_qty);
+
+    if (!normalizedQuantity || Number.isNaN(parsedQuantity) || parsedQuantity <= 0) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Enter a valid transfer quantity greater than zero.",
+      });
+      return;
+    }
+
+    if (Number.isFinite(availableQuantity) && parsedQuantity > availableQuantity) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Transfer quantity cannot be greater than available quantity.",
+      });
+      return;
+    }
+
+    if (!normalizedFromBin) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Source bin is required.",
+      });
+      return;
+    }
+
+    if (!normalizedToBin) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Destination bin is required. Scan or enter the destination bin code.",
+      });
+      return;
+    }
+
+    if (normalizedFromBin === normalizedToBin) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Source bin and destination bin cannot be the same.",
+      });
+      return;
+    }
+
+    setWorking("submit-storage-location-transfer");
+    setStorageLocationTransferFeedback(null);
+
+    try {
+      const destinationDetails =
+        destinationDetailsOverride ??
+        knownTransferBins.get(normalizedToBin) ??
+        (await resolveTransferBin(normalizedToBin));
+      const sourceDetails =
+        selectedStorageLocationTransferSourceBin ??
+        buildTransferBinDetailsFromQuant(selectedStorageLocationTransferQuant) ??
+        buildTransferBinDetailsFromQuant(storageLocationTransferSourceQuants[0] ?? null);
+
+      if (destinationDetails && sourceDetails?.plant_code && destinationDetails.plant_code !== sourceDetails.plant_code) {
+        throw new Error("Storage-location transfer must remain within the same plant.");
+      }
+
+      if (
+        destinationDetails &&
+        sourceDetails?.storage_location_code &&
+        destinationDetails.storage_location_code === sourceDetails.storage_location_code
+      ) {
+        throw new Error("Destination bin must belong to a different storage location.");
+      }
+
+      const createPayload: StorageLocationTransferCreateRequest = {
+        source_warehouse_code: sourceDetails?.warehouse_code ?? undefined,
+        source_storage_location_code: sourceDetails?.storage_location_code ?? undefined,
+        destination_warehouse_code: destinationDetails?.warehouse_code ?? undefined,
+        destination_storage_location_code: destinationDetails?.storage_location_code ?? undefined,
+        movement_code: "WMSD-311",
+        items: [
+          {
+            material_code: selectedStorageLocationTransferQuant.material_code,
+            quantity: normalizedQuantity,
+            uom: selectedStorageLocationTransferQuant.uom,
+            from_bin_code: normalizedFromBin,
+            to_bin_code: normalizedToBin,
+            batch_code: selectedStorageLocationTransferQuant.batch_code ?? undefined,
+            su_no: selectedStorageLocationTransferQuant.su_no ?? undefined,
+            item_text:
+              `Transfer ${selectedStorageLocationTransferQuant.material_code} from ${normalizedFromBin} to ${normalizedToBin}`,
+          },
+        ],
+      };
+
+      const created = await api.post<WarehouseDocumentPublic>(
+        "/warehouse/transfers/storage-location-to-storage-location",
+        createPayload,
+        { auth: true },
+      );
+
+      const confirmPayload: StorageLocationTransferConfirmRequest = {
+        remarks:
+          `Storage location transfer posted from ${sourceDetails?.storage_location_code ?? normalizedFromBin}` +
+          ` to ${destinationDetails?.storage_location_code ?? normalizedToBin}`,
+      };
+
+      const confirmed = await api.post<WarehouseDocumentPublic>(
+        `/warehouse/transfers/storage-location-to-storage-location/${created.id}/confirm`,
+        confirmPayload,
+        { auth: true },
+      );
+
+      await Promise.all([loadInventoryData()]);
+
+      setLastStorageLocationTransferResult({
+        material_code: selectedStorageLocationTransferQuant.material_code,
+        material_name: selectedStorageLocationTransferQuant.material_name,
+        quantity: normalizedQuantity,
+        uom: selectedStorageLocationTransferQuant.uom,
+        from_bin_code: normalizedFromBin,
+        to_bin_code: normalizedToBin,
+        source_warehouse_code: sourceDetails?.warehouse_code ?? null,
+        source_storage_location_code: sourceDetails?.storage_location_code ?? null,
+        destination_warehouse_code: destinationDetails?.warehouse_code ?? null,
+        destination_storage_location_code: destinationDetails?.storage_location_code ?? null,
+      });
+      setStorageLocationTransferSourceQuants((current) =>
+        applyTransferredQuantityToQuants(
+          current,
+          selectedStorageLocationTransferQuant.id,
+          Number.parseFloat(normalizedQuantity),
+        ),
+      );
+      setSelectedStorageLocationTransferQuantId("");
+      setStorageLocationTransferQuantity("");
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferFeedback({
+        type: "success",
+        text:
+          `${selectedStorageLocationTransferQuant.material_code} moved from ` +
+          `${sourceDetails?.storage_location_code ?? normalizedFromBin} to ${destinationDetails?.storage_location_code ?? normalizedToBin}.`,
+      });
+    } catch (caught) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to complete the storage-location transfer."),
       });
     } finally {
       setWorking(null);
@@ -5022,6 +5536,19 @@ function CameraQrModal({
             selectedPlantTransferQuantId={selectedPlantTransferQuantId}
             suggestedPlantTransferBins={suggestedPlantTransferBins}
             plantTransferSourceCandidates={plantTransferSourceCandidates}
+            storageLocationTransferFeedback={storageLocationTransferFeedback}
+            storageLocationTransferSourceBinCode={storageLocationTransferSourceBinCode}
+            storageLocationTransferSourceBinOptions={binTransferSourceBinOptions}
+            storageLocationTransferSourceQuants={storageLocationTransferSourceQuants}
+            storageLocationTransferSourceQuantsLoading={storageLocationTransferSourceQuantsLoading}
+            selectedStorageLocationTransferQuant={selectedStorageLocationTransferQuant}
+            selectedStorageLocationTransferQuantId={selectedStorageLocationTransferQuantId}
+            storageLocationTransferQuantity={storageLocationTransferQuantity}
+            storageLocationTransferToBinCode={storageLocationTransferToBinCode}
+            storageLocationTransferDestinationBinOptions={storageLocationTransferDestinationBinOptions}
+            selectedStorageLocationTransferSourceBin={selectedStorageLocationTransferSourceBin}
+            selectedStorageLocationTransferDestination={selectedStorageLocationTransferDestination}
+            lastStorageLocationTransferResult={lastStorageLocationTransferResult}
             working={working}
             onBinTransferSourceBinCodeChange={(value) => {
               setBinTransferSourceBinCode(value.toUpperCase());
@@ -5065,6 +5592,30 @@ function CameraQrModal({
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
             onResetBinTransfer={resetBinTransfer}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
+            onStorageLocationTransferSourceBinCodeChange={(value) => {
+              setStorageLocationTransferSourceBinCode(value.toUpperCase());
+              setStorageLocationTransferFeedback(null);
+            }}
+            onSelectStorageLocationTransferSourceBin={handleSelectStorageLocationTransferSourceBin}
+            onLoadStorageLocationTransferSourceBin={() => void loadStorageLocationTransferSourceQuants()}
+            onOpenStorageLocationTransferSourceBinScanner={() =>
+              setCameraScanTarget("storage-location-transfer-source-bin")
+            }
+            onSelectStorageLocationTransferSource={selectStorageLocationTransferSource}
+            onStorageLocationTransferQuantityChange={(value) => {
+              setStorageLocationTransferQuantity(value);
+              setStorageLocationTransferFeedback(null);
+            }}
+            onStorageLocationTransferToBinCodeChange={(value) => {
+              setStorageLocationTransferToBinCode(value.toUpperCase());
+              setStorageLocationTransferFeedback(null);
+            }}
+            onSelectStorageLocationTransferDestinationBin={handleSelectStorageLocationTransferDestinationBin}
+            onOpenStorageLocationTransferDestinationBinScanner={() =>
+              setCameraScanTarget("storage-location-transfer-dest-bin")
+            }
+            onSubmitStorageLocationTransfer={() => void handleSubmitStorageLocationTransfer()}
+            onResetStorageLocationTransfer={resetStorageLocationTransfer}
             onViewChange={(view, title) => {
               setTransferSectionView(view);
               setTransferDetailTitle(title ?? null);
@@ -5456,8 +6007,12 @@ function CameraQrModal({
                   : cameraScanTarget === "putaway-bin"
                     ? "Scan PutAway Destination Bin"
                     : cameraScanTarget === "bin-transfer-source-bin"
-                      ? "Scan Source Bin"
-                      : "Scan Destination Bin"
+                      ? "Scan Bin Transfer Source Bin"
+                      : cameraScanTarget === "bin-transfer-dest-bin"
+                        ? "Scan Bin Transfer Destination Bin"
+                        : cameraScanTarget === "storage-location-transfer-source-bin"
+                          ? "Scan Storage Transfer Source Bin"
+                          : "Scan Storage Transfer Destination Bin"
               }
               onClose={() => setCameraScanTarget(null)}
               onResult={(value) => {
@@ -5481,6 +6036,16 @@ function CameraQrModal({
 
                 if (target === "bin-transfer-dest-bin") {
                   handleBinTransferDestinationBinScan(value);
+                  return;
+                }
+
+                if (target === "storage-location-transfer-source-bin") {
+                  handleStorageLocationTransferSourceBinScan(value);
+                  return;
+                }
+
+                if (target === "storage-location-transfer-dest-bin") {
+                  void handleStorageLocationTransferDestinationBinScan(value);
                 }
               }}
             />

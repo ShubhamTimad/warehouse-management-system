@@ -1,55 +1,425 @@
-import { useState } from "react";
-import { ArrowLeftRight } from "lucide-react";
-import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
+import { useMemo, useState } from "react";
 import { AdminPanel } from "@/components/layout/admin-ui";
-import { AdminDataTable } from "@/components/layout/list-page-ui";
-import { AdminTableEmptyRow } from "@/components/layout/admin-ui";
-import { Table, TableBody } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import {
+  matchesTransferBinSearch,
+  type TransferBinDetails,
+  type TransferBinOption,
+} from "@/features/transfer/transfer-shared";
+import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
+import type { InventoryQuantPublic } from "@/types/api";
+import type { FlashState } from "@/pages/workspace/workspace-types";
 
-export function StorageLocationTransferView() {
-  const [search, setSearch] = useState("");
+export interface StorageLocationTransferResult {
+  material_code: string;
+  material_name: string;
+  quantity: string;
+  uom: string;
+  from_bin_code: string;
+  to_bin_code: string;
+  source_warehouse_code: string | null;
+  source_storage_location_code: string | null;
+  destination_warehouse_code: string | null;
+  destination_storage_location_code: string | null;
+}
+
+interface StorageLocationTransferViewProps {
+  sourceBinCode: string;
+  sourceBinOptions: TransferBinOption[];
+  sourceQuants: InventoryQuantPublic[];
+  sourceQuantsLoading: boolean;
+  selectedQuant: InventoryQuantPublic | null;
+  selectedQuantId: string;
+  transferQuantity: string;
+  destinationBinCode: string;
+  destinationBinOptions: TransferBinOption[];
+  selectedSourceBin: TransferBinDetails | null;
+  selectedDestinationBin: TransferBinDetails | null;
+  feedback: FlashState;
+  lastTransferResult: StorageLocationTransferResult | null;
+  canViewInventory: boolean;
+  canConfirmTasks: boolean;
+  working: string | null;
+  onSourceBinCodeChange: (value: string) => void;
+  onSelectSourceBin: (binCode: string) => void;
+  onLoadSourceBin: () => void;
+  onOpenSourceBinScanner: () => void;
+  onSelectQuant: (quant: InventoryQuantPublic) => void;
+  onTransferQuantityChange: (value: string) => void;
+  onDestinationBinCodeChange: (value: string) => void;
+  onSelectDestinationBin: (binCode: string) => void;
+  onOpenDestinationBinScanner: () => void;
+  onExecuteTransfer: () => void;
+  onReset: () => void;
+}
+
+export function StorageLocationTransferView({
+  sourceBinCode,
+  sourceBinOptions,
+  sourceQuants,
+  sourceQuantsLoading,
+  selectedQuant,
+  selectedQuantId,
+  transferQuantity,
+  destinationBinCode,
+  destinationBinOptions,
+  selectedSourceBin,
+  selectedDestinationBin,
+  feedback,
+  lastTransferResult,
+  canViewInventory,
+  canConfirmTasks,
+  working,
+  onSourceBinCodeChange,
+  onSelectSourceBin,
+  onLoadSourceBin,
+  onOpenSourceBinScanner,
+  onSelectQuant,
+  onTransferQuantityChange,
+  onDestinationBinCodeChange,
+  onSelectDestinationBin,
+  onOpenDestinationBinScanner,
+  onExecuteTransfer,
+  onReset,
+}: StorageLocationTransferViewProps) {
+  const [sourceBinFilter, setSourceBinFilter] = useState("");
+  const [destinationBinFilter, setDestinationBinFilter] = useState("");
+
+  const filteredSourceBinOptions = useMemo(
+    () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),
+    [sourceBinFilter, sourceBinOptions],
+  );
+
+  const filteredDestinationBinOptions = useMemo(
+    () => destinationBinOptions.filter((bin) => matchesTransferBinSearch(bin, destinationBinFilter)),
+    [destinationBinFilter, destinationBinOptions],
+  );
+
+  const sourceContext = selectedQuant ?? sourceQuants[0] ?? null;
+  const step = !sourceBinCode.trim()
+    ? 1
+    : !selectedQuant
+      ? 2
+      : !destinationBinCode.trim()
+        ? 3
+        : 4;
+
+  const canTransfer =
+    Boolean(selectedQuant) &&
+    Boolean(sourceBinCode.trim()) &&
+    Boolean(destinationBinCode.trim()) &&
+    Boolean(transferQuantity.trim()) &&
+    canConfirmTasks;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <AdminDataTable className="min-h-[20rem] flex-1" contentClassName="flex min-h-0 flex-1 flex-col">
-        <TransferListToolbar
-          search={search}
-          onSearchChange={setSearch}
-          filteredCount={0}
-          totalCount={0}
-          placeholder="Search document, storage location, or warehouse"
-          onExport={() => undefined}
-          canCreate={false}
-        />
-        <Table>
-          <TableBody>
-            <AdminTableEmptyRow colSpan={1}>
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <div className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-                  <ArrowLeftRight className="size-5" aria-hidden />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <AdminPanel
+        title="Storage-location transfer"
+        description="Scan source and destination bins. Warehouse and storage location update automatically from the scanned bin."
+      >
+        <div className="space-y-4 p-4">
+          {!canViewInventory ? (
+            <p className="text-sm text-muted-foreground">Inventory view permission is required.</p>
+          ) : null}
+
+          {feedback ? (
+            <p className={cn("text-sm", feedback.type === "error" ? "text-destructive" : "text-emerald-700")}>
+              {feedback.text}
+            </p>
+          ) : null}
+
+          {lastTransferResult ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-4 text-sm">
+              <p className="font-medium text-emerald-900">Storage-location transfer posted</p>
+              <p className="mt-1 text-emerald-800">
+                {formatQuantityWithUom(lastTransferResult.quantity, lastTransferResult.uom)}{" "}
+                {lastTransferResult.material_code} moved from {lastTransferResult.from_bin_code} (
+                {lastTransferResult.source_storage_location_code ?? "—"}) to {lastTransferResult.to_bin_code} (
+                {lastTransferResult.destination_storage_location_code ?? "—"}).
+              </p>
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onReset}>
+                Start another transfer
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <section className="space-y-2 rounded-lg border border-border/60 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Step 1 · Source bin
+              </p>
+
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs text-muted-foreground">Select source bin with stock</span>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
+                  value={sourceBinCode}
+                  disabled={!canViewInventory || sourceQuantsLoading}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    if (!nextValue) {
+                      onSourceBinCodeChange("");
+                      return;
+                    }
+                    onSelectSourceBin(nextValue);
+                  }}
+                >
+                  <option value="">Choose source bin…</option>
+                  {filteredSourceBinOptions.map((bin) => (
+                    <option key={bin.bin_code} value={bin.bin_code}>
+                      {bin.bin_code}
+                      {bin.storage_location_code ? ` · ${bin.storage_location_code}` : ""}
+                      {bin.warehouse_code ? ` · ${bin.warehouse_code}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {sourceBinOptions.length > 8 ? (
+                <Input
+                  value={sourceBinFilter}
+                  onChange={(event) => setSourceBinFilter(event.target.value)}
+                  placeholder="Filter bins"
+                  disabled={!canViewInventory}
+                  className="h-8 text-xs"
+                />
+              ) : null}
+
+              <div className="flex gap-2">
+                <Input
+                  value={sourceBinCode}
+                  onChange={(event) => onSourceBinCodeChange(event.target.value)}
+                  placeholder="Or type source bin code"
+                  disabled={!canViewInventory}
+                  className="font-mono"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onOpenSourceBinScanner}
+                  disabled={!canViewInventory}
+                >
+                  Scan
+                </Button>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full"
+                onClick={onLoadSourceBin}
+                disabled={!canViewInventory || !sourceBinCode.trim() || sourceQuantsLoading}
+              >
+                {sourceQuantsLoading ? "Loading stock..." : "Load materials in bin"}
+              </Button>
+
+              {selectedSourceBin || sourceContext ? (
+                <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Plant</span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.plant_code ?? sourceContext?.plant_code ?? "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Warehouse</span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.warehouse_code ?? sourceContext?.warehouse_code ?? "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Storage location</span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.storage_location_code ?? sourceContext?.storage_location_code ?? "—"}
+                    </span>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">Storage location transfer is planned</p>
-                  <p className="max-w-md text-sm text-muted-foreground">
-                    This page follows the same list-and-detail workspace pattern as other transfer flows. Backend
-                    posting for storage-location-to-storage-location moves is not available yet.
-                  </p>
+              ) : null}
+            </section>
+
+            <section
+              className={cn(
+                "space-y-2 rounded-lg border border-border/60 p-3",
+                step < 2 && "opacity-50",
+              )}
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Step 2 · Material & qty
+              </p>
+
+              {sourceBinCode.trim() ? (
+                <p className="text-xs text-muted-foreground">
+                  {sourceQuantsLoading
+                    ? "Loading..."
+                    : `${sourceQuants.length} stock position${sourceQuants.length === 1 ? "" : "s"} in ${sourceBinCode}`}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">Select a source bin first.</p>
+              )}
+
+              <div className="max-h-48 space-y-1 overflow-y-auto">
+                {sourceQuants.length ? (
+                  sourceQuants.map((quant) => (
+                    <button
+                      key={quant.id}
+                      type="button"
+                      className={cn(
+                        "flex w-full flex-col gap-0.5 rounded-md border border-transparent px-2 py-2 text-left transition-colors hover:bg-muted/40",
+                        selectedQuantId === quant.id && "border-primary/30 bg-muted/50",
+                      )}
+                      onClick={() => onSelectQuant(quant)}
+                      disabled={!canViewInventory || step < 2}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-semibold">{quant.material_code}</span>
+                        <span className="text-xs tabular-nums">
+                          {quant.available_qty} {quant.uom}
+                        </span>
+                      </div>
+                      <span className="truncate text-xs text-muted-foreground">{quant.material_name}</span>
+                      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                        <span>{quant.storage_location_code ?? "—"}</span>
+                        <span>{quant.warehouse_code ?? "—"}</span>
+                        {(quant.batch_code || quant.su_no) && <span>{quant.batch_code ?? quant.su_no}</span>}
+                      </div>
+                    </button>
+                  ))
+                ) : sourceBinCode.trim() && !sourceQuantsLoading ? (
+                  <p className="text-xs text-muted-foreground">No available stock in this bin.</p>
+                ) : null}
+              </div>
+
+              {selectedQuant ? (
+                <label className="block space-y-1 text-sm">
+                  <span className="text-xs text-muted-foreground">Transfer quantity</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="0.001"
+                    value={transferQuantity}
+                    onChange={(event) => onTransferQuantityChange(event.target.value)}
+                    placeholder={`Max ${selectedQuant.available_qty}`}
+                  />
+                </label>
+              ) : null}
+            </section>
+
+            <section
+              className={cn(
+                "space-y-2 rounded-lg border border-border/60 p-3",
+                step < 3 && "opacity-50",
+              )}
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Step 3 · Destination bin
+              </p>
+
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs text-muted-foreground">Select destination bin</span>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
+                  value={destinationBinCode}
+                  disabled={!canViewInventory || !selectedQuant}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    if (!nextValue) {
+                      onDestinationBinCodeChange("");
+                      return;
+                    }
+                    onSelectDestinationBin(nextValue);
+                  }}
+                >
+                  <option value="">Choose destination bin…</option>
+                  {filteredDestinationBinOptions.map((bin) => (
+                    <option key={bin.bin_code} value={bin.bin_code}>
+                      {bin.bin_code}
+                      {bin.storage_location_code ? ` · ${bin.storage_location_code}` : ""}
+                      {bin.warehouse_code ? ` · ${bin.warehouse_code}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {destinationBinOptions.length > 8 ? (
+                <Input
+                  value={destinationBinFilter}
+                  onChange={(event) => setDestinationBinFilter(event.target.value)}
+                  placeholder="Filter destination bins"
+                  disabled={!canViewInventory || !selectedQuant}
+                  className="h-8 text-xs"
+                />
+              ) : null}
+
+              <div className="flex gap-2">
+                <Input
+                  value={destinationBinCode}
+                  onChange={(event) => onDestinationBinCodeChange(event.target.value)}
+                  placeholder="Or type destination bin code"
+                  disabled={!canViewInventory || !selectedQuant}
+                  className="font-mono"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onOpenDestinationBinScanner}
+                  disabled={!canViewInventory || !selectedQuant}
+                >
+                  Scan
+                </Button>
+              </div>
+
+              <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Plant</span>
+                  <span className="font-medium">{selectedDestinationBin?.plant_code ?? "—"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Warehouse</span>
+                  <span className="font-medium">{selectedDestinationBin?.warehouse_code ?? "—"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Storage location</span>
+                  <span className="font-medium">{selectedDestinationBin?.storage_location_code ?? "—"}</span>
                 </div>
               </div>
-            </AdminTableEmptyRow>
-          </TableBody>
-        </Table>
-      </AdminDataTable>
 
-      <AdminPanel
-        title="What to expect"
-        description="When the API is enabled, this screen will list transfer documents and support create/detail views like bin and plant transfer."
-      >
-        <ul className="list-disc space-y-2 px-6 py-4 text-sm text-muted-foreground">
-          <li>Search and export transfer documents between storage locations in the same warehouse.</li>
-          <li>Open a document to review line-level source and destination storage locations.</li>
-          <li>Create new transfers from live stock positions with scan-friendly bin validation.</li>
-        </ul>
+              <p className="text-xs text-muted-foreground">
+                Destination storage location is derived automatically from the selected or scanned bin.
+              </p>
+
+              {selectedQuant ? (
+                <div className="rounded-md bg-muted/30 p-2 text-xs text-muted-foreground">
+                  <p>
+                    Moving{" "}
+                    <span className="font-mono font-medium text-foreground">
+                      {selectedQuant.material_code}
+                    </span>{" "}
+                    from{" "}
+                    <span className="font-mono font-medium text-foreground">{sourceBinCode}</span>
+                  </p>
+                </div>
+              ) : null}
+
+              {!canConfirmTasks ? (
+                <p className="text-xs text-muted-foreground">Transfer permission is required.</p>
+              ) : null}
+
+              <Button
+                type="button"
+                className="w-full"
+                onClick={onExecuteTransfer}
+                disabled={!canTransfer || working === "submit-storage-location-transfer"}
+              >
+                {working === "submit-storage-location-transfer" ? "Transferring..." : "Transfer"}
+              </Button>
+            </section>
+          </div>
+        </div>
       </AdminPanel>
     </div>
   );
