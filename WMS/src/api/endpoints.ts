@@ -31,14 +31,12 @@ export const ENDPOINTS = {
   },
 
   STORAGE_LOCATION_TRANSFER: {
-      LOAD_STOCK:
-          '/api/warehouse/inventory/quants',
+    STOCK: "/api/warehouse/inventory/quants",
 
-      CREATE:
-          '/api/warehouse/transfers/storage-location-to-storage-location',
+    CREATE:
+      "/api/warehouse/transfers/storage-location-to-storage-location",
 
-      CONFIRM: (documentId: string) =>
-          `/api/warehouse/transfers/storage-location-to-storage-location/${documentId}/confirm`,
-  }
-
+    CONFIRM: (documentId: string) =>
+      `/api/warehouse/transfers/storage-location-to-storage-location/${documentId}/confirm`,
+  },
 };
