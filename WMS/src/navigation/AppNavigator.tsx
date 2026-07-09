@@ -11,7 +11,6 @@ import PutawayScreen from '../screens/PutawayScreen';
 import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
-import StorageTransferDetailScreen from '../screens/StorageTransferDetailScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
 import PrintDetailScreen from '../screens/PrintDetailScreen';
@@ -65,10 +64,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Storage Transfer"
         component={StorageTransferScreen}
-      />
-      <Stack.Screen
-        name="StorageTransferDetail"
-        component={StorageTransferDetailScreen}
+        options={{title: 'Storage-to-Storage Transfer'}}
       />
       <Stack.Screen name="Empty Bin" component={EmptyBinScreen} />
       <Stack.Screen

@@ -11,8 +11,8 @@ const modules = [
   {name: 'Reprint', label: 'Label Reprint'},
   {name: 'Putaway'},
   {name: 'Bin Transfer', label: 'Bin-to-Bin Transfer'},
+  {name: 'Storage Transfer', label: 'Storage-to-Storage Transfer'},
   {name: 'Issue Reservation'},
-  {name: 'Storage Transfer'},
   {name: 'Empty Bin'},
   {name: 'Physical Inventory'},
 ];

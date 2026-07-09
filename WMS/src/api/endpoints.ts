@@ -33,6 +33,12 @@ export const ENDPOINTS = {
     QUANTS: "/api/warehouse/inventory/quants",
   },
 
+  WAREHOUSE_UTILS: {
+    BIN_LOOKUP: (binCode: string) =>
+      `/api/warehouse/utils/bins/${binCode}`,
+    VALIDATE_SCAN: "/api/warehouse/utils/validate",
+  },
+
   BIN_TRANSFER: {
     EXECUTE: "/api/warehouse/transfers/bin-to-bin/execute",
   },
