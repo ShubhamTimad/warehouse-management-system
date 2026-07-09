@@ -55,20 +55,6 @@ export function WmsAppShellLayout({
       <aside className="hidden w-[260px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm lg:flex">
         <div className="flex h-[4.25rem] items-center gap-3 border-b border-sidebar-border px-4">{sidebarHeader}</div>
         <ScrollArea className="min-h-0 flex-1">{sidebar}</ScrollArea>
-        {onSignOut ? (
-          <div className="border-t border-sidebar-border p-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={onSignOut}
-            >
-              <LogOut className="size-4" />
-              Sign out
-            </Button>
-          </div>
-        ) : null}
       </aside>
 
       <MobileNavDrawer
@@ -79,20 +65,6 @@ export function WmsAppShellLayout({
         ariaLabel="Warehouse navigation menu"
       >
         {sidebar}
-        {onSignOut ? (
-          <div className="border-t border-sidebar-border p-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={onSignOut}
-            >
-              <LogOut className="size-4" />
-              Sign out
-            </Button>
-          </div>
-        ) : null}
       </MobileNavDrawer>
 
       <div className="admin-canvas app-canvas flex min-w-0 flex-1 flex-col">
@@ -133,13 +105,13 @@ export function WmsAppShellLayout({
                 {userContact ? <div className="truncate text-xs text-muted-foreground">{userContact}</div> : null}
               </DropdownMenuLabel>
               <DropdownMenuItem
-                className="h-10 cursor-pointer justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground focus:bg-primary/90 focus:text-primary-foreground"
+                className="h-10 cursor-pointer justify-center gap-2 rounded-lg text-sm font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
                 onSelect={(event) => {
                   event.preventDefault();
                   onSignOut?.();
                 }}
               >
-                <LogOut className="size-4" aria-hidden />
+                <LogOut className="size-4 text-destructive" aria-hidden />
                 Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>

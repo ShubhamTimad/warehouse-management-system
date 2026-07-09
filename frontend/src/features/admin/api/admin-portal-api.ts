@@ -40,6 +40,7 @@ export {
   loadAllInventoryQuants,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
+  loadMaterialMovementHistory,
   loadMaterials,
   updateMaterial,
 } from "../../materials/material-api";

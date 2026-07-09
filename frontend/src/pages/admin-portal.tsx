@@ -16,6 +16,7 @@ import {
   loadAdminPortalData,
   loadAllInventoryQuants,
   loadMaterialGoodsReceiptHistory,
+  loadMaterialMovementHistory,
   loadMaterialInventoryQuants,
   loadMaterials,
   loadPermissionCatalog,
@@ -73,6 +74,7 @@ import type {
   FinancialYearSettingsPublic,
   InventoryQuantPublic,
   MaterialGoodsReceiptHistoryPublic,
+  MaterialMovementHistoryPublic,
   MaterialPublic,
   OrgUnitPublic,
   PasswordPolicyPublic,
@@ -92,9 +94,15 @@ import type {
 export type AdminPortalPageProps = {
   embedded?: boolean;
   forcedTab?: AdminTab;
+  /** Incremented by workspace sidebar when re-opening an embedded admin page. */
+  entryResetSignal?: number;
 };
 
-export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPageProps = {}) {
+export function AdminPortalPage({
+  embedded = false,
+  forcedTab,
+  entryResetSignal = 0,
+}: AdminPortalPageProps = {}) {
   const auth = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -133,8 +141,11 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
     MaterialGoodsReceiptHistoryPublic[]
   >([]);
+  const [selectedMaterialMovementHistory, setSelectedMaterialMovementHistory] =
+    useState<MaterialMovementHistoryPublic | null>(null);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
   const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
+  const [materialMovementHistoryLoading, setMaterialMovementHistoryLoading] = useState(false);
 
   const [plantForm, setPlantForm] = useState<PlantFormState>(EMPTY_PLANT_FORM);
   const [warehouseForm, setWarehouseForm] = useState<WarehouseFormState>(EMPTY_WAREHOUSE_FORM);
@@ -144,6 +155,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
   const [binForm, setBinForm] = useState<BinFormState>(EMPTY_BIN_FORM);
   const [purchaseOrderForm, setPurchaseOrderForm] = useState<PurchaseOrderFormState>(createPurchaseOrderFormState());
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
+  const [tabResetKeys, setTabResetKeys] = useState<Partial<Record<AdminTab, number>>>({});
 
   const [passwordPolicy, setPasswordPolicy] = useState<PasswordPolicyPublic>({
     min_length: 8,
@@ -221,10 +233,49 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     }
   }, [activeTab, embedded, setSearchParams, visibleAdminTabs]);
 
+  function bumpAdminTabResetKey(tab: AdminTab) {
+    setTabResetKeys((current) => ({ ...current, [tab]: (current[tab] ?? 0) + 1 }));
+  }
+
+  function resetAdminTabEntry(tab: AdminTab) {
+    switch (tab) {
+      case "materials":
+        handleCloseMaterial();
+        setMaterialForm(EMPTY_MATERIAL_FORM);
+        break;
+      case "masters":
+        setPlantForm(EMPTY_PLANT_FORM);
+        setWarehouseForm(EMPTY_WAREHOUSE_FORM);
+        setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
+        setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
+        setBinForm(EMPTY_BIN_FORM);
+        setPurchaseOrderForm(createPurchaseOrderFormState());
+        break;
+      case "users":
+        setUserForm(EMPTY_USER_FORM);
+        break;
+      case "roles":
+        setRoleForm(EMPTY_ROLE_FORM);
+        break;
+      default:
+        break;
+    }
+  }
+
   function navigateAdminTab(tab: AdminTab) {
+    resetAdminTabEntry(tab);
+    bumpAdminTabResetKey(tab);
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   }
+
+  useEffect(() => {
+    if (!embedded || !forcedTab || entryResetSignal <= 0) {
+      return;
+    }
+    resetAdminTabEntry(forcedTab);
+    bumpAdminTabResetKey(forcedTab);
+  }, [embedded, entryResetSignal, forcedTab]);
 
   const permissionRows = useMemo(
     () => flattenPermissionCatalog(permissionCatalog.modules),
@@ -420,13 +471,13 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     setRoles(response);
   }
 
-  async function handleCreatePlant() {
+  async function handleCreatePlant(): Promise<boolean> {
     if (!plantForm.name.trim() || !plantForm.code.trim()) {
       setFlash({
         type: "error",
         text: "Plant name and plant code are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-plant");
@@ -437,23 +488,25 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
       setPlantForm(EMPTY_PLANT_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Plant created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the plant."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateWarehouse() {
+  async function handleCreateWarehouse(): Promise<boolean> {
     if (!warehouseForm.plant_id || !warehouseForm.warehouse_code.trim() || !warehouseForm.warehouse_name.trim()) {
       setFlash({
         type: "error",
         text: "Plant, warehouse code, and warehouse name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-warehouse");
@@ -464,17 +517,19 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
       setWarehouseForm(EMPTY_WAREHOUSE_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Warehouse created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the warehouse."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateStorageLocation() {
+  async function handleCreateStorageLocation(): Promise<boolean> {
     if (
       !storageLocationForm.warehouse_id ||
       !storageLocationForm.storage_location_code.trim() ||
@@ -484,7 +539,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
         type: "error",
         text: "Warehouse, storage location code, and storage location name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-storage-location");
@@ -495,17 +550,19 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
       setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Storage location created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the storage location."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateStorageType() {
+  async function handleCreateStorageType(): Promise<boolean> {
     if (
       !storageTypeForm.storage_location_id ||
       !storageTypeForm.storage_type_code.trim() ||
@@ -515,7 +572,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
         type: "error",
         text: "Storage location, storage type code, and storage type name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-storage-type");
@@ -526,23 +583,25 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
       setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Storage type created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the storage type."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateBin() {
+  async function handleCreateBin(): Promise<boolean> {
     if (!binForm.storage_type_id || !binForm.bin_code.trim() || !binForm.bin_name.trim()) {
       setFlash({
         type: "error",
         text: "Storage type, destination bin code, and destination bin name are required.",
       });
-      return;
+      return false;
     }
 
     setWorking("create-bin");
@@ -553,11 +612,13 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
       setBinForm(EMPTY_BIN_FORM);
       await refreshMasterData();
       setFlash({ type: "success", text: "Destination bin created." });
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to create the destination bin."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
@@ -668,16 +729,20 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
     setMaterialGoodsReceiptsLoading(true);
+    setMaterialMovementHistoryLoading(true);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
 
     try {
-      const [quants, goodsReceipts] = await Promise.all([
+      const [quants, goodsReceipts, movementHistory] = await Promise.all([
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
+        loadMaterialMovementHistory(material.material_code),
       ]);
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(goodsReceipts);
+      setSelectedMaterialMovementHistory(movementHistory);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -686,6 +751,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     } finally {
       setMaterialDetailLoading(false);
       setMaterialGoodsReceiptsLoading(false);
+      setMaterialMovementHistoryLoading(false);
     }
   }
 
@@ -693,6 +759,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
   }
 
   function handleExportMaterials() {
@@ -973,6 +1040,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
 
           {activeTab === "masters" ? (
             <MasterSetupSection
+              key={`masters-${tabResetKeys.masters ?? 0}`}
               working={working}
               plants={plants}
               warehouses={warehouses}
@@ -1013,11 +1081,11 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
               setStorageTypeForm={setStorageTypeForm}
               setBinForm={setBinForm}
               setPurchaseOrderForm={setPurchaseOrderForm}
-              onCreatePlant={() => void handleCreatePlant()}
-              onCreateWarehouse={() => void handleCreateWarehouse()}
-              onCreateStorageLocation={() => void handleCreateStorageLocation()}
-              onCreateStorageType={() => void handleCreateStorageType()}
-              onCreateBin={() => void handleCreateBin()}
+              onCreatePlant={() => handleCreatePlant()}
+              onCreateWarehouse={() => handleCreateWarehouse()}
+              onCreateStorageLocation={() => handleCreateStorageLocation()}
+              onCreateStorageType={() => handleCreateStorageType()}
+              onCreateBin={() => handleCreateBin()}
               onCreatePurchaseOrder={() => void handleCreatePurchaseOrder()}
               onResetPurchaseOrderForm={() => setPurchaseOrderForm(createPurchaseOrderFormState())}
             />
@@ -1025,6 +1093,7 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
 
           {activeTab === "materials" ? (
             <MaterialMasterSection
+              key={`materials-${tabResetKeys.materials ?? 0}`}
               working={working}
               materials={materials}
               inventoryByMaterialCode={inventoryByMaterialCode}
@@ -1033,8 +1102,10 @@ export function AdminPortalPage({ embedded = false, forcedTab }: AdminPortalPage
               selectedMaterial={selectedMaterial}
               selectedMaterialQuants={selectedMaterialQuants}
               selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+              selectedMaterialMovementHistory={selectedMaterialMovementHistory}
               detailLoading={materialDetailLoading}
               goodsReceiptsLoading={materialGoodsReceiptsLoading}
+              movementHistoryLoading={materialMovementHistoryLoading}
               setMaterialForm={setMaterialForm}
               onOpenMaterial={(material) => void handleOpenMaterial(material)}
               onCloseMaterial={handleCloseMaterial}

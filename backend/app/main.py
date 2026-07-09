@@ -12,6 +12,7 @@ from modules.platform.auth.session_idle_middleware import SessionIdleMiddleware
 
 from db.session import SessionLocal
 from modules.rbac_sync import sync_all_modules_to_db
+from modules.warehouse.reference_data import ensure_default_movement_types
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -166,6 +167,7 @@ def admin_login_redirect(request: Request) -> Response:
 if _env_flag("SYNC_MODULES_ON_STARTUP", True):
     db = SessionLocal()
     sync_all_modules_to_db(db)
+    ensure_default_movement_types(db)
     db.close()
 
 app.include_router(app_api_router)

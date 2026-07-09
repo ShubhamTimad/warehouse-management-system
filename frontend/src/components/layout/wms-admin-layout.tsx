@@ -147,20 +147,6 @@ export function WmsAdminLayout({
           {sidebarHeader}
         </div>
         <ScrollArea className="min-h-0 flex-1">{renderNav()}</ScrollArea>
-        {onSignOut ? (
-          <div className="border-t border-sidebar-border p-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={onSignOut}
-            >
-              <LogOut className="size-4" />
-              Sign out
-            </Button>
-          </div>
-        ) : null}
       </aside>
 
       <MobileNavDrawer
@@ -171,20 +157,6 @@ export function WmsAdminLayout({
         ariaLabel="Admin navigation menu"
       >
         {renderNav()}
-        {onSignOut ? (
-          <div className="border-t border-sidebar-border p-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={onSignOut}
-            >
-              <LogOut className="size-4" />
-              Sign out
-            </Button>
-          </div>
-        ) : null}
       </MobileNavDrawer>
 
       <div className="admin-canvas flex min-w-0 flex-1 flex-col">
@@ -233,13 +205,13 @@ export function WmsAdminLayout({
                 </>
               ) : null}
               <DropdownMenuItem
-                className="h-10 cursor-pointer justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground focus:bg-primary/90 focus:text-primary-foreground"
+                className="h-10 cursor-pointer justify-center gap-2 rounded-lg text-sm font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
                 onSelect={(event) => {
                   event.preventDefault();
                   onSignOut?.();
                 }}
               >
-                <LogOut className="size-4" aria-hidden />
+                <LogOut className="size-4 text-destructive" aria-hidden />
                 Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>

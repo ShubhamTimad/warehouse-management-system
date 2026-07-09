@@ -349,9 +349,41 @@ def _create_warehouse_hierarchy(db: Session, plant: OrgUnit) -> dict[str, object
         db.flush()
         bins[code] = row
 
+    storage_location_staging = StorageLocation(
+        storage_location_code="WMSD-SL-STG",
+        storage_location_name="Staging Storage Location",
+        description="Secondary storage location for warehouse demo transfers",
+        warehouse_id=warehouse.id,
+        is_active=True,
+    )
+    db.add(storage_location_staging)
+    db.flush()
+
+    staging_storage_type = StorageType(
+        storage_type_code="WMSD-STG",
+        storage_type_name="Staging Zone",
+        description="Staging zone for storage location transfer demo",
+        storage_location_id=storage_location_staging.id,
+        is_active=True,
+    )
+    db.add(staging_storage_type)
+    db.flush()
+
+    staging_bin = Bin(
+        bin_code="WMSD-STG-01",
+        bin_name="Staging Bin 01",
+        description="Staging bin for storage location transfer demo",
+        storage_type_id=staging_storage_type.id,
+        is_active=True,
+    )
+    db.add(staging_bin)
+    db.flush()
+    bins["WMSD-STG-01"] = staging_bin
+
     return {
         "warehouse": warehouse,
         "storage_location": storage_location,
+        "storage_location_staging": storage_location_staging,
         "storage_types": storage_types,
         "bins": bins,
     }
@@ -473,21 +505,20 @@ def _create_minimal_reference_data(db: Session) -> dict[str, object]:
     db.add(supplier)
     db.flush()
 
-    movement_type = MovementType(
-        movement_code="WMSD-101",
-        movement_name="Goods Receipt",
-        direction="IN",
-        reference_type="GOODS_RECEIPT",
-        is_active=True,
-    )
-    db.add(movement_type)
-    db.flush()
+    from modules.warehouse.reference_data import DEFAULT_MOVEMENT_TYPES, ensure_default_movement_types
+
+    ensure_default_movement_types(db)
+    movement_types: dict[str, MovementType] = {}
+    for code, *_rest in DEFAULT_MOVEMENT_TYPES:
+        row = db.scalar(select(MovementType).where(MovementType.movement_code == code))
+        if row is not None:
+            movement_types[code] = row
 
     return {
         "materials": materials,
         "batches": batches,
         "supplier": supplier,
-        "movement_types": {"WMSD-101": movement_type},
+        "movement_types": movement_types,
     }
 
 
@@ -1228,7 +1259,7 @@ def _create_documents_and_tasks(
                 document_type="ISSUE_ORDER",
                 status="IN_PROGRESS",
                 remarks="Seeded issue order with an in-progress pick task",
-                external_reference_no="WO-WMSD-0001",
+                external_reference_no=DEMO_ISSUE_ORDER_NUMBER,
             ),
         ),
         (
@@ -1243,7 +1274,7 @@ def _create_documents_and_tasks(
                 document_type="ISSUE_RESERVATION",
                 status="OPEN",
                 remarks="Seeded reservation issue awaiting task execution",
-                external_reference_no="RSV-WMSD-0001",
+                external_reference_no=DEMO_ISSUE_RESERVATION_NUMBER,
             ),
         ),
         (
@@ -1258,6 +1289,7 @@ def _create_documents_and_tasks(
                 document_type="RETURN_ORDER",
                 status="OPEN",
                 remarks="Seeded order return document",
+                external_reference_no=DEMO_RETURN_ORDER_NUMBER,
             ),
         ),
         (
@@ -1272,6 +1304,7 @@ def _create_documents_and_tasks(
                 document_type="RETURN_RESERVATION",
                 status="OPEN",
                 remarks="Seeded reservation return document",
+                external_reference_no=DEMO_RETURN_RESERVATION_NUMBER,
             ),
         ),
         (
@@ -1314,6 +1347,20 @@ def _create_documents_and_tasks(
                 document_type="PLANT_TRANSFER",
                 status="OPEN",
                 remarks="Seeded plant transfer document",
+            ),
+        ),
+        (
+            "storage_location_transfer",
+            _build_document(
+                plant=plant,
+                warehouse=warehouse,
+                supplier=None,
+                requested_by_user_id=requested_by_user_id,
+                approved_by_user_id=approved_by_user_id,
+                document_no="WMSD-SLT-0001",
+                document_type="STORAGE_LOCATION_TRANSFER",
+                status="COMPLETED",
+                remarks="Seeded storage location transfer document",
             ),
         ),
     ]:
@@ -1690,6 +1737,23 @@ def _create_documents_and_tasks(
                 item_text="Inter-plant transfer line",
             ),
         ),
+        (
+            "storage_location_transfer_10",
+            _build_document_item(
+                document=documents["storage_location_transfer"],
+                line_no=1,
+                material=materials["WMSD-MAT-002"],
+                from_bin=bins["WMSD-PICK-01"],
+                to_bin=bins["WMSD-STG-01"],
+                movement_type=movement_types["WMSD-311"],
+                quantity="8",
+                open_quantity="0",
+                processed_quantity="8",
+                uom="EA",
+                status="COMPLETED",
+                item_text="Storage location transfer line",
+            ),
+        ),
     ]:
         db.add(item)
         db.flush()
@@ -2008,6 +2072,204 @@ def _create_transactions(
             status="POSTED",
             remarks="Opening stock for second seeded GR document",
         ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-BTR-0001",
+            movement_type_id=movement_types["WMSD-311"].id,
+            transaction_type="BIN_TRANSFER_CONFIRM",
+            reference_document_type="BIN_TRANSFER",
+            reference_document_no=documents["bin_transfer"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-RACK-02"].id,
+            to_bin_id=bins["WMSD-RACK-03"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=None,
+            material_id=materials["WMSD-MAT-003"].id,
+            batch_id=batches["WMSD-BATCH-003"].id,
+            quantity=Decimal("6"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=6),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Completed bin transfer for packaging material",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-BTR-0002",
+            movement_type_id=movement_types["WMSD-311"].id,
+            transaction_type="BIN_TRANSFER",
+            reference_document_type="BIN_TRANSFER",
+            reference_document_no="WMSD-BTR-DIRECT-01",
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-RACK-01"].id,
+            to_bin_id=bins["WMSD-RACK-03"].id,
+            from_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            to_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            material_id=materials["WMSD-MAT-001"].id,
+            batch_id=batches["WMSD-BATCH-002"].id,
+            quantity=Decimal("5"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=5),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Document-free bin transfer for raw material A",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-SLT-0001",
+            movement_type_id=movement_types["WMSD-311"].id,
+            transaction_type="STORAGE_LOC_TRANSFER_CONFIRM",
+            reference_document_type="STORAGE_LOCATION_TRANSFER",
+            reference_document_no=documents["storage_location_transfer"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-PICK-01"].id,
+            to_bin_id=bins["WMSD-STG-01"].id,
+            from_storage_unit_id=storage_units["WMSD-SU-0002"].id,
+            to_storage_unit_id=storage_units["WMSD-SU-0002"].id,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            quantity=Decimal("8"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=4),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Storage location transfer to staging zone",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-PICK-0002",
+            movement_type_id=movement_types["WMSD-201"].id,
+            transaction_type="PICK_CONFIRM",
+            reference_document_type="ISSUE_ORDER",
+            reference_document_no=documents["issue_order"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-RACK-01"].id,
+            to_bin_id=None,
+            from_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            to_storage_unit_id=None,
+            material_id=materials["WMSD-MAT-001"].id,
+            batch_id=batches["WMSD-BATCH-002"].id,
+            quantity=Decimal("8"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=3),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Issue order pick for raw material A",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-PICK-0003",
+            movement_type_id=movement_types["WMSD-201"].id,
+            transaction_type="PICK_CONFIRM",
+            reference_document_type="ISSUE_RESERVATION",
+            reference_document_no=documents["issue_reservation"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=bins["WMSD-RACK-01"].id,
+            to_bin_id=None,
+            from_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            to_storage_unit_id=None,
+            material_id=materials["WMSD-MAT-001"].id,
+            batch_id=batches["WMSD-BATCH-002"].id,
+            quantity=Decimal("6"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=2, minutes=30),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Issue reservation pick for raw material A",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-RET-0001",
+            movement_type_id=movement_types["WMSD-122"].id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_ORDER",
+            reference_document_no=documents["return_order"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=None,
+            to_bin_id=bins["WMSD-RET-01"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=None,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            quantity=Decimal("5"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=2),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Return order confirmation for finished good B",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-RET-0002",
+            movement_type_id=movement_types["WMSD-122"].id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_ORDER",
+            reference_document_no=documents["return_order"].document_no,
+            reference_item_no="2",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=None,
+            to_bin_id=bins["WMSD-RACK-01"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            material_id=materials["WMSD-MAT-001"].id,
+            batch_id=batches["WMSD-BATCH-002"].id,
+            quantity=Decimal("4"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=1, minutes=45),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Return order confirmation for raw material A",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-RET-0003",
+            movement_type_id=movement_types["WMSD-122"].id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_RESERVATION",
+            reference_document_no=documents["return_reservation"].document_no,
+            reference_item_no="1",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=None,
+            to_bin_id=bins["WMSD-RACK-01"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=storage_units["WMSD-SU-0003"].id,
+            material_id=materials["WMSD-MAT-001"].id,
+            batch_id=batches["WMSD-BATCH-002"].id,
+            quantity=Decimal("3"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=1, minutes=30),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Return reservation confirmation for raw material A",
+        ),
+        InventoryTransaction(
+            transaction_no="WMSD-TXN-RET-0004",
+            movement_type_id=movement_types["WMSD-122"].id,
+            transaction_type="RETURN_CONFIRM",
+            reference_document_type="RETURN_RESERVATION",
+            reference_document_no=documents["return_reservation"].document_no,
+            reference_item_no="2",
+            plant_id=plant.id,
+            warehouse_id=warehouse.id,
+            from_bin_id=None,
+            to_bin_id=bins["WMSD-PICK-02"].id,
+            from_storage_unit_id=None,
+            to_storage_unit_id=None,
+            material_id=materials["WMSD-MAT-002"].id,
+            batch_id=None,
+            quantity=Decimal("2"),
+            uom="EA",
+            posting_date=_now() - timedelta(hours=1),
+            performed_by=performer_id,
+            status="POSTED",
+            remarks="Return reservation confirmation for finished good B",
+        ),
     ]
     db.add_all(rows)
     return rows
@@ -2116,27 +2378,14 @@ def _create_physical_inventory(
 
 
 def _ensure_default_movement_types(db: Session) -> dict[str, MovementType]:
+    from modules.warehouse.reference_data import DEFAULT_MOVEMENT_TYPES, ensure_default_movement_types
+
+    ensure_default_movement_types(db)
     movement_types: dict[str, MovementType] = {}
-    for code, name, direction, reference_type in [
-        ("WMSD-101", "Goods Receipt", "IN", "GOODS_RECEIPT"),
-        ("WMSD-201", "Issue to Order", "OUT", "ISSUE"),
-        ("WMSD-122", "Return Movement", "IN", "RETURN"),
-        ("WMSD-311", "Bin Transfer", "TRANSFER", "TRANSFER"),
-        ("WMSD-351", "Plant Transfer", "TRANSFER", "TRANSFER"),
-        ("WMSD-561", "Opening Balance", "IN", "OPENING"),
-    ]:
+    for code, *_rest in DEFAULT_MOVEMENT_TYPES:
         row = db.scalar(select(MovementType).where(MovementType.movement_code == code))
-        if row is None:
-            row = MovementType(
-                movement_code=code,
-                movement_name=name,
-                direction=direction,
-                reference_type=reference_type,
-                is_active=True,
-            )
-            db.add(row)
-            db.flush()
-        movement_types[code] = row
+        if row is not None:
+            movement_types[code] = row
     return movement_types
 
 
@@ -2694,7 +2943,7 @@ def _seed_warehouse_demo_legacy(db: Session) -> dict[str, object]:
     return {
         "plants_created_or_reused": 2,
         "warehouses": 2,
-        "storage_locations": 2,
+        "storage_locations": 3,
         "storage_types": len(hierarchy["storage_types"]) + len(remote_hierarchy["storage_types"]),
         "bins": len(hierarchy["bins"]) + len(remote_hierarchy["bins"]),
         "materials": len(reference["materials"]),

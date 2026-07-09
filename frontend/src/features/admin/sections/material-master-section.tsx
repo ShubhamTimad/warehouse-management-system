@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
-import type { InventoryQuantPublic, MaterialGoodsReceiptHistoryPublic, MaterialPublic } from "../../../types/api";
+import type { InventoryQuantPublic, MaterialGoodsReceiptHistoryPublic, MaterialMovementHistoryPublic, MaterialPublic } from "../../../types/api";
 import type { MaterialFormState } from "../types";
 
 export type MaterialMasterView = "list" | "detail" | "create" | "edit";
@@ -34,8 +34,10 @@ interface MaterialMasterSectionProps {
   selectedMaterial: MaterialPublic | null;
   selectedMaterialQuants: InventoryQuantPublic[];
   selectedMaterialGoodsReceipts: MaterialGoodsReceiptHistoryPublic[];
+  selectedMaterialMovementHistory: MaterialMovementHistoryPublic | null;
   detailLoading: boolean;
   goodsReceiptsLoading: boolean;
+  movementHistoryLoading: boolean;
   canCreate?: boolean;
   embedded?: boolean;
   setMaterialForm: React.Dispatch<React.SetStateAction<MaterialFormState>>;
@@ -126,8 +128,10 @@ export function MaterialMasterSection({
   selectedMaterial,
   selectedMaterialQuants,
   selectedMaterialGoodsReceipts,
+  selectedMaterialMovementHistory,
   detailLoading,
   goodsReceiptsLoading,
+  movementHistoryLoading,
   canCreate = true,
   embedded = false,
   setMaterialForm,
@@ -232,8 +236,10 @@ export function MaterialMasterSection({
         material={selectedMaterial}
         quants={selectedMaterialQuants}
         goodsReceipts={selectedMaterialGoodsReceipts}
+        movementHistory={selectedMaterialMovementHistory}
         loading={detailLoading}
         goodsReceiptsLoading={goodsReceiptsLoading}
+        movementHistoryLoading={movementHistoryLoading}
         canEdit={canCreate}
         onBack={onCloseMaterial}
         onEdit={openEditPage}

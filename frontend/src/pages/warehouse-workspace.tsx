@@ -35,6 +35,7 @@ import {
   createMaterial,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
+  loadMaterialMovementHistory,
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
@@ -60,7 +61,10 @@ import {
   resolveGoodsReceiptLineUom,
 } from "./workspace/workspace-shared";
 import type { StorageLocationTransferResult } from "@/features/transfer/storage-location-transfer-view";
-import type { TransferBinDetails } from "@/features/transfer/transfer-shared";
+import {
+  buildTransferStorageLocationOptions,
+  type TransferBinDetails,
+} from "@/features/transfer/transfer-shared";
 import type {
   BinTransferExecuteRequest,
   BinTransferExecuteResult,
@@ -70,6 +74,7 @@ import type {
   ImportResult,
   InventoryQuantPublic,
   MaterialGoodsReceiptHistoryPublic,
+  MaterialMovementHistoryPublic,
   MaterialPublic,
   PlantTransferConfirmRequest,
   PlantTransferCreateRequest,
@@ -324,7 +329,7 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   "storage-location-transfer": {
     groupKey: "transfer",
     title: "Storage Location Transfer",
-    description: "Scan source and destination bins, let storage location resolve automatically, and post the transfer.",
+    description: "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
   },
   "warehouse-orders": {
     groupKey: "orders",
@@ -798,7 +803,9 @@ export function WarehouseWorkspacePage() {
   | "putaway-bin"
   | "bin-transfer-source-bin"
   | "bin-transfer-dest-bin"
+  | "storage-location-transfer-source-sl"
   | "storage-location-transfer-source-bin"
+  | "storage-location-transfer-dest-sl"
   | "storage-location-transfer-dest-bin";
 
 const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null>(null);
@@ -813,10 +820,15 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState<
     MaterialGoodsReceiptHistoryPublic[]
   >([]);
+  const [selectedMaterialMovementHistory, setSelectedMaterialMovementHistory] =
+    useState<MaterialMovementHistoryPublic | null>(null);
   const [materialDetailLoading, setMaterialDetailLoading] = useState(false);
   const [materialGoodsReceiptsLoading, setMaterialGoodsReceiptsLoading] = useState(false);
+  const [materialMovementHistoryLoading, setMaterialMovementHistoryLoading] = useState(false);
   const [materialForm, setMaterialForm] = useState<MaterialFormState>(EMPTY_MATERIAL_FORM);
   const [materialMasterView, setMaterialMasterView] = useState<MaterialMasterView>("list");
+  const [materialMasterResetKey, setMaterialMasterResetKey] = useState(0);
+  const [adminEmbedResetSignal, setAdminEmbedResetSignal] = useState(0);
   const [stockSectionView, setStockSectionView] = useState<StockSectionView>("list");
   const [selectedStockBinCode, setSelectedStockBinCode] = useState<string | null>(null);
   const [inboundSectionView, setInboundSectionView] = useState<InboundSectionView>("list");
@@ -895,6 +907,10 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
   const [plantTransferReferenceNo, setPlantTransferReferenceNo] = useState("");
   const [plantTransferRemarks, setPlantTransferRemarks] = useState("");
   const [plantTransferFeedback, setPlantTransferFeedback] = useState<FlashState>(null);
+  const [storageLocationTransferSourceStorageLocationCode, setStorageLocationTransferSourceStorageLocationCode] =
+    useState("");
+  const [storageLocationTransferDestinationStorageLocationCode, setStorageLocationTransferDestinationStorageLocationCode] =
+    useState("");
   const [storageLocationTransferSourceBinCode, setStorageLocationTransferSourceBinCode] = useState("");
   const [storageLocationTransferSourceQuants, setStorageLocationTransferSourceQuants] = useState<
     InventoryQuantPublic[]
@@ -1366,30 +1382,68 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       .slice(0, 8);
   }, [binTransferSourceBinCode, binTransferSourceQuants, emptyBins, selectedBinTransferQuant?.warehouse_code]);
 
-  const storageLocationTransferDestinationBinOptions = useMemo(() => {
+  const storageLocationTransferSourceStorageLocationOptions = useMemo(
+    () => buildTransferStorageLocationOptions(binTransferSourceBinOptions, { hasStockOnly: true }),
+    [binTransferSourceBinOptions],
+  );
+
+  const storageLocationTransferSourceBinOptions = useMemo(() => {
+    const normalizedStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
+    if (!normalizedStorageLocation) {
+      return [];
+    }
+
+    return binTransferSourceBinOptions.filter(
+      (bin) => (bin.storage_location_code ?? "").toUpperCase() === normalizedStorageLocation,
+    );
+  }, [binTransferSourceBinOptions, storageLocationTransferSourceStorageLocationCode]);
+
+  const storageLocationTransferDestinationStorageLocationOptions = useMemo(() => {
     const sourcePlant =
       selectedStorageLocationTransferQuant?.plant_code ??
       storageLocationTransferSourceQuants[0]?.plant_code ??
       selectedStorageLocationTransferSourceBin?.plant_code ??
       null;
-    const sourceStorageLocation =
-      selectedStorageLocationTransferQuant?.storage_location_code ??
-      storageLocationTransferSourceQuants[0]?.storage_location_code ??
-      selectedStorageLocationTransferSourceBin?.storage_location_code ??
+    const sourceStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase() || null;
+
+    return buildTransferStorageLocationOptions(Array.from(knownTransferBins.values()), {
+      plantCode: sourcePlant,
+      excludeStorageLocationCode: sourceStorageLocation,
+    });
+  }, [
+    knownTransferBins,
+    selectedStorageLocationTransferQuant?.plant_code,
+    selectedStorageLocationTransferSourceBin?.plant_code,
+    storageLocationTransferSourceQuants,
+    storageLocationTransferSourceStorageLocationCode,
+  ]);
+
+  const storageLocationTransferDestinationBinOptions = useMemo(() => {
+    const normalizedDestinationStorageLocation =
+      storageLocationTransferDestinationStorageLocationCode.trim().toUpperCase();
+    if (!normalizedDestinationStorageLocation) {
+      return [];
+    }
+
+    const sourcePlant =
+      selectedStorageLocationTransferQuant?.plant_code ??
+      storageLocationTransferSourceQuants[0]?.plant_code ??
+      selectedStorageLocationTransferSourceBin?.plant_code ??
       null;
     const normalizedSource = storageLocationTransferSourceBinCode.trim().toUpperCase();
 
     return Array.from(knownTransferBins.values())
       .filter((bin) => bin.bin_code !== normalizedSource)
       .filter((bin) => !sourcePlant || bin.plant_code === sourcePlant)
-      .filter((bin) => !sourceStorageLocation || bin.storage_location_code !== sourceStorageLocation)
+      .filter(
+        (bin) => (bin.storage_location_code ?? "").toUpperCase() === normalizedDestinationStorageLocation,
+      )
       .sort((left, right) => left.bin_code.localeCompare(right.bin_code));
   }, [
     knownTransferBins,
     selectedStorageLocationTransferQuant?.plant_code,
-    selectedStorageLocationTransferQuant?.storage_location_code,
     selectedStorageLocationTransferSourceBin?.plant_code,
-    selectedStorageLocationTransferSourceBin?.storage_location_code,
+    storageLocationTransferDestinationStorageLocationCode,
     storageLocationTransferSourceBinCode,
     storageLocationTransferSourceQuants,
   ]);
@@ -2113,16 +2167,20 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setSelectedMaterial(material);
     setMaterialDetailLoading(true);
     setMaterialGoodsReceiptsLoading(true);
+    setMaterialMovementHistoryLoading(true);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
 
     try {
-      const [quants, goodsReceipts] = await Promise.all([
+      const [quants, goodsReceipts, movementHistory] = await Promise.all([
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
+        loadMaterialMovementHistory(material.material_code),
       ]);
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(goodsReceipts);
+      setSelectedMaterialMovementHistory(movementHistory);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -2131,6 +2189,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     } finally {
       setMaterialDetailLoading(false);
       setMaterialGoodsReceiptsLoading(false);
+      setMaterialMovementHistoryLoading(false);
     }
   }
 
@@ -2144,6 +2203,7 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
+    setSelectedMaterialMovementHistory(null);
   }
 
   function handleExportMaterials() {
@@ -3239,6 +3299,8 @@ function CameraQrModal({
   }
 
   function resetStorageLocationTransfer() {
+    setStorageLocationTransferSourceStorageLocationCode("");
+    setStorageLocationTransferDestinationStorageLocationCode("");
     setStorageLocationTransferSourceBinCode("");
     setStorageLocationTransferSourceQuants([]);
     setSelectedStorageLocationTransferQuantId("");
@@ -3248,10 +3310,162 @@ function CameraQrModal({
     setLastStorageLocationTransferResult(null);
   }
 
+  function handleSelectStorageLocationTransferSourceStorageLocation(storageLocationCode: string) {
+    const normalizedStorageLocation = storageLocationCode.trim().toUpperCase();
+    setStorageLocationTransferSourceStorageLocationCode(normalizedStorageLocation);
+    setStorageLocationTransferSourceBinCode("");
+    setStorageLocationTransferSourceQuants([]);
+    setSelectedStorageLocationTransferQuantId("");
+    setStorageLocationTransferQuantity("");
+    setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferDestinationStorageLocationCode("");
+    setLastStorageLocationTransferResult(null);
+    setStorageLocationTransferFeedback(null);
+  }
+
+  async function handleStorageLocationTransferSourceStorageLocationScan(scannedValue: string) {
+    const normalizedValue = scannedValue.trim().toUpperCase();
+    if (!normalizedValue) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Source storage location code is required.",
+      });
+      return;
+    }
+
+    const directMatch = storageLocationTransferSourceStorageLocationOptions.find(
+      (option) => option.storage_location_code === normalizedValue,
+    );
+    if (directMatch) {
+      handleSelectStorageLocationTransferSourceStorageLocation(directMatch.storage_location_code);
+      setStorageLocationTransferFeedback({
+        type: "success",
+        text: `Source storage location ${directMatch.storage_location_code} selected.`,
+      });
+      return;
+    }
+
+    try {
+      const resolvedBin = await resolveTransferBin(normalizedValue);
+      const resolvedStorageLocation = resolvedBin?.storage_location_code?.trim().toUpperCase() ?? "";
+      if (!resolvedStorageLocation) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: "Unable to resolve a storage location from the scanned value.",
+        });
+        return;
+      }
+
+      const matchingLocation = storageLocationTransferSourceStorageLocationOptions.find(
+        (option) => option.storage_location_code === resolvedStorageLocation,
+      );
+      if (!matchingLocation) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: `Storage location ${resolvedStorageLocation} has no available stock to transfer.`,
+        });
+        return;
+      }
+
+      handleSelectStorageLocationTransferSourceStorageLocation(matchingLocation.storage_location_code);
+      if (resolvedBin?.bin_code) {
+        handleSelectStorageLocationTransferSourceBin(resolvedBin.bin_code);
+      } else {
+        setStorageLocationTransferFeedback({
+          type: "success",
+          text: `Source storage location ${matchingLocation.storage_location_code} selected.`,
+        });
+      }
+    } catch (caught) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to resolve the source storage location."),
+      });
+    }
+  }
+
+  function handleSelectStorageLocationTransferDestinationStorageLocation(storageLocationCode: string) {
+    const normalizedStorageLocation = storageLocationCode.trim().toUpperCase();
+    setStorageLocationTransferDestinationStorageLocationCode(normalizedStorageLocation);
+    setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferFeedback(null);
+    setLastStorageLocationTransferResult(null);
+  }
+
+  async function handleStorageLocationTransferDestinationStorageLocationScan(scannedValue: string) {
+    if (!selectedStorageLocationTransferQuant) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a material from the source bin first.",
+      });
+      return;
+    }
+
+    const normalizedValue = scannedValue.trim().toUpperCase();
+    if (!normalizedValue) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Destination storage location code is required.",
+      });
+      return;
+    }
+
+    const directMatch = storageLocationTransferDestinationStorageLocationOptions.find(
+      (option) => option.storage_location_code === normalizedValue,
+    );
+    if (directMatch) {
+      handleSelectStorageLocationTransferDestinationStorageLocation(directMatch.storage_location_code);
+      setStorageLocationTransferFeedback({
+        type: "success",
+        text: `Destination storage location ${directMatch.storage_location_code} selected.`,
+      });
+      return;
+    }
+
+    try {
+      const resolvedBin = await resolveTransferBin(normalizedValue);
+      const resolvedStorageLocation = resolvedBin?.storage_location_code?.trim().toUpperCase() ?? "";
+      if (!resolvedStorageLocation) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: "Unable to resolve a storage location from the scanned value.",
+        });
+        return;
+      }
+
+      const matchingLocation = storageLocationTransferDestinationStorageLocationOptions.find(
+        (option) => option.storage_location_code === resolvedStorageLocation,
+      );
+      if (!matchingLocation) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: "Destination storage location must be different from the source and in the same plant.",
+        });
+        return;
+      }
+
+      handleSelectStorageLocationTransferDestinationStorageLocation(matchingLocation.storage_location_code);
+      if (resolvedBin?.bin_code) {
+        await handleStorageLocationTransferDestinationBinScan(resolvedBin.bin_code);
+      } else {
+        setStorageLocationTransferFeedback({
+          type: "success",
+          text: `Destination storage location ${matchingLocation.storage_location_code} selected.`,
+        });
+      }
+    } catch (caught) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to resolve the destination storage location."),
+      });
+    }
+  }
+
   function selectStorageLocationTransferSource(quant: InventoryQuantPublic) {
     setSelectedStorageLocationTransferQuantId(quant.id);
     setStorageLocationTransferQuantity(quant.available_qty);
     setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferDestinationStorageLocationCode("");
     setStorageLocationTransferFeedback(null);
     setLastStorageLocationTransferResult(null);
     cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quant));
@@ -3259,6 +3473,26 @@ function CameraQrModal({
 
   function handleSelectStorageLocationTransferSourceBin(binCode: string) {
     const normalizedBinCode = binCode.trim().toUpperCase();
+    const matchingOption = storageLocationTransferSourceBinOptions.find(
+      (option) => option.bin_code === normalizedBinCode,
+    );
+    if (
+      storageLocationTransferSourceStorageLocationCode.trim() &&
+      matchingOption &&
+      (matchingOption.storage_location_code ?? "").toUpperCase() !==
+        storageLocationTransferSourceStorageLocationCode.trim().toUpperCase()
+    ) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Selected bin does not belong to the chosen source storage location.",
+      });
+      return;
+    }
+
+    if (!storageLocationTransferSourceStorageLocationCode.trim() && matchingOption?.storage_location_code) {
+      setStorageLocationTransferSourceStorageLocationCode(matchingOption.storage_location_code.toUpperCase());
+    }
+
     setStorageLocationTransferSourceBinCode(normalizedBinCode);
     void resolveTransferBin(normalizedBinCode).catch(() => undefined);
     void loadStorageLocationTransferSourceQuants(normalizedBinCode);
@@ -3270,10 +3504,18 @@ function CameraQrModal({
 
   async function loadStorageLocationTransferSourceQuants(binCode?: string) {
     const normalizedBinCode = (binCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
+    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select or scan a source storage location first.",
+      });
+      return;
+    }
+
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({
         type: "error",
-        text: "Enter or scan a source bin code first.",
+        text: "Enter or scan a source bin code.",
       });
       return;
     }
@@ -3295,6 +3537,17 @@ function CameraQrModal({
       setStorageLocationTransferSourceBinCode(normalizedBinCode);
       setStorageLocationTransferSourceQuants(quants);
       cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quants[0] ?? null));
+
+      const normalizedStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
+      const binStorageLocation = quants[0]?.storage_location_code?.trim().toUpperCase() ?? "";
+      if (normalizedStorageLocation && binStorageLocation && binStorageLocation !== normalizedStorageLocation) {
+        setStorageLocationTransferSourceQuants([]);
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: `Bin ${normalizedBinCode} does not belong to storage location ${normalizedStorageLocation}.`,
+        });
+        return;
+      }
 
       if (!quants.length) {
         await resolveTransferBin(normalizedBinCode).catch(() => null);
@@ -3322,6 +3575,11 @@ function CameraQrModal({
 
   function handleStorageLocationTransferSourceBinScan(scannedValue: string) {
     const normalizedBinCode = scannedValue.trim().toUpperCase();
+    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
+      void handleStorageLocationTransferSourceStorageLocationScan(scannedValue);
+      return;
+    }
+
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({
         type: "error",
@@ -3341,6 +3599,11 @@ function CameraQrModal({
         type: "error",
         text: "Select a material from the source bin first.",
       });
+      return;
+    }
+
+    if (!storageLocationTransferDestinationStorageLocationCode.trim()) {
+      await handleStorageLocationTransferDestinationStorageLocationScan(scannedValue);
       return;
     }
 
@@ -3368,11 +3631,9 @@ function CameraQrModal({
         storageLocationTransferSourceQuants[0]?.plant_code ??
         selectedStorageLocationTransferSourceBin?.plant_code ??
         null;
-      const sourceStorageLocation =
-        selectedStorageLocationTransferQuant.storage_location_code ??
-        storageLocationTransferSourceQuants[0]?.storage_location_code ??
-        selectedStorageLocationTransferSourceBin?.storage_location_code ??
-        null;
+      const sourceStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase() || null;
+      const destinationStorageLocation =
+        storageLocationTransferDestinationStorageLocationCode.trim().toUpperCase() || null;
 
       if (destinationBin && sourcePlant && destinationBin.plant_code !== sourcePlant) {
         setStorageLocationTransferFeedback({
@@ -3382,10 +3643,21 @@ function CameraQrModal({
         return;
       }
 
+      if (destinationBin && destinationStorageLocation) {
+        const binStorageLocation = destinationBin.storage_location_code?.trim().toUpperCase() ?? "";
+        if (binStorageLocation && binStorageLocation !== destinationStorageLocation) {
+          setStorageLocationTransferFeedback({
+            type: "error",
+            text: `Bin ${normalizedBinCode} does not belong to storage location ${destinationStorageLocation}.`,
+          });
+          return;
+        }
+      }
+
       if (
         destinationBin &&
         sourceStorageLocation &&
-        destinationBin.storage_location_code === sourceStorageLocation
+        destinationBin.storage_location_code?.trim().toUpperCase() === sourceStorageLocation
       ) {
         setStorageLocationTransferFeedback({
           type: "error",
@@ -3398,8 +3670,8 @@ function CameraQrModal({
       setStorageLocationTransferFeedback({
         type: "success",
         text:
-          `Destination bin ${normalizedBinCode} scanned. Storage location ` +
-          `${destinationBin?.storage_location_code ?? "resolved"} selected. Review quantity, then press Transfer.`,
+          `Destination bin ${normalizedBinCode} scanned in storage location ` +
+          `${destinationStorageLocation ?? destinationBin?.storage_location_code ?? "resolved"}. Review quantity, then press Transfer.`,
       });
     } catch (caught) {
       setStorageLocationTransferFeedback({
@@ -4848,7 +5120,7 @@ function CameraQrModal({
             label: "Supplier Return",
             hint: "Vendor return documents",
             pageKey: "supplier-return",
-            visible: canViewTasks,
+            visible: false,
             badge: supplierReturns.length,
           },
         ],
@@ -4898,7 +5170,7 @@ function CameraQrModal({
             label: "Count and Verify",
             hint: canVerifyPhysical ? "Count and verify items" : "Counting view",
             pageKey: "physical-counts",
-            visible: canViewPhysical,
+            visible: false,
             badge: physicalItems.length,
           },
         ],
@@ -5253,7 +5525,113 @@ function CameraQrModal({
     setSearchParams(nextParams, { replace: true });
   }, [activePage, requestedPage, searchParams, setSearchParams]);
 
+  function resetPhysicalInventoryView() {
+    setSelectedPhysicalDoc(null);
+    setSelectedPhysicalItem(null);
+    setPhysicalItems([]);
+    setCountRemarks("");
+    setCountedQty("");
+    setVerifyRemarks("");
+  }
+
+  function resetWorkspacePageEntry(
+    pageKey: WorkspacePageKey,
+    options?: { putawayStage?: "list" | "detail" },
+  ) {
+    switch (pageKey) {
+      case "material-master":
+        setMaterialMasterView("list");
+        handleCloseMaterial();
+        setMaterialMasterResetKey((current) => current + 1);
+        break;
+      case "stock-view":
+      case "empty-bins":
+        setStockSectionView("list");
+        setSelectedStockBinCode(null);
+        break;
+      case "label-print":
+      case "reprint":
+        setInboundSectionView("list");
+        setInboundDetailTitle(null);
+        break;
+      case "putaway":
+        setInboundSectionView("list");
+        setInboundDetailTitle(null);
+        setPutawayEntryStage(options?.putawayStage ?? "list");
+        break;
+      case "bin-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        resetBinTransfer();
+        break;
+      case "plant-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        startNewPlantTransfer();
+        break;
+      case "storage-location-transfer":
+        setTransferSectionView("list");
+        setTransferDetailTitle(null);
+        resetStorageLocationTransfer();
+        break;
+      case "warehouse-orders":
+        setWarehouseOrderView("list");
+        setWarehouseOrderDetailTitle(null);
+        closeWarehouseOrderDetail();
+        break;
+      case "warehouse-reservations":
+        setWarehouseReservationView("list");
+        setWarehouseReservationDetailTitle(null);
+        closeWarehouseReservationDetail();
+        break;
+      case "issue-order":
+        setIssueOrderView("list");
+        setIssueOrderDetailTitle(null);
+        closeIssueOrderDetail();
+        break;
+      case "issue-reservation":
+        setIssueReservationView("list");
+        setIssueReservationDetailTitle(null);
+        closeIssueReservationDetail();
+        break;
+      case "return-order":
+        setReturnOrderView("list");
+        setReturnOrderDetailTitle(null);
+        closeReturnOrderDetail();
+        break;
+      case "return-reservation":
+        setReturnReservationView("list");
+        setReturnReservationDetailTitle(null);
+        closeReturnReservationDetail();
+        break;
+      case "supplier-return":
+        setSupplierReturnView("list");
+        setSupplierReturnDetailTitle(null);
+        closeSupplierReturnDetail();
+        break;
+      case "goods-receipts":
+        setGoodsReceiptView("list");
+        handleCloseGoodsReceipt();
+        closeGoodsReceiptForm();
+        break;
+      case "issue-documents":
+        setSelectedIssueDocument(null);
+        break;
+      case "issue-execution":
+        setSelectedTask(null);
+        break;
+      case "physical-documents":
+      case "physical-counts":
+        resetPhysicalInventoryView();
+        break;
+      default:
+        break;
+    }
+  }
+
   function openWorkspacePage(pageKey: WorkspacePageKey, options?: { putawayStage?: "list" | "detail" }) {
+    resetWorkspacePageEntry(pageKey, options);
+
     if (pageKey !== "material-master") {
       setMaterialMasterView("list");
       handleCloseMaterial();
@@ -5305,17 +5683,16 @@ function CameraQrModal({
       setSupplierReturnDetailTitle(null);
       closeSupplierReturnDetail();
     }
-    if (pageKey === "goods-receipts") {
-      setGoodsReceiptView("list");
+    if (pageKey !== "goods-receipts") {
+      handleCloseGoodsReceipt();
+      closeGoodsReceiptForm();
     }
-    handleCloseGoodsReceipt();
-    closeGoodsReceiptForm();
     if (isMobileShell) {
       setIsMobileSidebarOpen(false);
     }
 
-    if (pageKey === "putaway") {
-      setPutawayEntryStage(options?.putawayStage ?? "list");
+    if (isWorkspaceAdminEmbedPage(pageKey)) {
+      setAdminEmbedResetSignal((current) => current + 1);
     }
 
     const nextParams = new URLSearchParams(searchParams);
@@ -5537,13 +5914,17 @@ function CameraQrModal({
             suggestedPlantTransferBins={suggestedPlantTransferBins}
             plantTransferSourceCandidates={plantTransferSourceCandidates}
             storageLocationTransferFeedback={storageLocationTransferFeedback}
+            storageLocationTransferSourceStorageLocationCode={storageLocationTransferSourceStorageLocationCode}
+            storageLocationTransferSourceStorageLocationOptions={storageLocationTransferSourceStorageLocationOptions}
             storageLocationTransferSourceBinCode={storageLocationTransferSourceBinCode}
-            storageLocationTransferSourceBinOptions={binTransferSourceBinOptions}
+            storageLocationTransferSourceBinOptions={storageLocationTransferSourceBinOptions}
             storageLocationTransferSourceQuants={storageLocationTransferSourceQuants}
             storageLocationTransferSourceQuantsLoading={storageLocationTransferSourceQuantsLoading}
             selectedStorageLocationTransferQuant={selectedStorageLocationTransferQuant}
             selectedStorageLocationTransferQuantId={selectedStorageLocationTransferQuantId}
             storageLocationTransferQuantity={storageLocationTransferQuantity}
+            storageLocationTransferDestinationStorageLocationCode={storageLocationTransferDestinationStorageLocationCode}
+            storageLocationTransferDestinationStorageLocationOptions={storageLocationTransferDestinationStorageLocationOptions}
             storageLocationTransferToBinCode={storageLocationTransferToBinCode}
             storageLocationTransferDestinationBinOptions={storageLocationTransferDestinationBinOptions}
             selectedStorageLocationTransferSourceBin={selectedStorageLocationTransferSourceBin}
@@ -5555,7 +5936,7 @@ function CameraQrModal({
               setBinTransferFeedback(null);
             }}
             onSelectBinTransferSourceBin={handleSelectBinTransferSourceBin}
-            onLoadBinTransferSourceBin={() => void loadBinTransferSourceQuants()}
+            onCommitBinTransferSourceBin={() => void loadBinTransferSourceQuants()}
             onOpenBinTransferSourceBinScanner={() => setCameraScanTarget("bin-transfer-source-bin")}
             onBinTransferQuantityChange={(value) => {
               setBinTransferQuantity(value);
@@ -5592,12 +5973,20 @@ function CameraQrModal({
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
             onResetBinTransfer={resetBinTransfer}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
+            onStorageLocationTransferSourceStorageLocationCodeChange={(value) => {
+              setStorageLocationTransferSourceStorageLocationCode(value.toUpperCase());
+              setStorageLocationTransferFeedback(null);
+            }}
+            onSelectStorageLocationTransferSourceStorageLocation={handleSelectStorageLocationTransferSourceStorageLocation}
+            onOpenStorageLocationTransferSourceStorageLocationScanner={() =>
+              setCameraScanTarget("storage-location-transfer-source-sl")
+            }
             onStorageLocationTransferSourceBinCodeChange={(value) => {
               setStorageLocationTransferSourceBinCode(value.toUpperCase());
               setStorageLocationTransferFeedback(null);
             }}
             onSelectStorageLocationTransferSourceBin={handleSelectStorageLocationTransferSourceBin}
-            onLoadStorageLocationTransferSourceBin={() => void loadStorageLocationTransferSourceQuants()}
+            onCommitStorageLocationTransferSourceBin={() => void loadStorageLocationTransferSourceQuants()}
             onOpenStorageLocationTransferSourceBinScanner={() =>
               setCameraScanTarget("storage-location-transfer-source-bin")
             }
@@ -5606,6 +5995,16 @@ function CameraQrModal({
               setStorageLocationTransferQuantity(value);
               setStorageLocationTransferFeedback(null);
             }}
+            onStorageLocationTransferDestinationStorageLocationCodeChange={(value) => {
+              setStorageLocationTransferDestinationStorageLocationCode(value.toUpperCase());
+              setStorageLocationTransferFeedback(null);
+            }}
+            onSelectStorageLocationTransferDestinationStorageLocation={
+              handleSelectStorageLocationTransferDestinationStorageLocation
+            }
+            onOpenStorageLocationTransferDestinationStorageLocationScanner={() =>
+              setCameraScanTarget("storage-location-transfer-dest-sl")
+            }
             onStorageLocationTransferToBinCodeChange={(value) => {
               setStorageLocationTransferToBinCode(value.toUpperCase());
               setStorageLocationTransferFeedback(null);
@@ -5864,11 +6263,16 @@ function CameraQrModal({
         ) : null}
 
         {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
-          <AdminPortalPage embedded forcedTab={embeddedAdminTab} />
+          <AdminPortalPage
+            embedded
+            forcedTab={embeddedAdminTab}
+            entryResetSignal={adminEmbedResetSignal}
+          />
         ) : null}
 
         {activePage === "material-master" ? (
           <MaterialMasterSection
+            key={`material-master-${materialMasterResetKey}`}
             embedded
             working={working}
             materials={materials}
@@ -5878,8 +6282,10 @@ function CameraQrModal({
             selectedMaterial={selectedMaterial}
             selectedMaterialQuants={selectedMaterialQuants}
             selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+            selectedMaterialMovementHistory={selectedMaterialMovementHistory}
             detailLoading={materialDetailLoading}
             goodsReceiptsLoading={materialGoodsReceiptsLoading}
+            movementHistoryLoading={materialMovementHistoryLoading}
             canCreate={canCreateMaterials}
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}
@@ -6010,9 +6416,15 @@ function CameraQrModal({
                       ? "Scan Bin Transfer Source Bin"
                       : cameraScanTarget === "bin-transfer-dest-bin"
                         ? "Scan Bin Transfer Destination Bin"
-                        : cameraScanTarget === "storage-location-transfer-source-bin"
-                          ? "Scan Storage Transfer Source Bin"
-                          : "Scan Storage Transfer Destination Bin"
+                        : cameraScanTarget === "storage-location-transfer-source-sl"
+                          ? "Scan Storage Transfer Source Location"
+                          : cameraScanTarget === "storage-location-transfer-source-bin"
+                            ? "Scan Storage Transfer Source Bin"
+                            : cameraScanTarget === "storage-location-transfer-dest-sl"
+                              ? "Scan Storage Transfer Destination Location"
+                              : cameraScanTarget === "storage-location-transfer-dest-bin"
+                                ? "Scan Storage Transfer Destination Bin"
+                                : "Scan code"
               }
               onClose={() => setCameraScanTarget(null)}
               onResult={(value) => {
@@ -6039,8 +6451,18 @@ function CameraQrModal({
                   return;
                 }
 
+                if (target === "storage-location-transfer-source-sl") {
+                  void handleStorageLocationTransferSourceStorageLocationScan(value);
+                  return;
+                }
+
                 if (target === "storage-location-transfer-source-bin") {
                   handleStorageLocationTransferSourceBinScan(value);
+                  return;
+                }
+
+                if (target === "storage-location-transfer-dest-sl") {
+                  void handleStorageLocationTransferDestinationStorageLocationScan(value);
                   return;
                 }
 

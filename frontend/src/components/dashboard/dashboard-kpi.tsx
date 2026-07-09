@@ -122,6 +122,7 @@ export function KpiCard({
   accent = false,
   tint,
   className,
+  onClick,
 }: {
   label: string
   value: React.ReactNode
@@ -130,9 +131,21 @@ export function KpiCard({
   accent?: boolean
   tint?: string
   className?: string
+  onClick?: () => void
 }) {
+  const Component = onClick ? "button" : "div"
+
   return (
-    <div className={cn("app-kpi-card", tint, className)}>
+    <Component
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={cn(
+        "app-kpi-card",
+        tint,
+        onClick && "cursor-pointer text-left transition-colors hover:border-primary/30",
+        className,
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <p className="app-kpi-label">{label}</p>
         {Icon ? (
@@ -144,7 +157,7 @@ export function KpiCard({
       </div>
       <p className={cn("app-kpi-value", accent && "text-primary")}>{value}</p>
       {hint ? <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{hint}</p> : null}
-    </div>
+    </Component>
   )
 }
 
