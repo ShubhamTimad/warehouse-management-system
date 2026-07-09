@@ -173,27 +173,15 @@ def _load_document_by_no(service: WarehouseOpsService, document_no: str) -> Ware
 
 
 def _build_label_qr_value(label: WarehouseLabel) -> str:
-    payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
-    stored = payload.get("qr_value")
-    if isinstance(stored, str) and stored.strip():
-        return stored.strip()
+    if label.material is not None:
+        return label.material.material_code.strip().upper()
 
-    document_no = payload.get("document_no") or (label.document.document_no if label.document else "")
-    material_code = payload.get("material_code") or (label.material.material_code if label.material else "")
-    batch_code = label.batch.batch_code if label.batch else ""
-    su_no = label.storage_unit.su_no if label.storage_unit else ""
-    quantity = _format_decimal(Decimal(label.quantity))
-    uom = label.uom or ""
-    return "|".join(
-        [
-            str(document_no).strip().upper(),
-            str(material_code).strip().upper(),
-            quantity,
-            str(uom).strip().upper(),
-            str(batch_code).strip().upper(),
-            str(su_no).strip().upper(),
-        ]
-    )
+    payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
+    material_code = payload.get("material_code")
+    if isinstance(material_code, str) and material_code.strip():
+        return material_code.strip().upper()
+
+    return ""
 
 
 def _resolve_entity_code_value(
@@ -214,21 +202,38 @@ def _resolve_entity_code_value(
         if bin_code is None:
             raise ValueError("bin_code is required when target_type is BIN")
         bin_ = service._get_bin_by_code(bin_code)
-        return f"BIN|{bin_.bin_code}"
+        return bin_.bin_code.strip().upper()
+
+    if target_type == "STORAGE_LOCATION":
+        storage_location_code = payload.storage_location_code or payload.value
+        if storage_location_code is None:
+            raise ValueError("storage_location_code is required when target_type is STORAGE_LOCATION")
+        location = service._get_storage_location_by_code(storage_location_code)
+        return location.storage_location_code.strip().upper()
+
+    if target_type == "STORAGE_TYPE":
+        storage_type_code = payload.storage_type_code or payload.value
+        if storage_type_code is None:
+            raise ValueError("storage_type_code is required when target_type is STORAGE_TYPE")
+        storage_type = service._get_storage_type_by_code(
+            storage_type_code,
+            storage_location_code=payload.storage_location_code,
+        )
+        return storage_type.storage_type_code.strip().upper()
 
     if target_type == "MATERIAL":
         material_code = payload.material_code or payload.value
         if material_code is None:
             raise ValueError("material_code is required when target_type is MATERIAL")
         material = service._get_material_by_code(material_code)
-        return f"MAT|{material.material_code}"
+        return material.material_code.strip().upper()
 
     if target_type == "GOODS_RECEIPT":
         document_no = payload.document_no or payload.value
         if document_no is None:
             raise ValueError("document_no is required when target_type is GOODS_RECEIPT")
         document = _load_document_by_no(service, document_no)
-        return f"GR|{document.document_no}"
+        return document.document_no.strip().upper()
 
     if target_type == "LABEL":
         label_no = payload.label_no or payload.value
@@ -237,14 +242,14 @@ def _resolve_entity_code_value(
         label = service._get_label(label_no.strip().upper())
         if code_kind == "QR_CODE":
             return _build_label_qr_value(label)
-        return f"LBL|{label.label_no}"
+        return label.label_no.strip().upper()
 
     if target_type == "SU":
         su_no = payload.su_no or payload.value
         if su_no is None:
             raise ValueError("su_no is required when target_type is SU")
         storage_unit = service._get_storage_unit_by_no(su_no)
-        return f"SU|{storage_unit.su_no}"
+        return storage_unit.su_no.strip().upper()
 
     if target_type == "BATCH":
         if payload.material_code is None:
@@ -254,7 +259,7 @@ def _resolve_entity_code_value(
             raise ValueError("batch_code is required when target_type is BATCH")
         material = service._get_material_by_code(payload.material_code)
         batch = service._get_material_batch_by_code(material_id=material.id, batch_code=batch_code)
-        return f"BAT|{material.material_code}|{batch.batch_code}"
+        return batch.batch_code.strip().upper()
 
     if target_type == "SERIAL":
         if payload.material_code is None:
@@ -262,8 +267,8 @@ def _resolve_entity_code_value(
         serial_no = payload.serial_no or payload.value
         if serial_no is None:
             raise ValueError("serial_no is required when target_type is SERIAL")
-        material = service._get_material_by_code(payload.material_code)
-        return f"SER|{material.material_code}|{serial_no.strip()}"
+        service._get_material_by_code(payload.material_code)
+        return serial_no.strip().upper()
 
     raise ValueError(f"Unsupported target_type {payload.target_type!r}")
 
@@ -309,6 +314,10 @@ def _parse_scan_value(scan_value: str) -> tuple[str | None, str | None]:
 
     if len(parts) >= 2 and head == "BIN":
         return "BIN", parts[1].upper()
+    if len(parts) >= 2 and head == "SLOC":
+        return "STORAGE_LOCATION", parts[1].upper()
+    if len(parts) >= 3 and head == "STYPE":
+        return "STORAGE_TYPE", f"{parts[1].upper()}|{parts[2].upper()}"
     if len(parts) >= 2 and head == "MAT":
         return "MATERIAL", parts[1].upper()
     if len(parts) >= 2 and head == "GR":
@@ -333,7 +342,16 @@ def _validate_generic_match(
     scan_value: str,
 ) -> tuple[bool, MatchedEntityPublic | None, str]:
     if scan_type == "AUTO":
-        for fallback_type in ("BIN", "SU", "MATERIAL", "DOCUMENT", "LABEL"):
+        for fallback_type in (
+            "BIN",
+            "STORAGE_LOCATION",
+            "STORAGE_TYPE",
+            "SU",
+            "MATERIAL",
+            "DOCUMENT",
+            "LABEL",
+            "BATCH",
+        ):
             valid, matched, message = _validate_generic_match(
                 service,
                 scan_type=fallback_type,
@@ -349,6 +367,44 @@ def _validate_generic_match(
         except NotFoundError:
             return False, None, "Bin not found."
         return True, MatchedEntityPublic(type="bin", id=str(bin_.id), code=bin_.bin_code, description=bin_.bin_name), "Bin validated."
+
+    if scan_type == "STORAGE_LOCATION":
+        try:
+            location = service._get_storage_location_by_code(scan_value)
+        except NotFoundError:
+            return False, None, "Storage location not found."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="storage_location",
+                id=str(location.id),
+                code=location.storage_location_code,
+                description=location.storage_location_name,
+            ),
+            "Storage location validated.",
+        )
+
+    if scan_type == "STORAGE_TYPE":
+        location_code, type_code = (
+            scan_value.split("|", 1) if "|" in scan_value else (None, scan_value)
+        )
+        try:
+            storage_type = service._get_storage_type_by_code(
+                type_code,
+                storage_location_code=location_code,
+            )
+        except NotFoundError:
+            return False, None, "Storage type not found."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="storage_type",
+                id=str(storage_type.id),
+                code=storage_type.storage_type_code,
+                description=storage_type.storage_type_name,
+            ),
+            "Storage type validated.",
+        )
 
     if scan_type == "SU":
         su = service._db.scalar(select(StorageUnit).where(StorageUnit.su_no == scan_value))
@@ -375,26 +431,52 @@ def _validate_generic_match(
         return True, MatchedEntityPublic(type="warehouse_label", id=str(label.id), code=label.label_no, description=label.status), "Warehouse label validated."
 
     if scan_type == "BATCH":
-        material_code, batch_code = scan_value.split("|", 1)
-        material = service._db.scalar(select(Material).where(Material.material_code == material_code))
-        if material is None:
-            return False, None, "Material for the scanned batch was not found."
-        batch = service._db.scalar(
-            select(MaterialBatch).where(
-                MaterialBatch.material_id == material.id,
-                MaterialBatch.batch_code == batch_code,
+        if "|" in scan_value:
+            material_code, batch_code = scan_value.split("|", 1)
+            material = service._db.scalar(select(Material).where(Material.material_code == material_code))
+            if material is None:
+                return False, None, "Material for the scanned batch was not found."
+            batch = service._db.scalar(
+                select(MaterialBatch).where(
+                    MaterialBatch.material_id == material.id,
+                    MaterialBatch.batch_code == batch_code,
+                )
             )
-        )
+        else:
+            batch = service._db.scalar(select(MaterialBatch).where(MaterialBatch.batch_code == scan_value))
+            material = None
+            if batch is not None:
+                material = service._db.scalar(select(Material).where(Material.id == batch.material_id))
         if batch is None:
             return False, None, "Batch not found."
-        return True, MatchedEntityPublic(type="material_batch", id=str(batch.id), code=batch.batch_code, description=material.material_name), "Batch validated."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="material_batch",
+                id=str(batch.id),
+                code=batch.batch_code,
+                description=material.material_name if material is not None else None,
+            ),
+            "Batch validated.",
+        )
 
     if scan_type == "SERIAL":
+        if "|" not in scan_value:
+            return False, None, "Serial scan requires material context."
         material_code, serial_no = scan_value.split("|", 1)
         material = service._db.scalar(select(Material).where(Material.material_code == material_code))
         if material is None:
             return False, None, "Material for the scanned serial was not found."
-        return True, MatchedEntityPublic(type="serial", id=f"{material.id}:{serial_no}", code=serial_no, description=material.material_name), "Serial validated."
+        return (
+            True,
+            MatchedEntityPublic(
+                type="serial",
+                id=f"{material.id}:{serial_no}",
+                code=serial_no,
+                description=material.material_name,
+            ),
+            "Serial validated.",
+        )
 
     if scan_type == "MATERIAL_QR":
         parsed_type, parsed_code = _parse_scan_value(scan_value)

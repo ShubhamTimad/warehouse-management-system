@@ -6,10 +6,10 @@ import DashboardScreen from '../screens/DashboardScreen';
 
 import PrintScreen from '../screens/PrintScreen';
 import ReprintScreen from '../screens/ReprintScreen';
+import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
 import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
-import BinTransferDetailScreen from '../screens/BinTransferDetailScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import StorageTransferDetailScreen from '../screens/StorageTransferDetailScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
@@ -31,9 +31,18 @@ export default function AppNavigator() {
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Dashboard" component={DashboardScreen} />
 
-      <Stack.Screen name="Print" component={PrintScreen} />
-      <Stack.Screen name="Reprint" component={ReprintScreen} />
-      <Stack.Screen name="Putaway" component={PutawayScreen} />
+      <Stack.Screen name="Print" component={PrintScreen} options={{title: 'Label Print'}} />
+      <Stack.Screen
+        name="Reprint"
+        component={ReprintScreen}
+        options={{title: 'Label Reprint'}}
+      />
+      <Stack.Screen
+        name="ReprintDetail"
+        component={ReprintDetailScreen}
+        options={{title: 'Label Reprint'}}
+      />
+      <Stack.Screen name="Putaway" component={PutawayScreen} options={{title: 'Putaway'}} />
       <Stack.Screen
         name="PutawayDetail"
         component={PutawayDetailScreen}
@@ -48,10 +57,10 @@ export default function AppNavigator() {
         component={IssueReservationDetailScreen}
         options={{title: 'Issue Reservation Detail'}}
       />
-      <Stack.Screen name="Bin Transfer" component={BinTransferScreen} />
       <Stack.Screen
-        name="BinTransferDetail"
-        component={BinTransferDetailScreen}
+        name="Bin Transfer"
+        component={BinTransferScreen}
+        options={{title: 'Bin-to-Bin Transfer'}}
       />
       <Stack.Screen
         name="Storage Transfer"
@@ -69,6 +78,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="PrintDetail"
         component={PrintDetailScreen}
+        options={{title: 'Label Print'}}
       />
 
       <Stack.Screen

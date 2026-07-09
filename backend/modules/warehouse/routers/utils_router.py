@@ -128,6 +128,8 @@ def render_entity_barcode_svg(
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
+    storage_location_code: str | None = Query(default=None),
+    storage_type_code: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     document_no: str | None = Query(default=None),
     label_no: str | None = Query(default=None),
@@ -142,6 +144,8 @@ def render_entity_barcode_svg(
                 target_type=target_type,
                 value=value,
                 bin_code=bin_code,
+                storage_location_code=storage_location_code,
+                storage_type_code=storage_type_code,
                 material_code=material_code,
                 document_no=document_no,
                 label_no=label_no,
@@ -162,6 +166,8 @@ def render_entity_qrcode_svg(
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
+    storage_location_code: str | None = Query(default=None),
+    storage_type_code: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     document_no: str | None = Query(default=None),
     label_no: str | None = Query(default=None),
@@ -176,6 +182,8 @@ def render_entity_qrcode_svg(
                 target_type=target_type,
                 value=value,
                 bin_code=bin_code,
+                storage_location_code=storage_location_code,
+                storage_type_code=storage_type_code,
                 material_code=material_code,
                 document_no=document_no,
                 label_no=label_no,
@@ -201,6 +209,63 @@ def render_bin_barcode_svg(
             WarehouseCodeEntityRequest(target_type="BIN", bin_code=bin_code),
         )
         return _svg_response(result, filename=f"{bin_code.strip().upper()}-barcode.svg")
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/utils/bins/{bin_code}/qrcode.svg")
+def render_bin_qrcode_svg(
+    bin_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+) -> Response:
+    try:
+        result = code_generation.generate_entity_qr_code(
+            svc,
+            WarehouseCodeEntityRequest(target_type="BIN", bin_code=bin_code),
+        )
+        return _svg_response(result, filename=f"{bin_code.strip().upper()}-qrcode.svg")
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/utils/storage-locations/{storage_location_code}/qrcode.svg")
+def render_storage_location_qrcode_svg(
+    storage_location_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+) -> Response:
+    try:
+        result = code_generation.generate_entity_qr_code(
+            svc,
+            WarehouseCodeEntityRequest(
+                target_type="STORAGE_LOCATION",
+                storage_location_code=storage_location_code,
+            ),
+        )
+        return _svg_response(result, filename=f"{storage_location_code.strip().upper()}-qrcode.svg")
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/utils/storage-types/{storage_location_code}/{storage_type_code}/qrcode.svg")
+def render_storage_type_qrcode_svg(
+    storage_location_code: str,
+    storage_type_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+) -> Response:
+    try:
+        result = code_generation.generate_entity_qr_code(
+            svc,
+            WarehouseCodeEntityRequest(
+                target_type="STORAGE_TYPE",
+                storage_location_code=storage_location_code,
+                storage_type_code=storage_type_code,
+            ),
+        )
+        filename = f"{storage_location_code.strip().upper()}-{storage_type_code.strip().upper()}-qrcode.svg"
+        return _svg_response(result, filename=filename)
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
 

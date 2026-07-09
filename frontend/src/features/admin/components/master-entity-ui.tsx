@@ -5,11 +5,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export function MasterEntityToolbar({
   search,
@@ -54,6 +54,41 @@ export function MasterEntityToolbar({
   );
 }
 
+const dialogSizeClass = {
+  sm: "sm:max-w-[26rem]",
+  md: "sm:max-w-lg",
+  lg: "sm:max-w-2xl",
+  xl: "sm:max-w-3xl",
+} as const;
+
+export type MasterDialogSize = keyof typeof dialogSizeClass;
+
+export function MasterDialogSection({
+  title,
+  description,
+  children,
+  className,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("space-y-4 border-t border-border/60 pt-5 first:border-t-0 first:pt-0", className)}>
+      <div className="space-y-1">
+        <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+        {description ? <p className="text-xs leading-relaxed text-muted-foreground">{description}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function MasterDialogForm({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("space-y-5", className)}>{children}</div>;
+}
+
 export function MasterCreateDialog({
   open,
   onOpenChange,
@@ -62,8 +97,9 @@ export function MasterCreateDialog({
   children,
   submitLabel,
   submitting,
+  size = "md",
   onSubmit,
-  onClear,
+  onCancel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -72,25 +108,37 @@ export function MasterCreateDialog({
   children: ReactNode;
   submitLabel: string;
   submitting: boolean;
+  size?: MasterDialogSize;
   onSubmit: () => void;
-  onClear: () => void;
+  onCancel: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-2xl">
-        <DialogHeader className="border-b border-border/60 px-6 py-5">
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
+      <DialogContent
+        className={cn(
+          "gap-0 overflow-hidden rounded-xl border border-border/80 bg-card p-0 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.18)]",
+          dialogSizeClass[size],
+        )}
+      >
+        <DialogHeader className="space-y-1.5 px-6 pt-6 pb-0 pr-12">
+          <DialogTitle className="text-base font-semibold tracking-tight">{title}</DialogTitle>
+          {description ? (
+            <DialogDescription className="text-sm leading-relaxed text-foreground/70">
+              {description}
+            </DialogDescription>
+          ) : null}
         </DialogHeader>
-        <div className="space-y-4 px-6 py-5">{children}</div>
-        <DialogFooter className="border-t border-border/60 px-6 py-4">
-          <Button type="button" variant="outline" onClick={onClear} disabled={submitting}>
-            Clear
+
+        <div className="max-h-[min(70vh,36rem)] overflow-y-auto px-6 py-6">{children}</div>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-border/50 px-6 py-4 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
+            Cancel
           </Button>
           <Button type="button" onClick={onSubmit} disabled={submitting}>
             {submitting ? "Saving..." : submitLabel}
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

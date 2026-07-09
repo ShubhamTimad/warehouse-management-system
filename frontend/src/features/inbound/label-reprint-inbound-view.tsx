@@ -19,12 +19,14 @@ interface LabelReprintInboundViewProps {
   selectedLabel: WarehouseLabelPublic | null;
   reprintCopies: number;
   reprintReason: string;
+  printerName: string;
   canReprintLabels: boolean;
   working: string | null;
   onSelectLabel: (label: WarehouseLabelPublic) => void;
   onReprintCopiesChange: (value: number) => void;
   onReprintReasonChange: (value: string) => void;
-  onSubmitReprint: () => void;
+  onSelectPrinterName: (value: string) => void;
+  onOpenReprintPreview: () => void;
   onViewChange?: (view: LabelReprintView, labelNo?: string | null) => void;
 }
 
@@ -49,16 +51,23 @@ export function LabelReprintInboundView({
   selectedLabel,
   reprintCopies,
   reprintReason,
+  printerName,
   canReprintLabels,
   working,
   onSelectLabel,
   onReprintCopiesChange,
   onReprintReasonChange,
-  onSubmitReprint,
+  onSelectPrinterName,
+  onOpenReprintPreview,
   onViewChange,
 }: LabelReprintInboundViewProps) {
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState<LabelReprintView>("list");
+
+  const activeLabel = useMemo(() => {
+    if (!selectedLabel) return null;
+    return labels.find((label) => label.id === selectedLabel.id) ?? selectedLabel;
+  }, [labels, selectedLabel]);
 
   const filteredLabels = useMemo(
     () =>
@@ -95,7 +104,7 @@ export function LabelReprintInboundView({
     );
   }
 
-  if (stage === "detail" && selectedLabel) {
+  if (stage === "detail" && activeLabel) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <Button
@@ -112,14 +121,14 @@ export function LabelReprintInboundView({
           <AdminPanel title="Label details" description="Review the printed label before submitting reprint.">
             <dl className="divide-y divide-border/50">
               {[
-                ["Label no.", selectedLabel.label_no],
-                ["GR no.", selectedLabel.document_no ?? "—"],
-                ["Material", selectedLabel.material_code],
-                ["Description", selectedLabel.material_name],
-                ["Quantity", formatQuantityWithUom(selectedLabel.quantity, selectedLabel.uom)],
-                ["Batch / SU", selectedLabel.batch_code ?? selectedLabel.su_no ?? "—"],
-                ["Printed count", String(selectedLabel.print_count)],
-                ["Last printed", formatDate(selectedLabel.last_printed_at)],
+                ["Label no.", activeLabel.label_no],
+                ["GR no.", activeLabel.document_no ?? "—"],
+                ["Material", activeLabel.material_code],
+                ["Description", activeLabel.material_name],
+                ["Quantity", formatQuantityWithUom(activeLabel.quantity, activeLabel.uom)],
+                ["Batch / SU", activeLabel.batch_code ?? activeLabel.su_no ?? "—"],
+                ["Printed count", String(activeLabel.print_count)],
+                ["Last printed", formatDate(activeLabel.last_printed_at)],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-start justify-between gap-4 px-4 py-3">
                   <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -128,7 +137,7 @@ export function LabelReprintInboundView({
               ))}
             </dl>
             <div className="border-t border-border/50 px-4 py-3">
-              <StatusBadge status={selectedLabel.status} />
+              <StatusBadge status={activeLabel.status} />
             </div>
           </AdminPanel>
 
@@ -155,16 +164,24 @@ export function LabelReprintInboundView({
                   onChange={(event) => onReprintCopiesChange(Number(event.target.value))}
                 />
               </label>
+              <label className="block space-y-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">Printer name</span>
+                <Input
+                  value={printerName}
+                  onChange={(event) => onSelectPrinterName(event.target.value)}
+                  placeholder="Optional printer mapping"
+                />
+              </label>
               {!canReprintLabels ? (
                 <p className="text-sm text-muted-foreground">This user does not have reprint permission.</p>
               ) : null}
               <Button
                 type="button"
                 className="w-full"
-                onClick={onSubmitReprint}
+                onClick={onOpenReprintPreview}
                 disabled={working === "reprint-label" || !reprintReason.trim() || !canReprintLabels}
               >
-                {working === "reprint-label" ? "Submitting..." : "Reprint label"}
+                {working === "reprint-label" ? "Reprinting..." : "Review & reprint label"}
               </Button>
             </div>
           </AdminPanel>

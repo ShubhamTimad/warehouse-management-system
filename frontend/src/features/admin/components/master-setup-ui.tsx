@@ -115,7 +115,7 @@ export function MasterField({
   className?: string;
 }) {
   return (
-    <label className={cn("grid gap-1.5", className)}>
+    <label className={cn("grid gap-2", className)}>
       <span className="text-sm font-medium text-foreground">{label}</span>
       {children}
     </label>

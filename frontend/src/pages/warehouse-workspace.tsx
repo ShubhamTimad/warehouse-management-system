@@ -11,6 +11,8 @@ import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permis
 import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
 import { AdminPortalPage } from "@/pages/admin-portal";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import { LabelQrPreview } from "@/components/labels/label-qr-preview";
+import { buildMaterialLabelQrPayload } from "@/features/inbound/inbound-shared";
 import {
   WarehouseOrderSection,
   createEmptyWarehouseOrderForm,
@@ -39,6 +41,7 @@ import {
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
+import { resolveLabelPrintLineItems, buildLabelPrintTargetFromLabel } from "@/features/inbound/inbound-shared";
 import { WorkspaceInboundSection, type InboundSectionView } from "./workspace/workspace-inbound-section";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace/workspace-icons";
 import {
@@ -481,73 +484,6 @@ function readMetaText(meta: Record<string, unknown> | null | undefined, key: str
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function buildLabelQrMatrix(value: string, size = 25): boolean[][] {
-  const matrix = Array.from({ length: size }, () => Array.from({ length: size }, () => false));
-
-  const placeFinder = (top: number, left: number) => {
-    for (let row = 0; row < 7; row += 1) {
-      for (let col = 0; col < 7; col += 1) {
-        const border = row === 0 || row === 6 || col === 0 || col === 6;
-        const center = row >= 2 && row <= 4 && col >= 2 && col <= 4;
-        matrix[top + row][left + col] = border || center;
-      }
-    }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
-
-  let hash = 2166136261;
-  for (const character of value) {
-    hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      const inFinderZone =
-        (row < 8 && col < 8) ||
-        (row < 8 && col >= size - 8) ||
-        (row >= size - 8 && col < 8);
-      if (inFinderZone) {
-        continue;
-      }
-
-      const bit =
-        (((hash >>> ((row + col) % 24)) & 1) ^
-          ((row * 13 + col * 7 + value.length) % 2) ^
-          ((row * col) % 3 === 0 ? 1 : 0)) === 1;
-      matrix[row][col] = bit;
-    }
-  }
-
-  return matrix;
-}
-
-function LabelQrPreview({ value }: { value: string }) {
-  const matrix = buildLabelQrMatrix(value);
-  return (
-    <svg viewBox={`0 0 ${matrix.length} ${matrix.length}`} role="img" aria-label="Label QR preview">
-      <rect width={matrix.length} height={matrix.length} fill="#ffffff" />
-      {matrix.flatMap((row, rowIndex) =>
-        row.map((cell, columnIndex) =>
-          cell ? (
-            <rect
-              key={`${rowIndex}-${columnIndex}`}
-              x={columnIndex}
-              y={rowIndex}
-              width={1}
-              height={1}
-              fill="#101018"
-            />
-          ) : null,
-        ),
-      )}
-    </svg>
-  );
-}
-
 function parseQuantityValue(value: string | null | undefined): number {
   if (!value) {
     return 0;
@@ -778,6 +714,7 @@ export function WarehouseWorkspacePage() {
   const [printerName, setPrinterName] = useState("");
   const [isLabelPreviewOpen, setIsLabelPreviewOpen] = useState(false);
   const [labelPreviewStamp, setLabelPreviewStamp] = useState<string | null>(null);
+  const [labelPreviewAction, setLabelPreviewAction] = useState<"print" | "reprint">("print");
 
   const [labels, setLabels] = useState<WarehouseLabelPublic[]>([]);
   const [selectedLabel, setSelectedLabel] = useState<WarehouseLabelPublic | null>(null);
@@ -2234,9 +2171,9 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
     }
 
     const [pending, labelRows, receiptRows] = await Promise.all([
-      api.get<PendingLabelItemPublic[]>("/warehouse/labels/pending-print?limit=200", { auth: true }),
-      api.get<WarehouseLabelPublic[]>("/warehouse/labels?limit=200", { auth: true }),
-      api.get<WarehouseDocumentPublic[]>("/warehouse/goods-receipts?limit=100", { auth: true }),
+      api.get<PendingLabelItemPublic[]>("/warehouse/labels/pending-print?limit=500", { auth: true }),
+      api.get<WarehouseLabelPublic[]>("/warehouse/labels?limit=500", { auth: true }),
+      api.get<WarehouseDocumentPublic[]>("/warehouse/goods-receipts?limit=500", { auth: true }),
     ]);
 
     setPendingPrintItems(pending);
@@ -2248,19 +2185,30 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       }
       return pending[0] ?? null;
     });
-    setSelectedLabel((current) => current ?? labelRows[0] ?? null);
+    setSelectedLabel((current) => {
+      if (!current) {
+        return labelRows[0] ?? null;
+      }
+
+      return (
+        labelRows.find((label) => label.id === current.id)
+        ?? labelRows.find((label) => label.label_no === current.label_no)
+        ?? current
+      );
+    });
 
     const pendingItemIds = new Set(pending.map((item) => item.item_id));
+    const printableDocumentIds = new Set(pending.map((item) => item.document_id));
 
-    const nextGoodsReceipt = selectedGoodsReceipt
-      ? receiptRows.find((document) => document.id === selectedGoodsReceipt.id) ?? null
-      : null;
-    if (!nextGoodsReceipt) {
+    if (!selectedGoodsReceipt || !printableDocumentIds.has(selectedGoodsReceipt.id)) {
       setSelectedGoodsReceipt(null);
       setGoodsReceiptItems([]);
       setSelectedGoodsReceiptItem(null);
       return;
     }
+
+    const nextGoodsReceipt =
+      receiptRows.find((document) => document.id === selectedGoodsReceipt.id) ?? selectedGoodsReceipt;
 
     const receiptItems = await api.get<WarehouseDocumentItemPublic[]>(
       `/warehouse/goods-receipts/${nextGoodsReceipt.id}/items`,
@@ -2864,6 +2812,17 @@ function CameraQrModal({
       return;
     }
 
+    setLabelPreviewAction("print");
+    setLabelPreviewStamp(new Date().toISOString());
+    setIsLabelPreviewOpen(true);
+  }
+
+  function openReprintPreview() {
+    if (!selectedLabel || !reprintReason.trim()) {
+      return;
+    }
+
+    setLabelPreviewAction("reprint");
     setLabelPreviewStamp(new Date().toISOString());
     setIsLabelPreviewOpen(true);
   }
@@ -4218,11 +4177,12 @@ function CameraQrModal({
       return false;
     }
 
-    const firstPendingItem =
-      loadedItems.find((item) => pendingPrintItems.some((pending) => pending.item_id === item.id)) ?? null;
-    setSelectedGoodsReceiptItem(firstPendingItem);
-    openWorkspacePage("label-print");
-    return firstPendingItem !== null;
+    const printableLines = resolveLabelPrintLineItems(document.id, pendingPrintItems, loadedItems);
+    setSelectedGoodsReceiptItem(printableLines[0] ?? null);
+    if (activePage !== "label-print") {
+      openWorkspacePage("label-print");
+    }
+    return true;
   }
 
   function openLabelPrintForItem(item: WarehouseDocumentItemPublic) {
@@ -4279,9 +4239,9 @@ function CameraQrModal({
     setIsLabelPreviewOpen(false);
   }
 
-  async function handleReprintLabel() {
+  async function handleReprintLabel(): Promise<boolean> {
     if (!selectedLabel) {
-      return;
+      return false;
     }
 
     setWorking("reprint-label");
@@ -4297,17 +4257,29 @@ function CameraQrModal({
         },
         { auth: true },
       );
-      setFlash({ type: "success", text: "Reprint request submitted." });
+      setFlash({ type: "success", text: "Label reprinted successfully." });
       await loadLabelData();
       setReprintReason("");
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderError(caught, "Unable to reprint the label."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
+  }
+
+  async function handleReprintPreviewAction() {
+    const saved = await handleReprintLabel();
+    if (!saved) {
+      return;
+    }
+
+    window.print();
+    setIsLabelPreviewOpen(false);
   }
 
   async function handleCreateTasks() {
@@ -4804,6 +4776,22 @@ function CameraQrModal({
   const printTarget = useMemo<LabelPrintTarget | null>(() => {
     const previewMoment = labelPreviewStamp ?? new Date().toISOString();
 
+    if (labelPreviewAction === "reprint" && selectedLabel) {
+      const document =
+        (selectedLabel.document_id
+          ? goodsReceipts.find((receipt) => receipt.id === selectedLabel.document_id)
+          : null)
+        ?? (selectedLabel.document_no
+          ? goodsReceipts.find((receipt) => receipt.document_no === selectedLabel.document_no)
+          : null)
+        ?? null;
+
+      return buildLabelPrintTargetFromLabel(selectedLabel, document, {
+        requestedBy: auth.user?.full_name,
+        previewMoment,
+      });
+    }
+
     if (selectedGoodsReceiptItem) {
       const documentNo = selectedGoodsReceipt?.document_no ?? selectedGoodsReceiptItem.document_no ?? "-";
       const poNumber =
@@ -4836,14 +4824,7 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedGoodsReceiptItem.material_code,
-          quantity,
-          selectedGoodsReceiptItem.uom,
-          selectedGoodsReceiptItem.batch_code ?? "",
-          selectedGoodsReceiptItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedGoodsReceiptItem.material_code),
       };
     }
 
@@ -4874,19 +4855,21 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedPrintItem.material_code,
-          quantity,
-          selectedPrintItem.uom,
-          selectedPrintItem.batch_code ?? "",
-          selectedPrintItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedPrintItem.material_code),
       };
     }
 
     return null;
-  }, [auth.user?.full_name, goodsReceipts, labelPreviewStamp, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedPrintItem]);
+  }, [
+    auth.user?.full_name,
+    goodsReceipts,
+    labelPreviewAction,
+    labelPreviewStamp,
+    selectedGoodsReceipt,
+    selectedGoodsReceiptItem,
+    selectedLabel,
+    selectedPrintItem,
+  ]);
 
   useEffect(() => {
     if (!printTarget && isLabelPreviewOpen) {
@@ -4979,20 +4962,20 @@ function CameraQrModal({
             visible: canViewTasks,
           },
           {
-            key: "plant-transfer",
-            label: "Plant-to-Plant Transfer",
-            hint: "Cross-plant transfer",
-            pageKey: "plant-transfer",
-            visible: canViewTasks,
-            badge: plantTransfers.length,
-          },
-          {
             key: "storage-location-transfer",
             label: "Storage Location Transfer",
             hint: "Planned in backend",
             pageKey: "storage-location-transfer",
             visible: canViewTasks,
             badge: "Planned",
+          },
+          {
+            key: "plant-transfer",
+            label: "Plant-to-Plant Transfer",
+            hint: "Cross-plant transfer",
+            pageKey: "plant-transfer",
+            visible: canViewTasks,
+            badge: plantTransfers.length,
           },
         ],
       },
@@ -5830,10 +5813,10 @@ function CameraQrModal({
             selectedPutawayBin={selectedPutawayBin}
             working={working}
             onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
-            onHandleOpenGoodsReceipt={(document) => void handleOpenGoodsReceipt(document)}
-            onHandleReprintLabel={() => void handleReprintLabel()}
+            onOpenReprintPreview={openReprintPreview}
             onOpenLabelPreview={openLabelPreview}
             onOpenLabelPrintPage={() => openWorkspacePage("label-print")}
+            onCloseDocument={handleCloseGoodsReceipt}
             onOpenPutawayTaskPage={openPutawayTaskPage}
             onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
             onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
@@ -6302,8 +6285,14 @@ function CameraQrModal({
               <div className="modal-card label-preview-modal">
                 <div className="panel-head">
                   <div>
-                    <h3 id="label-preview-title">Label preview</h3>
-                    <p className="muted-copy">Receipt-style preview before final print.</p>
+                    <h3 id="label-preview-title">
+                      {labelPreviewAction === "reprint" ? "Label reprint preview" : "Label preview"}
+                    </h3>
+                    <p className="muted-copy">
+                      {labelPreviewAction === "reprint"
+                        ? "Review the label and send it to the printer after saving the reprint."
+                        : "Receipt-style preview before final print."}
+                    </p>
                   </div>
                   <div className="action-row modal-actions">
                     <button type="button" className="ghost-button" onClick={() => closeLabelPreview()}>
@@ -6312,10 +6301,24 @@ function CameraQrModal({
                     <button
                       type="button"
                       className="primary-button"
-                      onClick={() => void handlePrintPreviewAction()}
-                      disabled={working === "print-labels" || !canPrintLabels}
+                      onClick={() =>
+                        void (labelPreviewAction === "reprint"
+                          ? handleReprintPreviewAction()
+                          : handlePrintPreviewAction())
+                      }
+                      disabled={
+                        labelPreviewAction === "reprint"
+                          ? working === "reprint-label" || !canReprintLabels
+                          : working === "print-labels" || !canPrintLabels
+                      }
                     >
-                      {working === "print-labels" ? "Printing..." : "Print label"}
+                      {labelPreviewAction === "reprint"
+                        ? working === "reprint-label"
+                          ? "Reprinting..."
+                          : "Reprint label"
+                        : working === "print-labels"
+                          ? "Printing..."
+                          : "Print label"}
                     </button>
                   </div>
                 </div>
@@ -6392,7 +6395,7 @@ function CameraQrModal({
                       </div>
                       <div>
                         <span>Label Copies</span>
-                        <strong>{printCopies}</strong>
+                        <strong>{labelPreviewAction === "reprint" ? reprintCopies : printCopies}</strong>
                       </div>
                       <div>
                         <span>Printer</span>

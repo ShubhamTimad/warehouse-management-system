@@ -93,16 +93,7 @@ def _build_label_payload(
     label_technology: str,
 ) -> dict:
     settings = get_warehouse_code_settings()
-    qr_value = "|".join(
-        [
-            (document_no or "").strip().upper(),
-            (material_code or "").strip().upper(),
-            _format_label_quantity(quantity),
-            (uom or "").strip().upper(),
-            (batch_code or "").strip().upper(),
-            (su_no or "").strip().upper(),
-        ]
-    )
+    qr_value = (material_code or "").strip().upper()
     return {
         "label_no": label_no,
         "document_no": document_no,
@@ -114,7 +105,7 @@ def _build_label_payload(
         "print_format": settings.print_format,
         "label_width_mm": settings.label_width_mm,
         "label_height_mm": settings.label_height_mm,
-        "barcode_value": f"LBL|{label_no}",
+        "barcode_value": label_no.strip().upper(),
         "qr_value": qr_value,
     }
 

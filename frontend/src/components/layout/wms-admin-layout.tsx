@@ -2,14 +2,15 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
+  Building2,
   ChevronDown,
-  KeyRound,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   Menu,
-  Package,
-  Settings,
-  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Tags,
   Users,
   Warehouse,
 } from "lucide-react";
@@ -42,12 +43,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Configuration",
     items: [
-      { id: "masters", label: "Master Setup", icon: Warehouse },
-      { id: "materials", label: "Materials", icon: Package },
+      { id: "masters", label: "Master Setup", icon: Building2 },
+      { id: "materials", label: "Materials", icon: Tags },
       { id: "users", label: "Users", icon: Users },
-      { id: "roles", label: "Roles", icon: Shield },
-      { id: "permissions", label: "Permissions", icon: KeyRound },
-      { id: "settings", label: "Settings", icon: Settings },
+      { id: "roles", label: "Roles", icon: ShieldCheck },
+      { id: "permissions", label: "Permissions", icon: LockKeyhole },
+      { id: "settings", label: "Settings", icon: SlidersHorizontal },
     ],
   },
 ];

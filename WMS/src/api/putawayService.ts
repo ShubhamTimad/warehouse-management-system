@@ -2,7 +2,6 @@ import {api} from './config';
 import {ENDPOINTS} from './endpoints';
 
 class PutawayService {
-  // Sync Putaway Tasks
   async syncTasks(limit: number = 500) {
     const response = await api.post(
       ENDPOINTS.PUTAWAY.SYNC_TASKS,
@@ -15,7 +14,11 @@ class PutawayService {
     return response.data;
   }
 
-  // Scan Material QR / Destination Bin
+  async getTask(taskId: string) {
+    const response = await api.get(ENDPOINTS.PUTAWAY.TASK(taskId));
+    return response.data;
+  }
+
   async scan(
     taskId: string,
     data: {
@@ -31,12 +34,11 @@ class PutawayService {
     return response.data;
   }
 
-  // Confirm Putaway Task
   async confirm(
     taskId: string,
     data: {
       destination_bin_id: string;
-      storage_unit_id: string;
+      storage_unit_id: string | null;
       confirmed_qty: number;
     },
   ) {

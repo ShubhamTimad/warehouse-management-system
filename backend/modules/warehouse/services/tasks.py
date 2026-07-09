@@ -323,6 +323,7 @@ def confirm_putaway_task(
         material_id=material_id,
         batch_id=batch_id,
         storage_unit_id=target_storage_unit_id,
+        required_qty=confirmed_qty,
     )
     if source_quant is not None:
         if Decimal(source_quant.available_qty) < confirmed_qty:

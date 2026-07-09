@@ -86,7 +86,14 @@ MINIMAL_GOODS_RECEIPT_SPECS: tuple[tuple[str, str, str, str | None, str], ...] =
     ("WMSD-GR-0003", "WMSD-MAT-003", "30", "WMSD-BATCH-003", "Posted goods receipt for packaging material"),
     ("WMSD-GR-0004", "WMSD-MAT-004", "12", None, "Posted goods receipt for semi-finished component"),
     ("WMSD-GR-0005", "WMSD-MAT-005", "50", "WMSD-BATCH-005", "Posted goods receipt for consumable supply"),
+    ("WMSD-GR-0006", "WMSD-MAT-001", "25", "WMSD-BATCH-001", "Label print queue demo - raw material"),
+    ("WMSD-GR-0007", "WMSD-MAT-002", "15", None, "Label print queue demo - finished good"),
+    ("WMSD-GR-0008", "WMSD-MAT-004", "20", None, "Label print queue demo - semi-finished"),
+    ("WMSD-GR-0009", "WMSD-MAT-003", "22", "WMSD-BATCH-003", "Already printed - hidden from label print list"),
 )
+
+# Goods receipts in this set get an active warehouse label during seeding.
+PRINTED_LABEL_GOODS_RECEIPT_NOS = frozenset({"WMSD-GR-0009"})
 
 # bin_code, bin_name, storage_type_code, storage_type_name
 MINIMAL_EMPTY_BIN_SPECS: tuple[tuple[str, str, str, str], ...] = (
@@ -522,6 +529,42 @@ def _create_minimal_reference_data(db: Session) -> dict[str, object]:
     }
 
 
+def _add_demo_printed_label(
+    db: Session,
+    *,
+    document: WarehouseDocument,
+    item: WarehouseDocumentItem,
+    material: Material,
+    batch: MaterialBatch | None,
+    label_no: str,
+    operator: User | None,
+) -> WarehouseLabel:
+    label = WarehouseLabel(
+        label_no=label_no,
+        document_id=document.id,
+        document_item_id=item.id,
+        storage_unit_id=None,
+        material_id=material.id,
+        batch_id=batch.id if batch is not None else None,
+        quantity=item.quantity,
+        uom=item.uom,
+        print_count=1,
+        last_printed_at=_now(),
+        last_printed_by_user_id=operator.id if operator is not None else None,
+        last_reprint_reason=None,
+        status="ACTIVE",
+        qr_payload=_seed_meta(
+            label_no=label_no,
+            document_no=document.document_no,
+            line_no=item.line_no,
+            material_code=material.material_code,
+        ),
+    )
+    db.add(label)
+    db.flush()
+    return label
+
+
 def _create_minimal_goods_receipts(
     db: Session,
     *,
@@ -540,6 +583,7 @@ def _create_minimal_goods_receipts(
 
     documents: list[WarehouseDocument] = []
     document_items: list[WarehouseDocumentItem] = []
+    labels: list[WarehouseLabel] = []
 
     for index, (document_no, material_code, quantity, batch_code, remarks) in enumerate(
         MINIMAL_GOODS_RECEIPT_SPECS,
@@ -562,10 +606,11 @@ def _create_minimal_goods_receipts(
         documents.append(document)
 
         batch = batches[batch_code] if batch_code is not None else None
+        material = materials[material_code]
         item = _build_document_item(
             document=document,
             line_no=1,
-            material=materials[material_code],
+            material=material,
             batch=batch,
             movement_type=movement_type,
             quantity=quantity,
@@ -578,9 +623,137 @@ def _create_minimal_goods_receipts(
         db.flush()
         document_items.append(item)
 
+        if document_no in PRINTED_LABEL_GOODS_RECEIPT_NOS:
+            labels.append(
+                _add_demo_printed_label(
+                    db,
+                    document=document,
+                    item=item,
+                    material=material,
+                    batch=batch,
+                    label_no=f"WMSD-LBL-DEMO-{index:04d}",
+                    operator=operator,
+                )
+            )
+
     return {
         "documents": documents,
         "document_items": document_items,
+        "labels": labels,
+    }
+
+
+def seed_label_print_grs_only(db: Session) -> dict[str, object]:
+    """Add label-print demo goods receipts without purging existing warehouse data."""
+    plant = db.scalar(select(OrgUnit).where(OrgUnit.type == "PLANT", OrgUnit.code == LOCAL_PLANT_CODE))
+    if plant is None:
+        raise RuntimeError(f"Plant {LOCAL_PLANT_CODE} was not found. Run the main warehouse seed first.")
+
+    warehouse = db.scalar(
+        select(Warehouse).where(Warehouse.plant_id == plant.id, Warehouse.warehouse_code == "WMSD-WH1")
+    )
+    if warehouse is None:
+        raise RuntimeError("Warehouse WMSD-WH1 was not found. Run the main warehouse seed first.")
+
+    supplier = db.scalar(select(Supplier).where(Supplier.supplier_code == f"{SEED_PREFIX}SUP-001"))
+    if supplier is None:
+        raise RuntimeError("Demo supplier was not found. Run the main warehouse seed first.")
+
+    materials = {
+        row.material_code: row
+        for row in db.scalars(select(Material).where(Material.material_code.like(f"{SEED_PREFIX}%"))).all()
+    }
+    batches = {
+        row.batch_code: row
+        for row in db.scalars(select(MaterialBatch).where(MaterialBatch.batch_code.like(f"{SEED_PREFIX}%"))).all()
+    }
+    movement_type = db.scalar(select(MovementType).where(MovementType.movement_code == "WMSD-101"))
+    if movement_type is None:
+        raise RuntimeError("Movement type WMSD-101 was not found. Run the main warehouse seed first.")
+
+    operator = _first_user(db, "operator@demo.com")
+    approver = _first_user(db, "plantmgr@demo.com", "supervisor@demo.com", "operator@demo.com")
+    requested_by_user_id = operator.id if operator is not None else None
+    approved_by_user_id = approver.id if approver is not None else None
+
+    append_specs = MINIMAL_GOODS_RECEIPT_SPECS[5:]
+    existing_nos = set(
+        db.scalars(
+            select(WarehouseDocument.document_no).where(
+                WarehouseDocument.document_no.in_([spec[0] for spec in append_specs])
+            )
+        ).all()
+    )
+
+    created_documents: list[str] = []
+    skipped_documents: list[str] = []
+    printed_documents: list[str] = []
+    labels_created = 0
+
+    for index, (document_no, material_code, quantity, batch_code, remarks) in enumerate(append_specs, start=6):
+        if document_no in existing_nos:
+            skipped_documents.append(document_no)
+            continue
+
+        material = materials.get(material_code)
+        if material is None:
+            raise RuntimeError(f"Material {material_code} was not found. Run the main warehouse seed first.")
+
+        document = _build_document(
+            plant=plant,
+            warehouse=warehouse,
+            supplier=supplier,
+            requested_by_user_id=requested_by_user_id,
+            approved_by_user_id=approved_by_user_id,
+            document_no=document_no,
+            document_type="GOODS_RECEIPT",
+            status="OPEN",
+            remarks=remarks,
+            external_reference_no=f"PO-WMSD-{index:04d}",
+        )
+        db.add(document)
+        db.flush()
+
+        batch = batches.get(batch_code) if batch_code is not None else None
+        item = _build_document_item(
+            document=document,
+            line_no=1,
+            material=material,
+            batch=batch,
+            movement_type=movement_type,
+            quantity=quantity,
+            open_quantity=quantity,
+            processed_quantity="0",
+            uom="EA",
+            status="OPEN",
+        )
+        db.add(item)
+        db.flush()
+
+        if document_no in PRINTED_LABEL_GOODS_RECEIPT_NOS:
+            _add_demo_printed_label(
+                db,
+                document=document,
+                item=item,
+                material=material,
+                batch=batch,
+                label_no=f"WMSD-LBL-DEMO-{index:04d}",
+                operator=operator,
+            )
+            labels_created += 1
+            printed_documents.append(document_no)
+        else:
+            created_documents.append(document_no)
+
+    db.commit()
+
+    return {
+        "created_unprinted_goods_receipts": created_documents,
+        "created_printed_goods_receipts": printed_documents,
+        "skipped_existing_goods_receipts": skipped_documents,
+        "warehouse_labels_created": labels_created,
+        "label_print_queue_grs": created_documents,
+        "hidden_from_label_print_grs": printed_documents,
     }
 
 
@@ -2762,7 +2935,7 @@ def seed_warehouse_demo(db: Session) -> dict[str, object]:
         "warehouse_document_items": len(goods_receipts["document_items"]),
         "warehouse_tasks": 0,
         "warehouse_task_scans": 0,
-        "warehouse_labels": 0,
+        "warehouse_labels": len(goods_receipts["labels"]),
         "physical_inventory_documents": 0,
         "physical_inventory_items": 0,
         "warehouse_orders": 2,
@@ -3047,6 +3220,11 @@ def main() -> int:
         action="store_true",
         help="Add demo inventory and warehouse order/reservation masters without purging existing data.",
     )
+    parser.add_argument(
+        "--label-print-grs-only",
+        action="store_true",
+        help="Add WMSD-GR-0006..0009 demo goods receipts for label-print testing without purging data.",
+    )
     args = parser.parse_args()
 
     db = SessionLocal()
@@ -3068,6 +3246,13 @@ def main() -> int:
         if args.masters_only:
             summary = seed_warehouse_masters_only(db)
             print("Warehouse master demo data seeded successfully:")
+            for key, value in summary.items():
+                print(f"  {key}: {value}")
+            return 0
+
+        if args.label_print_grs_only:
+            summary = seed_label_print_grs_only(db)
+            print("Label print demo goods receipts seeded successfully:")
             for key, value in summary.items():
                 print(f"  {key}: {value}")
             return 0

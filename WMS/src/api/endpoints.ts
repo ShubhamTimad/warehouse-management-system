@@ -18,12 +18,19 @@ export const ENDPOINTS = {
     SCAN: (taskId: string) =>
       `/api/warehouse/tasks/${taskId}/scan`,
 
+    TASK: (taskId: string) =>
+      `/api/warehouse/tasks/${taskId}`,
+
     CONFIRM: (taskId: string) =>
       `/api/warehouse/putaway/tasks/${taskId}/confirm`,
   },
 
   EMPTY_BIN: {
     LIST: "/api/warehouse/inventory/empty-bins",
+  },
+
+  INVENTORY: {
+    QUANTS: "/api/warehouse/inventory/quants",
   },
 
   BIN_TRANSFER: {

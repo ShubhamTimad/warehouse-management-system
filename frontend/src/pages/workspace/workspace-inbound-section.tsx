@@ -49,8 +49,7 @@ interface WorkspaceInboundSectionProps {
   working: string | null;
   embedded?: boolean;
   onConfirmPutawayTask: () => void;
-  onHandleOpenGoodsReceipt: (document: WarehouseDocumentPublic) => void | Promise<void>;
-  onHandleReprintLabel: () => void;
+  onOpenReprintPreview: () => void;
   onOpenLabelPreview: () => void;
   onOpenLabelPrintPage: () => void;
   onOpenPutawayTaskPage: (task: WarehouseTaskPublic) => void;
@@ -67,6 +66,7 @@ interface WorkspaceInboundSectionProps {
   onSelectPrinterName: (value: string) => void;
   onStartLabelPrintForDocument: (document: WarehouseDocumentPublic) => Promise<boolean>;
   onStartLabelPrintForItem: (item: WarehouseDocumentItemPublic) => void;
+  onCloseDocument?: () => void;
   onSelectPutawayTask: (task: WarehouseTaskPublic) => void;
   onSelectSuggestedPutawayBin: (binCode: string) => void;
   onValidatePutawayMaterial: () => void;
@@ -107,8 +107,7 @@ export function WorkspaceInboundSection({
   working,
   embedded = true,
   onConfirmPutawayTask,
-  onHandleOpenGoodsReceipt,
-  onHandleReprintLabel,
+  onOpenReprintPreview,
   onOpenLabelPreview,
   onSelectGoodsReceiptItem,
   onSelectLabel,
@@ -116,6 +115,7 @@ export function WorkspaceInboundSection({
   onSelectPrinterName,
   onStartLabelPrintForDocument,
   onStartLabelPrintForItem,
+  onCloseDocument,
   onSelectPutawayTask,
   onPutawayBinInputChange,
   onPutawayConfirmQtyChange,
@@ -133,11 +133,6 @@ export function WorkspaceInboundSection({
   }
 
   async function openLabelPrintDocument(document: WarehouseDocumentPublic) {
-    await onHandleOpenGoodsReceipt(document);
-    const hasPending = pendingPrintItems.some((item) => item.document_id === document.id);
-    if (!hasPending) {
-      return false;
-    }
     return onStartLabelPrintForDocument(document);
   }
 
@@ -157,13 +152,11 @@ export function WorkspaceInboundSection({
           canPrintLabels={canPrintLabels}
           working={working}
           onOpenDocument={openLabelPrintDocument}
-          onSelectItem={(item) => {
-            onSelectGoodsReceiptItem(item);
-            onStartLabelPrintForItem(item);
-          }}
+          onSelectItem={onSelectGoodsReceiptItem}
           onSelectPrintCopies={onSelectPrintCopies}
           onSelectPrinterName={onSelectPrinterName}
           onOpenLabelPreview={onOpenLabelPreview}
+          onCloseDocument={onCloseDocument}
           onViewChange={handleInboundViewChange}
         />
       ) : null}
@@ -174,12 +167,14 @@ export function WorkspaceInboundSection({
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}
           reprintReason={reprintReason}
+          printerName={printerName}
           canReprintLabels={canReprintLabels}
           working={working}
           onSelectLabel={onSelectLabel}
           onReprintCopiesChange={onReprintCopiesChange}
           onReprintReasonChange={onReprintReasonChange}
-          onSubmitReprint={onHandleReprintLabel}
+          onSelectPrinterName={onSelectPrinterName}
+          onOpenReprintPreview={onOpenReprintPreview}
           onViewChange={handleInboundViewChange}
         />
       ) : null}
