@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   View,
   Text,
@@ -10,119 +10,132 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
+import LabelService from '../api/labelService';
 import PutawayService from '../api/putawayService';
+import {
+  buildPutawaySummaries,
+  filterPutawayTasksWithPrintedLabels,
+  getPutawayRemainingQuantity,
+  matchesPutawaySearch,
+  type PutawayDocumentSummary,
+} from '../utils/putaway-shared';
 
 export default function PutawayScreen({navigation}: any) {
   const [searchText, setSearchText] = useState('');
-  const [data, setData] = useState<any[]>([]);
+  const [summaries, setSummaries] = useState<PutawayDocumentSummary[]>([]);
   const [loading, setLoading] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      loadPutawayTasks();
+      loadPutawayData();
     }, []),
   );
 
-  const loadPutawayTasks = async () => {
+  const loadPutawayData = async () => {
     try {
       setLoading(true);
 
-      const response = await PutawayService.syncTasks();
+      const [tasksResponse, labelsResponse] = await Promise.all([
+        PutawayService.syncTasks(),
+        LabelService.getLabels({limit: 500}),
+      ]);
 
-      console.log('Putaway Task Response:', response);
+      const tasks = Array.isArray(tasksResponse) ? tasksResponse : [];
+      const labels = Array.isArray(labelsResponse) ? labelsResponse : [];
 
-      setData(Array.isArray(response) ? response : []);
+      const printableTasks = filterPutawayTasksWithPrintedLabels(
+        tasks,
+        labels,
+      );
+
+      setSummaries(buildPutawaySummaries(printableTasks));
     } catch (error) {
-      console.log('Putaway Task Error:', error);
+      console.log('Putaway load error:', error);
+      setSummaries([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredData = data.filter(
-    item =>
-      item.task_no?.toLowerCase().includes(searchText.toLowerCase()) ||
-      item.document_no?.toLowerCase().includes(searchText.toLowerCase()) ||
-      item.material_code?.toLowerCase().includes(searchText.toLowerCase()) ||
-      item.material_name?.toLowerCase().includes(searchText.toLowerCase()) ||
-      item.su_no?.toLowerCase().includes(searchText.toLowerCase()),
+  const filteredSummaries = useMemo(
+    () => summaries.filter(summary => matchesPutawaySearch(summary, searchText)),
+    [summaries, searchText],
   );
 
-  const renderItem = ({item}: any) => {
-    const plannedQty = Number(item.planned_qty ?? 0);
-    const confirmedQty = Number(item.confirmed_qty ?? 0);
-    const remainingQty = plannedQty - confirmedQty;
+  const openSummary = (summary: PutawayDocumentSummary) => {
+    const nextTask =
+      summary.tasks.find(task => getPutawayRemainingQuantity(task) > 0) ??
+      summary.tasks[0];
 
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() =>
-          navigation.navigate('PutawayDetail', {
-            item,
-          })
-        }>
-        <View style={styles.row}>
-          <Text style={styles.grNumber}>{item.document_no}</Text>
+    if (!nextTask) {
+      return;
+    }
 
-          <Text style={styles.status}>
-            {item.status?.replace('_', ' ')}
-          </Text>
-        </View>
-
-        <Text style={styles.taskNo}>
-          Task : {item.task_no}
-        </Text>
-
-        <Text style={styles.material}>
-          {item.material_code} - {item.material_name}
-        </Text>
-
-        <Text style={styles.supplier}>
-          SU : {item.su_no || '-'}
-        </Text>
-
-        <Text style={styles.quantity}>
-          Remaining Qty : {remainingQty} {item.uom}
-        </Text>
-      </TouchableOpacity>
-    );
+    navigation.navigate('PutawayDetail', {
+      item: nextTask,
+      summary,
+      tasks: summary.tasks,
+    });
   };
+
+  const renderItem = ({item}: {item: PutawayDocumentSummary}) => (
+    <TouchableOpacity style={styles.card} onPress={() => openSummary(item)}>
+      <View style={styles.row}>
+        <Text style={styles.grNumber}>{item.documentNo}</Text>
+        <Text style={styles.status}>{item.status.replace('_', ' ')}</Text>
+      </View>
+
+      <Text style={styles.meta}>
+        Warehouse:{' '}
+        <Text style={styles.metaValue}>
+          {item.warehouseCode || '-'}
+        </Text>
+      </Text>
+
+      <Text style={styles.meta}>
+        Lines: <Text style={styles.metaValue}>{item.totalLines}</Text>
+      </Text>
+
+      <Text style={styles.quantity}>
+        Pending qty: {item.pendingQuantityDisplay}
+      </Text>
+    </TouchableOpacity>
+  );
 
   if (loading) {
     return (
       <View style={styles.loaderContainer}>
-        <ActivityIndicator
-          size="large"
-          color="#1976D2"
-        />
+        <ActivityIndicator size="large" color="#1976D2" />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>
-        Pending Putaway
+      <Text style={styles.header}>Putaway</Text>
+      <Text style={styles.subheader}>
+        Goods receipts with printed labels waiting for putaway.
       </Text>
 
       <TextInput
         style={styles.searchInput}
-        placeholder="Search Task / Document / Material / SU"
+        placeholder="Search GR no., material, plant, or warehouse"
         value={searchText}
         onChangeText={setSearchText}
+        autoCapitalize="none"
       />
 
       <FlatList
-        data={filteredData}
+        data={filteredSummaries}
         renderItem={renderItem}
-        keyExtractor={item => item.id.toString()}
+        keyExtractor={item => item.key}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingBottom: 20,
-        }}
+        contentContainerStyle={{paddingBottom: 20}}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            No pending putaway found.
+            {summaries.length
+              ? 'No matching GR documents.'
+              : 'No printed GR documents are waiting for putaway.'}
           </Text>
         }
       />
@@ -136,19 +149,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F6FA',
     padding: 15,
   },
-
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   header: {
     fontSize: 22,
     fontWeight: 'bold',
-    marginBottom: 15,
+    marginBottom: 6,
   },
-
+  subheader: {
+    fontSize: 13,
+    color: '#666',
+    marginBottom: 15,
+    lineHeight: 18,
+  },
   searchInput: {
     backgroundColor: '#FFF',
     borderWidth: 1,
@@ -158,7 +174,6 @@ const styles = StyleSheet.create({
     height: 48,
     marginBottom: 15,
   },
-
   card: {
     backgroundColor: '#FFF',
     padding: 15,
@@ -166,51 +181,38 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     elevation: 2,
   },
-
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 8,
   },
-
   grNumber: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#1976D2',
   },
-
   status: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#666',
     fontWeight: '600',
     textTransform: 'capitalize',
   },
-
-  taskNo: {
-    marginTop: 6,
-    fontSize: 13,
-    color: '#777',
-  },
-
-  material: {
-    marginTop: 8,
-    fontSize: 15,
-    color: '#555',
-  },
-
-  supplier: {
-    marginTop: 5,
-    fontSize: 15,
+  meta: {
+    fontSize: 14,
     color: '#666',
+    marginBottom: 4,
   },
-
+  metaValue: {
+    color: '#222',
+    fontWeight: '600',
+  },
   quantity: {
     marginTop: 8,
     fontSize: 16,
     fontWeight: '600',
     color: '#1976D2',
   },
-
   emptyText: {
     marginTop: 40,
     textAlign: 'center',

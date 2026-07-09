@@ -12,8 +12,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import AuthService from '../api/authService';
 
 export default function LoginScreen({navigation}: any) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState(
+    __DEV__ ? 'fullaccess@demo.com' : '',
+  );
+  const [password, setPassword] = useState(
+    __DEV__ ? 'ChangeMe@123' : '',
+  );
 
   const handleLogin = async () => {
     try {

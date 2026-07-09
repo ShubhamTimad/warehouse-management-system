@@ -109,7 +109,7 @@ export default function PrintScreen({navigation}: any) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Pending Label Print</Text>
+      <Text style={styles.title}>Label Print</Text>
 
       <TextInput
         style={styles.searchInput}

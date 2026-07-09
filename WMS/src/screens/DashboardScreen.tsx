@@ -7,8 +7,8 @@ import {
 } from 'react-native';
 
 const modules = [
-  {name: 'Print'},
-  {name: 'Reprint'},
+  {name: 'Print', label: 'Label Print'},
+  {name: 'Reprint', label: 'Label Reprint'},
   {name: 'Putaway'},
   {name: 'Issue Reservation'},
   {name: 'Bin Transfer'},
@@ -38,7 +38,7 @@ export default function DashboardScreen({navigation}: any) {
           key={item.name}
           style={styles.card}
           onPress={() => navigation.navigate(item.name)}>
-          <Text style={styles.cardText}>{item.name}</Text>
+          <Text style={styles.cardText}>{item.label ?? item.name}</Text>
         </TouchableOpacity>
       ))}
     </ScrollView>

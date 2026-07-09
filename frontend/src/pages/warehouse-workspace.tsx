@@ -11,6 +11,8 @@ import { hasAnyPermission, hasPermission, WORKSPACE_MODULES } from "@/lib/permis
 import { getVisibleAdminNavItems, adminTabForWorkspacePage, isWorkspaceAdminEmbedPage } from "@/lib/admin-nav";
 import { AdminPortalPage } from "@/pages/admin-portal";
 import { MaterialMasterSection, type MaterialMasterView } from "@/features/admin/sections/material-master-section";
+import { LabelQrPreview } from "@/components/labels/label-qr-preview";
+import { buildMaterialLabelQrPayload } from "@/features/inbound/inbound-shared";
 import {
   WarehouseOrderSection,
   createEmptyWarehouseOrderForm,
@@ -480,73 +482,6 @@ function formatTime(value: string | null): string {
 function readMetaText(meta: Record<string, unknown> | null | undefined, key: string): string | null {
   const value = meta?.[key];
   return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function buildLabelQrMatrix(value: string, size = 25): boolean[][] {
-  const matrix = Array.from({ length: size }, () => Array.from({ length: size }, () => false));
-
-  const placeFinder = (top: number, left: number) => {
-    for (let row = 0; row < 7; row += 1) {
-      for (let col = 0; col < 7; col += 1) {
-        const border = row === 0 || row === 6 || col === 0 || col === 6;
-        const center = row >= 2 && row <= 4 && col >= 2 && col <= 4;
-        matrix[top + row][left + col] = border || center;
-      }
-    }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
-
-  let hash = 2166136261;
-  for (const character of value) {
-    hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      const inFinderZone =
-        (row < 8 && col < 8) ||
-        (row < 8 && col >= size - 8) ||
-        (row >= size - 8 && col < 8);
-      if (inFinderZone) {
-        continue;
-      }
-
-      const bit =
-        (((hash >>> ((row + col) % 24)) & 1) ^
-          ((row * 13 + col * 7 + value.length) % 2) ^
-          ((row * col) % 3 === 0 ? 1 : 0)) === 1;
-      matrix[row][col] = bit;
-    }
-  }
-
-  return matrix;
-}
-
-function LabelQrPreview({ value }: { value: string }) {
-  const matrix = buildLabelQrMatrix(value);
-  return (
-    <svg viewBox={`0 0 ${matrix.length} ${matrix.length}`} role="img" aria-label="Label QR preview">
-      <rect width={matrix.length} height={matrix.length} fill="#ffffff" />
-      {matrix.flatMap((row, rowIndex) =>
-        row.map((cell, columnIndex) =>
-          cell ? (
-            <rect
-              key={`${rowIndex}-${columnIndex}`}
-              x={columnIndex}
-              y={rowIndex}
-              width={1}
-              height={1}
-              fill="#101018"
-            />
-          ) : null,
-        ),
-      )}
-    </svg>
-  );
 }
 
 function parseQuantityValue(value: string | null | undefined): number {
@@ -4889,14 +4824,7 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedGoodsReceiptItem.material_code,
-          quantity,
-          selectedGoodsReceiptItem.uom,
-          selectedGoodsReceiptItem.batch_code ?? "",
-          selectedGoodsReceiptItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedGoodsReceiptItem.material_code),
       };
     }
 
@@ -4927,14 +4855,7 @@ function CameraQrModal({
         grDate: formatDate(grDateRaw),
         labelDate: formatDate(previewMoment),
         labelTime: formatTime(previewMoment),
-        qrPayload: [
-          documentNo,
-          selectedPrintItem.material_code,
-          quantity,
-          selectedPrintItem.uom,
-          selectedPrintItem.batch_code ?? "",
-          selectedPrintItem.su_no ?? "",
-        ].join("|"),
+        qrPayload: buildMaterialLabelQrPayload(selectedPrintItem.material_code),
       };
     }
 

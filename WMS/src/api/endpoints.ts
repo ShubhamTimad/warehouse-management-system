@@ -18,6 +18,9 @@ export const ENDPOINTS = {
     SCAN: (taskId: string) =>
       `/api/warehouse/tasks/${taskId}/scan`,
 
+    TASK: (taskId: string) =>
+      `/api/warehouse/tasks/${taskId}`,
+
     CONFIRM: (taskId: string) =>
       `/api/warehouse/putaway/tasks/${taskId}/confirm`,
   },

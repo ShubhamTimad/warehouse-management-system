@@ -6,6 +6,7 @@ import DashboardScreen from '../screens/DashboardScreen';
 
 import PrintScreen from '../screens/PrintScreen';
 import ReprintScreen from '../screens/ReprintScreen';
+import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
 import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
@@ -31,9 +32,18 @@ export default function AppNavigator() {
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Dashboard" component={DashboardScreen} />
 
-      <Stack.Screen name="Print" component={PrintScreen} />
-      <Stack.Screen name="Reprint" component={ReprintScreen} />
-      <Stack.Screen name="Putaway" component={PutawayScreen} />
+      <Stack.Screen name="Print" component={PrintScreen} options={{title: 'Label Print'}} />
+      <Stack.Screen
+        name="Reprint"
+        component={ReprintScreen}
+        options={{title: 'Label Reprint'}}
+      />
+      <Stack.Screen
+        name="ReprintDetail"
+        component={ReprintDetailScreen}
+        options={{title: 'Label Reprint'}}
+      />
+      <Stack.Screen name="Putaway" component={PutawayScreen} options={{title: 'Putaway'}} />
       <Stack.Screen
         name="PutawayDetail"
         component={PutawayDetailScreen}
@@ -69,6 +79,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="PrintDetail"
         component={PrintDetailScreen}
+        options={{title: 'Label Print'}}
       />
 
       <Stack.Screen

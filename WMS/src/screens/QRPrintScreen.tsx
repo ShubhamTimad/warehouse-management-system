@@ -1,23 +1,36 @@
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 
+import {LabelQrPreview} from '../components/LabelQrPreview';
+import LabelService from '../api/labelService';
+import {
+  buildLabelQrPayload,
+  formatLabelQuantity,
+} from '../utils/label-print';
+
 export default function QRPrintScreen({route, navigation}: any) {
-  const {labelSize, labelCount = 1} = route.params || {};
+  const {item, labelSize, labelCount = 1, qrPayload: routeQrPayload} =
+    route.params || {};
 
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [printing, setPrinting] = useState(false);
 
-  const qrData = Array.from(
-    {length: Number(labelCount)},
-    (_, index) => ({
-      destinationSU: `SU${String(index + 1).padStart(6, '0')}`,
-    }),
+  const copies = Math.max(1, Number(labelCount) || 1);
+  const qrPayload = useMemo(
+    () => routeQrPayload ?? (item ? buildLabelQrPayload(item) : ''),
+    [item, routeQrPayload],
   );
+  const quantityLabel = item
+    ? formatLabelQuantity(item.open_quantity ?? item.quantity, item.uom)
+    : '-';
 
   const previousQR = () => {
     if (currentIndex > 0) {
@@ -26,70 +39,108 @@ export default function QRPrintScreen({route, navigation}: any) {
   };
 
   const nextQR = () => {
-    if (currentIndex < qrData.length - 1) {
+    if (currentIndex < copies - 1) {
       setCurrentIndex(currentIndex + 1);
+    }
+  };
+
+  const handlePrint = async () => {
+    if (!item) {
+      Alert.alert('Error', 'Missing label details.');
+      return;
+    }
+
+    try {
+      setPrinting(true);
+
+      await LabelService.print({
+        document_id: item.document_id,
+        item_ids: [item.item_id],
+        copies,
+        printer_name: 'Demo Printer',
+        label_technology: 'SCANNER_CODE',
+      });
+
+      Alert.alert('Success', 'Label printed successfully.', [
+        {
+          text: 'OK',
+          onPress: () => navigation.goBack(),
+        },
+      ]);
+    } catch (error: any) {
+      console.log('Print Error:', error);
+
+      Alert.alert(
+        'Error',
+        error?.response?.data?.detail ?? 'Unable to print label.',
+      );
+    } finally {
+      setPrinting(false);
     }
   };
 
   return (
     <ScrollView style={styles.container}>
-      <Text style={styles.header}>QR Label Preview</Text>
+      <Text style={styles.header}>Label Preview</Text>
 
       <View style={styles.qrContainer}>
-        <View style={styles.qrBox}>
-          <Text style={styles.qrText}>QR CODE</Text>
-          <Text style={styles.qrSubText}>
-            {qrData[currentIndex].destinationSU}
-          </Text>
-        </View>
+        <LabelQrPreview value={qrPayload} size={240} />
       </View>
 
       <View style={styles.card}>
         <Text style={styles.label}>Material Code</Text>
-        <Text style={styles.value}>MAT001</Text>
+        <Text style={styles.value}>{item?.material_code ?? '-'}</Text>
 
         <Text style={styles.label}>Material Description</Text>
-        <Text style={styles.value}>RFID Reader</Text>
-
-        <Text style={styles.label}>Supplier</Text>
-        <Text style={styles.value}>ABC Ltd</Text>
+        <Text style={styles.value}>{item?.material_name ?? '-'}</Text>
 
         <Text style={styles.label}>GR Number</Text>
-        <Text style={styles.value}>50001234</Text>
+        <Text style={styles.value}>{item?.document_no ?? '-'}</Text>
 
         <Text style={styles.label}>Received Quantity</Text>
-        <Text style={styles.value}>10 EA</Text>
+        <Text style={styles.value}>{quantityLabel}</Text>
+
+        <Text style={styles.label}>Batch</Text>
+        <Text style={styles.value}>{item?.batch_code ?? '-'}</Text>
+
+        <Text style={styles.label}>Storage Unit</Text>
+        <Text style={styles.value}>{item?.su_no ?? '-'}</Text>
 
         <Text style={styles.label}>Label Size</Text>
-        <Text style={styles.value}>{labelSize}</Text>
+        <Text style={styles.value}>
+          {labelSize ? labelSize.replace('x', ' x ') + ' mm' : '-'}
+        </Text>
       </View>
 
-      <Text style={styles.counter}>
-        Preview {currentIndex + 1} of {qrData.length}
-      </Text>
+      {copies > 1 ? (
+        <>
+          <Text style={styles.counter}>
+            Preview {currentIndex + 1} of {copies}
+          </Text>
 
-      <View style={styles.navigationContainer}>
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            currentIndex === 0 && styles.disabledButton,
-          ]}
-          disabled={currentIndex === 0}
-          onPress={previousQR}>
-          <Text style={styles.buttonText}>PREVIOUS</Text>
-        </TouchableOpacity>
+          <View style={styles.navigationContainer}>
+            <TouchableOpacity
+              style={[
+                styles.navButton,
+                currentIndex === 0 && styles.disabledButton,
+              ]}
+              disabled={currentIndex === 0}
+              onPress={previousQR}>
+              <Text style={styles.buttonText}>PREVIOUS</Text>
+            </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            currentIndex === qrData.length - 1 &&
-              styles.disabledButton,
-          ]}
-          disabled={currentIndex === qrData.length - 1}
-          onPress={nextQR}>
-          <Text style={styles.buttonText}>NEXT</Text>
-        </TouchableOpacity>
-      </View>
+            <TouchableOpacity
+              style={[
+                styles.navButton,
+                currentIndex === copies - 1 && styles.disabledButton,
+              ]}
+              disabled={currentIndex === copies - 1}
+              onPress={nextQR}>
+              <Text style={styles.buttonText}>NEXT</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : null}
 
       <TouchableOpacity
         style={styles.backButton}
@@ -97,8 +148,15 @@ export default function QRPrintScreen({route, navigation}: any) {
         <Text style={styles.buttonText}>BACK</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.printButton}>
-        <Text style={styles.buttonText}>PRINT</Text>
+      <TouchableOpacity
+        style={[styles.printButton, printing && styles.disabledButton]}
+        onPress={handlePrint}
+        disabled={printing}>
+        {printing ? (
+          <ActivityIndicator color="#FFF" />
+        ) : (
+          <Text style={styles.buttonText}>PRINT</Text>
+        )}
       </TouchableOpacity>
     </ScrollView>
   );
@@ -120,29 +178,6 @@ const styles = StyleSheet.create({
   qrContainer: {
     alignItems: 'center',
     marginBottom: 20,
-  },
-
-  qrBox: {
-    width: 220,
-    height: 220,
-    borderWidth: 2,
-    borderColor: '#1976D2',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFF',
-  },
-
-  qrText: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1976D2',
-  },
-
-  qrSubText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: '#666',
   },
 
   card: {
@@ -188,6 +223,7 @@ const styles = StyleSheet.create({
 
   disabledButton: {
     backgroundColor: '#BDBDBD',
+    opacity: 0.8,
   },
 
   backButton: {
@@ -204,6 +240,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 30,
+    minHeight: 52,
+    justifyContent: 'center',
   },
 
   buttonText: {

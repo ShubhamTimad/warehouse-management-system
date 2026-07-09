@@ -1113,7 +1113,11 @@ class WarehouseOpsService:
             label_technology=payload.get("label_technology"),
             print_format=payload.get("print_format"),
             barcode_value=payload.get("barcode_value"),
-            qrcode_value=payload.get("qr_value"),
+            qrcode_value=(
+                label.material.material_code.strip().upper()
+                if label.material is not None
+                else payload.get("qr_value")
+            ),
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
             status=label.status,
@@ -2338,6 +2342,7 @@ class WarehouseOpsService:
         material_id: uuid.UUID,
         batch_id: uuid.UUID | None,
         storage_unit_id: uuid.UUID | None,
+        required_qty: Decimal | None = None,
     ) -> InventoryQuant | None:
         stmt = select(InventoryQuant).where(InventoryQuant.material_id == material_id)
         if batch_id is None:
@@ -2350,8 +2355,19 @@ class WarehouseOpsService:
             stmt = stmt.where(InventoryQuant.bin_id == task.from_bin_id)
         elif task.warehouse_id is not None:
             stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
-        stmt = stmt.order_by(InventoryQuant.updated_at.desc())
-        return self._db.scalar(stmt)
+
+        if required_qty is not None:
+            sufficient_quant = self._db.scalar(
+                stmt.where(InventoryQuant.available_qty >= required_qty).order_by(
+                    InventoryQuant.updated_at.desc()
+                )
+            )
+            if sufficient_quant is not None:
+                return sufficient_quant
+
+        return self._db.scalar(
+            stmt.order_by(InventoryQuant.available_qty.desc(), InventoryQuant.updated_at.desc())
+        )
 
     def _get_or_create_quant(
         self,
