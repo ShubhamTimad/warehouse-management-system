@@ -52,4 +52,49 @@ export const ENDPOINTS = {
     CONFIRM: (documentId: string) =>
       `/api/warehouse/transfers/storage-location-to-storage-location/${documentId}/confirm`,
   },
+
+  ORDERS: {
+    LIST: "/api/warehouse/orders",
+    DETAIL: (orderId: string) => `/api/warehouse/orders/${orderId}`,
+    CREATE_ISSUE: (orderId: string) =>
+      `/api/warehouse/orders/${orderId}/issues`,
+    CREATE_RETURN: (orderId: string) =>
+      `/api/warehouse/orders/${orderId}/returns`,
+    CONFIRM_RETURN: (orderId: string, documentId: string) =>
+      `/api/warehouse/orders/${orderId}/returns/${documentId}/confirm`,
+  },
+
+  RESERVATIONS: {
+    LIST: "/api/warehouse/reservations",
+    DETAIL: (reservationId: string) =>
+      `/api/warehouse/reservations/${reservationId}`,
+    CREATE_ISSUE: (reservationId: string) =>
+      `/api/warehouse/reservations/${reservationId}/issues`,
+    CREATE_RETURN: (reservationId: string) =>
+      `/api/warehouse/reservations/${reservationId}/returns`,
+    CONFIRM_RETURN: (reservationId: string, documentId: string) =>
+      `/api/warehouse/reservations/${reservationId}/returns/${documentId}/confirm`,
+  },
+
+  ISSUES: {
+    ORDER_DOCUMENTS: "/api/warehouse/issues/orders",
+    RESERVATION_DOCUMENTS: "/api/warehouse/issues/reservations",
+    CANDIDATES: (documentId: string) =>
+      `/api/warehouse/issues/${documentId}/candidates`,
+    CREATE_TASKS: (documentId: string) =>
+      `/api/warehouse/issues/${documentId}/tasks`,
+  },
+
+  RETURNS: {
+    ORDER_ITEMS: (documentId: string) =>
+      `/api/warehouse/returns/orders/${documentId}/items`,
+    RESERVATION_ITEMS: (documentId: string) =>
+      `/api/warehouse/returns/reservations/${documentId}/items`,
+  },
+
+  TASKS: {
+    LIST: "/api/warehouse/tasks",
+    CONFIRM_PICK: (taskId: string) =>
+      `/api/warehouse/tasks/${taskId}/confirm-pick`,
+  },
 };

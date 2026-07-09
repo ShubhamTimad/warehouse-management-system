@@ -8,7 +8,6 @@ import PrintScreen from '../screens/PrintScreen';
 import ReprintScreen from '../screens/ReprintScreen';
 import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
-import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
@@ -16,7 +15,10 @@ import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
 import PrintDetailScreen from '../screens/PrintDetailScreen';
 import QRPrintScreen from '../screens/QRPrintScreen';
 import PutawayDetailScreen from '../screens/PutawayDetailScreen';
-import IssueReservationDetailScreen from '../screens/IssueReservationDetailScreen';
+import IssueMasterListScreen from '../screens/IssueMasterListScreen';
+import IssueMasterDetailScreen from '../screens/IssueMasterDetailScreen';
+import ReturnMasterListScreen from '../screens/ReturnMasterListScreen';
+import ReturnMasterDetailScreen from '../screens/ReturnMasterDetailScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -48,13 +50,22 @@ export default function AppNavigator() {
         options={{title: 'Putaway Detail'}}
       />
       <Stack.Screen
-        name="Issue Reservation"
-        component={IssueReservationScreen}
+        name="IssueMasterList"
+        component={IssueMasterListScreen}
       />
       <Stack.Screen
-        name="IssueReservationDetail"
-        component={IssueReservationDetailScreen}
-        options={{title: 'Issue Reservation Detail'}}
+        name="IssueMasterDetail"
+        component={IssueMasterDetailScreen}
+        options={{title: 'Issue Detail'}}
+      />
+      <Stack.Screen
+        name="ReturnMasterList"
+        component={ReturnMasterListScreen}
+      />
+      <Stack.Screen
+        name="ReturnMasterDetail"
+        component={ReturnMasterDetailScreen}
+        options={{title: 'Return Detail'}}
       />
       <Stack.Screen
         name="Bin Transfer"

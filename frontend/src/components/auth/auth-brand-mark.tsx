@@ -11,7 +11,7 @@ type AuthBrandMarkProps = {
 
 export function AuthBrandMark({
   className,
-  showSubtitle = true,
+  showSubtitle = false,
   size = "md",
   onDark = false,
 }: AuthBrandMarkProps) {

@@ -7,14 +7,41 @@ import {
 } from 'react-native';
 
 const modules = [
-  {name: 'Print', label: 'Label Print'},
-  {name: 'Reprint', label: 'Label Reprint'},
-  {name: 'Putaway'},
-  {name: 'Bin Transfer', label: 'Bin-to-Bin Transfer'},
-  {name: 'Storage Transfer', label: 'Storage-to-Storage Transfer'},
-  {name: 'Issue Reservation'},
-  {name: 'Empty Bin'},
-  {name: 'Physical Inventory'},
+  {id: 'print', name: 'Print', label: 'Label Print'},
+  {id: 'reprint', name: 'Reprint', label: 'Label Reprint'},
+  {id: 'putaway', name: 'Putaway'},
+  {id: 'bin-transfer', name: 'Bin Transfer', label: 'Bin-to-Bin Transfer'},
+  {
+    id: 'storage-transfer',
+    name: 'Storage Transfer',
+    label: 'Storage-to-Storage Transfer',
+  },
+  {
+    id: 'issue-order',
+    name: 'IssueMasterList',
+    label: 'Issue Against Order',
+    params: {sourceType: 'order'},
+  },
+  {
+    id: 'issue-reservation',
+    name: 'IssueMasterList',
+    label: 'Issue Against Reservation',
+    params: {sourceType: 'reservation'},
+  },
+  {
+    id: 'return-order',
+    name: 'ReturnMasterList',
+    label: 'Return Against Order',
+    params: {sourceType: 'order'},
+  },
+  {
+    id: 'return-reservation',
+    name: 'ReturnMasterList',
+    label: 'Return Against Reservation',
+    params: {sourceType: 'reservation'},
+  },
+  {id: 'empty-bin', name: 'Empty Bin'},
+  {id: 'physical-inventory', name: 'Physical Inventory'},
 ];
 
 export default function DashboardScreen({navigation}: any) {
@@ -35,9 +62,11 @@ export default function DashboardScreen({navigation}: any) {
     <ScrollView contentContainerStyle={styles.container}>
       {modules.map(item => (
         <TouchableOpacity
-          key={item.name}
+          key={item.id}
           style={styles.card}
-          onPress={() => navigation.navigate(item.name)}>
+          onPress={() =>
+            navigation.navigate(item.name, item.params)
+          }>
           <Text style={styles.cardText}>{item.label ?? item.name}</Text>
         </TouchableOpacity>
       ))}
