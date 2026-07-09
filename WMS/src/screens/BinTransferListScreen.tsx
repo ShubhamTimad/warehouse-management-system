@@ -2,175 +2,445 @@ import React, {useState} from 'react';
 import {
   View,
   Text,
-  FlatList,
   StyleSheet,
-  TouchableOpacity,
   TextInput,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 
-export default function BinTransferListScreen({
-  navigation,
-}: any) {
-  const [searchText, setSearchText] = useState('');
+import BinTransferService from '../api/binTransferService';
 
-  const transferList = [
-    {
-      suNumber: '410000000455',
-      material: '940038736',
-      description: 'Cement Opc 43 Grade 50 Kg Bag',
-      sourceBin: 'GRBIN',
-      qty: '14',
-      uom: 'BAG',
-    },
-    {
-      suNumber: '410000000456',
-      material: '940038735',
-      description: '1-Methyl-2-Pyrrolidinone',
-      sourceBin: 'GRBIN',
-      qty: '5',
-      uom: 'L',
-    },
-    {
-      suNumber: '410000000457',
-      material: '940038738',
-      description: 'BIBO UNIT,3170CFM DRL WMS DEMO APP',
-      sourceBin: 'GRBIN',
-      qty: '8',
-      uom: 'EA',
-    },
-  ];
+export default function BinTransferScreen() {
+  const [materialQR, setMaterialQR] = useState('');
+  const [destinationBin, setDestinationBin] =
+    useState('');
 
-  const filteredData = transferList.filter(
-    item =>
-      item.suNumber.includes(searchText) ||
-      item.material.includes(searchText) ||
-      item.description
-        .toLowerCase()
-        .includes(searchText.toLowerCase()),
-  );
+  const [materialCode, setMaterialCode] =
+    useState('');
 
-  const renderItem = ({item}: any) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() =>
-        navigation.navigate('BinTransferDetail', {
-          transferData: item,
-        })
-      }>
-      <View style={styles.row}>
-        <Text style={styles.suNumber}>
-          SU# {item.suNumber}
+  const [materialName, setMaterialName] =
+    useState('');
+
+  const [quantity, setQuantity] = useState('');
+
+  const [uom, setUom] = useState('');
+
+  const [sourceBin, setSourceBin] =
+    useState('');
+
+  const [materialScanned, setMaterialScanned] =
+    useState(false);
+
+  const [binScanned, setBinScanned] =
+    useState(false);
+
+  const [loading, setLoading] =
+    useState(false);
+
+  const handleMaterialScan = () => {
+    if (!materialQR.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please scan Material QR',
+      );
+      return;
+    }
+
+    try {
+      /**
+       * QR FORMAT
+       *
+       * DOCUMENT|MATERIAL|QTY|UOM|BATCH|SU
+       */
+
+      const parts = materialQR.split('|');
+
+      if (parts.length < 4) {
+        Alert.alert(
+          'Validation',
+          'Invalid Material QR',
+        );
+
+        setMaterialQR('');
+        setMaterialScanned(false);
+
+        return;
+      }
+
+      setMaterialCode(parts[1]);
+      setQuantity(parts[2]);
+      setUom(parts[3]);
+
+      /**
+       * Replace later with API lookup
+       */
+
+      setMaterialName('White');
+
+      /**
+       * Replace later with backend lookup
+       */
+
+      setSourceBin('BIN-TST-013');
+
+      setMaterialScanned(true);
+
+      Alert.alert(
+        'Success',
+        'Material Validated',
+      );
+    } catch (e) {
+      setMaterialQR('');
+      setMaterialScanned(false);
+
+      Alert.alert(
+        'Error',
+        'Invalid Material QR',
+      );
+    }
+  };
+
+  const handleDestinationScan = () => {
+    if (!destinationBin.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please scan Destination Bin',
+      );
+
+      return;
+    }
+
+    setBinScanned(true);
+
+    Alert.alert(
+      'Success',
+      'Destination Bin Validated',
+    );
+  };
+
+  const handleTransfer = async () => {
+    if (!materialScanned) {
+      Alert.alert(
+        'Validation',
+        'Material not scanned',
+      );
+
+      return;
+    }
+
+    if (!binScanned) {
+      Alert.alert(
+        'Validation',
+        'Destination Bin not scanned',
+      );
+
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const response =
+        await BinTransferService.executeTransfer({
+          from_bin_code: sourceBin,
+          to_bin_code: destinationBin,
+          material_code: materialCode,
+          quantity: Number(quantity),
+          uom: uom,
+        });
+
+      console.log(
+        'Transfer Response',
+        response,
+      );
+
+      Alert.alert(
+        'Success',
+        'Material transferred successfully.',
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              setMaterialQR('');
+              setDestinationBin('');
+
+              setMaterialCode('');
+              setMaterialName('');
+              setQuantity('');
+              setUom('');
+              setSourceBin('');
+
+              setMaterialScanned(false);
+              setBinScanned(false);
+            },
+          },
+        ],
+      );
+    } catch (error: any) {
+      const detail =
+        error?.response?.data?.detail;
+
+      Alert.alert(
+        'Error',
+        detail || 'Transfer failed',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator
+          size="large"
+          color="#1976D2"
+        />
+      </View>
+    );
+  }
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}>
+
+      <Text style={styles.header}>
+        Bin Transfer
+      </Text>
+
+      <View style={styles.card}>
+
+        <Text style={styles.scanTitle}>
+          Material QR
         </Text>
 
-        <Text style={styles.bin}>
-          {item.sourceBin}
+        <TextInput
+          style={styles.input}
+          placeholder="Scan Material QR"
+          value={materialQR}
+          onChangeText={setMaterialQR}
+          onSubmitEditing={handleMaterialScan}
+        />
+
+        <TouchableOpacity
+          style={styles.scanButton}
+          onPress={handleMaterialScan}>
+          <Text style={styles.scanButtonText}>
+            Validate Material
+          </Text>
+        </TouchableOpacity>
+
+        {materialScanned && (
+          <Text style={styles.success}>
+            ✓ Material Validated
+          </Text>
+        )}
+
+        <View style={styles.divider} />
+
+        <Text style={styles.label}>
+          Material
         </Text>
+
+        <Text style={styles.value}>
+          {materialCode}
+        </Text>
+
+        <Text style={styles.label}>
+          Description
+        </Text>
+
+        <Text style={styles.value}>
+          {materialName}
+        </Text>
+
+        <Text style={styles.label}>
+          Source Bin
+        </Text>
+
+        <Text style={styles.value}>
+          {sourceBin}
+        </Text>
+
+        <Text style={styles.label}>
+          Quantity
+        </Text>
+
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          value={quantity}
+          onChangeText={setQuantity}
+        />
+
+        <Text style={styles.label}>
+          UOM
+        </Text>
+
+        <Text style={styles.value}>
+          {uom}
+        </Text>
+
+        <View style={styles.divider} />
+
+        <Text style={styles.scanTitle}>
+          Destination Bin
+        </Text>
+
+        <TextInput
+          style={styles.input}
+          placeholder="Scan Destination Bin"
+          value={destinationBin}
+          onChangeText={setDestinationBin}
+          onSubmitEditing={handleDestinationScan}
+        />
+
+        <TouchableOpacity
+          style={styles.scanButton}
+          onPress={handleDestinationScan}>
+          <Text style={styles.scanButtonText}>
+            Validate Destination Bin
+          </Text>
+        </TouchableOpacity>
+
+        {binScanned && (
+          <Text style={styles.success}>
+            ✓ Destination Bin Validated
+          </Text>
+        )}
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={[
+            styles.transferButton,
+            (!materialScanned || !binScanned) &&
+              styles.disabledButton,
+          ]}
+          disabled={
+            !materialScanned || !binScanned
+          }
+          onPress={handleTransfer}>
+
+          <Text style={styles.transferButtonText}>
+            TRANSFER
+          </Text>
+
+        </TouchableOpacity>
+
       </View>
 
-      <Text style={styles.material}>
-        {item.material} - {item.description}
-      </Text>
-
-      <Text style={styles.sourceBin}>
-        Source Bin : {item.sourceBin}
-      </Text>
-
-      <Text style={styles.quantity}>
-        Qty {item.qty} {item.uom}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.header}>
-        Bin Transfer - SU List
-      </Text>
-
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search SU Number / Material"
-        value={searchText}
-        onChangeText={setSearchText}
-      />
-
-      <FlatList
-        data={filteredData}
-        renderItem={renderItem}
-        keyExtractor={(item, index) =>
-          index.toString()
-        }
-        showsVerticalScrollIndicator={false}
-      />
-    </View>
+    </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
+  const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F5F6FA',
-    padding: 15,
+  },
+
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+
+  loader: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F5F6FA',
   },
 
   header: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 15,
-  },
-
-  searchInput: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#DADADA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 48,
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#1976D2',
     marginBottom: 15,
   },
 
   card: {
     backgroundColor: '#FFF',
-    padding: 15,
-    marginBottom: 12,
-    borderRadius: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DDD',
+    borderRadius: 12,
+    padding: 16,
     elevation: 2,
   },
 
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  suNumber: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#4A2E8C',
-  },
-
-  bin: {
-    fontSize: 16,
-    color: '#888',
-  },
-
-  material: {
-    marginTop: 8,
-    fontSize: 15,
-    color: '#555',
-  },
-
-  sourceBin: {
-    marginTop: 4,
-    fontSize: 15,
+  label: {
+    fontSize: 13,
     color: '#777',
+    marginTop: 12,
   },
 
-  quantity: {
-    marginTop: 8,
-    fontSize: 17,
+  value: {
+    fontSize: 16,
     fontWeight: '600',
     color: '#222',
+    marginTop: 2,
+  },
+
+  divider: {
+    height: 1,
+    backgroundColor: '#E5E5E5',
+    marginVertical: 18,
+  },
+
+  scanTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#222',
+    marginBottom: 10,
+    marginTop: 6,
+  },
+
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#D0D0D0',
+    borderRadius: 8,
+    backgroundColor: '#FFF',
+    paddingHorizontal: 12,
+    fontSize: 15,
+  },
+
+  scanButton: {
+    marginTop: 10,
+    backgroundColor: '#1976D2',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  scanButtonText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+
+  success: {
+    marginTop: 8,
+    color: '#2E7D32',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+
+  transferButton: {
+    marginTop: 25,
+    backgroundColor: '#2E7D32',
+    paddingVertical: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+
+  disabledButton: {
+    backgroundColor: '#BDBDBD',
+  },
+
+  transferButtonText: {
+    color: '#FFF',
+    fontWeight: '700',
+    fontSize: 16,
+    letterSpacing: 0.5,
   },
 });
