@@ -35,14 +35,11 @@ import type {
   StorageTypeFormState,
   WarehouseFormState,
 } from "../types";
-import { MasterCreateDialog, MasterEntityToolbar } from "../components/master-entity-ui";
+import { MasterEntityToolbar } from "../components/master-entity-ui";
 import {
-  MasterField,
-  MasterFieldSelect,
-  MasterFormGrid,
-  masterInputClass,
-  type MasterSelectOption,
-} from "../components/master-setup-ui";
+  MasterSetupCreateDialog,
+  type MasterCreateDialogKey,
+} from "../components/master-setup-create-dialog";
 
 type MasterEntityTab =
   | "plants"
@@ -52,7 +49,7 @@ type MasterEntityTab =
   | "destination-bins"
   | "purchase-orders";
 
-type CreateDialogKey = Exclude<MasterEntityTab, "purchase-orders">;
+type CreateDialogKey = MasterCreateDialogKey;
 
 interface MasterSetupSectionProps {
   working: string | null;
@@ -105,43 +102,6 @@ interface MasterSetupSectionProps {
 }
 
 const compactCellClass = "py-2.5";
-
-function plantSelectOptions(plants: OrgUnitPublic[]): MasterSelectOption[] {
-  return [
-    { value: "", label: "Select a plant" },
-    ...plants.map((plant) => ({ value: String(plant.id), label: `${plant.code} · ${plant.name}` })),
-  ];
-}
-
-function warehouseSelectOptions(warehouses: WarehouseResponse[]): MasterSelectOption[] {
-  return [
-    { value: "", label: "Select a warehouse" },
-    ...warehouses.map((warehouse) => ({
-      value: warehouse.id,
-      label: `${warehouse.warehouse_code} · ${warehouse.warehouse_name}`,
-    })),
-  ];
-}
-
-function storageLocationSelectOptions(locations: StorageLocationResponse[]): MasterSelectOption[] {
-  return [
-    { value: "", label: "Select a storage location" },
-    ...locations.map((location) => ({
-      value: location.id,
-      label: `${location.storage_location_code} · ${location.storage_location_name}`,
-    })),
-  ];
-}
-
-function storageTypeSelectOptions(types: StorageTypeResponse[]): MasterSelectOption[] {
-  return [
-    { value: "", label: "Select a storage type" },
-    ...types.map((type) => ({
-      value: type.id,
-      label: `${type.storage_type_code} · ${type.storage_type_name}`,
-    })),
-  ];
-}
 
 function formatDate(value: string): string {
   const date = new Date(value);
@@ -745,327 +705,37 @@ export function MasterSetupSection({
         </WorkspaceTabsContent>
       </WorkspaceTabs>
 
-      <MasterCreateDialog
-        open={createDialog === "plants"}
-        onOpenChange={(open) => (open ? setCreateDialog("plants") : closeCreateDialog())}
-        title="Create plant"
-        description="Add a new plant to the warehouse hierarchy."
-        submitLabel="Create plant"
-        submitting={working === "create-plant"}
-        onSubmit={() => void submitCreate("plants")}
-        onClear={() => clearCreateForm("plants")}
-      >
-        <MasterFormGrid>
-          <MasterField label="Plant code">
-            <input
-              className={masterInputClass}
-              value={plantForm.code}
-              onChange={(event) => setPlantForm((current) => ({ ...current, code: event.target.value }))}
-            />
-          </MasterField>
-          <MasterField label="Plant name">
-            <input
-              className={masterInputClass}
-              value={plantForm.name}
-              onChange={(event) => setPlantForm((current) => ({ ...current, name: event.target.value }))}
-            />
-          </MasterField>
-        </MasterFormGrid>
-      </MasterCreateDialog>
-
-      <MasterCreateDialog
-        open={createDialog === "warehouses"}
-        onOpenChange={(open) => (open ? setCreateDialog("warehouses") : closeCreateDialog())}
-        title="Create warehouse"
-        description="Link a warehouse to an existing plant."
-        submitLabel="Create warehouse"
-        submitting={working === "create-warehouse"}
-        onSubmit={() => void submitCreate("warehouses")}
-        onClear={() => clearCreateForm("warehouses")}
-      >
-        <MasterFormGrid>
-          <MasterField label="Plant" className="md:col-span-2">
-            <MasterFieldSelect
-              showLabelOnly
-              value={warehouseForm.plant_id}
-              onValueChange={(value) => setWarehouseForm((current) => ({ ...current, plant_id: value }))}
-              options={plantSelectOptions(sortedPlants)}
-            />
-          </MasterField>
-          <MasterField label="Warehouse code">
-            <input
-              className={masterInputClass}
-              value={warehouseForm.warehouse_code}
-              onChange={(event) =>
-                setWarehouseForm((current) => ({ ...current, warehouse_code: event.target.value }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Warehouse name">
-            <input
-              className={masterInputClass}
-              value={warehouseForm.warehouse_name}
-              onChange={(event) =>
-                setWarehouseForm((current) => ({ ...current, warehouse_name: event.target.value }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Description" className="md:col-span-2">
-            <input
-              className={masterInputClass}
-              value={warehouseForm.description}
-              onChange={(event) =>
-                setWarehouseForm((current) => ({ ...current, description: event.target.value }))
-              }
-            />
-          </MasterField>
-        </MasterFormGrid>
-      </MasterCreateDialog>
-
-      <MasterCreateDialog
-        open={createDialog === "storage-locations"}
-        onOpenChange={(open) => (open ? setCreateDialog("storage-locations") : closeCreateDialog())}
-        title="Create storage location"
-        description="Define a storage area inside a warehouse."
-        submitLabel="Create storage location"
-        submitting={working === "create-storage-location"}
-        onSubmit={() => void submitCreate("storage-locations")}
-        onClear={() => clearCreateForm("storage-locations")}
-      >
-        <MasterFormGrid>
-          <MasterField label="Plant">
-            <MasterFieldSelect
-              showLabelOnly
-              value={storageLocationForm.plant_id}
-              onValueChange={(value) =>
-                setStorageLocationForm((current) => ({
-                  ...current,
-                  plant_id: value,
-                  warehouse_id: "",
-                }))
-              }
-              options={plantSelectOptions(sortedPlants)}
-            />
-          </MasterField>
-          <MasterField label="Warehouse">
-            <MasterFieldSelect
-              showLabelOnly
-              value={storageLocationForm.warehouse_id}
-              onValueChange={(value) =>
-                setStorageLocationForm((current) => ({ ...current, warehouse_id: value }))
-              }
-              options={warehouseSelectOptions(storageLocationWarehouses)}
-              disabled={!storageLocationForm.plant_id}
-            />
-          </MasterField>
-          <MasterField label="Storage location code">
-            <input
-              className={masterInputClass}
-              value={storageLocationForm.storage_location_code}
-              onChange={(event) =>
-                setStorageLocationForm((current) => ({
-                  ...current,
-                  storage_location_code: event.target.value,
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Storage location name">
-            <input
-              className={masterInputClass}
-              value={storageLocationForm.storage_location_name}
-              onChange={(event) =>
-                setStorageLocationForm((current) => ({
-                  ...current,
-                  storage_location_name: event.target.value,
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Description" className="md:col-span-2">
-            <input
-              className={masterInputClass}
-              value={storageLocationForm.description}
-              onChange={(event) =>
-                setStorageLocationForm((current) => ({ ...current, description: event.target.value }))
-              }
-            />
-          </MasterField>
-        </MasterFormGrid>
-      </MasterCreateDialog>
-
-      <MasterCreateDialog
-        open={createDialog === "storage-types"}
-        onOpenChange={(open) => (open ? setCreateDialog("storage-types") : closeCreateDialog())}
-        title="Create storage type"
-        description="Group bins within a storage location."
-        submitLabel="Create storage type"
-        submitting={working === "create-storage-type"}
-        onSubmit={() => void submitCreate("storage-types")}
-        onClear={() => clearCreateForm("storage-types")}
-      >
-        <MasterFormGrid>
-          <MasterField label="Plant">
-            <MasterFieldSelect
-              showLabelOnly
-              value={storageTypeForm.plant_id}
-              onValueChange={(value) =>
-                setStorageTypeForm((current) => ({
-                  ...current,
-                  plant_id: value,
-                  warehouse_id: "",
-                  storage_location_id: "",
-                }))
-              }
-              options={plantSelectOptions(sortedPlants)}
-            />
-          </MasterField>
-          <MasterField label="Warehouse">
-            <MasterFieldSelect
-              showLabelOnly
-              value={storageTypeForm.warehouse_id}
-              onValueChange={(value) =>
-                setStorageTypeForm((current) => ({
-                  ...current,
-                  warehouse_id: value,
-                  storage_location_id: "",
-                }))
-              }
-              options={warehouseSelectOptions(storageTypeWarehouses)}
-              disabled={!storageTypeForm.plant_id}
-            />
-          </MasterField>
-          <MasterField label="Storage location" className="md:col-span-2">
-            <MasterFieldSelect
-              showLabelOnly
-              value={storageTypeForm.storage_location_id}
-              onValueChange={(value) =>
-                setStorageTypeForm((current) => ({ ...current, storage_location_id: value }))
-              }
-              options={storageLocationSelectOptions(storageLocationsForType)}
-              disabled={!storageTypeForm.warehouse_id}
-            />
-          </MasterField>
-          <MasterField label="Storage type code">
-            <input
-              className={masterInputClass}
-              value={storageTypeForm.storage_type_code}
-              onChange={(event) =>
-                setStorageTypeForm((current) => ({ ...current, storage_type_code: event.target.value }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Storage type name">
-            <input
-              className={masterInputClass}
-              value={storageTypeForm.storage_type_name}
-              onChange={(event) =>
-                setStorageTypeForm((current) => ({ ...current, storage_type_name: event.target.value }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Description" className="md:col-span-2">
-            <input
-              className={masterInputClass}
-              value={storageTypeForm.description}
-              onChange={(event) =>
-                setStorageTypeForm((current) => ({ ...current, description: event.target.value }))
-              }
-            />
-          </MasterField>
-        </MasterFormGrid>
-      </MasterCreateDialog>
-
-      <MasterCreateDialog
-        open={createDialog === "destination-bins"}
-        onOpenChange={(open) => (open ? setCreateDialog("destination-bins") : closeCreateDialog())}
-        title="Create destination bin"
-        description="Add an executable bin destination for warehouse operations."
-        submitLabel="Create destination bin"
-        submitting={working === "create-bin"}
-        onSubmit={() => void submitCreate("destination-bins")}
-        onClear={() => clearCreateForm("destination-bins")}
-      >
-        <MasterFormGrid>
-          <MasterField label="Plant">
-            <MasterFieldSelect
-              showLabelOnly
-              value={binForm.plant_id}
-              onValueChange={(value) =>
-                setBinForm((current) => ({
-                  ...current,
-                  plant_id: value,
-                  warehouse_id: "",
-                  storage_location_id: "",
-                  storage_type_id: "",
-                }))
-              }
-              options={plantSelectOptions(sortedPlants)}
-            />
-          </MasterField>
-          <MasterField label="Warehouse">
-            <MasterFieldSelect
-              showLabelOnly
-              value={binForm.warehouse_id}
-              onValueChange={(value) =>
-                setBinForm((current) => ({
-                  ...current,
-                  warehouse_id: value,
-                  storage_location_id: "",
-                  storage_type_id: "",
-                }))
-              }
-              options={warehouseSelectOptions(binWarehouses)}
-              disabled={!binForm.plant_id}
-            />
-          </MasterField>
-          <MasterField label="Storage location">
-            <MasterFieldSelect
-              showLabelOnly
-              value={binForm.storage_location_id}
-              onValueChange={(value) =>
-                setBinForm((current) => ({
-                  ...current,
-                  storage_location_id: value,
-                  storage_type_id: "",
-                }))
-              }
-              options={storageLocationSelectOptions(storageLocationsForBin)}
-              disabled={!binForm.warehouse_id}
-            />
-          </MasterField>
-          <MasterField label="Storage type">
-            <MasterFieldSelect
-              showLabelOnly
-              value={binForm.storage_type_id}
-              onValueChange={(value) => setBinForm((current) => ({ ...current, storage_type_id: value }))}
-              options={storageTypeSelectOptions(storageTypesForBin)}
-              disabled={!binForm.storage_location_id}
-            />
-          </MasterField>
-          <MasterField label="Destination bin code">
-            <input
-              className={masterInputClass}
-              value={binForm.bin_code}
-              onChange={(event) => setBinForm((current) => ({ ...current, bin_code: event.target.value }))}
-            />
-          </MasterField>
-          <MasterField label="Destination bin name">
-            <input
-              className={masterInputClass}
-              value={binForm.bin_name}
-              onChange={(event) => setBinForm((current) => ({ ...current, bin_name: event.target.value }))}
-            />
-          </MasterField>
-          <MasterField label="Description" className="md:col-span-2">
-            <input
-              className={masterInputClass}
-              value={binForm.description}
-              onChange={(event) => setBinForm((current) => ({ ...current, description: event.target.value }))}
-            />
-          </MasterField>
-        </MasterFormGrid>
-      </MasterCreateDialog>
+      <MasterSetupCreateDialog
+        activeDialog={createDialog}
+        working={working}
+        sortedPlants={sortedPlants}
+        storageLocationWarehouses={storageLocationWarehouses}
+        storageTypeWarehouses={storageTypeWarehouses}
+        binWarehouses={binWarehouses}
+        storageLocationsForType={storageLocationsForType}
+        storageLocationsForBin={storageLocationsForBin}
+        storageTypesForBin={storageTypesForBin}
+        plantForm={plantForm}
+        warehouseForm={warehouseForm}
+        storageLocationForm={storageLocationForm}
+        storageTypeForm={storageTypeForm}
+        binForm={binForm}
+        setPlantForm={setPlantForm}
+        setWarehouseForm={setWarehouseForm}
+        setStorageLocationForm={setStorageLocationForm}
+        setStorageTypeForm={setStorageTypeForm}
+        setBinForm={setBinForm}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeCreateDialog();
+          }
+        }}
+        onSubmit={(entity) => void submitCreate(entity)}
+        onCancel={(entity) => {
+          clearCreateForm(entity);
+          closeCreateDialog();
+        }}
+      />
     </>
   );
 }

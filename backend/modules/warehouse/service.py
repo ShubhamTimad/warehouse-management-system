@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -2106,22 +2106,24 @@ class WarehouseOpsService:
         return self._serialize_storage_unit(self._get_storage_unit_by_no(su_no.strip().upper()))
 
     def list_pending_print_items(self, *, limit: int = 200) -> list[PendingLabelItemPublic]:
+        printed_item_ids = (
+            select(WarehouseLabel.document_item_id)
+            .where(
+                WarehouseLabel.document_item_id.is_not(None),
+                WarehouseLabel.status == "ACTIVE",
+            )
+            .distinct()
+        )
         stmt = (
-            select(WarehouseDocumentItem, WarehouseDocument, Material, MaterialBatch, StorageUnit, func.count(WarehouseLabel.id))
+            select(WarehouseDocumentItem, WarehouseDocument, Material, MaterialBatch, StorageUnit)
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
             .join(Material, Material.id == WarehouseDocumentItem.material_id)
             .outerjoin(MaterialBatch, MaterialBatch.id == WarehouseDocumentItem.batch_id)
             .outerjoin(StorageUnit, StorageUnit.id == WarehouseDocumentItem.storage_unit_id)
-            .outerjoin(WarehouseLabel, WarehouseLabel.document_item_id == WarehouseDocumentItem.id)
-            .where(WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")))
-            .group_by(
-                WarehouseDocumentItem.id,
-                WarehouseDocument.id,
-                Material.id,
-                MaterialBatch.id,
-                StorageUnit.id,
+            .where(
+                WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
+                WarehouseDocumentItem.id.not_in(printed_item_ids),
             )
-            .having(func.count(WarehouseLabel.id) == 0)
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
             .limit(limit)
         )
@@ -2143,10 +2145,10 @@ class WarehouseOpsService:
                 quantity=item.quantity,
                 open_quantity=item.open_quantity,
                 uom=item.uom,
-                printed_labels=int(label_count or 0),
+                printed_labels=0,
                 status=item.status,
             )
-            for item, document, material, batch, storage_unit, label_count in rows
+            for item, document, material, batch, storage_unit in rows
         ]
 
     def print_labels(
