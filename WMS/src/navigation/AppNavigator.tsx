@@ -10,7 +10,6 @@ import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
 import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
-import BinTransferDetailScreen from '../screens/BinTransferDetailScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import StorageTransferDetailScreen from '../screens/StorageTransferDetailScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
@@ -58,10 +57,10 @@ export default function AppNavigator() {
         component={IssueReservationDetailScreen}
         options={{title: 'Issue Reservation Detail'}}
       />
-      <Stack.Screen name="Bin Transfer" component={BinTransferScreen} />
       <Stack.Screen
-        name="BinTransferDetail"
-        component={BinTransferDetailScreen}
+        name="Bin Transfer"
+        component={BinTransferScreen}
+        options={{title: 'Bin-to-Bin Transfer'}}
       />
       <Stack.Screen
         name="Storage Transfer"

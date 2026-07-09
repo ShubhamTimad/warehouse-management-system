@@ -29,6 +29,10 @@ export const ENDPOINTS = {
     LIST: "/api/warehouse/inventory/empty-bins",
   },
 
+  INVENTORY: {
+    QUANTS: "/api/warehouse/inventory/quants",
+  },
+
   BIN_TRANSFER: {
     EXECUTE: "/api/warehouse/transfers/bin-to-bin/execute",
   },
