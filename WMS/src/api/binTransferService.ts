@@ -12,6 +12,7 @@ export type InventoryQuant = {
   bin_code?: string | null;
   warehouse_code?: string | null;
   plant_code?: string | null;
+  storage_location_code?: string | null;
 };
 
 export type BinTransferResult = {

@@ -144,11 +144,18 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-settings",
 ] as const;
 
+const HIDDEN_WEB_UI_WORKSPACE_PAGES: WorkspacePageKey[] = [
+  "plant-transfer",
+  "physical-documents",
+  "physical-counts",
+];
+
 const HIDDEN_ROUTABLE_WORKSPACE_PAGES: WorkspacePageKey[] = [
   "issue-documents",
   "issue-execution",
   "return-order",
   "return-reservation",
+  ...HIDDEN_WEB_UI_WORKSPACE_PAGES,
 ];
 
 type WorkspacePageKey = (typeof WORKSPACE_PAGE_KEYS)[number];
@@ -336,12 +343,12 @@ const WORKSPACE_PAGE_META: Record<WorkspacePageKey, WorkspacePageMeta> = {
   },
   "warehouse-orders": {
     groupKey: "orders",
-    title: "Warehouse Orders",
+    title: "Material Orders",
     description: "Create orders, issue stock, and process returns from the order master.",
   },
   "warehouse-reservations": {
     groupKey: "reservations",
-    title: "Warehouse Reservations",
+    title: "Material Reservations",
     description: "Create reservations, issue stock, and process returns from the reservation master.",
   },
   "issue-documents": {
@@ -1453,7 +1460,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       { label: "GR items pending print", value: pendingPrintItems.length },
       { label: "PutAway tasks", value: putawayTasks.length },
       { label: "Issue execution tasks", value: issueExecutionTasks.length },
-      { label: "PI documents", value: physicalDocs.length },
       ...(canViewInventory
         ? [
             { label: "Empty bins available", value: emptyBins.length },
@@ -1467,7 +1473,6 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       issueExecutionTasks.length,
       occupiedBinCount,
       pendingPrintItems.length,
-      physicalDocs.length,
       putawayTasks.length,
     ],
   );
@@ -4952,7 +4957,6 @@ function CameraQrModal({
         label: "Transfer Operations",
         hint: "Internal warehouse movements",
         visible: canViewTasks,
-        badge: plantTransfers.length,
         items: [
           {
             key: "bin-transfer",
@@ -4974,8 +4978,7 @@ function CameraQrModal({
             label: "Plant-to-Plant Transfer",
             hint: "Cross-plant transfer",
             pageKey: "plant-transfer",
-            visible: canViewTasks,
-            badge: plantTransfers.length,
+            visible: false,
           },
         ],
       },
@@ -4988,7 +4991,7 @@ function CameraQrModal({
         items: [
           {
             key: "warehouse-orders",
-            label: "Warehouse Orders",
+            label: "Material Orders",
             hint: canConfirmTasks ? "Create and review orders" : "View warehouse orders",
             pageKey: "warehouse-orders",
             visible: false,
@@ -5022,7 +5025,7 @@ function CameraQrModal({
         items: [
           {
             key: "warehouse-orders",
-            label: "Warehouse Orders",
+            label: "Material Orders",
             hint: canConfirmTasks ? "Create orders and issue stock" : "View warehouse orders",
             pageKey: "warehouse-orders",
             visible: canViewTasks,
@@ -5030,7 +5033,7 @@ function CameraQrModal({
           },
           {
             key: "warehouse-reservations",
-            label: "Warehouse Reservations",
+            label: "Material Reservations",
             hint: canConfirmTasks ? "Create reservations and issue stock" : "View warehouse reservations",
             pageKey: "warehouse-reservations",
             visible: canViewTasks,
@@ -5137,16 +5140,14 @@ function CameraQrModal({
         key: "physical",
         label: "Inventory Count",
         hint: "Count and verify stock differences",
-        visible: canViewPhysical,
-        badge: physicalDocs.length,
+        visible: false,
         items: [
           {
             key: "physical-documents",
             label: "Inventory Count Documents",
             hint: "Count sessions",
             pageKey: "physical-documents",
-            visible: canViewPhysical,
-            badge: physicalDocs.length,
+            visible: false,
           },
           {
             key: "physical-counts",
@@ -5154,7 +5155,6 @@ function CameraQrModal({
             hint: canVerifyPhysical ? "Count and verify items" : "Counting view",
             pageKey: "physical-counts",
             visible: false,
-            badge: physicalItems.length,
           },
         ],
       },
@@ -5245,14 +5245,7 @@ function CameraQrModal({
         {
           key: "inventory",
           label: "Inventory",
-          items: [
-            ...(groupMap.get("stock")?.items ?? []),
-            ...(groupMap.get("physical")?.items ?? []).map((item) =>
-              item.pageKey === "physical-documents"
-                ? { ...item, label: "Physical Inventory" }
-                : item,
-            ),
-          ],
+          items: groupMap.get("stock")?.items ?? [],
         },
         {
           key: "transfers",

@@ -106,7 +106,7 @@ export function AppAuthMarketingLayout({
           </ul>
 
           <p className="relative z-10 mt-8 hidden text-xs text-white/45 lg:block">
-            © {new Date().getFullYear()} WMSD · Warehouse Management System
+            © {new Date().getFullYear()} TIMAD · Warehouse Management System
           </p>
         </aside>
 

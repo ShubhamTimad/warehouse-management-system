@@ -8,16 +8,17 @@ import PrintScreen from '../screens/PrintScreen';
 import ReprintScreen from '../screens/ReprintScreen';
 import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
-import IssueReservationScreen from '../screens/IssueReservationScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
-import StorageTransferDetailScreen from '../screens/StorageTransferDetailScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
 import PrintDetailScreen from '../screens/PrintDetailScreen';
 import QRPrintScreen from '../screens/QRPrintScreen';
 import PutawayDetailScreen from '../screens/PutawayDetailScreen';
-import IssueReservationDetailScreen from '../screens/IssueReservationDetailScreen';
+import IssueMasterListScreen from '../screens/IssueMasterListScreen';
+import IssueMasterDetailScreen from '../screens/IssueMasterDetailScreen';
+import ReturnMasterListScreen from '../screens/ReturnMasterListScreen';
+import ReturnMasterDetailScreen from '../screens/ReturnMasterDetailScreen';
 import LabelScreen from '../screens/LabelScreen';
 import IssueScreen from '../screens/IssueScreen';
 import TransferScreen from '../screens/TransferScreen';
@@ -53,18 +54,22 @@ export default function AppNavigator() {
         options={{title: 'Putaway Detail'}}
       />
       <Stack.Screen
-        name="Issue Reservation"
-        component={IssueReservationScreen}
+        name="IssueMasterList"
+        component={IssueMasterListScreen}
       />
       <Stack.Screen
-        name="IssueReservationDetail"
-        component={IssueReservationDetailScreen}
-        options={{title: 'Issue Reservation Detail'}}
+        name="IssueMasterDetail"
+        component={IssueMasterDetailScreen}
+        options={{title: 'Issue Detail'}}
       />
       <Stack.Screen
-        name="IssueOrder"
-        component={IssueOrderScreen}
-        options={{title: 'Issue Order'}}
+        name="ReturnMasterList"
+        component={ReturnMasterListScreen}
+      />
+      <Stack.Screen
+        name="ReturnMasterDetail"
+        component={ReturnMasterDetailScreen}
+        options={{title: 'Return Detail'}}
       />
       <Stack.Screen
         name="Bin Transfer"
@@ -74,10 +79,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Storage Transfer"
         component={StorageTransferScreen}
-      />
-      <Stack.Screen
-        name="StorageTransferDetail"
-        component={StorageTransferDetailScreen}
+        options={{title: 'Storage-to-Storage Transfer'}}
       />
       <Stack.Screen name="Empty Bin" component={EmptyBinScreen} />
       <Stack.Screen

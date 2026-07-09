@@ -16,14 +16,14 @@ import {
 
 const ISSUE_OPTIONS = [
   {
-    id: 'issue-reservation',
+    id: 'issue-master',
     title: 'Issue Reservation',
-    screen: 'Issue Reservation', // Must match AppNavigator
+    screen: 'IssueMasterList',
   },
   {
-    id: 'issue-order',
-    title: 'Issue Order',
-    screen: 'IssueOrder', // Dummy screen
+    id: 'return-master',
+    title: 'Issue Return',
+    screen: 'ReturnMasterList',
   },
 ];
 
