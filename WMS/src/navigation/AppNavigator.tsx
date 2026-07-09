@@ -18,6 +18,10 @@ import PrintDetailScreen from '../screens/PrintDetailScreen';
 import QRPrintScreen from '../screens/QRPrintScreen';
 import PutawayDetailScreen from '../screens/PutawayDetailScreen';
 import IssueReservationDetailScreen from '../screens/IssueReservationDetailScreen';
+import LabelScreen from '../screens/LabelScreen';
+import IssueScreen from '../screens/IssueScreen';
+import TransferScreen from '../screens/TransferScreen';
+import IssueOrderScreen from '../screens/IssueOrderScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -58,6 +62,11 @@ export default function AppNavigator() {
         options={{title: 'Issue Reservation Detail'}}
       />
       <Stack.Screen
+        name="IssueOrder"
+        component={IssueOrderScreen}
+        options={{title: 'Issue Order'}}
+      />
+      <Stack.Screen
         name="Bin Transfer"
         component={BinTransferScreen}
         options={{title: 'Bin-to-Bin Transfer'}}
@@ -87,6 +96,20 @@ export default function AppNavigator() {
         options={{title: 'QR Preview'}}
       />
 
+      <Stack.Screen
+          name="Label"
+          component={LabelScreen}
+      />
+
+      <Stack.Screen
+        name="Issue"
+        component={IssueScreen}
+      />
+
+      <Stack.Screen
+        name='Transfer'
+        component={TransferScreen}
+      />  
 
     </Stack.Navigator>
 
