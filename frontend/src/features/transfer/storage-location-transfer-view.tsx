@@ -5,10 +5,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   matchesTransferBinSearch,
-  matchesTransferStorageLocationSearch,
   type TransferBinDetails,
   type TransferBinOption,
-  type TransferStorageLocationOption,
 } from "@/features/transfer/transfer-shared";
 import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 import type { InventoryQuantPublic } from "@/types/api";
@@ -29,7 +27,6 @@ export interface StorageLocationTransferResult {
 
 interface StorageLocationTransferViewProps {
   sourceStorageLocationCode: string;
-  sourceStorageLocationOptions: TransferStorageLocationOption[];
   sourceBinCode: string;
   sourceBinOptions: TransferBinOption[];
   sourceQuants: InventoryQuantPublic[];
@@ -38,7 +35,6 @@ interface StorageLocationTransferViewProps {
   selectedQuantId: string;
   transferQuantity: string;
   destinationStorageLocationCode: string;
-  destinationStorageLocationOptions: TransferStorageLocationOption[];
   destinationBinCode: string;
   destinationBinOptions: TransferBinOption[];
   selectedSourceBin: TransferBinDetails | null;
@@ -48,39 +44,22 @@ interface StorageLocationTransferViewProps {
   canViewInventory: boolean;
   canConfirmTasks: boolean;
   working: string | null;
-  onSourceStorageLocationCodeChange: (value: string) => void;
-  onSelectSourceStorageLocation: (storageLocationCode: string) => void;
-  onOpenSourceStorageLocationScanner: () => void;
   onSourceBinCodeChange: (value: string) => void;
   onSelectSourceBin: (binCode: string) => void;
   onCommitSourceBin: () => void;
   onOpenSourceBinScanner: () => void;
   onSelectQuant: (quant: InventoryQuantPublic) => void;
   onTransferQuantityChange: (value: string) => void;
-  onDestinationStorageLocationCodeChange: (value: string) => void;
-  onSelectDestinationStorageLocation: (storageLocationCode: string) => void;
-  onOpenDestinationStorageLocationScanner: () => void;
   onDestinationBinCodeChange: (value: string) => void;
   onSelectDestinationBin: (binCode: string) => void;
+  onCommitDestinationBin: () => void;
   onOpenDestinationBinScanner: () => void;
   onExecuteTransfer: () => void;
   onReset: () => void;
 }
 
-function selectedStorageLocationDetails(
-  code: string,
-  options: TransferStorageLocationOption[],
-): TransferStorageLocationOption | null {
-  const normalized = code.trim().toUpperCase();
-  if (!normalized) {
-    return null;
-  }
-  return options.find((option) => option.storage_location_code === normalized) ?? null;
-}
-
 export function StorageLocationTransferView({
   sourceStorageLocationCode,
-  sourceStorageLocationOptions,
   sourceBinCode,
   sourceBinOptions,
   sourceQuants,
@@ -89,7 +68,6 @@ export function StorageLocationTransferView({
   selectedQuantId,
   transferQuantity,
   destinationStorageLocationCode,
-  destinationStorageLocationOptions,
   destinationBinCode,
   destinationBinOptions,
   selectedSourceBin,
@@ -99,76 +77,34 @@ export function StorageLocationTransferView({
   canViewInventory,
   canConfirmTasks,
   working,
-  onSourceStorageLocationCodeChange,
-  onSelectSourceStorageLocation,
-  onOpenSourceStorageLocationScanner,
   onSourceBinCodeChange,
   onSelectSourceBin,
   onCommitSourceBin,
   onOpenSourceBinScanner,
   onSelectQuant,
   onTransferQuantityChange,
-  onDestinationStorageLocationCodeChange,
-  onSelectDestinationStorageLocation,
-  onOpenDestinationStorageLocationScanner,
   onDestinationBinCodeChange,
   onSelectDestinationBin,
+  onCommitDestinationBin,
   onOpenDestinationBinScanner,
   onExecuteTransfer,
   onReset,
 }: StorageLocationTransferViewProps) {
-  const [sourceStorageLocationFilter, setSourceStorageLocationFilter] = useState("");
   const [sourceBinFilter, setSourceBinFilter] = useState("");
-  const [destinationStorageLocationFilter, setDestinationStorageLocationFilter] = useState("");
   const [destinationBinFilter, setDestinationBinFilter] = useState("");
-
-  const filteredSourceStorageLocationOptions = useMemo(
-    () =>
-      sourceStorageLocationOptions.filter((location) =>
-        matchesTransferStorageLocationSearch(location, sourceStorageLocationFilter),
-      ),
-    [sourceStorageLocationFilter, sourceStorageLocationOptions],
-  );
 
   const filteredSourceBinOptions = useMemo(
     () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),
     [sourceBinFilter, sourceBinOptions],
   );
 
-  const filteredDestinationStorageLocationOptions = useMemo(
-    () =>
-      destinationStorageLocationOptions.filter((location) =>
-        matchesTransferStorageLocationSearch(location, destinationStorageLocationFilter),
-      ),
-    [destinationStorageLocationFilter, destinationStorageLocationOptions],
-  );
-
   const filteredDestinationBinOptions = useMemo(
     () => destinationBinOptions.filter((bin) => matchesTransferBinSearch(bin, destinationBinFilter)),
     [destinationBinFilter, destinationBinOptions],
   );
-
-  const selectedSourceStorageLocation = selectedStorageLocationDetails(
-    sourceStorageLocationCode,
-    sourceStorageLocationOptions,
-  );
-  const selectedDestinationStorageLocation = selectedStorageLocationDetails(
-    destinationStorageLocationCode,
-    destinationStorageLocationOptions,
-  );
   const sourceContext = selectedQuant ?? sourceQuants[0] ?? null;
 
-  const step = !sourceStorageLocationCode.trim()
-    ? 1
-    : !sourceBinCode.trim()
-      ? 1
-      : !selectedQuant
-        ? 2
-        : !destinationStorageLocationCode.trim()
-          ? 3
-          : !destinationBinCode.trim()
-            ? 3
-            : 4;
+  const step = !sourceBinCode.trim() ? 1 : !selectedQuant ? 2 : !destinationBinCode.trim() ? 3 : 4;
 
   const canTransfer =
     Boolean(selectedQuant) &&
@@ -183,7 +119,7 @@ export function StorageLocationTransferView({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <AdminPanel
         title="Storage-location transfer"
-        description="Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin."
+        description="Scan or select source and destination bins. Storage locations are derived automatically from the selected bins."
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
@@ -214,69 +150,26 @@ export function StorageLocationTransferView({
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="space-y-3 rounded-lg border border-border/60 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Step 1 · Source location & bin
+                Step 1 · Source bin
               </p>
 
               <label className="block space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">Storage location</span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
-                  value={sourceStorageLocationCode}
-                  disabled={!canViewInventory}
-                  onChange={(event) => {
-                    const nextValue = event.target.value;
-                    if (!nextValue) {
-                      onSourceStorageLocationCodeChange("");
-                      return;
-                    }
-                    onSelectSourceStorageLocation(nextValue);
-                  }}
-                >
-                  <option value="">Choose source storage location…</option>
-                  {filteredSourceStorageLocationOptions.map((location) => (
-                    <option key={location.storage_location_code} value={location.storage_location_code}>
-                      {location.storage_location_code}
-                      {location.warehouse_code ? ` · ${location.warehouse_code}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {sourceStorageLocationOptions.length > 8 ? (
-                <Input
-                  value={sourceStorageLocationFilter}
-                  onChange={(event) => setSourceStorageLocationFilter(event.target.value)}
-                  placeholder="Filter storage locations"
-                  disabled={!canViewInventory}
-                  className="h-8 text-xs"
-                />
-              ) : null}
-
-              <div className="flex gap-2">
                 <Input
                   value={sourceStorageLocationCode}
-                  onChange={(event) => onSourceStorageLocationCodeChange(event.target.value.toUpperCase())}
-                  placeholder="Or type storage location code"
+                  readOnly
+                  placeholder="Auto-selected from source bin"
                   disabled={!canViewInventory}
                   className="font-mono"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onOpenSourceStorageLocationScanner}
-                  disabled={!canViewInventory}
-                >
-                  Scan
-                </Button>
-              </div>
+              </label>
 
               <label className="block space-y-1 text-sm">
-                <span className="text-xs text-muted-foreground">Bin in storage location</span>
+                <span className="text-xs text-muted-foreground">From bin</span>
                 <select
                   className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
                   value={sourceBinCode}
-                  disabled={!canViewInventory || !sourceStorageLocationCode.trim() || sourceQuantsLoading}
+                  disabled={!canViewInventory || sourceQuantsLoading}
                   onChange={(event) => {
                     const nextValue = event.target.value;
                     if (!nextValue) {
@@ -301,7 +194,7 @@ export function StorageLocationTransferView({
                   value={sourceBinFilter}
                   onChange={(event) => setSourceBinFilter(event.target.value)}
                   placeholder="Filter bins"
-                  disabled={!canViewInventory || !sourceStorageLocationCode.trim()}
+                  disabled={!canViewInventory}
                   className="h-8 text-xs"
                 />
               ) : null}
@@ -311,18 +204,18 @@ export function StorageLocationTransferView({
                   value={sourceBinCode}
                   onChange={(event) => onSourceBinCodeChange(event.target.value)}
                   onBlur={() => {
-                    if (sourceStorageLocationCode.trim() && sourceBinCode.trim()) {
+                    if (sourceBinCode.trim()) {
                       onCommitSourceBin();
                     }
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && sourceStorageLocationCode.trim() && sourceBinCode.trim()) {
+                    if (event.key === "Enter" && sourceBinCode.trim()) {
                       event.preventDefault();
                       onCommitSourceBin();
                     }
                   }}
                   placeholder="Or type source bin code"
-                  disabled={!canViewInventory || !sourceStorageLocationCode.trim()}
+                  disabled={!canViewInventory}
                   className="font-mono"
                 />
                 <Button
@@ -330,38 +223,32 @@ export function StorageLocationTransferView({
                   variant="outline"
                   size="sm"
                   onClick={onOpenSourceBinScanner}
-                  disabled={!canViewInventory || !sourceStorageLocationCode.trim()}
+                  disabled={!canViewInventory}
                 >
                   Scan
                 </Button>
               </div>
 
-              {selectedSourceStorageLocation || selectedSourceBin || sourceContext ? (
+              {selectedSourceBin || sourceContext || sourceStorageLocationCode.trim() ? (
                 <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Plant</span>
                     <span className="font-medium">
-                      {selectedSourceStorageLocation?.plant_code ??
-                        selectedSourceBin?.plant_code ??
-                        sourceContext?.plant_code ??
-                        "—"}
+                      {selectedSourceBin?.plant_code ?? sourceContext?.plant_code ?? "—"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Warehouse</span>
                     <span className="font-medium">
-                      {selectedSourceStorageLocation?.warehouse_code ??
-                        selectedSourceBin?.warehouse_code ??
-                        sourceContext?.warehouse_code ??
-                        "—"}
+                      {selectedSourceBin?.warehouse_code ?? sourceContext?.warehouse_code ?? "—"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Storage location</span>
                     <span className="font-medium">
-                      {selectedSourceStorageLocation?.storage_location_code ??
-                        selectedSourceBin?.storage_location_code ??
+                      {selectedSourceBin?.storage_location_code ??
                         sourceContext?.storage_location_code ??
+                        sourceStorageLocationCode ??
                         "—"}
                     </span>
                   </div>
@@ -386,7 +273,7 @@ export function StorageLocationTransferView({
                     : `${sourceQuants.length} stock position${sourceQuants.length === 1 ? "" : "s"} in ${sourceBinCode}`}
                 </p>
               ) : (
-                <p className="text-xs text-muted-foreground">Select source storage location and bin first.</p>
+                <p className="text-xs text-muted-foreground">Select or scan a source bin first.</p>
               )}
 
               <div className="max-h-48 space-y-1 overflow-y-auto">
@@ -443,69 +330,26 @@ export function StorageLocationTransferView({
               )}
             >
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Step 3 · Destination location & bin
+                Step 3 · Destination bin
               </p>
 
               <label className="block space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">Storage location</span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
-                  value={destinationStorageLocationCode}
-                  disabled={!canViewInventory || !selectedQuant}
-                  onChange={(event) => {
-                    const nextValue = event.target.value;
-                    if (!nextValue) {
-                      onDestinationStorageLocationCodeChange("");
-                      return;
-                    }
-                    onSelectDestinationStorageLocation(nextValue);
-                  }}
-                >
-                  <option value="">Choose destination storage location…</option>
-                  {filteredDestinationStorageLocationOptions.map((location) => (
-                    <option key={location.storage_location_code} value={location.storage_location_code}>
-                      {location.storage_location_code}
-                      {location.warehouse_code ? ` · ${location.warehouse_code}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {destinationStorageLocationOptions.length > 8 ? (
-                <Input
-                  value={destinationStorageLocationFilter}
-                  onChange={(event) => setDestinationStorageLocationFilter(event.target.value)}
-                  placeholder="Filter storage locations"
-                  disabled={!canViewInventory || !selectedQuant}
-                  className="h-8 text-xs"
-                />
-              ) : null}
-
-              <div className="flex gap-2">
                 <Input
                   value={destinationStorageLocationCode}
-                  onChange={(event) => onDestinationStorageLocationCodeChange(event.target.value.toUpperCase())}
-                  placeholder="Or type storage location code"
+                  readOnly
+                  placeholder="Auto-selected from destination bin"
                   disabled={!canViewInventory || !selectedQuant}
                   className="font-mono"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onOpenDestinationStorageLocationScanner}
-                  disabled={!canViewInventory || !selectedQuant}
-                >
-                  Scan
-                </Button>
-              </div>
+              </label>
 
               <label className="block space-y-1 text-sm">
-                <span className="text-xs text-muted-foreground">Bin in storage location</span>
+                <span className="text-xs text-muted-foreground">To bin</span>
                 <select
                   className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
                   value={destinationBinCode}
-                  disabled={!canViewInventory || !selectedQuant || !destinationStorageLocationCode.trim()}
+                  disabled={!canViewInventory || !selectedQuant}
                   onChange={(event) => {
                     const nextValue = event.target.value;
                     if (!nextValue) {
@@ -530,7 +374,7 @@ export function StorageLocationTransferView({
                   value={destinationBinFilter}
                   onChange={(event) => setDestinationBinFilter(event.target.value)}
                   placeholder="Filter destination bins"
-                  disabled={!canViewInventory || !selectedQuant || !destinationStorageLocationCode.trim()}
+                  disabled={!canViewInventory || !selectedQuant}
                   className="h-8 text-xs"
                 />
               ) : null}
@@ -539,8 +383,19 @@ export function StorageLocationTransferView({
                 <Input
                   value={destinationBinCode}
                   onChange={(event) => onDestinationBinCodeChange(event.target.value)}
+                  onBlur={() => {
+                    if (destinationBinCode.trim()) {
+                      onCommitDestinationBin();
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && destinationBinCode.trim()) {
+                      event.preventDefault();
+                      onCommitDestinationBin();
+                    }
+                  }}
                   placeholder="Or type destination bin code"
-                  disabled={!canViewInventory || !selectedQuant || !destinationStorageLocationCode.trim()}
+                  disabled={!canViewInventory || !selectedQuant}
                   className="font-mono"
                 />
                 <Button
@@ -548,7 +403,7 @@ export function StorageLocationTransferView({
                   variant="outline"
                   size="sm"
                   onClick={onOpenDestinationBinScanner}
-                  disabled={!canViewInventory || !selectedQuant || !destinationStorageLocationCode.trim()}
+                  disabled={!canViewInventory || !selectedQuant}
                 >
                   Scan
                 </Button>
@@ -558,22 +413,20 @@ export function StorageLocationTransferView({
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Plant</span>
                   <span className="font-medium">
-                    {selectedDestinationStorageLocation?.plant_code ?? selectedDestinationBin?.plant_code ?? "—"}
+                    {selectedDestinationBin?.plant_code ?? "—"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Warehouse</span>
                   <span className="font-medium">
-                    {selectedDestinationStorageLocation?.warehouse_code ??
-                      selectedDestinationBin?.warehouse_code ??
-                      "—"}
+                    {selectedDestinationBin?.warehouse_code ?? "—"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Storage location</span>
                   <span className="font-medium">
-                    {selectedDestinationStorageLocation?.storage_location_code ??
-                      selectedDestinationBin?.storage_location_code ??
+                    {selectedDestinationBin?.storage_location_code ??
+                      destinationStorageLocationCode ??
                       "—"}
                   </span>
                 </div>

@@ -38,3 +38,4 @@ Pillow>=10.3.0
 
 # Testing
 pytest>=8.2.0
+reportlab

@@ -33,6 +33,12 @@ if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
 
 
+SAME_STORAGE_LOCATION_TRANSFER_MESSAGE = (
+    "The source bin and destination bin belong to the same storage location. "
+    "Please select a bin from a different storage location."
+)
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -557,9 +563,7 @@ def create_storage_location_transfer_document(
                 "Storage-location transfer must remain within the same plant."
             )
         if source_context.storage_location.id == destination_context.storage_location.id:
-            raise InvalidWarehouseOperationError(
-                "Storage-location transfer must move stock to a different storage location."
-            )
+            raise InvalidWarehouseOperationError(SAME_STORAGE_LOCATION_TRANSFER_MESSAGE)
         if (
             requested_source_warehouse is not None
             and requested_source_warehouse.id != source_context.warehouse.id
@@ -756,9 +760,7 @@ def confirm_storage_location_transfer_document(
                 "Storage location transfer confirmation requires source and destination bins in the same plant."
             )
         if source_context.storage_location.id == destination_context.storage_location.id:
-            raise InvalidWarehouseOperationError(
-                "Storage location transfer confirmation requires different source and destination storage locations."
-            )
+            raise InvalidWarehouseOperationError(SAME_STORAGE_LOCATION_TRANSFER_MESSAGE)
 
         source_quant = service._resolve_bin_transfer_source_quant(
             source_bin_id=item.from_bin_id,

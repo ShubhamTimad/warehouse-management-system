@@ -1079,7 +1079,7 @@ def test_create_storage_location_transfer_rejects_same_storage_location(db: Sess
 
     with pytest.raises(
         InvalidWarehouseOperationError,
-        match="must move stock to a different storage location",
+        match="belong to the same storage location",
     ):
         svc.create_storage_location_transfer_document(
             StorageLocationTransferCreateRequest(

@@ -64,10 +64,7 @@ import {
   resolveGoodsReceiptLineUom,
 } from "./workspace/workspace-shared";
 import type { StorageLocationTransferResult } from "@/features/transfer/storage-location-transfer-view";
-import {
-  buildTransferStorageLocationOptions,
-  type TransferBinDetails,
-} from "@/features/transfer/transfer-shared";
+import { type TransferBinDetails } from "@/features/transfer/transfer-shared";
 import type {
   BinTransferExecuteRequest,
   BinTransferExecuteResult,
@@ -143,6 +140,9 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-permissions",
   "admin-settings",
 ] as const;
+
+const SAME_STORAGE_LOCATION_TRANSFER_MESSAGE =
+  "The source bin and destination bin belong to the same storage location. Please select a bin from a different storage location.";
 
 const HIDDEN_WEB_UI_WORKSPACE_PAGES: WorkspacePageKey[] = [
   "plant-transfer",
@@ -747,9 +747,7 @@ export function WarehouseWorkspacePage() {
   | "putaway-bin"
   | "bin-transfer-source-bin"
   | "bin-transfer-dest-bin"
-  | "storage-location-transfer-source-sl"
   | "storage-location-transfer-source-bin"
-  | "storage-location-transfer-dest-sl"
   | "storage-location-transfer-dest-bin";
 
 const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null>(null);
@@ -1326,68 +1324,33 @@ const [cameraScanTarget, setCameraScanTarget] = useState<CameraScanTarget | null
       .slice(0, 8);
   }, [binTransferSourceBinCode, binTransferSourceQuants, emptyBins, selectedBinTransferQuant?.warehouse_code]);
 
-  const storageLocationTransferSourceStorageLocationOptions = useMemo(
-    () => buildTransferStorageLocationOptions(binTransferSourceBinOptions, { hasStockOnly: true }),
+  const storageLocationTransferSourceBinOptions = useMemo(
+    () => binTransferSourceBinOptions,
     [binTransferSourceBinOptions],
   );
 
-  const storageLocationTransferSourceBinOptions = useMemo(() => {
-    const normalizedStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
-    if (!normalizedStorageLocation) {
-      return [];
-    }
-
-    return binTransferSourceBinOptions.filter(
-      (bin) => (bin.storage_location_code ?? "").toUpperCase() === normalizedStorageLocation,
-    );
-  }, [binTransferSourceBinOptions, storageLocationTransferSourceStorageLocationCode]);
-
-  const storageLocationTransferDestinationStorageLocationOptions = useMemo(() => {
-    const sourcePlant =
-      selectedStorageLocationTransferQuant?.plant_code ??
-      storageLocationTransferSourceQuants[0]?.plant_code ??
-      selectedStorageLocationTransferSourceBin?.plant_code ??
-      null;
-    const sourceStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase() || null;
-
-    return buildTransferStorageLocationOptions(Array.from(knownTransferBins.values()), {
-      plantCode: sourcePlant,
-      excludeStorageLocationCode: sourceStorageLocation,
-    });
-  }, [
-    knownTransferBins,
-    selectedStorageLocationTransferQuant?.plant_code,
-    selectedStorageLocationTransferSourceBin?.plant_code,
-    storageLocationTransferSourceQuants,
-    storageLocationTransferSourceStorageLocationCode,
-  ]);
-
   const storageLocationTransferDestinationBinOptions = useMemo(() => {
-    const normalizedDestinationStorageLocation =
-      storageLocationTransferDestinationStorageLocationCode.trim().toUpperCase();
-    if (!normalizedDestinationStorageLocation) {
-      return [];
-    }
-
     const sourcePlant =
       selectedStorageLocationTransferQuant?.plant_code ??
       storageLocationTransferSourceQuants[0]?.plant_code ??
       selectedStorageLocationTransferSourceBin?.plant_code ??
       null;
     const normalizedSource = storageLocationTransferSourceBinCode.trim().toUpperCase();
+    const normalizedSourceStorageLocation =
+      storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
 
     return Array.from(knownTransferBins.values())
       .filter((bin) => bin.bin_code !== normalizedSource)
       .filter((bin) => !sourcePlant || bin.plant_code === sourcePlant)
       .filter(
-        (bin) => (bin.storage_location_code ?? "").toUpperCase() === normalizedDestinationStorageLocation,
+        (bin) => (bin.storage_location_code ?? "").toUpperCase() !== normalizedSourceStorageLocation,
       )
       .sort((left, right) => left.bin_code.localeCompare(right.bin_code));
   }, [
     knownTransferBins,
     selectedStorageLocationTransferQuant?.plant_code,
     selectedStorageLocationTransferSourceBin?.plant_code,
-    storageLocationTransferDestinationStorageLocationCode,
+    storageLocationTransferSourceStorageLocationCode,
     storageLocationTransferSourceBinCode,
     storageLocationTransferSourceQuants,
   ]);
@@ -3274,157 +3237,6 @@ function CameraQrModal({
     setLastStorageLocationTransferResult(null);
   }
 
-  function handleSelectStorageLocationTransferSourceStorageLocation(storageLocationCode: string) {
-    const normalizedStorageLocation = storageLocationCode.trim().toUpperCase();
-    setStorageLocationTransferSourceStorageLocationCode(normalizedStorageLocation);
-    setStorageLocationTransferSourceBinCode("");
-    setStorageLocationTransferSourceQuants([]);
-    setSelectedStorageLocationTransferQuantId("");
-    setStorageLocationTransferQuantity("");
-    setStorageLocationTransferToBinCode("");
-    setStorageLocationTransferDestinationStorageLocationCode("");
-    setLastStorageLocationTransferResult(null);
-    setStorageLocationTransferFeedback(null);
-  }
-
-  async function handleStorageLocationTransferSourceStorageLocationScan(scannedValue: string) {
-    const normalizedValue = scannedValue.trim().toUpperCase();
-    if (!normalizedValue) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Source storage location code is required.",
-      });
-      return;
-    }
-
-    const directMatch = storageLocationTransferSourceStorageLocationOptions.find(
-      (option) => option.storage_location_code === normalizedValue,
-    );
-    if (directMatch) {
-      handleSelectStorageLocationTransferSourceStorageLocation(directMatch.storage_location_code);
-      setStorageLocationTransferFeedback({
-        type: "success",
-        text: `Source storage location ${directMatch.storage_location_code} selected.`,
-      });
-      return;
-    }
-
-    try {
-      const resolvedBin = await resolveTransferBin(normalizedValue);
-      const resolvedStorageLocation = resolvedBin?.storage_location_code?.trim().toUpperCase() ?? "";
-      if (!resolvedStorageLocation) {
-        setStorageLocationTransferFeedback({
-          type: "error",
-          text: "Unable to resolve a storage location from the scanned value.",
-        });
-        return;
-      }
-
-      const matchingLocation = storageLocationTransferSourceStorageLocationOptions.find(
-        (option) => option.storage_location_code === resolvedStorageLocation,
-      );
-      if (!matchingLocation) {
-        setStorageLocationTransferFeedback({
-          type: "error",
-          text: `Storage location ${resolvedStorageLocation} has no available stock to transfer.`,
-        });
-        return;
-      }
-
-      handleSelectStorageLocationTransferSourceStorageLocation(matchingLocation.storage_location_code);
-      if (resolvedBin?.bin_code) {
-        handleSelectStorageLocationTransferSourceBin(resolvedBin.bin_code);
-      } else {
-        setStorageLocationTransferFeedback({
-          type: "success",
-          text: `Source storage location ${matchingLocation.storage_location_code} selected.`,
-        });
-      }
-    } catch (caught) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: renderError(caught, "Unable to resolve the source storage location."),
-      });
-    }
-  }
-
-  function handleSelectStorageLocationTransferDestinationStorageLocation(storageLocationCode: string) {
-    const normalizedStorageLocation = storageLocationCode.trim().toUpperCase();
-    setStorageLocationTransferDestinationStorageLocationCode(normalizedStorageLocation);
-    setStorageLocationTransferToBinCode("");
-    setStorageLocationTransferFeedback(null);
-    setLastStorageLocationTransferResult(null);
-  }
-
-  async function handleStorageLocationTransferDestinationStorageLocationScan(scannedValue: string) {
-    if (!selectedStorageLocationTransferQuant) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Select a material from the source bin first.",
-      });
-      return;
-    }
-
-    const normalizedValue = scannedValue.trim().toUpperCase();
-    if (!normalizedValue) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Destination storage location code is required.",
-      });
-      return;
-    }
-
-    const directMatch = storageLocationTransferDestinationStorageLocationOptions.find(
-      (option) => option.storage_location_code === normalizedValue,
-    );
-    if (directMatch) {
-      handleSelectStorageLocationTransferDestinationStorageLocation(directMatch.storage_location_code);
-      setStorageLocationTransferFeedback({
-        type: "success",
-        text: `Destination storage location ${directMatch.storage_location_code} selected.`,
-      });
-      return;
-    }
-
-    try {
-      const resolvedBin = await resolveTransferBin(normalizedValue);
-      const resolvedStorageLocation = resolvedBin?.storage_location_code?.trim().toUpperCase() ?? "";
-      if (!resolvedStorageLocation) {
-        setStorageLocationTransferFeedback({
-          type: "error",
-          text: "Unable to resolve a storage location from the scanned value.",
-        });
-        return;
-      }
-
-      const matchingLocation = storageLocationTransferDestinationStorageLocationOptions.find(
-        (option) => option.storage_location_code === resolvedStorageLocation,
-      );
-      if (!matchingLocation) {
-        setStorageLocationTransferFeedback({
-          type: "error",
-          text: "Destination storage location must be different from the source and in the same plant.",
-        });
-        return;
-      }
-
-      handleSelectStorageLocationTransferDestinationStorageLocation(matchingLocation.storage_location_code);
-      if (resolvedBin?.bin_code) {
-        await handleStorageLocationTransferDestinationBinScan(resolvedBin.bin_code);
-      } else {
-        setStorageLocationTransferFeedback({
-          type: "success",
-          text: `Destination storage location ${matchingLocation.storage_location_code} selected.`,
-        });
-      }
-    } catch (caught) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: renderError(caught, "Unable to resolve the destination storage location."),
-      });
-    }
-  }
-
   function selectStorageLocationTransferSource(quant: InventoryQuantPublic) {
     setSelectedStorageLocationTransferQuantId(quant.id);
     setStorageLocationTransferQuantity(quant.available_qty);
@@ -3437,28 +3249,20 @@ function CameraQrModal({
 
   function handleSelectStorageLocationTransferSourceBin(binCode: string) {
     const normalizedBinCode = binCode.trim().toUpperCase();
-    const matchingOption = storageLocationTransferSourceBinOptions.find(
-      (option) => option.bin_code === normalizedBinCode,
-    );
-    if (
-      storageLocationTransferSourceStorageLocationCode.trim() &&
-      matchingOption &&
-      (matchingOption.storage_location_code ?? "").toUpperCase() !==
-        storageLocationTransferSourceStorageLocationCode.trim().toUpperCase()
-    ) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Selected bin does not belong to the chosen source storage location.",
-      });
+    if (!normalizedBinCode) {
+      setStorageLocationTransferSourceStorageLocationCode("");
+      setStorageLocationTransferSourceBinCode("");
+      setStorageLocationTransferSourceQuants([]);
+      setSelectedStorageLocationTransferQuantId("");
+      setStorageLocationTransferQuantity("");
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferDestinationStorageLocationCode("");
+      setStorageLocationTransferFeedback(null);
+      setLastStorageLocationTransferResult(null);
       return;
     }
 
-    if (!storageLocationTransferSourceStorageLocationCode.trim() && matchingOption?.storage_location_code) {
-      setStorageLocationTransferSourceStorageLocationCode(matchingOption.storage_location_code.toUpperCase());
-    }
-
     setStorageLocationTransferSourceBinCode(normalizedBinCode);
-    void resolveTransferBin(normalizedBinCode).catch(() => undefined);
     void loadStorageLocationTransferSourceQuants(normalizedBinCode);
   }
 
@@ -3468,14 +3272,6 @@ function CameraQrModal({
 
   async function loadStorageLocationTransferSourceQuants(binCode?: string) {
     const normalizedBinCode = (binCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
-    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Select or scan a source storage location first.",
-      });
-      return;
-    }
-
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({
         type: "error",
@@ -3490,31 +3286,36 @@ function CameraQrModal({
     setSelectedStorageLocationTransferQuantId("");
     setStorageLocationTransferQuantity("");
     setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferDestinationStorageLocationCode("");
     setLastStorageLocationTransferResult(null);
 
     try {
+      const resolvedSourceBin =
+        knownTransferBins.get(normalizedBinCode) ?? (await resolveTransferBin(normalizedBinCode));
       const quants = await api.get<InventoryQuantPublic[]>(
         `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
         { auth: true },
       );
 
+      const resolvedStorageLocation =
+        quants[0]?.storage_location_code?.trim().toUpperCase() ??
+        resolvedSourceBin?.storage_location_code?.trim().toUpperCase() ??
+        "";
+
       setStorageLocationTransferSourceBinCode(normalizedBinCode);
       setStorageLocationTransferSourceQuants(quants);
-      cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quants[0] ?? null));
+      setStorageLocationTransferSourceStorageLocationCode(resolvedStorageLocation);
+      cacheResolvedTransferBin(buildTransferBinDetailsFromQuant(quants[0] ?? null) ?? resolvedSourceBin);
 
-      const normalizedStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
-      const binStorageLocation = quants[0]?.storage_location_code?.trim().toUpperCase() ?? "";
-      if (normalizedStorageLocation && binStorageLocation && binStorageLocation !== normalizedStorageLocation) {
-        setStorageLocationTransferSourceQuants([]);
+      if (!resolvedStorageLocation) {
         setStorageLocationTransferFeedback({
           type: "error",
-          text: `Bin ${normalizedBinCode} does not belong to storage location ${normalizedStorageLocation}.`,
+          text: `Unable to resolve the storage location for source bin ${normalizedBinCode}.`,
         });
         return;
       }
 
       if (!quants.length) {
-        await resolveTransferBin(normalizedBinCode).catch(() => null);
         setStorageLocationTransferFeedback({
           type: "error",
           text: `No available stock found in bin ${normalizedBinCode}.`,
@@ -3539,11 +3340,6 @@ function CameraQrModal({
 
   function handleStorageLocationTransferSourceBinScan(scannedValue: string) {
     const normalizedBinCode = scannedValue.trim().toUpperCase();
-    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
-      void handleStorageLocationTransferSourceStorageLocationScan(scannedValue);
-      return;
-    }
-
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({
         type: "error",
@@ -3553,7 +3349,6 @@ function CameraQrModal({
     }
 
     setStorageLocationTransferSourceBinCode(normalizedBinCode);
-    void resolveTransferBin(normalizedBinCode).catch(() => undefined);
     void loadStorageLocationTransferSourceQuants(normalizedBinCode);
   }
 
@@ -3566,24 +3361,11 @@ function CameraQrModal({
       return;
     }
 
-    if (!storageLocationTransferDestinationStorageLocationCode.trim()) {
-      await handleStorageLocationTransferDestinationStorageLocationScan(scannedValue);
-      return;
-    }
-
     const normalizedBinCode = scannedValue.trim().toUpperCase();
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({
         type: "error",
         text: "Destination bin code is required.",
-      });
-      return;
-    }
-
-    if (normalizedBinCode === storageLocationTransferSourceBinCode.trim().toUpperCase()) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Source bin and destination bin cannot be the same.",
       });
       return;
     }
@@ -3596,8 +3378,7 @@ function CameraQrModal({
         selectedStorageLocationTransferSourceBin?.plant_code ??
         null;
       const sourceStorageLocation = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase() || null;
-      const destinationStorageLocation =
-        storageLocationTransferDestinationStorageLocationCode.trim().toUpperCase() || null;
+      const destinationStorageLocation = destinationBin?.storage_location_code?.trim().toUpperCase() ?? "";
 
       if (destinationBin && sourcePlant && destinationBin.plant_code !== sourcePlant) {
         setStorageLocationTransferFeedback({
@@ -3607,35 +3388,32 @@ function CameraQrModal({
         return;
       }
 
-      if (destinationBin && destinationStorageLocation) {
-        const binStorageLocation = destinationBin.storage_location_code?.trim().toUpperCase() ?? "";
-        if (binStorageLocation && binStorageLocation !== destinationStorageLocation) {
-          setStorageLocationTransferFeedback({
-            type: "error",
-            text: `Bin ${normalizedBinCode} does not belong to storage location ${destinationStorageLocation}.`,
-          });
-          return;
-        }
-      }
-
-      if (
-        destinationBin &&
-        sourceStorageLocation &&
-        destinationBin.storage_location_code?.trim().toUpperCase() === sourceStorageLocation
-      ) {
+      if (!destinationStorageLocation) {
         setStorageLocationTransferFeedback({
           type: "error",
-          text: "Destination bin must belong to a different storage location.",
+          text: `Unable to resolve the storage location for destination bin ${normalizedBinCode}.`,
         });
         return;
       }
 
+      if (
+        sourceStorageLocation &&
+        destinationStorageLocation === sourceStorageLocation
+      ) {
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: SAME_STORAGE_LOCATION_TRANSFER_MESSAGE,
+        });
+        return;
+      }
+
+      setStorageLocationTransferDestinationStorageLocationCode(destinationStorageLocation);
       setStorageLocationTransferToBinCode(normalizedBinCode);
       setStorageLocationTransferFeedback({
         type: "success",
         text:
           `Destination bin ${normalizedBinCode} scanned in storage location ` +
-          `${destinationStorageLocation ?? destinationBin?.storage_location_code ?? "resolved"}. Review quantity, then press Transfer.`,
+          `${destinationStorageLocation}. Review quantity, then press Transfer.`,
       });
     } catch (caught) {
       setStorageLocationTransferFeedback({
@@ -3695,14 +3473,6 @@ function CameraQrModal({
       return;
     }
 
-    if (normalizedFromBin === normalizedToBin) {
-      setStorageLocationTransferFeedback({
-        type: "error",
-        text: "Source bin and destination bin cannot be the same.",
-      });
-      return;
-    }
-
     setWorking("submit-storage-location-transfer");
     setStorageLocationTransferFeedback(null);
 
@@ -3720,19 +3490,28 @@ function CameraQrModal({
         throw new Error("Storage-location transfer must remain within the same plant.");
       }
 
-      if (
-        destinationDetails &&
-        sourceDetails?.storage_location_code &&
-        destinationDetails.storage_location_code === sourceDetails.storage_location_code
-      ) {
-        throw new Error("Destination bin must belong to a different storage location.");
+      if (!sourceDetails?.storage_location_code) {
+        throw new Error(`Unable to resolve the storage location for source bin ${normalizedFromBin}.`);
       }
 
+      if (!destinationDetails?.storage_location_code) {
+        throw new Error(`Unable to resolve the storage location for destination bin ${normalizedToBin}.`);
+      }
+
+      if (
+        destinationDetails.storage_location_code === sourceDetails.storage_location_code
+      ) {
+        throw new Error(SAME_STORAGE_LOCATION_TRANSFER_MESSAGE);
+      }
+
+      setStorageLocationTransferSourceStorageLocationCode(sourceDetails.storage_location_code);
+      setStorageLocationTransferDestinationStorageLocationCode(destinationDetails.storage_location_code);
+
       const createPayload: StorageLocationTransferCreateRequest = {
-        source_warehouse_code: sourceDetails?.warehouse_code ?? undefined,
-        source_storage_location_code: sourceDetails?.storage_location_code ?? undefined,
-        destination_warehouse_code: destinationDetails?.warehouse_code ?? undefined,
-        destination_storage_location_code: destinationDetails?.storage_location_code ?? undefined,
+        source_warehouse_code: sourceDetails.warehouse_code ?? undefined,
+        source_storage_location_code: sourceDetails.storage_location_code,
+        destination_warehouse_code: destinationDetails.warehouse_code ?? undefined,
+        destination_storage_location_code: destinationDetails.storage_location_code,
         movement_code: "WMSD-311",
         items: [
           {
@@ -3757,8 +3536,8 @@ function CameraQrModal({
 
       const confirmPayload: StorageLocationTransferConfirmRequest = {
         remarks:
-          `Storage location transfer posted from ${sourceDetails?.storage_location_code ?? normalizedFromBin}` +
-          ` to ${destinationDetails?.storage_location_code ?? normalizedToBin}`,
+          `Storage location transfer posted from ${sourceDetails.storage_location_code}` +
+          ` to ${destinationDetails.storage_location_code}`,
       };
 
       const confirmed = await api.post<WarehouseDocumentPublic>(
@@ -3776,10 +3555,10 @@ function CameraQrModal({
         uom: selectedStorageLocationTransferQuant.uom,
         from_bin_code: normalizedFromBin,
         to_bin_code: normalizedToBin,
-        source_warehouse_code: sourceDetails?.warehouse_code ?? null,
-        source_storage_location_code: sourceDetails?.storage_location_code ?? null,
-        destination_warehouse_code: destinationDetails?.warehouse_code ?? null,
-        destination_storage_location_code: destinationDetails?.storage_location_code ?? null,
+        source_warehouse_code: sourceDetails.warehouse_code ?? null,
+        source_storage_location_code: sourceDetails.storage_location_code,
+        destination_warehouse_code: destinationDetails.warehouse_code ?? null,
+        destination_storage_location_code: destinationDetails.storage_location_code,
       });
       setStorageLocationTransferSourceQuants((current) =>
         applyTransferredQuantityToQuants(
@@ -3795,7 +3574,7 @@ function CameraQrModal({
         type: "success",
         text:
           `${selectedStorageLocationTransferQuant.material_code} moved from ` +
-          `${sourceDetails?.storage_location_code ?? normalizedFromBin} to ${destinationDetails?.storage_location_code ?? normalizedToBin}.`,
+          `${sourceDetails.storage_location_code} to ${destinationDetails.storage_location_code}.`,
       });
     } catch (caught) {
       setStorageLocationTransferFeedback({
@@ -5891,7 +5670,6 @@ function CameraQrModal({
             plantTransferSourceCandidates={plantTransferSourceCandidates}
             storageLocationTransferFeedback={storageLocationTransferFeedback}
             storageLocationTransferSourceStorageLocationCode={storageLocationTransferSourceStorageLocationCode}
-            storageLocationTransferSourceStorageLocationOptions={storageLocationTransferSourceStorageLocationOptions}
             storageLocationTransferSourceBinCode={storageLocationTransferSourceBinCode}
             storageLocationTransferSourceBinOptions={storageLocationTransferSourceBinOptions}
             storageLocationTransferSourceQuants={storageLocationTransferSourceQuants}
@@ -5900,7 +5678,6 @@ function CameraQrModal({
             selectedStorageLocationTransferQuantId={selectedStorageLocationTransferQuantId}
             storageLocationTransferQuantity={storageLocationTransferQuantity}
             storageLocationTransferDestinationStorageLocationCode={storageLocationTransferDestinationStorageLocationCode}
-            storageLocationTransferDestinationStorageLocationOptions={storageLocationTransferDestinationStorageLocationOptions}
             storageLocationTransferToBinCode={storageLocationTransferToBinCode}
             storageLocationTransferDestinationBinOptions={storageLocationTransferDestinationBinOptions}
             selectedStorageLocationTransferSourceBin={selectedStorageLocationTransferSourceBin}
@@ -5949,16 +5726,17 @@ function CameraQrModal({
             onSubmitBinTransfer={() => void handleSubmitBinTransfer()}
             onResetBinTransfer={resetBinTransfer}
             onSubmitPlantTransfer={() => void handleSubmitPlantTransfer()}
-            onStorageLocationTransferSourceStorageLocationCodeChange={(value) => {
-              setStorageLocationTransferSourceStorageLocationCode(value.toUpperCase());
-              setStorageLocationTransferFeedback(null);
-            }}
-            onSelectStorageLocationTransferSourceStorageLocation={handleSelectStorageLocationTransferSourceStorageLocation}
-            onOpenStorageLocationTransferSourceStorageLocationScanner={() =>
-              setCameraScanTarget("storage-location-transfer-source-sl")
-            }
             onStorageLocationTransferSourceBinCodeChange={(value) => {
-              setStorageLocationTransferSourceBinCode(value.toUpperCase());
+              const normalizedValue = value.toUpperCase();
+              setStorageLocationTransferSourceBinCode(normalizedValue);
+              if (!normalizedValue.trim()) {
+                setStorageLocationTransferSourceStorageLocationCode("");
+                setStorageLocationTransferSourceQuants([]);
+                setSelectedStorageLocationTransferQuantId("");
+                setStorageLocationTransferQuantity("");
+                setStorageLocationTransferToBinCode("");
+                setStorageLocationTransferDestinationStorageLocationCode("");
+              }
               setStorageLocationTransferFeedback(null);
             }}
             onSelectStorageLocationTransferSourceBin={handleSelectStorageLocationTransferSourceBin}
@@ -5971,21 +5749,18 @@ function CameraQrModal({
               setStorageLocationTransferQuantity(value);
               setStorageLocationTransferFeedback(null);
             }}
-            onStorageLocationTransferDestinationStorageLocationCodeChange={(value) => {
-              setStorageLocationTransferDestinationStorageLocationCode(value.toUpperCase());
-              setStorageLocationTransferFeedback(null);
-            }}
-            onSelectStorageLocationTransferDestinationStorageLocation={
-              handleSelectStorageLocationTransferDestinationStorageLocation
-            }
-            onOpenStorageLocationTransferDestinationStorageLocationScanner={() =>
-              setCameraScanTarget("storage-location-transfer-dest-sl")
-            }
             onStorageLocationTransferToBinCodeChange={(value) => {
-              setStorageLocationTransferToBinCode(value.toUpperCase());
+              const normalizedValue = value.toUpperCase();
+              setStorageLocationTransferToBinCode(normalizedValue);
+              if (!normalizedValue.trim()) {
+                setStorageLocationTransferDestinationStorageLocationCode("");
+              }
               setStorageLocationTransferFeedback(null);
             }}
             onSelectStorageLocationTransferDestinationBin={handleSelectStorageLocationTransferDestinationBin}
+            onCommitStorageLocationTransferDestinationBin={() =>
+              void handleStorageLocationTransferDestinationBinScan(storageLocationTransferToBinCode)
+            }
             onOpenStorageLocationTransferDestinationBinScanner={() =>
               setCameraScanTarget("storage-location-transfer-dest-bin")
             }
@@ -6412,15 +6187,11 @@ function CameraQrModal({
                       ? "Scan Bin Transfer Source Bin"
                       : cameraScanTarget === "bin-transfer-dest-bin"
                         ? "Scan Bin Transfer Destination Bin"
-                        : cameraScanTarget === "storage-location-transfer-source-sl"
-                          ? "Scan Storage Transfer Source Location"
-                          : cameraScanTarget === "storage-location-transfer-source-bin"
-                            ? "Scan Storage Transfer Source Bin"
-                            : cameraScanTarget === "storage-location-transfer-dest-sl"
-                              ? "Scan Storage Transfer Destination Location"
-                              : cameraScanTarget === "storage-location-transfer-dest-bin"
-                                ? "Scan Storage Transfer Destination Bin"
-                                : "Scan code"
+                        : cameraScanTarget === "storage-location-transfer-source-bin"
+                          ? "Scan Storage Transfer Source Bin"
+                          : cameraScanTarget === "storage-location-transfer-dest-bin"
+                            ? "Scan Storage Transfer Destination Bin"
+                            : "Scan code"
               }
               onClose={() => setCameraScanTarget(null)}
               onResult={(value) => {
@@ -6447,18 +6218,8 @@ function CameraQrModal({
                   return;
                 }
 
-                if (target === "storage-location-transfer-source-sl") {
-                  void handleStorageLocationTransferSourceStorageLocationScan(value);
-                  return;
-                }
-
                 if (target === "storage-location-transfer-source-bin") {
                   handleStorageLocationTransferSourceBinScan(value);
-                  return;
-                }
-
-                if (target === "storage-location-transfer-dest-sl") {
-                  void handleStorageLocationTransferDestinationStorageLocationScan(value);
                   return;
                 }
 

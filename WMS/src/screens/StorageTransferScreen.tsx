@@ -21,12 +21,13 @@ import {
 } from '../utils/warehouse-qr';
 
 type ScannerTarget =
-  | 'sourceStorage'
   | 'sourceBin'
   | 'material'
-  | 'destinationStorage'
   | 'destinationBin'
   | null;
+
+const SAME_STORAGE_LOCATION_TRANSFER_MESSAGE =
+  'The source bin and destination bin belong to the same storage location. Please select a bin from a different storage location.';
 
 function parseQuantity(value: string | number | null | undefined): number {
   const parsed = Number(value);
@@ -107,64 +108,15 @@ export default function StorageTransferScreen() {
     clearFromMaterial();
     setSourceBinCode('');
     setSourceBinDetails(null);
+    setSourceStorageLocationCode('');
     setSourceQuants([]);
-  };
-
-  const applySourceStorageLocationScan = async (value: string) => {
-    const scanned = value.trim();
-    if (!scanned) {
-      setFeedback({
-        type: 'error',
-        text: 'Source storage location is required.',
-      });
-      return;
-    }
-
-    try {
-      const validation =
-        await StorageLocationTransferService.validateScan(
-          'STORAGE_LOCATION',
-          scanned,
-        );
-
-      if (!validation.valid || !validation.matched_entity?.code) {
-        setFeedback({
-          type: 'error',
-          text:
-            validation.message ||
-            'Source storage location could not be validated.',
-        });
-        return;
-      }
-
-      const code = validation.matched_entity.code.toUpperCase();
-      setSourceStorageLocationCode(code);
-      clearFromSourceBin();
-      setLastResult(null);
-      setFeedback({
-        type: 'success',
-        text: `Source storage location ${code} scanned. Scan source bin next.`,
-      });
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: formatApiError(
-          error,
-          'Unable to validate source storage location.',
-        ),
-      });
-    }
   };
 
   const loadSourceQuants = async (
     binCode: string,
-    storageLocationCode: string,
     binDetails?: BinLookup | null,
   ) => {
     const normalizedBinCode = binCode.trim().toUpperCase();
-    const normalizedStorageLocation = storageLocationCode
-      .trim()
-      .toUpperCase();
 
     try {
       setSourceQuantsLoading(true);
@@ -181,25 +133,9 @@ export default function StorageTransferScreen() {
         binDetails?.storage_location_code?.trim().toUpperCase() ??
         '';
 
-      if (
-        normalizedStorageLocation &&
-        binStorageLocation &&
-        binStorageLocation !== normalizedStorageLocation
-      ) {
-        setSourceQuants([]);
-        setFeedback({
-          type: 'error',
-          text: `Bin ${normalizedBinCode} does not belong to storage location ${normalizedStorageLocation}.`,
-        });
-        return;
-      }
-
       setSourceBinCode(normalizedBinCode);
       setSourceQuants(quants);
-
-      if (!normalizedStorageLocation && binStorageLocation) {
-        setSourceStorageLocationCode(binStorageLocation);
-      }
+      setSourceStorageLocationCode(binStorageLocation);
 
       if (!quants.length) {
         setFeedback({
@@ -238,11 +174,6 @@ export default function StorageTransferScreen() {
       return;
     }
 
-    if (!sourceStorageLocationCode.trim()) {
-      await applySourceStorageLocationScan(value);
-      return;
-    }
-
     try {
       const binDetails =
         await StorageLocationTransferService.lookupBin(
@@ -251,7 +182,6 @@ export default function StorageTransferScreen() {
       setSourceBinDetails(binDetails);
       await loadSourceQuants(
         normalizedBinCode,
-        sourceStorageLocationCode,
         binDetails,
       );
     } catch (error: any) {
@@ -268,7 +198,7 @@ export default function StorageTransferScreen() {
     if (!sourceBinCode || !sourceQuants.length) {
       setFeedback({
         type: 'error',
-        text: 'Scan source storage location and source bin first.',
+        text: 'Scan source bin first.',
       });
       return;
     }
@@ -304,73 +234,8 @@ export default function StorageTransferScreen() {
 
     setFeedback({
       type: 'success',
-      text: `${match.quant.material_code} validated. Scan destination storage location next.`,
+      text: `${match.quant.material_code} validated. Scan destination bin next.`,
     });
-  };
-
-  const applyDestinationStorageLocationScan = async (value: string) => {
-    const scanned = value.trim();
-
-    if (!materialScanned || !selectedQuant) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the material QR before destination storage location.',
-      });
-      return;
-    }
-
-    if (!scanned) {
-      setFeedback({
-        type: 'error',
-        text: 'Destination storage location is required.',
-      });
-      return;
-    }
-
-    try {
-      const validation =
-        await StorageLocationTransferService.validateScan(
-          'STORAGE_LOCATION',
-          scanned,
-        );
-
-      if (!validation.valid || !validation.matched_entity?.code) {
-        setFeedback({
-          type: 'error',
-          text:
-            validation.message ||
-            'Destination storage location could not be validated.',
-        });
-        return;
-      }
-
-      const code = validation.matched_entity.code.toUpperCase();
-      const sourceCode = sourceStorageLocationCode.trim().toUpperCase();
-
-      if (code === sourceCode) {
-        setFeedback({
-          type: 'error',
-          text: 'Destination storage location must be different from the source.',
-        });
-        return;
-      }
-
-      setDestinationStorageLocationCode(code);
-      setDestinationBinCode('');
-      setDestinationBinDetails(null);
-      setFeedback({
-        type: 'success',
-        text: `Destination storage location ${code} scanned. Scan destination bin next.`,
-      });
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: formatApiError(
-          error,
-          'Unable to validate destination storage location.',
-        ),
-      });
-    }
   };
 
   const applyDestinationBinScan = async (value: string) => {
@@ -384,25 +249,10 @@ export default function StorageTransferScreen() {
       return;
     }
 
-    if (!destinationStorageLocationCode.trim()) {
-      await applyDestinationStorageLocationScan(value);
-      return;
-    }
-
     if (!normalizedBinCode) {
       setFeedback({
         type: 'error',
         text: 'Destination bin code is required.',
-      });
-      return;
-    }
-
-    if (
-      normalizedBinCode === sourceBinCode.trim().toUpperCase()
-    ) {
-      setFeedback({
-        type: 'error',
-        text: 'Source bin and destination bin cannot be the same.',
       });
       return;
     }
@@ -413,31 +263,25 @@ export default function StorageTransferScreen() {
           normalizedBinCode,
         );
 
-      const destinationStorageLocation =
-        destinationStorageLocationCode.trim().toUpperCase();
       const sourceStorageLocation =
         sourceStorageLocationCode.trim().toUpperCase();
       const binStorageLocation =
         binDetails.storage_location_code?.trim().toUpperCase() ?? '';
 
-      if (
-        binStorageLocation &&
-        binStorageLocation !== destinationStorageLocation
-      ) {
+      if (!binStorageLocation) {
         setFeedback({
           type: 'error',
-          text: `Bin ${normalizedBinCode} does not belong to storage location ${destinationStorageLocation}.`,
+          text: `Unable to resolve the storage location for destination bin ${normalizedBinCode}.`,
         });
         return;
       }
 
       if (
-        binStorageLocation &&
         binStorageLocation === sourceStorageLocation
       ) {
         setFeedback({
           type: 'error',
-          text: 'Destination bin must belong to a different storage location.',
+          text: SAME_STORAGE_LOCATION_TRANSFER_MESSAGE,
         });
         return;
       }
@@ -460,11 +304,12 @@ export default function StorageTransferScreen() {
         return;
       }
 
+      setDestinationStorageLocationCode(binStorageLocation);
       setDestinationBinCode(normalizedBinCode);
       setDestinationBinDetails(binDetails);
       setFeedback({
         type: 'success',
-        text: `Destination bin ${normalizedBinCode} scanned. Press Transfer to complete.`,
+        text: `Destination bin ${normalizedBinCode} scanned in storage location ${binStorageLocation}. Press Transfer to complete.`,
       });
     } catch (error: any) {
       setFeedback({
@@ -482,17 +327,11 @@ export default function StorageTransferScreen() {
     setScannerTarget(null);
 
     switch (target) {
-      case 'sourceStorage':
-        applySourceStorageLocationScan(value);
-        break;
       case 'sourceBin':
         applySourceBinScan(value);
         break;
       case 'material':
         applyMaterialScan(value);
-        break;
-      case 'destinationStorage':
-        applyDestinationStorageLocationScan(value);
         break;
       case 'destinationBin':
         applyDestinationBinScan(value);
@@ -561,7 +400,7 @@ export default function StorageTransferScreen() {
     if (normalizedFromBin === normalizedToBin) {
       setFeedback({
         type: 'error',
-        text: 'Source bin and destination bin cannot be the same.',
+        text: SAME_STORAGE_LOCATION_TRANSFER_MESSAGE,
       });
       return;
     }
@@ -569,7 +408,7 @@ export default function StorageTransferScreen() {
     if (normalizedSourceStorage === normalizedDestinationStorage) {
       setFeedback({
         type: 'error',
-        text: 'Destination storage location must be different from the source.',
+        text: SAME_STORAGE_LOCATION_TRANSFER_MESSAGE,
       });
       return;
     }
@@ -618,7 +457,6 @@ export default function StorageTransferScreen() {
               if (sourceBinCode) {
                 loadSourceQuants(
                   sourceBinCode,
-                  sourceStorageLocationCode,
                   sourceBinDetails,
                 );
               }
@@ -639,27 +477,19 @@ export default function StorageTransferScreen() {
     }
   };
 
-  const sourceStorageReady = Boolean(
-    sourceStorageLocationCode.trim(),
-  );
   const sourceBinReady =
-    sourceStorageReady &&
     Boolean(sourceBinCode) &&
     sourceQuants.length > 0 &&
     !sourceQuantsLoading;
 
   const scannerTitle =
-    scannerTarget === 'sourceStorage'
-      ? 'Scan Source Storage Location'
-      : scannerTarget === 'sourceBin'
+    scannerTarget === 'sourceBin'
         ? 'Scan Source Bin'
         : scannerTarget === 'material'
           ? 'Scan Material QR'
-          : scannerTarget === 'destinationStorage'
-            ? 'Scan Destination Storage Location'
-            : scannerTarget === 'destinationBin'
-              ? 'Scan Destination Bin'
-              : 'Scan';
+          : scannerTarget === 'destinationBin'
+            ? 'Scan Destination Bin'
+            : 'Scan';
 
   return (
     <>
@@ -670,8 +500,8 @@ export default function StorageTransferScreen() {
           Storage-to-Storage Transfer
         </Text>
         <Text style={styles.subheader}>
-          Scan source storage, source bin, material, destination
-          storage, then destination bin.
+          Scan source and destination bins. Storage locations are
+          selected automatically from the scanned bins.
         </Text>
 
         {feedback ? (
@@ -712,31 +542,19 @@ export default function StorageTransferScreen() {
 
         <View style={styles.card}>
           <Text style={styles.stepTitle}>
-            Step 1 · Source storage location
+            Step 1 · Source bin
           </Text>
           <ScannedValue
             label="Source storage location"
             value={sourceStorageLocationCode}
           />
-          <ScanButton
-            label="Scan Source Storage Location"
-            onPress={() => setScannerTarget('sourceStorage')}
-          />
-        </View>
-
-        <View
-          style={[
-            styles.card,
-            !sourceStorageReady && styles.cardDisabled,
-          ]}>
-          <Text style={styles.stepTitle}>Step 2 · Source bin</Text>
           <ScannedValue
             label="Source bin"
             value={sourceBinCode}
           />
           <ScanButton
             label="Scan Source Bin"
-            disabled={!sourceStorageReady || sourceQuantsLoading}
+            disabled={sourceQuantsLoading}
             loading={sourceQuantsLoading}
             onPress={() => setScannerTarget('sourceBin')}
           />
@@ -747,7 +565,7 @@ export default function StorageTransferScreen() {
             styles.card,
             !sourceBinReady && styles.cardDisabled,
           ]}>
-          <Text style={styles.stepTitle}>Step 3 · Material QR</Text>
+          <Text style={styles.stepTitle}>Step 2 · Material QR</Text>
           <ScannedValue
             label="Scanned material"
             value={materialScanValue}
@@ -775,34 +593,19 @@ export default function StorageTransferScreen() {
             !materialScanned && styles.cardDisabled,
           ]}>
           <Text style={styles.stepTitle}>
-            Step 4 · Destination storage location
+            Step 3 · Destination bin
           </Text>
           <ScannedValue
             label="Destination storage location"
             value={destinationStorageLocationCode}
           />
-          <ScanButton
-            label="Scan Destination Storage Location"
-            disabled={!materialScanned}
-            onPress={() => setScannerTarget('destinationStorage')}
-          />
-        </View>
-
-        <View
-          style={[
-            styles.card,
-            !destinationStorageLocationCode && styles.cardDisabled,
-          ]}>
-          <Text style={styles.stepTitle}>
-            Step 5 · Destination bin
-          </Text>
           <ScannedValue
             label="Destination bin"
             value={destinationBinCode}
           />
           <ScanButton
             label="Scan Destination Bin"
-            disabled={!destinationStorageLocationCode}
+            disabled={!materialScanned}
             onPress={() => setScannerTarget('destinationBin')}
           />
         </View>
