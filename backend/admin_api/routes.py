@@ -16,9 +16,12 @@ from modules.platform.settings.router import router as settings_router
 from modules.platform.users.router import router as users_router
 from modules.platform.warehouse.router import router as warehouse_router
 from modules.platform.storage_location.router import router as storage_location_router
-from modules.platform.storage_type.router import router as storage_type_router
 from modules.platform.bin.router import router as bin_router
 from modules.platform.purchase_orders.router import router as purchase_order_router
+from modules.platform.station.router import router as station_router
+from modules.platform.aisle.router import router as aisle_router
+from modules.platform.rack.router import router as rack_router
+from modules.platform.level.router import router as level_router
 
 
 _admin_dependencies = []
@@ -31,7 +34,10 @@ router.include_router(users_router)
 router.include_router(org_units_router)
 router.include_router(warehouse_router)
 router.include_router(storage_location_router)
-router.include_router(storage_type_router)
+router.include_router(station_router, prefix="/stations", tags=["Stations"])
+router.include_router(aisle_router, prefix="/aisles", tags=["Aisles"])
+router.include_router(rack_router, prefix="/racks", tags=["Racks"])
+router.include_router(level_router, prefix="/levels", tags=["Levels"])
 router.include_router(bin_router)
 router.include_router(purchase_order_router)
 router.include_router(features_router)

@@ -755,9 +755,11 @@ Short flow:
 
 `Login -> Main Menu -> GR List / Print -> Label Print -> PutAway -> Stock Available in Bin -> Transfer Operations -> Issue Operations -> Return Operations -> Physical Inventory`
 
-Current backend note:
+Current execution note:
 
-- The business flow includes Storage Location to Storage Location Transfer, but the live backend currently exposes transfer APIs only for bin-to-bin and plant-to-plant document inquiry.
+- The business flow includes Storage Location to Storage Location Transfer, and the live backend plus both frontends now expose create and confirm flows.
+- Web workspace route: `/workspace?page=storage-location-transfer`
+- Mobile WMS route: `Dashboard -> Transfer -> Storage Transfer`
 
 ## Follow-On Modules from `www/`
 

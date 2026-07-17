@@ -201,7 +201,7 @@ def scan_task(
         bin_ = service._db.scalar(stmt)
         if bin_ is not None:
             if task.task_type == "PUTAWAY" and task.warehouse_id is not None:
-                if bin_.storage_type.storage_location.warehouse_id != task.warehouse_id:
+                if bin_.level.rack.station.storage_location.warehouse_id != task.warehouse_id:
                     message = "Destination bin must belong to the same warehouse as the selected GR."
                 else:
                     is_valid = True

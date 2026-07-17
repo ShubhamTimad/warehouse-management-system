@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.orm import Session
+
 from modules.platform.settings import get_setting
 from modules.platform.users.model import User
 
@@ -21,8 +23,8 @@ def _truthy(raw: str | None) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _int_setting(key: str, default: int) -> int:
-    raw = get_setting(key)
+def _int_setting(key: str, default: int, *, db: Session | None = None) -> int:
+    raw = get_setting(key, db=db)
     if raw is None or not raw.strip():
         return default
     try:
@@ -31,7 +33,7 @@ def _int_setting(key: str, default: int) -> int:
         return default
 
 
-def validate_password(password: str) -> None:
+def validate_password(password: str, *, db: Session | None = None) -> None:
     """
     Enforce password rules from the ``settings`` table (lazy-loaded / cached).
 
@@ -43,34 +45,34 @@ def validate_password(password: str) -> None:
     - ``password.require_digit`` — require a digit.
     - ``password.require_special`` — require a non-alphanumeric character.
     """
-    min_len = _int_setting("password.min_length", 8)
+    min_len = _int_setting("password.min_length", 8, db=db)
     if min_len < 1:
         min_len = 8
     if len(password) < min_len:
         raise PasswordPolicyError("password_too_short")
 
-    if _truthy(get_setting("password.require_uppercase")):
+    if _truthy(get_setting("password.require_uppercase", db=db)):
         if not re.search(r"[A-Z]", password):
             raise PasswordPolicyError("password_missing_uppercase")
-    if _truthy(get_setting("password.require_lowercase")):
+    if _truthy(get_setting("password.require_lowercase", db=db)):
         if not re.search(r"[a-z]", password):
             raise PasswordPolicyError("password_missing_lowercase")
-    if _truthy(get_setting("password.require_digit")):
+    if _truthy(get_setting("password.require_digit", db=db)):
         if not re.search(r"\d", password):
             raise PasswordPolicyError("password_missing_digit")
-    if _truthy(get_setting("password.require_special")):
+    if _truthy(get_setting("password.require_special", db=db)):
         if not re.search(r"[^A-Za-z0-9]", password):
             raise PasswordPolicyError("password_missing_special")
 
 
-def password_max_age_days() -> int | None:
+def password_max_age_days(*, db: Session | None = None) -> int | None:
     """
     Maximum password age in days from ``password.max_age_days``.
 
     Returns ``None`` when expiry is disabled (``0`` or negative).
     Default when unset: ``90`` days.
     """
-    raw = get_setting("password.max_age_days")
+    raw = get_setting("password.max_age_days", db=db)
     if raw is None or not str(raw).strip():
         days = 90
     else:
@@ -83,9 +85,14 @@ def password_max_age_days() -> int | None:
     return days
 
 
-def is_password_expired(user: User, *, now: datetime | None = None) -> bool:
+def is_password_expired(
+    user: User,
+    *,
+    now: datetime | None = None,
+    db: Session | None = None,
+) -> bool:
     """Return True if the user's password is older than the configured max age."""
-    max_days = password_max_age_days()
+    max_days = password_max_age_days(db=db)
     if max_days is None:
         return False
     clock = now or datetime.now(timezone.utc)
@@ -99,21 +106,21 @@ class PasswordExpiredError(Exception):
     """Raised after successful authentication when the password has expired."""
 
 
-def password_policy_admin_view() -> dict[str, int | bool]:
+def password_policy_admin_view(*, db: Session | None = None) -> dict[str, int | bool]:
     """
     Resolved password policy for admin APIs / UI.
 
     ``max_age_days`` uses ``0`` when expiry is disabled (matches stored ``"0"``).
     """
-    min_len = _int_setting("password.min_length", 8)
+    min_len = _int_setting("password.min_length", 8, db=db)
     if min_len < 1:
         min_len = 8
-    max_days = password_max_age_days()
+    max_days = password_max_age_days(db=db)
     return {
         "min_length": min_len,
-        "require_uppercase": _truthy(get_setting("password.require_uppercase")),
-        "require_lowercase": _truthy(get_setting("password.require_lowercase")),
-        "require_digit": _truthy(get_setting("password.require_digit")),
-        "require_special": _truthy(get_setting("password.require_special")),
+        "require_uppercase": _truthy(get_setting("password.require_uppercase", db=db)),
+        "require_lowercase": _truthy(get_setting("password.require_lowercase", db=db)),
+        "require_digit": _truthy(get_setting("password.require_digit", db=db)),
+        "require_special": _truthy(get_setting("password.require_special", db=db)),
         "max_age_days": 0 if max_days is None else max_days,
     }

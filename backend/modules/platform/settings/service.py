@@ -65,7 +65,7 @@ class SettingsService:
         self._db = db
 
     def get_password_policy(self) -> PasswordPolicyPublic:
-        return PasswordPolicyPublic.model_validate(password_policy_admin_view())
+        return PasswordPolicyPublic.model_validate(password_policy_admin_view(db=self._db))
 
     def put_password_policy(self, payload: PasswordPolicyPublic) -> PasswordPolicyPublic:
         mapping: list[tuple[str, str]] = [
@@ -221,7 +221,7 @@ class SettingsService:
         return self.get_financial_year()
 
     def get_warehouse_code_settings(self) -> WarehouseCodeSettingsPublic:
-        current = get_warehouse_code_settings()
+        current = get_warehouse_code_settings(db=self._db)
         return WarehouseCodeSettingsPublic(
             default_label_technology=current.default_label_technology,
             barcode_symbology=current.barcode_symbology,

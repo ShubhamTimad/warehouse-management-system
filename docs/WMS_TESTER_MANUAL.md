@@ -14,10 +14,11 @@ It covers the live warehouse flow available in the current build:
 6. Stock available in bin
 7. Bin to bin transfer
 8. Plant to plant transfer
-9. Issue against order
-10. Issue against reservation
-11. Return document visibility
-12. Physical inventory count and verify
+9. Storage location to storage location transfer
+10. Issue against order
+11. Issue against reservation
+12. Return document visibility
+13. Physical inventory count and verify
 
 ## Current Scope
 
@@ -31,6 +32,7 @@ The following actions are live and can be executed end to end:
 - PutAway confirmation
 - Stock inquiry
 - Bin to bin transfer create and confirm
+- Storage location to storage location transfer create and confirm
 - Plant to plant transfer create and confirm
 - Issue task creation
 - Issue pick confirmation
@@ -42,7 +44,6 @@ The following pages are currently visibility or inquiry only:
 - Return against reservation
 - Return against order
 - Supplier return
-- Storage location to storage location transfer
 
 ## Seed Command
 
@@ -139,7 +140,7 @@ Recommended cross-plant destination bins for live plant transfer testing:
 | PutAway tasks | `WMSD-TASK-PUT-0001`, `WMSD-TASK-PUT-0002` |
 | Issue docs | `WMSD-ISS-0001`, `WMSD-ISR-0001` |
 | Return docs | `WMSD-RET-0001`, `WMSD-RSR-0001`, `WMSD-SRET-0001` |
-| Transfer docs | `WMSD-BTR-0001`, `WMSD-PTR-0001` |
+| Transfer docs | `WMSD-BTR-0001`, `WMSD-SLT-0001`, `WMSD-PTR-0001` |
 | Physical inventory | `WMSD-PI-0001` |
 
 ## Test Cases
@@ -274,7 +275,30 @@ Important rule:
 - Plant to plant transfer must move stock to a different plant.
 - Same-plant destination bins should not be used for movement type `351`.
 
-### 11. Issue Against Order
+### 11. Storage Location to Storage Location Transfer
+
+- Web: open `Transfer` -> `Storage Location Transfer` or open `/workspace?page=storage-location-transfer`.
+- Mobile: open `Dashboard` -> `Transfer` -> `Storage Transfer`.
+- Set source storage location `WMSD-SL1`.
+- Use source bin `WMSD-PICK-01`.
+- Select material `WMSD-MAT-002`.
+- Use destination storage location `WMSD-SL-STG`.
+- Use destination bin `WMSD-STG-01`.
+- Enter transfer quantity `5`.
+- Submit transfer.
+
+Expected result:
+
+- Transfer document is created and confirmed.
+- Stock moves inside plant `TAKEDA` and warehouse `WMSD-WH1` to a different storage location.
+- The resulting document can be retrieved from `/warehouse/transfers/storage-location-to-storage-location`.
+
+Important rule:
+
+- Storage location transfer must remain within the same plant.
+- Destination storage location must be different from the source storage location.
+
+### 12. Issue Against Order
 
 - Open `Issue Against Order`.
 - Open document `WMSD-ISS-0001`.
@@ -285,7 +309,7 @@ Expected result:
 - Pick confirmation succeeds.
 - Issue task progresses toward completion.
 
-### 12. Issue Against Reservation
+### 13. Issue Against Reservation
 
 - Open `Issue Against Reservation`.
 - Open document `WMSD-ISR-0001`.
@@ -295,7 +319,7 @@ Expected result:
 
 - Reservation issue task can be completed from available stock.
 
-### 13. Return Pages
+### 14. Return Pages
 
 - Open `Return Against Order`.
 - Open `Return Against Reservation`.
@@ -307,7 +331,7 @@ Expected result:
 - Return documents are visible.
 - Current build is inquiry only for these flows.
 
-### 14. Physical Inventory
+### 15. Physical Inventory
 
 - Open `Physical Inventory Documents`.
 - Open `WMSD-PI-0001`.
@@ -333,6 +357,6 @@ Use these users to test menu visibility and permission behavior:
 ## Known Limits
 
 - Bin to bin transfer is same plant and same warehouse only.
+- Storage location transfer must remain in the same plant and must target a different storage location.
 - Return pages are visibility only.
-- Storage location to storage location transfer is available by API; the current React workspace page is still a placeholder.
 - Scanner APIs exist, but the current web UI mainly uses manual input flows.

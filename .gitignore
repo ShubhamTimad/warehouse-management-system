@@ -43,3 +43,17 @@ docs/warehouse_project_flow_api_test_guide.html
 frontend/src/pages/*.bak
 frontend/src/pages/*-bak
 .git.corrupt-backup-*/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+engin/
+venv/
+.venv/
+
+# Temporary and backup files
+*.bad
+*.timeout-bad

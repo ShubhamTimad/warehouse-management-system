@@ -164,11 +164,6 @@ class InventoryQuant(Base):
         nullable=False,
         index=True,
     )
-    storage_type_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("storage_types.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
     bin_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("bins.id", ondelete="RESTRICT"),
         nullable=True,
@@ -212,7 +207,6 @@ class InventoryQuant(Base):
     plant = relationship("OrgUnit")
     warehouse = relationship("Warehouse")
     storage_location = relationship("StorageLocation")
-    storage_type = relationship("StorageType")
     bin = relationship("Bin")
     material = relationship("Material")
     batch = relationship("MaterialBatch")

@@ -45,13 +45,12 @@ def get_global_policy(db: Session) -> EffectiveAuthPolicy:
       - auth.captcha_enabled (default false)
       - auth.mfa_enforced (default false)
     """
-    # settings.lookup uses its own session/cache; db arg kept for compatibility.
     return EffectiveAuthPolicy(
         company_id=None,
-        password_enabled=_b(get_setting("auth.password_enabled"), True),
-        mfa_enabled=_b(get_setting("auth.mfa_enabled"), False),
-        captcha_enabled=_b(get_setting("auth.captcha_enabled"), False),
-        mfa_enforced=_b(get_setting("auth.mfa_enforced"), False),
+        password_enabled=_b(get_setting("auth.password_enabled", db=db), True),
+        mfa_enabled=_b(get_setting("auth.mfa_enabled", db=db), False),
+        captcha_enabled=_b(get_setting("auth.captcha_enabled", db=db), False),
+        mfa_enforced=_b(get_setting("auth.mfa_enforced", db=db), False),
     )
 
 

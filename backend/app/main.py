@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,7 +11,6 @@ from app_api.routes import router as app_api_router
 from modules.platform.audit import AdminAuditMiddleware
 from modules.platform.auth.session_idle_middleware import SessionIdleMiddleware
 
-from db.session import SessionLocal
 from modules.rbac_sync import sync_all_modules_to_db
 from modules.warehouse.reference_data import ensure_default_movement_types
 
@@ -28,7 +28,21 @@ def _normalized_forwarded_prefix(raw: str | None) -> str:
     return path.rstrip("/")
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if _env_flag("SYNC_MODULES_ON_STARTUP", True):
+        from db.session import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sync_all_modules_to_db(db)
+            ensure_default_movement_types(db)
+        finally:
+            db.close()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(AdminAuditMiddleware)
 app.add_middleware(SessionIdleMiddleware)
 app.add_middleware(
@@ -163,12 +177,6 @@ def admin_login_redirect(request: Request) -> Response:
     target = os.getenv("FRONTEND_ADMIN_URL", "http://localhost:5173/admin")
     return RedirectResponse(url=f"{target.rstrip('/')}/login", status_code=307)
 
-
-if _env_flag("SYNC_MODULES_ON_STARTUP", True):
-    db = SessionLocal()
-    sync_all_modules_to_db(db)
-    ensure_default_movement_types(db)
-    db.close()
 
 app.include_router(app_api_router)
 app.include_router(admin_api_router, prefix="/admin")

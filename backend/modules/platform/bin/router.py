@@ -97,13 +97,13 @@ def list_bins(
     ],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
-    storage_type_id: uuid.UUID | None = Query(default=None),
+    level_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),
 ) -> BinListResponse:
     items, total = svc.list_bins(
         skip=skip,
         limit=limit,
-        storage_type_id=storage_type_id,
+        level_id=level_id,
         is_active=is_active,
     )
 
@@ -116,11 +116,11 @@ def list_bins(
 
 
 @router.get(
-    "/by-storage-type/{storage_type_id}",
+    "/by-level/{level_id}",
     response_model=list[BinResponse],
 )
-def get_bins_by_storage_type(
-    storage_type_id: uuid.UUID,
+def get_bins_by_level(
+    level_id: uuid.UUID,
     svc: Annotated[
         BinService,
         Depends(get_bin_service),
@@ -131,8 +131,8 @@ def get_bins_by_storage_type(
     ],
 ):
     try:
-        return svc.get_bins_by_storage_type(
-            storage_type_id
+        return svc.get_bins_by_level(
+            level_id
         )
     except NotFoundError as exc:
         raise _translate_bin_error(exc) from exc
@@ -154,7 +154,7 @@ def download_import_template(
             "bin_code",
             "bin_name",
             "description",
-            "storage_type_code",
+            "level_code",
         ]
     )
 
@@ -241,7 +241,7 @@ def export_bins(
             "bin_code",
             "bin_name",
             "description",
-            "storage_type_code",
+            "level_code",
             "is_active",
         ],
         rows=[
@@ -249,7 +249,7 @@ def export_bins(
                 bin_obj.bin_code,
                 bin_obj.bin_name,
                 bin_obj.description,
-                bin_obj.storage_type.storage_type_code,
+                bin_obj.level.level_code,
                 bin_obj.is_active,
             ]
             for bin_obj in bins

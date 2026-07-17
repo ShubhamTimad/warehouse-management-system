@@ -26,6 +26,7 @@ if [ -z "$PYTHON_BIN" ]; then
     "$ROOT/.venv/bin/python" \
     "$ROOT/venv/bin/python" \
     "$ROOT/env/bin/python" \
+    "$ROOT/man/bin/python" \
     "$ROOT/engin/bin/python"
   do
     if [ -x "$candidate" ]; then

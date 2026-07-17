@@ -197,13 +197,14 @@
     "issue_task_id": "Save from POST /warehouse/issues/{{document_id}}/tasks response[0].id",
     "supplier_return_document_id": "Save from GET /warehouse/supplier-returns response[0].id",
     "bin_transfer_document_id": "Save from POST /warehouse/transfers/bin-to-bin response.id",
+    "storage_location_transfer_document_id": "Save from POST /warehouse/transfers/storage-location-to-storage-location response.id",
     "plant_transfer_document_id": "Save from POST /warehouse/transfers/plant-to-plant response.id",
     "physical_inventory_document_id": "Save from GET /warehouse/physical-inventory/documents response[0].id",
     "physical_inventory_item_id": "Save from GET /warehouse/physical-inventory/documents/{{physical_inventory_document_id}}/items response[0].id"
   },
   "known_limits": [
     "Return pages are inquiry-only in the current build.",
-    "Storage location transfer is API-ready, but the current React workspace page is still a placeholder.",
+    "Storage location transfer is live in the web workspace and mobile WMS flows; it must remain in the same plant and target a different storage location.",
     "The goods receipt import API needs a real .xlsx file downloaded from the import-template endpoint.",
     "Bin-to-bin transfer must remain in the same plant and same warehouse.",
     "Plant-to-plant transfer should target a different plant."
@@ -890,6 +891,97 @@
           ]
         },
         {
+          "name": "List Storage-Location Transfers",
+          "method": "GET",
+          "path": "/warehouse/transfers/storage-location-to-storage-location",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": {
+            "document_no": "WMSD-SLT-0001",
+            "limit": 20
+          },
+          "expected": [
+            "200 OK",
+            "Returns seeded storage-location transfer documents"
+          ],
+          "notes": [
+            "Web navigation: /workspace?page=storage-location-transfer",
+            "Mobile navigation: Dashboard -> Transfer -> Storage Transfer"
+          ]
+        },
+        {
+          "name": "Create Storage-Location Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/storage-location-to-storage-location",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "document_no": "WMSD-SLT-API-0001",
+            "source_warehouse_code": "WMSD-WH1",
+            "source_storage_location_code": "WMSD-SL1",
+            "destination_warehouse_code": "WMSD-WH1",
+            "destination_storage_location_code": "WMSD-SL-STG",
+            "posting_date": "2026-07-01",
+            "document_date": "2026-07-01",
+            "movement_code": "WMSD-311",
+            "external_reference_no": "SLT-API-REF-0001",
+            "remarks": "Storage-location transfer created from API manual",
+            "items": [
+              {
+                "material_code": "WMSD-MAT-002",
+                "quantity": 5,
+                "uom": "EA",
+                "from_bin_code": "WMSD-PICK-01",
+                "to_bin_code": "WMSD-STG-01",
+                "batch_code": null,
+                "su_no": "WMSD-SU-0002",
+                "item_text": "Move finished stock to staging storage location"
+              }
+            ]
+          },
+          "save_from_response": {
+            "storage_location_transfer_document_id": "response.id"
+          },
+          "expected": [
+            "201 Created",
+            "Returns a STORAGE_LOCATION_TRANSFER document with status OPEN"
+          ]
+        },
+        {
+          "name": "Get Storage-Location Transfer by ID",
+          "method": "GET",
+          "path": "/warehouse/transfers/storage-location-to-storage-location/{{storage_location_transfer_document_id}}",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns the selected storage-location transfer header"
+          ]
+        },
+        {
+          "name": "List Storage-Location Transfer Items",
+          "method": "GET",
+          "path": "/warehouse/transfers/storage-location-to-storage-location/{{storage_location_transfer_document_id}}/items",
+          "permission": "warehouse_ops.tasks.view",
+          "demo_query": null,
+          "expected": [
+            "200 OK",
+            "Returns storage-location transfer line items"
+          ]
+        },
+        {
+          "name": "Confirm Storage-Location Transfer",
+          "method": "POST",
+          "path": "/warehouse/transfers/storage-location-to-storage-location/{{storage_location_transfer_document_id}}/confirm",
+          "permission": "warehouse_ops.tasks.confirm",
+          "demo_body": {
+            "item_ids": [],
+            "remarks": "Confirm all storage-location transfer items"
+          },
+          "expected": [
+            "200 OK",
+            "Moves stock inside the same plant to a different storage location"
+          ]
+        },
+        {
           "name": "List Plant-to-Plant Transfers",
           "method": "GET",
           "path": "/warehouse/transfers/plant-to-plant",
@@ -1153,11 +1245,16 @@
     },
     {
       "step": 14,
+      "action": "POST /warehouse/transfers/storage-location-to-storage-location and confirm",
+      "why": "Test same-plant movement between different storage locations."
+    },
+    {
+      "step": 15,
       "action": "POST /warehouse/transfers/plant-to-plant and confirm",
       "why": "Test cross-plant movement."
     },
     {
-      "step": 15,
+      "step": 16,
       "action": "POST /warehouse/physical-inventory/documents, generate-items, count, verify",
       "why": "Test the end-to-end physical-inventory flow."
     }

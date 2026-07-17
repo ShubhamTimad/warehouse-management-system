@@ -14,9 +14,11 @@ from modules.platform.imports.schemas import ImportResult, ImportRowError
 from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
+from modules.platform.level.model import Level
+from modules.platform.rack.model import Rack
+from modules.platform.station.model import Station
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.storage_type.model import StorageType
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     Material,
@@ -86,8 +88,10 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
     bins = service._db.scalars(
         select(Bin)
         .options(
-            joinedload(Bin.storage_type)
-            .joinedload(StorageType.storage_location)
+            joinedload(Bin.level)
+            .joinedload(Level.rack)
+            .joinedload(Rack.station)
+            .joinedload(Station.storage_location)
             .joinedload(StorageLocation.warehouse)
             .joinedload(Warehouse.plant)
         )
@@ -162,7 +166,7 @@ def _replace_goods_receipt_items(
         from_bin = None
         if row.from_bin_code is not None:
             from_bin = service._get_bin_by_code(row.from_bin_code)
-            if from_bin.storage_type.storage_location.warehouse_id != document.warehouse_id:
+            if from_bin.level.rack.station.storage_location.warehouse_id != document.warehouse_id:
                 raise InvalidWarehouseOperationError(
                     "from_bin_code does not belong to the selected warehouse_code"
                 )
@@ -579,7 +583,7 @@ def import_goods_receipts(
                 from_bin = None
                 if from_bin_code is not None:
                     from_bin = service._get_bin_by_code(from_bin_code)
-                    if from_bin.storage_type.storage_location.warehouse_id != warehouse.id:
+                    if from_bin.level.rack.station.storage_location.warehouse_id != warehouse.id:
                         raise ValueError(
                             "from_bin_code does not belong to the selected warehouse_code"
                         )

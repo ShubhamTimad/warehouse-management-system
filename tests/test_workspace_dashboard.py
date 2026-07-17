@@ -11,8 +11,19 @@ from modules.platform.bin.model import Bin
 from modules.platform.dashboard.app_router import build_workspace_dashboard_summary
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.storage_type.model import StorageType
+from modules.platform.level.model import Level
 from modules.platform.users.model import User
+from db.models import *
+
+from modules.platform.aisle.model import Aisle
+
+from modules.platform.station.model import Station
+from modules.platform.rack.model import Rack
+
+from modules.platform.roles.model import Role
+from modules.platform.permissions.model import Permission
+from modules.rbac_association import role_permission
+
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     InventoryQuant,
@@ -26,6 +37,41 @@ from modules.warehouse.model import (
     WarehouseLabel,
     WarehouseTask,
 )
+
+
+def _level_hierarchy(
+    *,
+    storage_location: StorageLocation,
+    code_suffix: str,
+    level_code: str,
+    level_name: str,
+    is_active: bool,
+) -> tuple[Station, Aisle, Rack, Level]:
+    station = Station(
+        station_code=f"STN-{code_suffix}",
+        station_name=f"Station {code_suffix}",
+        storage_location_id=storage_location.id,
+        is_active=is_active,
+    )
+    aisle = Aisle(
+        aisle_code=f"AIS-{code_suffix}",
+        aisle_name=f"Aisle {code_suffix}",
+        station=station,
+        is_active=is_active,
+    )
+    rack = Rack(
+        rack_code=f"RCK-{code_suffix}",
+        rack_name=f"Rack {code_suffix}",
+        aisle=aisle,
+        is_active=is_active,
+    )
+    level = Level(
+        level_code=level_code,
+        level_name=level_name,
+        rack=rack,
+        is_active=is_active,
+    )
+    return station, aisle, rack, level
 
 
 def test_build_workspace_dashboard_summary_uses_live_internal_counts() -> None:
@@ -68,37 +114,50 @@ def test_build_workspace_dashboard_summary_uses_live_internal_counts() -> None:
         db.add_all([storage_location_active, storage_location_inactive])
         db.flush()
 
-        storage_type_active = StorageType(
-            storage_type_code="ST-01",
-            storage_type_name="Storage Type 01",
-            storage_location_id=storage_location_active.id,
+        station_active, aisle_active, rack_active, level_active = _level_hierarchy(
+            storage_location=storage_location_active,
+            code_suffix="01",
+            level_code="LV-01",
+            level_name="Level 01",
             is_active=True,
         )
-        storage_type_inactive = StorageType(
-            storage_type_code="ST-02",
-            storage_type_name="Storage Type 02",
-            storage_location_id=storage_location_active.id,
+        station_inactive, aisle_inactive, rack_inactive, level_inactive = _level_hierarchy(
+            storage_location=storage_location_active,
+            code_suffix="02",
+            level_code="LV-02",
+            level_name="Level 02",
             is_active=False,
         )
-        db.add_all([storage_type_active, storage_type_inactive])
+        db.add_all(
+            [
+                station_active,
+                aisle_active,
+                rack_active,
+                level_active,
+                station_inactive,
+                aisle_inactive,
+                rack_inactive,
+                level_inactive,
+            ]
+        )
         db.flush()
 
         occupied_bin = Bin(
             bin_code="BIN-01",
             bin_name="Occupied Bin",
-            storage_type_id=storage_type_active.id,
+            level_id=level_active.id,
             is_active=True,
         )
         empty_bin = Bin(
             bin_code="BIN-02",
             bin_name="Empty Bin",
-            storage_type_id=storage_type_active.id,
+            level_id=level_active.id,
             is_active=True,
         )
         inactive_bin = Bin(
             bin_code="BIN-03",
             bin_name="Inactive Bin",
-            storage_type_id=storage_type_active.id,
+            level_id=level_active.id,
             is_active=False,
         )
         db.add_all([occupied_bin, empty_bin, inactive_bin])
@@ -196,7 +255,6 @@ def test_build_workspace_dashboard_summary_uses_live_internal_counts() -> None:
             plant_id=plant.id,
             warehouse_id=warehouse_active.id,
             storage_location_id=storage_location_active.id,
-            storage_type_id=storage_type_active.id,
             bin_id=occupied_bin.id,
             material_id=material_active.id,
             batch_id=batch.id,
@@ -346,8 +404,8 @@ def test_build_workspace_dashboard_summary_uses_live_internal_counts() -> None:
         assert summary.hierarchy.warehouses_active == 1
         assert summary.hierarchy.storage_locations_total == 2
         assert summary.hierarchy.storage_locations_active == 1
-        assert summary.hierarchy.storage_types_total == 2
-        assert summary.hierarchy.storage_types_active == 1
+        assert summary.hierarchy.levels_total == 2
+        assert summary.hierarchy.levels_active == 1
         assert summary.hierarchy.bins_total == 3
         assert summary.hierarchy.bins_active == 2
         assert summary.hierarchy.occupied_bins_total == 1

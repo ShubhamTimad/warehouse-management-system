@@ -6,6 +6,7 @@ import threading
 from typing import Final
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from db.session import SessionLocal
 from modules.platform.settings.model import Setting
@@ -15,7 +16,7 @@ _loaded: Final[dict[str, str]] = {}
 _missing: Final[set[str]] = set()
 
 
-def get_setting(key: str) -> str | None:
+def get_setting(key: str, *, db: Session | None = None) -> str | None:
     """
     Return the value for *key* from the database, using an in-memory cache.
 
@@ -26,6 +27,12 @@ def get_setting(key: str) -> str | None:
     k = key.strip()
     if not k:
         return None
+
+    if db is not None:
+        row = db.scalar(select(Setting).where(Setting.key == k))
+        if row is None or row.value is None:
+            return None
+        return row.value
 
     with _lock:
         if k in _loaded:

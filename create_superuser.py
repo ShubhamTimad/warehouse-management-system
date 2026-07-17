@@ -98,7 +98,7 @@ def main() -> int:
         db.refresh(user)
 
         # Ensure phone uniqueness after we know the id.
-        user.phone = args.phone or f"+1000000{user.id}"
+        user.phone = args.phone or f"1000000{user.id}"
         try:
             db.commit()
         except IntegrityError:

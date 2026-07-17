@@ -83,12 +83,24 @@ class EmailNotificationService:
             return self._log(code, payload, status="failed", subject="", body="", error_message="Unknown event_code")
 
         mapping = self._db.scalar(select(EmailTemplateMapping).where(EmailTemplateMapping.event_code == code))
-        if mapping is None or not bool(mapping.is_enabled):
-            return TriggerResult(status="skipped", missing_variables=[], error=None)
-
-        template = self._db.get(EmailTemplate, int(mapping.template_id))
-        if template is None or not bool(template.is_active):
-            return TriggerResult(status="skipped", missing_variables=[], error=None)
+        template: EmailTemplate | None
+        if mapping is None:
+            template = self._db.scalar(
+                select(EmailTemplate)
+                .where(
+                    EmailTemplate.event_code == code,
+                    EmailTemplate.is_active.is_(True),
+                )
+                .order_by(EmailTemplate.updated_at.desc(), EmailTemplate.id.desc())
+            )
+            if template is None:
+                return TriggerResult(status="skipped", missing_variables=[], error=None)
+        else:
+            if not bool(mapping.is_enabled):
+                return TriggerResult(status="skipped", missing_variables=[], error=None)
+            template = self._db.get(EmailTemplate, int(mapping.template_id))
+            if template is None or not bool(template.is_active):
+                return TriggerResult(status="skipped", missing_variables=[], error=None)
 
         required = sorted(set(extract_variables(template.subject) + extract_variables(template.body_html)))
         missing = _missing_vars(required, payload or {})
@@ -164,4 +176,3 @@ class EmailNotificationService:
         )
         self._db.commit()
         return TriggerResult(status=status, missing_variables=missing_variables or [], error=error_message)
-

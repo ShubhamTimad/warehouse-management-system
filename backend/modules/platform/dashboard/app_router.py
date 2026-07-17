@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from core.auth import CurrentUser, get_current_user
 from db.session import get_db
 from modules.platform.bin.model import Bin
+from modules.platform.level.model import Level
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.storage_type.model import StorageType
 from modules.platform.users.model import User
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
@@ -84,10 +84,10 @@ def build_workspace_dashboard_summary(db: Session) -> WorkspaceDashboardSummary:
         db,
         select(func.count()).select_from(StorageLocation).where(StorageLocation.is_active.is_(True)),
     )
-    storage_types_total = _scalar_int(db, select(func.count()).select_from(StorageType))
-    storage_types_active = _scalar_int(
+    levels_total = _scalar_int(db, select(func.count()).select_from(Level))
+    levels_active = _scalar_int(
         db,
-        select(func.count()).select_from(StorageType).where(StorageType.is_active.is_(True)),
+        select(func.count()).select_from(Level).where(Level.is_active.is_(True)),
     )
     bins_total = _scalar_int(db, select(func.count()).select_from(Bin))
     bins_active = _scalar_int(
@@ -243,8 +243,8 @@ def build_workspace_dashboard_summary(db: Session) -> WorkspaceDashboardSummary:
             warehouses_active=warehouses_active,
             storage_locations_total=storage_locations_total,
             storage_locations_active=storage_locations_active,
-            storage_types_total=storage_types_total,
-            storage_types_active=storage_types_active,
+            levels_total=levels_total,
+            levels_active=levels_active,
             bins_total=bins_total,
             bins_active=bins_active,
             occupied_bins_total=occupied_bins_total,

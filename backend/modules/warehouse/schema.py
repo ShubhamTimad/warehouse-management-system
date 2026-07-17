@@ -158,9 +158,6 @@ class InventoryQuantPublic(BaseModel):
     storage_location_id: uuid.UUID
     storage_location_code: str | None = None
     storage_location_name: str | None = None
-    storage_type_id: uuid.UUID | None = None
-    storage_type_code: str | None = None
-    storage_type_name: str | None = None
     bin_id: uuid.UUID | None = None
     bin_code: str | None = None
     material_id: uuid.UUID
@@ -187,9 +184,6 @@ class EmptyBinPublic(BaseModel):
     bin_id: uuid.UUID
     bin_code: str
     bin_name: str
-    storage_type_id: uuid.UUID
-    storage_type_code: str
-    storage_type_name: str
     storage_location_id: uuid.UUID
     storage_location_code: str
     storage_location_name: str
@@ -214,9 +208,6 @@ class WarehouseBinLookupPublic(BaseModel):
     storage_location_id: uuid.UUID
     storage_location_code: str | None = None
     storage_location_name: str | None = None
-    storage_type_id: uuid.UUID
-    storage_type_code: str | None = None
-    storage_type_name: str | None = None
 
 
 class StorageUnitPublic(BaseModel):
@@ -473,9 +464,6 @@ class WarehouseStockCandidatePublic(BaseModel):
     storage_location_id: uuid.UUID
     storage_location_code: str | None = None
     storage_location_name: str | None = None
-    storage_type_id: uuid.UUID | None = None
-    storage_type_code: str | None = None
-    storage_type_name: str | None = None
     bin_id: uuid.UUID | None = None
     bin_code: str | None = None
     material_id: uuid.UUID
@@ -616,7 +604,8 @@ class WarehouseCodeEntityRequest(BaseModel):
     value: str | None = Field(default=None, max_length=1_024)
     bin_code: str | None = Field(default=None, max_length=64)
     storage_location_code: str | None = Field(default=None, max_length=64)
-    storage_type_code: str | None = Field(default=None, max_length=64)
+    station_code: str | None = Field(default=None, max_length=64)
+    rack_code: str | None = Field(default=None, max_length=64)
     material_code: str | None = Field(default=None, max_length=64)
     document_no: str | None = Field(default=None, max_length=64)
     label_no: str | None = Field(default=None, max_length=64)
@@ -639,8 +628,8 @@ class WarehouseCodeEntityRequest(BaseModel):
             "STORAGE_LOCATION": "STORAGE_LOCATION",
             "STORAGE_LOC": "STORAGE_LOCATION",
             "SLOC": "STORAGE_LOCATION",
-            "STORAGE_TYPE": "STORAGE_TYPE",
-            "STYPE": "STORAGE_TYPE",
+            "STATION": "STATION",
+            "RACK": "RACK",
             "MATERIAL": "MATERIAL",
             "GOODS_RECEIPT": "GOODS_RECEIPT",
             "LABEL": "LABEL",
@@ -652,7 +641,8 @@ class WarehouseCodeEntityRequest(BaseModel):
     @field_validator(
         "bin_code",
         "storage_location_code",
-        "storage_type_code",
+        "station_code",
+        "rack_code",
         "material_code",
         "document_no",
         "label_no",

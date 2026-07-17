@@ -20,6 +20,23 @@ from modules.platform.roles.model import Role  # noqa: F401
 from modules.platform.settings.model import Setting  # noqa: F401
 from modules.platform.users.model import User  # noqa: F401
 from modules.platform.warehouse.model import Warehouse  # noqa: F401
+from modules.platform.org_units.model import OrgUnit  # noqa: F401
+from modules.platform.storage_location.model import StorageLocation  # noqa: F401
+from modules.platform.station.model import Station  # noqa: F401
+from modules.platform.aisle.model import Aisle  # noqa: F401
+from modules.platform.rack.model import Rack  # noqa: F401
+from modules.platform.level.model import Level  # noqa: F401
+from modules.platform.bin.model import Bin  # noqa: F401
+from modules.platform.purchase_orders.model import PurchaseOrder  # noqa: F401
+from modules.platform.approvals.model import ApprovalWorkflow  # noqa: F401
+from modules.platform.emails.model import EmailTemplate  # noqa: F401
+from modules.platform.auth_policy.model import AuthPolicy  # noqa: F401
+from modules.platform.mfa.model import UserMfa  # noqa: F401
+from modules.platform.rbac_audit.model import RbacAuditLog  # noqa: F401
+from modules.platform.rbac_versioning.model import RbacCompanyPermissionVersion, RbacUserPermissionVersion  # noqa: F401
+from modules.warehouse.model import *  # noqa: F401
+from modules.warehouse.orders.model import *  # noqa: F401
+from modules.warehouse.reservations.model import *  # noqa: F401
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
 

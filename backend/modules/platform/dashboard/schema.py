@@ -10,8 +10,8 @@ class WorkspaceDashboardHierarchySummary(BaseModel):
     warehouses_active: int
     storage_locations_total: int
     storage_locations_active: int
-    storage_types_total: int
-    storage_types_active: int
+    levels_total: int
+    levels_active: int
     bins_total: int
     bins_active: int
     occupied_bins_total: int

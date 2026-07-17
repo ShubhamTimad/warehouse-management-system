@@ -1,0 +1,595 @@
+import { useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import {
+  InboundListToolbar,
+  inboundCompactCellClass,
+} from "@/features/inbound/inbound-list-toolbar";
+import {
+  downloadCsv,
+  getPutawayDocumentKey,
+  getPutawayRemainingQuantity,
+  putawayManagementLabel,
+  summarizePutawayDocumentStatus,
+} from "@/features/inbound/inbound-shared";
+import { AdminPanel } from "@/components/layout/admin-ui";
+import {
+  AdminDataTable,
+  AdminTableBodyRow,
+} from "@/components/layout/list-page-ui";
+import {
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import {
+  formatDate,
+  formatQuantityWithUom,
+  StatusBadge,
+} from "@/pages/workspace/workspace-shared";
+
+function buildPutawaySummaries(putawayTasks, goodsReceipts) {
+  const goodsReceiptLookup = new Map();
+  goodsReceipts.forEach((document) => {
+    goodsReceiptLookup.set(document.id, document);
+    goodsReceiptLookup.set(document.document_no, document);
+  });
+
+  const grouped = new Map();
+
+  putawayTasks.forEach((task) => {
+    const key = getPutawayDocumentKey(task);
+    const receipt =
+      (task.document_id ? goodsReceiptLookup.get(task.document_id) : null) ??
+      (task.document_no ? goodsReceiptLookup.get(task.document_no) : null) ??
+      null;
+    const existing = grouped.get(key);
+    const remainingQty = getPutawayRemainingQuantity(task);
+
+    if (!existing) {
+      grouped.set(key, {
+        key,
+        documentId: task.document_id,
+        documentNo: task.document_no ?? task.task_no,
+        postingDate: receipt?.posting_date ?? null,
+        plantCode: receipt?.plant_code ?? "",
+        warehouseCode: receipt?.warehouse_code ?? task.warehouse_code ?? "",
+        supplierCode: receipt?.supplier_code ?? "",
+        supplierName: receipt?.supplier_name ?? "",
+        totalLines: 1,
+        pendingQuantity: remainingQty,
+        pendingQuantityUom: task.uom,
+        pendingQuantityDisplay: formatQuantityWithUom(
+          String(remainingQty),
+          task.uom,
+        ),
+        status: task.status,
+        tasks: [task],
+      });
+      return;
+    }
+
+    existing.totalLines += 1;
+    existing.pendingQuantity += remainingQty;
+    existing.tasks.push(task);
+    if (existing.pendingQuantityUom !== task.uom) {
+      existing.pendingQuantityUom = null;
+    }
+    existing.pendingQuantityDisplay = formatQuantityWithUom(
+      String(existing.pendingQuantity),
+      existing.pendingQuantityUom,
+    );
+  });
+
+  return Array.from(grouped.values())
+    .map((summary) => ({
+      ...summary,
+      status: summarizePutawayDocumentStatus(summary.tasks),
+      tasks: [...summary.tasks].sort(
+        (left, right) => (left.line_no ?? 0) - (right.line_no ?? 0),
+      ),
+    }))
+    .sort((left, right) => {
+      const leftDate = left.postingDate ?? "";
+      const rightDate = right.postingDate ?? "";
+      if (leftDate !== rightDate) return rightDate.localeCompare(leftDate);
+      return left.documentNo.localeCompare(right.documentNo);
+    });
+}
+
+function matchesPutawaySearch(summary, query) {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+  return [
+    summary.documentNo,
+    summary.supplierCode,
+    summary.supplierName,
+    summary.plantCode,
+    summary.warehouseCode,
+    summary.status,
+    ...summary.tasks.map((task) => task.material_code ?? ""),
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(normalized);
+}
+
+export function PutawayInboundView({
+  goodsReceipts,
+  putawayTasks,
+  activePutawayTask,
+  putawayConfirmQty,
+  putawayDestinationBinCode,
+  putawayDestinationBinId,
+  putawayDestinationBinInput,
+  putawayFeedback,
+  putawayMaterialScanInput,
+  putawayMaterialScanProgress,
+  putawayRemainingQty,
+  canConfirmTasks,
+  canScanTasks,
+  working,
+  onSelectTask,
+  onPutawayBinInputChange,
+  onPutawayConfirmQtyChange,
+  onPutawayMaterialInputChange,
+  onOpenPutawayBinScanner,
+  onOpenPutawayMaterialScanner,
+  onValidatePutawayMaterial,
+  onValidatePutawayBin,
+  onConfirmPutawayTask,
+  onViewChange,
+}) {
+  const [search, setSearch] = useState("");
+  const [stage, setStage] = useState("list");
+  const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
+
+  const summaries = useMemo(
+    () => buildPutawaySummaries(putawayTasks, goodsReceipts),
+    [goodsReceipts, putawayTasks],
+  );
+
+  const filteredSummaries = useMemo(
+    () => summaries.filter((summary) => matchesPutawaySearch(summary, search)),
+    [summaries, search],
+  );
+
+  const selectedDocument = useMemo(
+    () =>
+      summaries.find((summary) => summary.key === selectedDocumentKey) ?? null,
+    [selectedDocumentKey, summaries],
+  );
+
+  const selectedDocumentTasks = selectedDocument?.tasks ?? [];
+
+  useEffect(() => {
+    if (stage !== "detail" || !selectedDocument || activePutawayTask) {
+      return;
+    }
+    const fallbackTask = selectedDocument.tasks[0] ?? null;
+    if (fallbackTask) {
+      onSelectTask(fallbackTask);
+    }
+  }, [activePutawayTask, onSelectTask, selectedDocument, stage]);
+
+  function openDocument(summary) {
+    setSelectedDocumentKey(summary.key);
+    const nextTask = summary.tasks[0] ?? null;
+    if (nextTask) {
+      onSelectTask(nextTask);
+    }
+    setStage("detail");
+    onViewChange?.("detail", summary.documentNo);
+  }
+
+  function backToList() {
+    setStage("list");
+    setSelectedDocumentKey(null);
+    onViewChange?.("list", null);
+  }
+
+  function exportList() {
+    downloadCsv(
+      "putaway-gr-list.csv",
+      ["GR no.", "GR date", "Supplier", "Lines", "Pending qty", "Status"],
+      filteredSummaries.map((summary) => [
+        summary.documentNo,
+        formatDate(summary.postingDate),
+        summary.supplierName || summary.supplierCode || "",
+        summary.totalLines,
+        summary.pendingQuantityDisplay,
+        summary.status,
+      ]),
+    );
+  }
+
+  if (stage === "detail" && selectedDocument) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+          onClick={backToList}
+        >
+          Back to list
+        </Button>
+
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <AdminPanel
+            title="GR summary"
+            description="Goods receipt awaiting putaway."
+          >
+            <dl className="divide-y divide-border/50">
+              {[
+                ["GR number", selectedDocument.documentNo],
+                ["GR date", formatDate(selectedDocument.postingDate)],
+                [
+                  "Supplier",
+                  selectedDocument.supplierName ||
+                    selectedDocument.supplierCode ||
+                    "—",
+                ],
+                ["Plant", selectedDocument.plantCode || "—"],
+                ["Warehouse", selectedDocument.warehouseCode || "—"],
+                ["Total lines", String(selectedDocument.totalLines)],
+                ["Remaining qty", selectedDocument.pendingQuantityDisplay],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex items-start justify-between gap-4 px-4 py-3"
+                >
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    {label}
+                  </dt>
+                  <dd className="text-right text-sm font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="border-t border-border/50 px-4 py-3">
+              <StatusBadge status={selectedDocument.status} />
+            </div>
+          </AdminPanel>
+
+          <AdminPanel
+            title="Putaway action"
+            description="Scan material and bin, then confirm putaway."
+          >
+            <div className="space-y-4 p-4">
+              {selectedDocumentTasks.length > 1 ? (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Material line
+                  </span>
+                  <select
+                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm"
+                    value={activePutawayTask?.id ?? ""}
+                    onChange={(event) => {
+                      const nextTask = selectedDocumentTasks.find(
+                        (task) => task.id === event.target.value,
+                      );
+                      if (nextTask) onSelectTask(nextTask);
+                    }}
+                  >
+                    {selectedDocumentTasks.map((task) => (
+                      <option key={task.id} value={task.id}>
+                        Line {task.line_no ?? "—"} · {task.material_code ?? "—"}{" "}
+                        ·{" "}
+                        {formatQuantityWithUom(
+                          String(getPutawayRemainingQuantity(task)),
+                          task.uom,
+                        )}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
+              {activePutawayTask ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Material</p>
+                      <p className="font-mono text-sm font-semibold">
+                        {activePutawayTask.material_code ?? "—"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {activePutawayTask.material_name}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Management
+                      </p>
+                      <p className="text-sm font-medium">
+                        {putawayManagementLabel(activePutawayTask)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Receiving bin
+                      </p>
+                      <p className="text-sm font-medium">
+                        {activePutawayTask.from_bin_code ?? "GR receiving area"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Remaining qty
+                      </p>
+                      <p className="text-sm font-medium">
+                        {formatQuantityWithUom(
+                          String(putawayRemainingQty),
+                          activePutawayTask.uom,
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {putawayFeedback ? (
+                    <p
+                      className={cn(
+                        "text-sm",
+                        putawayFeedback.type === "error"
+                          ? "text-destructive"
+                          : "text-emerald-700",
+                      )}
+                    >
+                      {putawayFeedback.text}
+                    </p>
+                  ) : null}
+
+                  {!canScanTasks ? (
+                    <p className="text-sm text-muted-foreground">
+                      QR and bin validation require scan permission.
+                    </p>
+                  ) : null}
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2 rounded-lg border border-border/60 p-3">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Material scan
+                      </p>
+                      <p className="text-sm tabular-nums">
+                        {putawayMaterialScanProgress.current} /{" "}
+                        {putawayMaterialScanProgress.required}
+                      </p>
+                      <Input
+                        value={putawayMaterialScanInput}
+                        onChange={(event) =>
+                          onPutawayMaterialInputChange(event.target.value)
+                        }
+                        placeholder="Scan or enter material code"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            onValidatePutawayMaterial();
+                          }
+                        }}
+                      />
+
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={onOpenPutawayMaterialScanner}
+                        >
+                          Scan
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={onValidatePutawayMaterial}
+                          disabled={
+                            !activePutawayTask ||
+                            working === "scan-putaway-material"
+                          }
+                        >
+                          {working === "scan-putaway-material"
+                            ? "Validating..."
+                            : "Validate material"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 rounded-lg border border-border/60 p-3">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Destination bin
+                      </p>
+                      <Input
+                        value={putawayDestinationBinInput}
+                        onChange={(event) =>
+                          onPutawayBinInputChange(event.target.value)
+                        }
+                        placeholder="Scan or enter bin code"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            onValidatePutawayBin();
+                          }
+                        }}
+                      />
+
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={onOpenPutawayBinScanner}
+                        >
+                          Scan
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={onValidatePutawayBin}
+                          disabled={working === "scan-putaway-bin"}
+                        >
+                          {working === "scan-putaway-bin"
+                            ? "Validating..."
+                            : "Validate bin"}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Selected bin: {putawayDestinationBinCode || "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Confirm quantity
+                    </span>
+                    <Input
+                      value={putawayConfirmQty}
+                      onChange={(event) =>
+                        onPutawayConfirmQtyChange(event.target.value)
+                      }
+                    />
+                  </label>
+
+                  {!canConfirmTasks ? (
+                    <p className="text-sm text-muted-foreground">
+                      This user does not have putaway confirm permission.
+                    </p>
+                  ) : null}
+
+                  <Button
+                    type="button"
+                    className="w-full"
+                    onClick={onConfirmPutawayTask}
+                    disabled={
+                      working === "confirm-putaway" ||
+                      working === "scan-putaway-material" ||
+                      working === "scan-putaway-bin" ||
+                      !canConfirmTasks ||
+                      !putawayDestinationBinId ||
+                      !putawayConfirmQty ||
+                      (!activePutawayTask.is_serial_managed &&
+                        activePutawayTask.valid_material_scan_count < 1)
+                    }
+                  >
+                    {working === "confirm-putaway"
+                      ? "Confirming..."
+                      : "Confirm putaway"}
+                  </Button>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No putaway line is available for this GR.
+                </p>
+              )}
+            </div>
+          </AdminPanel>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <AdminDataTable
+        className="min-h-[20rem] flex-1"
+        contentClassName="flex min-h-0 flex-1 flex-col"
+      >
+        <InboundListToolbar
+          search={search}
+          onSearchChange={setSearch}
+          filteredCount={filteredSummaries.length}
+          totalCount={summaries.length}
+          placeholder="Search GR no., supplier, plant, or material"
+          onExport={exportList}
+        />
+
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>GR number</AdminTableHeadCell>
+              <AdminTableHeadCell>GR date</AdminTableHeadCell>
+              <AdminTableHeadCell>Supplier</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">
+                Lines
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">
+                Pending qty
+              </AdminTableHeadCell>
+              <AdminTableHeadCell>Status</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-10">
+                <span className="sr-only">Open</span>
+              </AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {filteredSummaries.length ? (
+              filteredSummaries.map((summary) => (
+                <AdminTableBodyRow
+                  key={summary.key}
+                  onClick={() => openDocument(summary)}
+                >
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
+                      "font-mono text-sm font-semibold",
+                    )}
+                  >
+                    {summary.documentNo}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
+                      "text-muted-foreground",
+                    )}
+                  >
+                    {formatDate(summary.postingDate)}
+                  </AdminTableCell>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    {summary.supplierName || summary.supplierCode || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
+                      "text-right tabular-nums",
+                    )}
+                  >
+                    {summary.totalLines}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
+                      "text-right tabular-nums",
+                    )}
+                  >
+                    {summary.pendingQuantityDisplay}
+                  </AdminTableCell>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    <StatusBadge status={summary.status} />
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
+                      "w-10 text-muted-foreground/50",
+                    )}
+                  >
+                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={7}>
+                {summaries.length
+                  ? "No matching GR documents."
+                  : "No printed GR documents are waiting for putaway."}
+              </AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminDataTable>
+    </div>
+  );
+}

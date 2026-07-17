@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 ClientType = Literal["web", "mobile"]
+LoginPortal = Literal["admin", "workspace"]
 
 
 class LoginRequest(BaseModel):
@@ -22,6 +23,10 @@ class LoginRequest(BaseModel):
         default="web",
         description="Set to ``mobile`` when signing in from the mobile APK. Requires ``mobile.access``.",
     )
+    login_portal: LoginPortal | None = Field(
+        default=None,
+        description="Optional web sign-in portal hint used to separate admin and workspace logins.",
+    )
 
     @field_validator("client_type", mode="before")
     @classmethod
@@ -33,6 +38,17 @@ class LoginRequest(BaseModel):
             if normalized in ("web", "mobile"):
                 return normalized
         raise ValueError("client_type must be 'web' or 'mobile'")
+
+    @field_validator("login_portal", mode="before")
+    @classmethod
+    def _normalize_login_portal(cls, value: object) -> str | None:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in ("admin", "workspace"):
+                return normalized
+        raise ValueError("login_portal must be 'admin' or 'workspace'")
 
     @model_validator(mode="after")
     def _normalize_identifier(self) -> "LoginRequest":

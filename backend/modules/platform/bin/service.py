@@ -4,13 +4,12 @@ import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
 from modules.platform.bin.schema import BinCreate, BinUpdate
-from modules.platform.storage_type.model import StorageType
-from sqlalchemy.orm import joinedload
+from modules.platform.level.model import Level
 
 from modules.platform.imports.excel_reader import read_excel
 from modules.platform.imports.error_report import build_import_result
@@ -21,32 +20,31 @@ from modules.platform.imports.validation import (
     required_field,
 )
 
-from modules.platform.storage_type.model import StorageType
 
 class BinService:
     def __init__(self, db: Session) -> None:
         self._db = db
 
-    def _get_storage_type(self, storage_type_id: uuid.UUID) -> StorageType:
-        storage_type = self._db.get(StorageType, storage_type_id)
+    def _get_level(self, level_id: uuid.UUID) -> Level:
+        level = self._db.get(Level, level_id)
 
-        if storage_type is None:
+        if level is None:
             raise NotFoundError(
-                "StorageType",
-                str(storage_type_id),
+                "Level",
+                str(level_id),
             )
 
-        return storage_type
+        return level
 
     def _ensure_unique_code(
         self,
-        storage_type_id: uuid.UUID,
+        level_id: uuid.UUID,
         bin_code: str,
         *,
         exclude_id: uuid.UUID | None = None,
     ) -> None:
         stmt = select(Bin.id).where(
-            Bin.storage_type_id == storage_type_id,
+            Bin.level_id == level_id,
             Bin.bin_code == bin_code,
         )
 
@@ -55,14 +53,14 @@ class BinService:
 
         if self._db.scalar(stmt) is not None:
             raise ConflictError(
-                "A bin with this code already exists in the selected storage type."
+                "A bin with this code already exists in the selected level."
             )
 
     def create_bin(self, data: BinCreate) -> Bin:
-        self._get_storage_type(data.storage_type_id)
+        self._get_level(data.level_id)
 
         self._ensure_unique_code(
-            data.storage_type_id,
+            data.level_id,
             data.bin_code,
         )
 
@@ -70,7 +68,7 @@ class BinService:
             bin_code=data.bin_code,
             bin_name=data.bin_name,
             description=data.description,
-            storage_type_id=data.storage_type_id,
+            level_id=data.level_id,
             is_active=True,
         )
 
@@ -107,12 +105,12 @@ class BinService:
 
         updates = data.model_dump(exclude_unset=True)
 
-        if "storage_type_id" in updates and updates["storage_type_id"] is not None:
-            self._get_storage_type(updates["storage_type_id"])
+        if "level_id" in updates and updates["level_id"] is not None:
+            self._get_level(updates["level_id"])
 
-        new_storage_type_id = updates.get(
-            "storage_type_id",
-            bin_obj.storage_type_id,
+        new_level_id = updates.get(
+            "level_id",
+            bin_obj.level_id,
         )
 
         if "bin_code" in updates:
@@ -122,11 +120,11 @@ class BinService:
                 new_code is not None
                 and (
                     new_code != bin_obj.bin_code
-                    or new_storage_type_id != bin_obj.storage_type_id
+                    or new_level_id != bin_obj.level_id
                 )
             ):
                 self._ensure_unique_code(
-                    new_storage_type_id,
+                    new_level_id,
                     new_code,
                     exclude_id=bin_obj.id,
                 )
@@ -139,8 +137,8 @@ class BinService:
         if "description" in updates:
             bin_obj.description = updates["description"]
 
-        if "storage_type_id" in updates and updates["storage_type_id"] is not None:
-            bin_obj.storage_type_id = updates["storage_type_id"]
+        if "level_id" in updates and updates["level_id"] is not None:
+            bin_obj.level_id = updates["level_id"]
 
         try:
             self._db.commit()
@@ -159,14 +157,14 @@ class BinService:
         *,
         skip: int = 0,
         limit: int = 50,
-        storage_type_id: uuid.UUID | None = None,
+        level_id: uuid.UUID | None = None,
         is_active: bool | None = None,
     ) -> tuple[list[Bin], int]:
         filters = []
 
-        if storage_type_id is not None:
+        if level_id is not None:
             filters.append(
-                Bin.storage_type_id == storage_type_id
+                Bin.level_id == level_id
             )
 
         if is_active is not None:
@@ -198,16 +196,16 @@ class BinService:
             self._db.scalars(list_stmt).all()
         ), total
 
-    def get_bins_by_storage_type(
+    def get_bins_by_level(
         self,
-        storage_type_id: uuid.UUID,
+        level_id: uuid.UUID,
     ) -> list[Bin]:
-        self._get_storage_type(storage_type_id)
+        self._get_level(level_id)
 
         stmt = (
             select(Bin)
             .where(
-                Bin.storage_type_id == storage_type_id,
+                Bin.level_id == level_id,
                 Bin.is_active.is_(True),
             )
             .order_by(
@@ -254,24 +252,24 @@ class BinService:
         return bin_obj
     
 
-    def _get_storage_type_by_code(
+    def _get_level_by_code(
         self,
-        storage_type_code: str,
-    ) -> StorageType:
+        level_code: str,
+    ) -> Level:
 
-        stmt = select(StorageType).where(
-            StorageType.storage_type_code == storage_type_code,
+        stmt = select(Level).where(
+            Level.level_code == level_code,
         )
 
-        storage_type = self._db.scalar(stmt)
+        level = self._db.scalar(stmt)
 
-        if storage_type is None:
+        if level is None:
             raise NotFoundError(
-                "StorageType",
-                storage_type_code,
+                "Level",
+                level_code,
             )
 
-        return storage_type
+        return level
 
     def import_bins(
         self,
@@ -302,19 +300,19 @@ class BinService:
                     )
                 )
 
-                storage_type_code = normalize_code(
+                level_code = normalize_code(
                     required_field(
-                        row.get("storage_type_code"),
-                        "storage_type_code",
+                        row.get("level_code"),
+                        "level_code",
                     )
                 )
 
-                storage_type = self._get_storage_type_by_code(
-                    storage_type_code
+                level = self._get_level_by_code(
+                    level_code
                 )
 
                 self._ensure_unique_code(
-                    storage_type.id,
+                    level.id,
                     bin_code,
                 )
 
@@ -322,7 +320,7 @@ class BinService:
                     bin_code=bin_code,
                     bin_name=bin_name,
                     description=row.get("description"),
-                    storage_type_id=storage_type.id,
+                    level_id=level.id,
                     is_active=True,
                 )
 
@@ -356,7 +354,7 @@ class BinService:
             select(Bin)
             .options(
                 joinedload(
-                    Bin.storage_type
+                    Bin.level
                 )
             )
             .order_by(
@@ -367,5 +365,3 @@ class BinService:
         return list(
             self._db.scalars(stmt).all()
         )
-    
-    

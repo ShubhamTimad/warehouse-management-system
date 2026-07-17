@@ -24,6 +24,7 @@ from core.security import (
 from modules.platform.auth.model import PasswordResetToken, UserSession
 from core.permissions import get_flat_permission_codes_for_user, user_has_mobile_access
 from modules.platform.auth.login_result import (
+    AdminLoginRequiredError,
     CaptchaInvalidError,
     ForgotPasswordAccountInactiveError,
     ForgotPasswordDeliveryError,
@@ -91,6 +92,16 @@ class AuthService:
             return
         raise MobileAccessDeniedError
 
+    def assert_login_portal_access(
+        self,
+        user: User,
+        login_portal: str | None,
+    ) -> None:
+        if login_portal != "workspace":
+            return
+        if user.is_superuser:
+            raise AdminLoginRequiredError
+
     def _load_user_for_login(self, data: LoginRequest) -> User | None:
         if data.email is not None:
             email = str(data.email).lower().strip()
@@ -123,10 +134,11 @@ class AuthService:
             or not verify_password(data.password, user.hashed_password)
         ):
             raise InvalidCredentialsError
-        if is_password_expired(user):
+        if is_password_expired(user, db=self._db):
             raise PasswordExpiredError
 
         self.assert_client_access(user, data.client_type)
+        self.assert_login_portal_access(user, data.login_portal)
 
         if user.is_superuser:
             return LoginOutcomeTokens(tokens=self._issue_token_pair(user))
@@ -281,7 +293,7 @@ class AuthService:
         raw = (token or "").strip()
         if not raw:
             raise ValueError("Invalid token")
-        validate_password(new_password)
+        validate_password(new_password, db=self._db)
 
         token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         now = datetime.now(timezone.utc)

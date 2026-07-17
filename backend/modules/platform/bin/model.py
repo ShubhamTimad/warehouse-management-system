@@ -34,9 +34,9 @@ class Bin(Base):
         nullable=True,
     )
 
-    storage_type_id: Mapped[uuid.UUID] = mapped_column(
+    level_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(
-            "storage_types.id",
+            "levels.id",
             ondelete="RESTRICT",
         ),
         nullable=False,
@@ -62,5 +62,10 @@ class Bin(Base):
         onupdate=func.now(),
     )
 
-    storage_type = relationship("StorageType")
-    
+    level = relationship("Level")
+
+    @property
+    def rack(self):
+        if self.level is None:
+            return None
+        return self.level.rack

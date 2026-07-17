@@ -12,6 +12,7 @@ from core.login_rate_limit import check_login_allowed, clear_login_failures, rec
 from core.password_policy import PasswordExpiredError
 from db.session import get_db
 from modules.platform.auth.login_result import (
+    AdminLoginRequiredError,
     CaptchaInvalidError,
     ForgotPasswordAccountInactiveError,
     ForgotPasswordDeliveryError,
@@ -154,6 +155,15 @@ async def login(
             content={
                 "error": "mobile_access_denied",
                 "detail": "Your account is not authorized to use the mobile application.",
+            },
+        )
+    except AdminLoginRequiredError:
+        clear_login_failures(client_ip)
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={
+                "error": "admin_login_required",
+                "detail": "Administrator accounts must sign in from the admin login page.",
             },
         )
     except CaptchaInvalidError:

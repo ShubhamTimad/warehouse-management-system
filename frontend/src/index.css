@@ -56,10 +56,10 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --brand: #1768ff;
-  --brand-soft: color-mix(in srgb, #1768ff 10%, white);
-  --brand-muted: color-mix(in srgb, #1768ff 18%, white);
-  --primary: #1768ff;
+  --brand: #2563eb;
+  --brand-soft: color-mix(in srgb, #2563eb 10%, white);
+  --brand-muted: color-mix(in srgb, #2563eb 18%, white);
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -71,10 +71,10 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: var(--primary);
-  --chart-1: #1768ff;
+  --chart-1: #2563eb;
   --chart-2: #3b82f6;
-  --chart-3: #60a5fa;
-  --chart-4: #93c5fd;
+  --chart-3: #93c5fd;
+  --chart-4: #dbeafe;
   --chart-5: #1d4ed8;
   --radius: 0.75rem;
   --sidebar: oklch(0.985 0 0);

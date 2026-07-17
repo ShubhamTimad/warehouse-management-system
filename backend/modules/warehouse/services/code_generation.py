@@ -14,6 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from modules.errors import NotFoundError
+from modules.platform.rack.model import Rack
+from modules.platform.station.model import Station
 from modules.warehouse.label_settings import get_warehouse_code_settings
 from modules.warehouse.model import InventoryQuant, Material, MaterialBatch, StorageUnit, WarehouseDocument, WarehouseLabel
 from modules.warehouse.schema import (
@@ -42,6 +44,8 @@ QR_ERROR_CORRECTION_MAP = {
 TARGET_TYPE_ALIASES = {
     "BIN": "BIN",
     "MATERIAL": "MATERIAL",
+    "STATION": "STATION",
+    "RACK": "RACK",
     "GOODS_RECEIPT": "GOODS_RECEIPT",
     "GR": "GOODS_RECEIPT",
     "GR_DOCUMENT": "GOODS_RECEIPT",
@@ -211,15 +215,27 @@ def _resolve_entity_code_value(
         location = service._get_storage_location_by_code(storage_location_code)
         return location.storage_location_code.strip().upper()
 
-    if target_type == "STORAGE_TYPE":
-        storage_type_code = payload.storage_type_code or payload.value
-        if storage_type_code is None:
-            raise ValueError("storage_type_code is required when target_type is STORAGE_TYPE")
-        storage_type = service._get_storage_type_by_code(
-            storage_type_code,
-            storage_location_code=payload.storage_location_code,
+    if target_type == "STATION":
+        station_code = payload.station_code or payload.value
+        if station_code is None:
+            raise ValueError("station_code is required when target_type is STATION")
+        station = service._db.scalar(
+            select(Station).where(Station.station_code == station_code.strip().upper())
         )
-        return storage_type.storage_type_code.strip().upper()
+        if station is None:
+            raise ValueError("Station code not found")
+        return station.station_code.strip().upper()
+
+    if target_type == "RACK":
+        rack_code = payload.rack_code or payload.value
+        if rack_code is None:
+            raise ValueError("rack_code is required when target_type is RACK")
+        rack = service._db.scalar(
+            select(Rack).where(Rack.rack_code == rack_code.strip().upper())
+        )
+        if rack is None:
+            raise ValueError("Rack code not found")
+        return rack.rack_code.strip().upper()
 
     if target_type == "MATERIAL":
         material_code = payload.material_code or payload.value
@@ -277,7 +293,7 @@ def generate_entity_barcode(
     service: WarehouseOpsService,
     payload: WarehouseCodeEntityRequest,
 ) -> GeneratedCodePublic:
-    settings = get_warehouse_code_settings()
+    settings = get_warehouse_code_settings(db=service._db)
     value = _resolve_entity_code_value(service, payload, code_kind="BARCODE")
     return _render_barcode_svg(
         value=value,
@@ -291,7 +307,7 @@ def generate_entity_qr_code(
     service: WarehouseOpsService,
     payload: WarehouseCodeEntityRequest,
 ) -> GeneratedCodePublic:
-    settings = get_warehouse_code_settings()
+    settings = get_warehouse_code_settings(db=service._db)
     value = _resolve_entity_code_value(service, payload, code_kind="QR_CODE")
     return _render_qr_svg(
         value=value,
@@ -382,28 +398,6 @@ def _validate_generic_match(
                 description=location.storage_location_name,
             ),
             "Storage location validated.",
-        )
-
-    if scan_type == "STORAGE_TYPE":
-        location_code, type_code = (
-            scan_value.split("|", 1) if "|" in scan_value else (None, scan_value)
-        )
-        try:
-            storage_type = service._get_storage_type_by_code(
-                type_code,
-                storage_location_code=location_code,
-            )
-        except NotFoundError:
-            return False, None, "Storage type not found."
-        return (
-            True,
-            MatchedEntityPublic(
-                type="storage_type",
-                id=str(storage_type.id),
-                code=storage_type.storage_type_code,
-                description=storage_type.storage_type_name,
-            ),
-            "Storage type validated.",
         )
 
     if scan_type == "SU":
@@ -543,7 +537,7 @@ def _validate_process_constraints(
 
     if payload.warehouse_code and matched.type == "bin":
         bin_ = service._get_bin_by_code(matched.code or "")
-        warehouse_code = bin_.storage_type.storage_location.warehouse.warehouse_code
+        warehouse_code = bin_.level.rack.station.storage_location.warehouse.warehouse_code
         if warehouse_code != payload.warehouse_code:
             return False, "The scanned bin does not belong to the selected warehouse."
 

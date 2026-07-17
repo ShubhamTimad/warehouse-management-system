@@ -12,7 +12,18 @@ from modules.errors import ConflictError
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.storage_type.model import StorageType
+from modules.platform.level.model import Level
+from db.models import *
+
+from modules.platform.aisle.model import Aisle
+
+from modules.platform.station.model import Station
+from modules.platform.rack.model import Rack
+
+from modules.platform.roles.model import Role
+from modules.platform.permissions.model import Permission
+from modules.rbac_association import role_permission
+
 from modules.platform.users.model import User
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
@@ -74,7 +85,58 @@ def _user(db: Session, *, username: str) -> User:
     return row
 
 
-def _warehouse_tree(db: Session) -> tuple[OrgUnit, Warehouse, StorageLocation, StorageType, Bin, Bin]:
+def _level_hierarchy(
+    db: Session,
+    *,
+    storage_location: StorageLocation,
+    code_suffix: str,
+    level_code: str,
+    level_name: str,
+    is_active: bool = True,
+) -> Level:
+    station = Station(
+        station_code=f"STN-{code_suffix}",
+        station_name=f"Station {code_suffix}",
+        storage_location_id=storage_location.id,
+        is_active=is_active,
+    )
+    db.add(station)
+    db.commit()
+    db.refresh(station)
+
+    aisle = Aisle(
+        aisle_code=f"AIS-{code_suffix}",
+        aisle_name=f"Aisle {code_suffix}",
+        station_id=station.id,
+        is_active=is_active,
+    )
+    db.add(aisle)
+    db.commit()
+    db.refresh(aisle)
+
+    rack = Rack(
+        rack_code=f"RCK-{code_suffix}",
+        rack_name=f"Rack {code_suffix}",
+        aisle_id=aisle.id,
+        is_active=is_active,
+    )
+    db.add(rack)
+    db.commit()
+    db.refresh(rack)
+
+    level = Level(
+        level_code=level_code,
+        level_name=level_name,
+        rack_id=rack.id,
+        is_active=is_active,
+    )
+    db.add(level)
+    db.commit()
+    db.refresh(level)
+    return level
+
+
+def _warehouse_tree(db: Session) -> tuple[OrgUnit, Warehouse, StorageLocation, Level, Bin, Bin]:
     plant = _org_unit(db, code="P001", org_type="PLANT")
     warehouse = Warehouse(
         warehouse_code="WH-01",
@@ -96,33 +158,31 @@ def _warehouse_tree(db: Session) -> tuple[OrgUnit, Warehouse, StorageLocation, S
     db.commit()
     db.refresh(storage_location)
 
-    storage_type = StorageType(
-        storage_type_code="ST-01",
-        storage_type_name="Storage Type 01",
-        storage_location_id=storage_location.id,
-        is_active=True,
+    level = _level_hierarchy(
+        db,
+        storage_location=storage_location,
+        code_suffix="01",
+        level_code="LV-01",
+        level_name="Level 01",
     )
-    db.add(storage_type)
-    db.commit()
-    db.refresh(storage_type)
 
     source_bin = Bin(
         bin_code="BIN-01",
         bin_name="Source Bin",
-        storage_type_id=storage_type.id,
+        level_id=level.id,
         is_active=True,
     )
     destination_bin = Bin(
         bin_code="BIN-02",
         bin_name="Destination Bin",
-        storage_type_id=storage_type.id,
+        level_id=level.id,
         is_active=True,
     )
     db.add_all([source_bin, destination_bin])
     db.commit()
     db.refresh(source_bin)
     db.refresh(destination_bin)
-    return plant, warehouse, storage_location, storage_type, source_bin, destination_bin
+    return plant, warehouse, storage_location, level, source_bin, destination_bin
 
 
 def _storage_branch(
@@ -130,10 +190,10 @@ def _storage_branch(
     *,
     warehouse: Warehouse,
     storage_location_code: str,
-    storage_type_code: str,
+    level_code: str,
     primary_bin_code: str,
     secondary_bin_code: str,
-) -> tuple[StorageLocation, StorageType, Bin, Bin]:
+) -> tuple[StorageLocation, Level, Bin, Bin]:
     storage_location = StorageLocation(
         storage_location_code=storage_location_code,
         storage_location_name=f"Storage Location {storage_location_code}",
@@ -144,33 +204,31 @@ def _storage_branch(
     db.commit()
     db.refresh(storage_location)
 
-    storage_type = StorageType(
-        storage_type_code=storage_type_code,
-        storage_type_name=f"Storage Type {storage_type_code}",
-        storage_location_id=storage_location.id,
-        is_active=True,
+    level = _level_hierarchy(
+        db,
+        storage_location=storage_location,
+        code_suffix=level_code,
+        level_code=level_code,
+        level_name=f"Level {level_code}",
     )
-    db.add(storage_type)
-    db.commit()
-    db.refresh(storage_type)
 
     primary_bin = Bin(
         bin_code=primary_bin_code,
         bin_name=f"Bin {primary_bin_code}",
-        storage_type_id=storage_type.id,
+        level_id=level.id,
         is_active=True,
     )
     secondary_bin = Bin(
         bin_code=secondary_bin_code,
         bin_name=f"Bin {secondary_bin_code}",
-        storage_type_id=storage_type.id,
+        level_id=level.id,
         is_active=True,
     )
     db.add_all([primary_bin, secondary_bin])
     db.commit()
     db.refresh(primary_bin)
     db.refresh(secondary_bin)
-    return storage_location, storage_type, primary_bin, secondary_bin
+    return storage_location, level, primary_bin, secondary_bin
 
 
 def _material(db: Session, *, code: str = "MAT-01") -> Material:
@@ -225,7 +283,7 @@ def _movement_type(
 
 
 def test_list_material_goods_receipt_history_returns_lines_for_material(db: Session) -> None:
-    plant, warehouse, _storage_location, _storage_type, source_bin, _destination_bin = _warehouse_tree(db)
+    plant, warehouse, _storage_location, _level, source_bin, _destination_bin = _warehouse_tree(db)
     material = _material(db, code="MAT-GR-HIST-01")
     other_material = _material(db, code="MAT-GR-HIST-02")
     movement_type = _movement_type(
@@ -321,7 +379,7 @@ def test_list_material_movement_history_categorizes_posted_transactions(db: Sess
         db,
         warehouse=warehouse,
         storage_location_code="SL-MH-02",
-        storage_type_code="ST-MH-02",
+        level_code="ST-MH-02",
         primary_bin_code="BIN-MH-03",
         secondary_bin_code="BIN-MH-04",
     )
@@ -713,7 +771,7 @@ def test_create_materials_rejects_duplicate_codes_in_request(db: Session) -> Non
 
 
 def test_issue_candidates_create_pick_tasks_and_confirm_pick(db: Session) -> None:
-    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    plant, warehouse, storage_location, level, source_bin, _ = _warehouse_tree(db)
     user = _user(db, username="operator")
     material = _material(db)
 
@@ -721,7 +779,6 @@ def test_issue_candidates_create_pick_tasks_and_confirm_pick(db: Session) -> Non
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         storage_location_id=storage_location.id,
-        storage_type_id=storage_type.id,
         bin_id=source_bin.id,
         material_id=material.id,
         batch_id=None,
@@ -813,7 +870,7 @@ def test_issue_candidates_create_pick_tasks_and_confirm_pick(db: Session) -> Non
 
 
 def test_create_and_generate_physical_inventory_document_items(db: Session) -> None:
-    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    plant, warehouse, storage_location, level, source_bin, _ = _warehouse_tree(db)
     user = _user(db, username="counter")
     material = _material(db, code="MAT-02")
 
@@ -821,7 +878,6 @@ def test_create_and_generate_physical_inventory_document_items(db: Session) -> N
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         storage_location_id=storage_location.id,
-        storage_type_id=storage_type.id,
         bin_id=source_bin.id,
         material_id=material.id,
         batch_id=None,
@@ -940,7 +996,7 @@ def test_create_and_confirm_storage_location_transfer_moves_inventory(db: Sessio
         db,
         warehouse=warehouse,
         storage_location_code="SL-02",
-        storage_type_code="ST-02",
+        level_code="ST-02",
         primary_bin_code="BIN-03",
         secondary_bin_code="BIN-04",
     )
@@ -958,7 +1014,6 @@ def test_create_and_confirm_storage_location_transfer_moves_inventory(db: Sessio
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         storage_location_id=source_location.id,
-        storage_type_id=source_type.id,
         bin_id=source_bin.id,
         material_id=material.id,
         batch_id=None,
@@ -1036,12 +1091,11 @@ def test_create_and_confirm_storage_location_transfer_moves_inventory(db: Sessio
     assert Decimal(updated_source_quant.available_qty) == Decimal("3")
     assert destination_quant is not None
     assert destination_quant.storage_location_id == destination_location.id
-    assert destination_quant.storage_type_id == destination_type.id
     assert Decimal(destination_quant.available_qty) == Decimal("5")
 
     transaction = db.scalar(select(InventoryTransaction))
     assert transaction is not None
-    assert transaction.transaction_type == "STORAGE_LOCATION_TRANSFER_CONFIRM"
+    assert transaction.transaction_type == "STORAGE_LOC_TRANSFER_CONFIRM"
 
 
 def test_create_storage_location_transfer_rejects_same_storage_location(db: Session) -> None:
@@ -1061,7 +1115,6 @@ def test_create_storage_location_transfer_rejects_same_storage_location(db: Sess
             plant_id=plant.id,
             warehouse_id=warehouse.id,
             storage_location_id=source_location.id,
-            storage_type_id=source_type.id,
             bin_id=source_bin.id,
             material_id=material.id,
             batch_id=None,
@@ -1114,7 +1167,7 @@ def test_create_storage_location_transfer_rejects_cross_plant_destination(db: Se
         db,
         warehouse=other_warehouse,
         storage_location_code="SL-03",
-        storage_type_code="ST-03",
+        level_code="ST-03",
         primary_bin_code="BIN-05",
         secondary_bin_code="BIN-06",
     )
@@ -1133,7 +1186,6 @@ def test_create_storage_location_transfer_rejects_cross_plant_destination(db: Se
             plant_id=plant.id,
             warehouse_id=warehouse.id,
             storage_location_id=source_location.id,
-            storage_type_id=source_type.id,
             bin_id=source_bin.id,
             material_id=material.id,
             batch_id=None,
@@ -1170,7 +1222,7 @@ def test_create_storage_location_transfer_rejects_cross_plant_destination(db: Se
 
 
 def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Session) -> None:
-    plant, warehouse, storage_location, storage_type, source_bin, _ = _warehouse_tree(db)
+    plant, warehouse, storage_location, level, source_bin, _ = _warehouse_tree(db)
     user = _user(db, username="supplier-return-operator")
     material = _material(db, code="MAT-SRET")
     supplier = _supplier(db)
@@ -1180,7 +1232,6 @@ def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Sessio
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         storage_location_id=storage_location.id,
-        storage_type_id=storage_type.id,
         bin_id=source_bin.id,
         material_id=material.id,
         batch_id=None,
@@ -1249,7 +1300,7 @@ def test_create_and_dispatch_supplier_return_reduces_source_inventory(db: Sessio
 
 
 def test_execute_bin_transfer_moves_stock_without_document(db: Session) -> None:
-    plant, warehouse, storage_location, storage_type, source_bin, destination_bin = _warehouse_tree(db)
+    plant, warehouse, storage_location, level, source_bin, destination_bin = _warehouse_tree(db)
     user = _user(db, username="bin-transfer-operator")
     material = _material(db, code="MAT-BTR")
     _movement_type(
@@ -1264,7 +1315,6 @@ def test_execute_bin_transfer_moves_stock_without_document(db: Session) -> None:
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         storage_location_id=storage_location.id,
-        storage_type_id=storage_type.id,
         bin_id=source_bin.id,
         material_id=material.id,
         batch_id=None,
@@ -1312,3 +1362,73 @@ def test_execute_bin_transfer_moves_stock_without_document(db: Session) -> None:
     assert Decimal(destination_quant.available_qty) == Decimal("4")
     assert document_count == 0
     assert transaction_count == 1
+
+
+def test_generate_station_and_rack_qr_code(db: Session) -> None:
+    from modules.platform.aisle.model import Aisle
+    from modules.platform.station.model import Station
+    from modules.platform.rack.model import Rack
+    from modules.warehouse.services.code_generation import generate_entity_qr_code
+    from modules.warehouse.schema import WarehouseCodeEntityRequest
+
+    plant, warehouse, storage_location, level, source_bin, destination_bin = _warehouse_tree(db)
+
+    station = Station(
+        station_code="STATION-T1",
+        station_name="Test Station 1",
+        storage_location_id=storage_location.id,
+        is_active=True,
+    )
+    db.add(station)
+    db.commit()
+    db.refresh(station)
+
+    aisle = Aisle(
+        aisle_code="AISLE-T1",
+        aisle_name="Test Aisle 1",
+        station_id=station.id,
+        is_active=True,
+    )
+    db.add(aisle)
+    db.commit()
+    db.refresh(aisle)
+
+    rack = Rack(
+        rack_code="RACK-T1",
+        rack_name="Test Rack 1",
+        aisle_id=aisle.id,
+        is_active=True,
+    )
+    db.add(rack)
+    db.commit()
+    db.refresh(rack)
+
+    svc = WarehouseOpsService(db)
+
+    # Test Station QR Code
+    station_payload = WarehouseCodeEntityRequest(
+        target_type="STATION",
+        station_code="STATION-T1",
+    )
+    station_qr = generate_entity_qr_code(svc, station_payload)
+    assert station_qr.value == "STATION-T1"
+    assert station_qr.svg is not None
+
+    # Test Rack QR Code
+    rack_payload = WarehouseCodeEntityRequest(
+        target_type="RACK",
+        rack_code="RACK-T1",
+    )
+    rack_qr = generate_entity_qr_code(svc, rack_payload)
+    assert rack_qr.value == "RACK-T1"
+    assert rack_qr.svg is not None
+
+    # Test with non-existent Station
+    with pytest.raises(ValueError, match="Station code not found"):
+        generate_entity_qr_code(
+            svc,
+            WarehouseCodeEntityRequest(
+                target_type="STATION",
+                station_code="STATION-NONEXISTENT",
+            )
+        )

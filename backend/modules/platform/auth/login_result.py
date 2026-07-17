@@ -33,6 +33,10 @@ class MobileAccessDeniedError(Exception):
     """User authenticated but lacks ``mobile.access`` for the mobile client."""
 
 
+class AdminLoginRequiredError(Exception):
+    """Superusers must sign in through the admin login page."""
+
+
 class PasswordLoginDisabledError(Exception):
     """Company policy turned off password sign-in."""
 

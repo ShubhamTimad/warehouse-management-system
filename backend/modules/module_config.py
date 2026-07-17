@@ -75,6 +75,74 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
             },
         ],
     },
+    {
+        "key": "station",
+        "title": "Station Master",
+        "tabs": [
+            {
+                "key": "station",
+                "title": "Stations",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+    {
+        "key": "aisle",
+        "title": "Aisle Master",
+        "tabs": [
+            {
+                "key": "aisle",
+                "title": "Aisles",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+    {
+        "key": "rack",
+        "title": "Rack Master",
+        "tabs": [
+            {
+                "key": "rack",
+                "title": "Racks",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+    {
+        "key": "level",
+        "title": "Level Master",
+        "tabs": [
+            {
+                "key": "level",
+                "title": "Levels",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
 
     {
         "key": "storage_type",

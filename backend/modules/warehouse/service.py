@@ -14,10 +14,13 @@ from modules.platform.imports.error_report import build_import_result
 from modules.platform.imports.schemas import ImportResult, ImportRowError
 from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
+from modules.platform.aisle.model import Aisle
 from modules.platform.bin.model import Bin
+from modules.platform.level.model import Level
+from modules.platform.rack.model import Rack
+from modules.platform.station.model import Station
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.storage_type.model import StorageType
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     InventoryQuant,
@@ -94,7 +97,6 @@ class BinContext:
     plant: OrgUnit
     warehouse: Warehouse
     storage_location: StorageLocation
-    storage_type: StorageType
     bin: Bin
 
 
@@ -234,9 +236,12 @@ class WarehouseOpsService:
 
     def _get_bin_context(self, bin_id: uuid.UUID) -> BinContext:
         stmt = (
-            select(Bin, StorageType, StorageLocation, Warehouse, OrgUnit)
-            .join(StorageType, StorageType.id == Bin.storage_type_id)
-            .join(StorageLocation, StorageLocation.id == StorageType.storage_location_id)
+            select(Bin, StorageLocation, Warehouse, OrgUnit)
+            .join(Level, Level.id == Bin.level_id)
+            .join(Rack, Rack.id == Level.rack_id)
+            .join(Aisle, Aisle.id == Rack.aisle_id)
+            .join(Station, Station.id == Aisle.station_id)
+            .join(StorageLocation, StorageLocation.id == Station.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
             .where(Bin.id == bin_id)
@@ -244,12 +249,11 @@ class WarehouseOpsService:
         row = self._db.execute(stmt).first()
         if row is None:
             raise NotFoundError("Bin", str(bin_id))
-        bin_, storage_type, storage_location, warehouse, plant = row
+        bin_, storage_location, warehouse, plant = row
         return BinContext(
             plant=plant,
             warehouse=warehouse,
             storage_location=storage_location,
-            storage_type=storage_type,
             bin=bin_,
         )
 
@@ -477,7 +481,14 @@ class WarehouseOpsService:
         normalized_code = normalize_code(bin_code)
         bin_ = self._db.scalar(
             select(Bin)
-            .options(joinedload(Bin.storage_type).joinedload(StorageType.storage_location))
+            .options(
+                joinedload(Bin.level)
+                .joinedload(Level.rack)
+                .joinedload(Rack.station)
+                .joinedload(Station.storage_location)
+                .joinedload(StorageLocation.warehouse)
+                .joinedload(Warehouse.plant)
+            )
             .where(Bin.bin_code == normalized_code)
         )
         if bin_ is None:
@@ -493,29 +504,6 @@ class WarehouseOpsService:
             raise NotFoundError("StorageLocation", normalized_code)
         return location
 
-    def _get_storage_type_by_code(
-        self,
-        storage_type_code: str,
-        *,
-        storage_location_code: str | None = None,
-    ) -> StorageType:
-        normalized_code = normalize_code(storage_type_code)
-        if storage_location_code:
-            location = self._get_storage_location_by_code(storage_location_code)
-            storage_type = self._db.scalar(
-                select(StorageType).where(
-                    StorageType.storage_location_id == location.id,
-                    StorageType.storage_type_code == normalized_code,
-                )
-            )
-            if storage_type is None:
-                raise NotFoundError("StorageType", f"{location.storage_location_code}/{normalized_code}")
-            return storage_type
-
-        storage_type = self._db.scalar(select(StorageType).where(StorageType.storage_type_code == normalized_code))
-        if storage_type is None:
-            raise NotFoundError("StorageType", normalized_code)
-        return storage_type
 
     def get_bin_lookup(self, bin_code: str) -> WarehouseBinLookupPublic:
         bin_ = self._get_bin_by_code(bin_code)
@@ -533,9 +521,9 @@ class WarehouseOpsService:
             storage_location_id=context.storage_location.id,
             storage_location_code=context.storage_location.storage_location_code,
             storage_location_name=context.storage_location.storage_location_name,
-            storage_type_id=context.storage_type.id,
-            storage_type_code=context.storage_type.storage_type_code,
-            storage_type_name=context.storage_type.storage_type_name,
+            
+            
+            
         )
 
     def _clean_optional_text(self, value: object | None) -> str | None:
@@ -1048,9 +1036,9 @@ class WarehouseOpsService:
             storage_location_id=quant.storage_location_id,
             storage_location_code=quant.storage_location.storage_location_code if quant.storage_location else None,
             storage_location_name=quant.storage_location.storage_location_name if quant.storage_location else None,
-            storage_type_id=quant.storage_type_id,
-            storage_type_code=quant.storage_type.storage_type_code if quant.storage_type else None,
-            storage_type_name=quant.storage_type.storage_type_name if quant.storage_type else None,
+            
+            
+            
             bin_id=quant.bin_id,
             bin_code=quant.bin.bin_code if quant.bin else None,
             material_id=quant.material_id,
@@ -1467,11 +1455,14 @@ class WarehouseOpsService:
         return GoodsReceiptFormMaterialPublic(**self._serialize_material(material).model_dump())
 
     def _serialize_goods_receipt_form_bin(self, bin_: Bin) -> GoodsReceiptFormBinPublic:
-        storage_type = bin_.storage_type
-        storage_location = storage_type.storage_location if storage_type else None
+        storage_location = (
+            bin_.level.rack.station.storage_location
+            if bin_.level and bin_.level.rack and bin_.level.rack.station
+            else None
+        )
         warehouse = storage_location.warehouse if storage_location else None
         plant = warehouse.plant if warehouse else None
-        if storage_type is None or storage_location is None or warehouse is None or plant is None:
+        if storage_location is None or warehouse is None or plant is None:
             raise InvalidWarehouseOperationError(
                 f"Bin {bin_.bin_code} is missing warehouse hierarchy data."
             )
@@ -1510,9 +1501,9 @@ class WarehouseOpsService:
                 if quant.storage_location
                 else None
             ),
-            storage_type_id=quant.storage_type_id,
-            storage_type_code=quant.storage_type.storage_type_code if quant.storage_type else None,
-            storage_type_name=quant.storage_type.storage_type_name if quant.storage_type else None,
+            
+            
+            
             bin_id=quant.bin_id,
             bin_code=quant.bin.bin_code if quant.bin else None,
             material_id=quant.material_id,
@@ -1580,7 +1571,6 @@ class WarehouseOpsService:
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
         storage_location_id: uuid.UUID | None = None,
-        storage_type_id: uuid.UUID | None = None,
         bin_id: uuid.UUID | None = None,
         bin_code: str | None = None,
         material_code: str | None = None,
@@ -1596,7 +1586,6 @@ class WarehouseOpsService:
                 joinedload(InventoryQuant.plant),
                 joinedload(InventoryQuant.warehouse),
                 joinedload(InventoryQuant.storage_location),
-                joinedload(InventoryQuant.storage_type),
                 joinedload(InventoryQuant.bin),
                 joinedload(InventoryQuant.material),
                 joinedload(InventoryQuant.batch),
@@ -1613,8 +1602,6 @@ class WarehouseOpsService:
             stmt = stmt.where(InventoryQuant.warehouse_id == warehouse_id)
         if storage_location_id is not None:
             stmt = stmt.where(InventoryQuant.storage_location_id == storage_location_id)
-        if storage_type_id is not None:
-            stmt = stmt.where(InventoryQuant.storage_type_id == storage_type_id)
         if bin_id is not None:
             stmt = stmt.where(InventoryQuant.bin_id == bin_id)
         if bin_code is not None:
@@ -1638,7 +1625,6 @@ class WarehouseOpsService:
         *,
         warehouse_id: uuid.UUID | None = None,
         storage_location_id: uuid.UUID | None = None,
-        storage_type_id: uuid.UUID | None = None,
         limit: int = 200,
     ) -> list[EmptyBinPublic]:
         occupied_bin_ids = (
@@ -1651,9 +1637,12 @@ class WarehouseOpsService:
         )
 
         stmt = (
-            select(Bin, StorageType, StorageLocation, Warehouse, OrgUnit)
-            .join(StorageType, StorageType.id == Bin.storage_type_id)
-            .join(StorageLocation, StorageLocation.id == StorageType.storage_location_id)
+            select(Bin, Level, Rack, Station, StorageLocation, Warehouse, OrgUnit)
+            .join(Level, Level.id == Bin.level_id)
+            .join(Rack, Rack.id == Level.rack_id)
+            .join(Aisle, Aisle.id == Rack.aisle_id)
+            .join(Station, Station.id == Aisle.station_id)
+            .join(StorageLocation, StorageLocation.id == Station.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
             .where(~Bin.id.in_(occupied_bin_ids))
@@ -1664,19 +1653,17 @@ class WarehouseOpsService:
             stmt = stmt.where(Warehouse.id == warehouse_id)
         if storage_location_id is not None:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
-        if storage_type_id is not None:
-            stmt = stmt.where(StorageType.id == storage_type_id)
 
         results: list[EmptyBinPublic] = []
-        for bin_, storage_type, storage_location, warehouse, plant in self._db.execute(stmt).all():
+        for bin_, level, rack, station, storage_location, warehouse, plant in self._db.execute(stmt).all():
             results.append(
                 EmptyBinPublic(
                     bin_id=bin_.id,
                     bin_code=bin_.bin_code,
                     bin_name=bin_.bin_name,
-                    storage_type_id=storage_type.id,
-                    storage_type_code=storage_type.storage_type_code,
-                    storage_type_name=storage_type.storage_type_name,
+                    
+                    
+                    
                     storage_location_id=storage_location.id,
                     storage_location_code=storage_location.storage_location_code,
                     storage_location_name=storage_location.storage_location_name,
@@ -2035,7 +2022,6 @@ class WarehouseOpsService:
                 .options(
                     joinedload(InventoryQuant.warehouse),
                     joinedload(InventoryQuant.storage_location),
-                    joinedload(InventoryQuant.storage_type),
                     joinedload(InventoryQuant.bin),
                     joinedload(InventoryQuant.material),
                     joinedload(InventoryQuant.batch),
@@ -2396,7 +2382,7 @@ class WarehouseOpsService:
             plant_id=context.plant.id,
             warehouse_id=context.warehouse.id,
             storage_location_id=context.storage_location.id,
-            storage_type_id=context.storage_type.id,
+            
             bin_id=context.bin.id,
             material_id=material_id,
             batch_id=batch_id,
