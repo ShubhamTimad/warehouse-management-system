@@ -243,12 +243,14 @@ export function GoodsReceiptListSection({
   }
 
   const filteredGoodsReceipts = useMemo(
-    () =>
-      [...goodsReceipts]
+    () => {
+      const safeGoodsReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
+      return [...safeGoodsReceipts]
         .filter((document) => matchesGoodsReceiptSearch(document, search))
         .sort((left, right) =>
-          right.document_no.localeCompare(left.document_no),
-        ),
+          (right?.document_no ?? "").localeCompare(left?.document_no ?? ""),
+        );
+    },
     [goodsReceipts, search],
   );
 
@@ -370,7 +372,7 @@ export function GoodsReceiptListSection({
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-            <AdminTableHeadCell>PO reference</AdminTableHeadCell>
+            <AdminTableHeadCell>Reference</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">
               Items
             </AdminTableHeadCell>
@@ -398,29 +400,29 @@ export function GoodsReceiptListSection({
                   {document.document_no}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-muted-foreground")}
+                  className={cn(compactCellClass, "font-medium text-foreground")}
                 >
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-muted-foreground")}
+                  className={cn(compactCellClass, "font-medium text-foreground")}
                 >
                   {document.plant_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-muted-foreground")}
+                  className={cn(compactCellClass, "font-medium text-foreground")}
                 >
                   {document.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "max-w-[12rem] truncate")}
+                  className={cn(compactCellClass, "max-w-[12rem] truncate font-medium text-foreground")}
                 >
                   {document.supplier_name || document.supplier_code || "—"}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-xs text-muted-foreground",
+                    "font-mono text-xs text-foreground/90 font-medium",
                   )}
                 >
                   {document.external_reference_no ?? "—"}

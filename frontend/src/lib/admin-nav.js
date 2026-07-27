@@ -45,46 +45,8 @@ export function isAdminTab(value) {
   return ALL_ADMIN_TABS.includes(value);
 }
 
-export function canAccessAdminTab(permissions, isSuperuser, tab) {
-  if (isSuperuser) {
-    return true;
-  }
-
-  switch (tab) {
-    case "overview":
-      return canAccessAdmin(permissions, false);
-    case "users":
-      return hasPermission(permissions, "users.view");
-    case "roles":
-      return hasPermission(permissions, "roles.view");
-    case "permissions":
-      return hasPermission(permissions, "permissions.view");
-    case "settings":
-      return hasAnyPermission(permissions, [
-        "settings.view",
-        "settings.update",
-        "auth_policy.view",
-        "auth_policy.update",
-      ]);
-    case "masters":
-      return hasAnyPermission(permissions, [
-        "org_units.view",
-        "warehouse.view",
-        "storage_location.view",
-        "station.view",
-        "rack.view",
-        "level.view",
-        "bin.view",
-        "purchase_order.view",
-      ]);
-    case "materials":
-      return hasAnyPermission(permissions, [
-        "warehouse.view",
-        "warehouse_ops.materials.view",
-      ]);
-    default:
-      return false;
-  }
+export function canAccessAdminTab(_permissions, isSuperuser, _tab) {
+  return Boolean(isSuperuser);
 }
 
 export function getVisibleAdminNavItems(permissions, isSuperuser) {

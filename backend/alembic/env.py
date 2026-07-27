@@ -22,10 +22,6 @@ from modules.platform.users.model import User  # noqa: F401
 from modules.platform.warehouse.model import Warehouse  # noqa: F401
 from modules.platform.org_units.model import OrgUnit  # noqa: F401
 from modules.platform.storage_location.model import StorageLocation  # noqa: F401
-from modules.platform.station.model import Station  # noqa: F401
-from modules.platform.aisle.model import Aisle  # noqa: F401
-from modules.platform.rack.model import Rack  # noqa: F401
-from modules.platform.level.model import Level  # noqa: F401
 from modules.platform.bin.model import Bin  # noqa: F401
 from modules.platform.purchase_orders.model import PurchaseOrder  # noqa: F401
 from modules.platform.approvals.model import ApprovalWorkflow  # noqa: F401

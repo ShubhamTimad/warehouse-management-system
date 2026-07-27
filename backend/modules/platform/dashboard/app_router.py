@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from core.auth import CurrentUser, get_current_user
 from db.session import get_db
 from modules.platform.bin.model import Bin
-from modules.platform.level.model import Level
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.users.model import User
 from modules.platform.warehouse.model import Warehouse
@@ -83,11 +82,6 @@ def build_workspace_dashboard_summary(db: Session) -> WorkspaceDashboardSummary:
     storage_locations_active = _scalar_int(
         db,
         select(func.count()).select_from(StorageLocation).where(StorageLocation.is_active.is_(True)),
-    )
-    levels_total = _scalar_int(db, select(func.count()).select_from(Level))
-    levels_active = _scalar_int(
-        db,
-        select(func.count()).select_from(Level).where(Level.is_active.is_(True)),
     )
     bins_total = _scalar_int(db, select(func.count()).select_from(Bin))
     bins_active = _scalar_int(
@@ -243,8 +237,6 @@ def build_workspace_dashboard_summary(db: Session) -> WorkspaceDashboardSummary:
             warehouses_active=warehouses_active,
             storage_locations_total=storage_locations_total,
             storage_locations_active=storage_locations_active,
-            levels_total=levels_total,
-            levels_active=levels_active,
             bins_total=bins_total,
             bins_active=bins_active,
             occupied_bins_total=occupied_bins_total,

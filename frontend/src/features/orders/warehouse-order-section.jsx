@@ -53,6 +53,9 @@ function returnableQuantity(item) {
 function matchesOrderSearch(order, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
+  const itemCodes = Array.isArray(order?.items)
+    ? order.items.map((item) => item.material_code ?? "")
+    : [];
   return [
     order.order_number,
     order.external_reference_no ?? "",
@@ -61,7 +64,7 @@ function matchesOrderSearch(order, query) {
     order.warehouse_code ?? "",
     order.status,
     order.remarks ?? "",
-    ...order.items.map((item) => item.material_code),
+    ...itemCodes,
   ]
     .join(" ")
     .toLowerCase()
@@ -163,14 +166,16 @@ export function WarehouseOrderSection({
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
 
   const filteredOrders = useMemo(
-    () =>
-      [...orders]
+    () => {
+      const safeOrders = Array.isArray(orders) ? orders : [];
+      return [...safeOrders]
         .filter((order) => matchesOrderSearch(order, search))
         .sort(
           (left, right) =>
-            right.order_date.localeCompare(left.order_date) ||
-            left.order_number.localeCompare(right.order_number),
-        ),
+            (right?.order_date ?? "").localeCompare(left?.order_date ?? "") ||
+            (left?.order_number ?? "").localeCompare(right?.order_number ?? ""),
+        );
+    },
     [orders, search],
   );
 

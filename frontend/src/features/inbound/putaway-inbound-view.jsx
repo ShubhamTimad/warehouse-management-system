@@ -142,6 +142,7 @@ export function PutawayInboundView({
   onValidatePutawayMaterial,
   onValidatePutawayBin,
   onConfirmPutawayTask,
+  onSavePutawayDraft,
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
@@ -460,25 +461,36 @@ export function PutawayInboundView({
                     </p>
                   ) : null}
 
-                  <Button
-                    type="button"
-                    className="w-full"
-                    onClick={onConfirmPutawayTask}
-                    disabled={
-                      working === "confirm-putaway" ||
-                      working === "scan-putaway-material" ||
-                      working === "scan-putaway-bin" ||
-                      !canConfirmTasks ||
-                      !putawayDestinationBinId ||
-                      !putawayConfirmQty ||
-                      (!activePutawayTask.is_serial_managed &&
-                        activePutawayTask.valid_material_scan_count < 1)
-                    }
-                  >
-                    {working === "confirm-putaway"
-                      ? "Confirming..."
-                      : "Confirm putaway"}
-                  </Button>
+                  <div className="flex gap-2.5 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1 font-medium border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                      onClick={onSavePutawayDraft}
+                      disabled={!activePutawayTask}
+                    >
+                      Save to Draft
+                    </Button>
+                    <Button
+                      type="button"
+                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium"
+                      onClick={onConfirmPutawayTask}
+                      disabled={
+                        working === "confirm-putaway" ||
+                        working === "scan-putaway-material" ||
+                        working === "scan-putaway-bin" ||
+                        !canConfirmTasks ||
+                        !putawayDestinationBinId ||
+                        !putawayConfirmQty ||
+                        (!activePutawayTask.is_serial_managed &&
+                          activePutawayTask.valid_material_scan_count < 1)
+                      }
+                    >
+                      {working === "confirm-putaway"
+                        ? "Confirming..."
+                        : "Confirm putaway"}
+                    </Button>
+                  </div>
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">

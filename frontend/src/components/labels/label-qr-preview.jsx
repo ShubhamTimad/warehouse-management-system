@@ -1,7 +1,21 @@
 import { QRCodeSVG } from "qrcode.react";
 
 export function LabelQrPreview({ value, size = 200 }) {
-  const payload = value.trim();
+  if (value == null) {
+    return null;
+  }
+
+  let payload = "";
+  if (typeof value === "object") {
+    try {
+      payload = JSON.stringify(value);
+    } catch (e) {
+      payload = String(value);
+    }
+  } else {
+    payload = String(value).trim();
+  }
+
   if (!payload) {
     return null;
   }

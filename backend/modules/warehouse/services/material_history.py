@@ -6,9 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from modules.platform.bin.model import Bin
-from modules.platform.level.model import Level
-from modules.platform.rack.model import Rack
-from modules.platform.station.model import Station
+from modules.platform.storage_location.model import StorageLocation
 from modules.warehouse.model import InventoryTransaction, WarehouseDocument
 from modules.warehouse.schema import MaterialMovementHistoryPublic, MaterialMovementLinePublic
 
@@ -24,9 +22,9 @@ _RETURN_RESERVATION_REF_TYPES = frozenset({"RETURN_RESERVATION"})
 
 
 def _storage_location_code(bin: Bin | None) -> str | None:
-    if bin is None or bin.level is None:
+    if bin is None or bin.storage_location is None:
         return None
-    storage_location = bin.level.rack.station.storage_location
+    storage_location = bin.storage_location
     return storage_location.storage_location_code if storage_location is not None else None
 
 
@@ -114,15 +112,9 @@ def list_material_movement_history(
             joinedload(InventoryTransaction.movement_type),
             joinedload(InventoryTransaction.batch),
             joinedload(InventoryTransaction.from_bin)
-            .joinedload(Bin.level)
-            .joinedload(Level.rack)
-            .joinedload(Rack.station)
-            .joinedload(Station.storage_location),
+            .joinedload(Bin.storage_location),
             joinedload(InventoryTransaction.to_bin)
-            .joinedload(Bin.level)
-            .joinedload(Level.rack)
-            .joinedload(Rack.station)
-            .joinedload(Station.storage_location),
+            .joinedload(Bin.storage_location),
             joinedload(InventoryTransaction.from_storage_unit),
             joinedload(InventoryTransaction.to_storage_unit),
             joinedload(InventoryTransaction.performer),

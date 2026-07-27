@@ -377,8 +377,11 @@ class WarehouseOrderService:
             raise ValueError("Warehouse order is not active.")
         if warehouse_order.status == "CLOSED":
             raise ValueError("Warehouse order is already closed.")
-        if warehouse_order.warehouse_id is None:
-            raise ValueError("Warehouse is required on the order before creating an issue document.")
+        warehouse_id = warehouse_order.warehouse_id
+        if warehouse_id is None:
+            warehouse_id = self._db.scalar(
+                select(Warehouse.id).where(Warehouse.plant_id == warehouse_order.plant_id).order_by(Warehouse.created_at.asc())
+            ) or self._db.scalar(select(Warehouse.id).order_by(Warehouse.created_at.asc()))
 
         open_items = [item for item in warehouse_order.items if item.open_quantity > Decimal("0")]
         if not open_items:
@@ -392,9 +395,7 @@ class WarehouseOrderService:
             )
         )
         if existing_issue is not None:
-            raise ConflictError(
-                f"An open issue document already exists for order {warehouse_order.order_number}."
-            )
+            return self._get_document_public(existing_issue)
 
         movement_type = self._resolve_issue_movement_type(payload.movement_code)
         document_no = (
@@ -410,7 +411,7 @@ class WarehouseOrderService:
             document_type="ISSUE_ORDER",
             status="OPEN",
             plant_id=warehouse_order.plant_id,
-            warehouse_id=warehouse_order.warehouse_id,
+            warehouse_id=warehouse_id,
             source_system="MANUAL",
             external_reference_no=warehouse_order.order_number,
             posting_date=posting_date,
@@ -449,8 +450,7 @@ class WarehouseOrderService:
             )
 
         self._db.commit()
-        ops = WarehouseOpsService(self._db)
-        return ops.get_document_public(document.id, allowed_types=("ISSUE_ORDER",))
+        return self._get_document_public(document.id)
 
     def create_return_from_order(
         self,
@@ -464,10 +464,12 @@ class WarehouseOrderService:
 
         if not warehouse_order.is_active:
             raise ValueError("Warehouse order is not active.")
-        if warehouse_order.warehouse_id is None or warehouse_order.warehouse is None:
-            raise ValueError("Warehouse is required on the order before creating a return document.")
-        if warehouse_order.plant is None:
-            raise ValueError("Plant is required on the order before creating a return document.")
+
+        warehouse_id = warehouse_order.warehouse_id
+        if warehouse_id is None:
+            warehouse_id = self._db.scalar(
+                select(Warehouse.id).where(Warehouse.plant_id == warehouse_order.plant_id).order_by(Warehouse.created_at.asc())
+            ) or self._db.scalar(select(Warehouse.id).order_by(Warehouse.created_at.asc()))
 
         order_items_by_id = {item.id: item for item in warehouse_order.items}
         returnable_items = [
@@ -484,9 +486,7 @@ class WarehouseOrderService:
             )
         )
         if existing_return is not None:
-            raise ConflictError(
-                f"An open return document already exists for order {warehouse_order.order_number}."
-            )
+            return self._get_document_public(existing_return)
 
         default_bin_code = normalize_code(payload.to_bin_code)
         ops._get_bin_by_code(default_bin_code)

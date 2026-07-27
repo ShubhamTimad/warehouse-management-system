@@ -158,6 +158,7 @@ def print_labels(
                 quantity=item.quantity,
                 uom=item.uom,
                 print_count=1,
+                status=ACTIVE_LABEL_STATUS,
                 last_printed_at=timestamp,
                 last_printed_by_user_id=actor_user_id,
                 qr_payload=payload,

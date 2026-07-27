@@ -182,6 +182,9 @@ app.include_router(app_api_router)
 app.include_router(admin_api_router, prefix="/admin")
 app.mount("/api", _build_prefixed_api_app())
 
+from modules.warehouse.routers.sap_router import issue_oauth_token
+app.post("/oauth/token", tags=["oauth"])(issue_oauth_token)
+
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def frontend_fallback(request: Request, full_path: str) -> Response:

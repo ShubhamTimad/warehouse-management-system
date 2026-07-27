@@ -5,7 +5,7 @@ const TIMAD_LOGO_SRC = "/timad-logo.png";
 const logoHeights = {
   sm: "h-8",
   md: "h-10",
-  lg: "h-12",
+  lg: "h-14",
 };
 
 export function AppBrandMark({
@@ -40,28 +40,33 @@ export function AppBrandMark({
   }
 
   return (
-    <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      {logoFrame}
-      {showSubtitle ? (
-        <div className="min-w-0 leading-tight">
-          <p
-            className={cn(
-              "truncate text-sm font-semibold",
-              onDark ? "text-white" : "text-foreground",
-            )}
-          >
-            Warehouse Management
-          </p>
-          <p
-            className={cn(
-              "truncate text-xs",
-              onDark ? "text-white/65" : "text-muted-foreground",
-            )}
-          >
-            Enterprise workspace
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
+  <div
+    className={cn(
+      "flex min-w-0 items-center justify-center gap-3",
+      className
+    )}
+  >
+    {logoFrame}
+    {showSubtitle ? (
+      <div className="min-w-0 leading-tight">
+        <p
+          className={cn(
+            "truncate text-sm font-semibold",
+            onDark ? "text-white" : "text-foreground",
+          )}
+        >
+          Warehouse Management
+        </p>
+        <p
+          className={cn(
+            "truncate text-xs",
+            onDark ? "text-white/65" : "text-muted-foreground",
+          )}
+        >
+          Enterprise workspace
+        </p>
+      </div>
+    ) : null}
+  </div>
+);
 }

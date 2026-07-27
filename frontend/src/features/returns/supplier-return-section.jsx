@@ -58,10 +58,12 @@ export function SupplierReturnSection({
   const [view, setView] = useState("list");
 
   const filteredDocuments = useMemo(
-    () =>
-      [...documents]
+    () => {
+      const safeDocuments = Array.isArray(documents) ? documents : [];
+      return [...safeDocuments]
         .filter((document) => matchesDocumentSearch(document, search))
-        .sort((left, right) => right.created_at.localeCompare(left.created_at)),
+        .sort((left, right) => (right?.created_at ?? "").localeCompare(left?.created_at ?? ""));
+    },
     [documents, search],
   );
 

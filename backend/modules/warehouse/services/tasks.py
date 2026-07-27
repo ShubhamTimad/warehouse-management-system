@@ -201,7 +201,7 @@ def scan_task(
         bin_ = service._db.scalar(stmt)
         if bin_ is not None:
             if task.task_type == "PUTAWAY" and task.warehouse_id is not None:
-                if bin_.level.rack.station.storage_location.warehouse_id != task.warehouse_id:
+                if bin_.storage_location.warehouse_id != task.warehouse_id:
                     message = "Destination bin must belong to the same warehouse as the selected GR."
                 else:
                     is_valid = True
@@ -428,20 +428,29 @@ def confirm_pick_task(
         raise ConflictError("Confirmed quantity exceeds remaining planned quantity.")
 
     source_context = service._get_bin_context(source_bin_id)
+    actual_source_bin_id = source_context.bin.id
+
     stmt = select(InventoryQuant).where(
-        InventoryQuant.bin_id == source_bin_id,
+        InventoryQuant.bin_id == actual_source_bin_id,
         InventoryQuant.material_id == material_id,
     )
     if task.warehouse_id is not None:
         stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
-    if batch_id is None:
-        stmt = stmt.where(InventoryQuant.batch_id.is_(None))
-    else:
+    if batch_id is not None:
         stmt = stmt.where(InventoryQuant.batch_id == batch_id)
     if target_storage_unit_id is not None:
         stmt = stmt.where(InventoryQuant.storage_unit_id == target_storage_unit_id)
 
     source_quant = service._db.scalar(stmt.order_by(InventoryQuant.updated_at.desc()))
+    if source_quant is None:
+        # Fallback: relax storage_unit_id and batch_id filters if exact match returns no quant
+        fallback_stmt = select(InventoryQuant).where(
+            InventoryQuant.bin_id == actual_source_bin_id,
+            InventoryQuant.material_id == material_id,
+            InventoryQuant.available_qty > 0,
+        )
+        source_quant = service._db.scalar(fallback_stmt.order_by(InventoryQuant.updated_at.desc()))
+
     if source_quant is None:
         raise InvalidWarehouseOperationError(
             "No matching source stock was found for the selected bin/storage unit."

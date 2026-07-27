@@ -33,10 +33,10 @@ function formatQty(value) {
 function ProfileRow({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-3 last:border-b-0">
-      <dt className="shrink-0 text-xs font-medium text-muted-foreground">
+      <dt className="shrink-0 text-xs font-bold text-black dark:text-white">
         {label}
       </dt>
-      <dd className="min-w-0 text-right text-sm font-medium text-foreground">
+      <dd className="min-w-0 text-right text-sm font-normal text-black dark:text-white">
         {value}
       </dd>
     </div>

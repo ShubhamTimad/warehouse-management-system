@@ -686,3 +686,34 @@ class PhysicalInventoryItem(Base):
     storage_unit = relationship("StorageUnit")
     counted_by = relationship("User", foreign_keys=[counted_by_user_id])
     verified_by = relationship("User", foreign_keys=[verified_by_user_id])
+
+
+class WarehouseDraft(Base):
+    __tablename__ = "warehouse_drafts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    transaction_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="DRAFT")
+    gr_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    material_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    batch_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    serial_number: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    source_bin_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    destination_bin_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_storage_location_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    destination_storage_location_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("warehouses.id", ondelete="SET NULL"), nullable=True)
+    current_step: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    user = relationship("User")
+    warehouse = relationship("Warehouse")
+

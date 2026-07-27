@@ -393,8 +393,11 @@ class WarehouseReservationService:
             raise ValueError("Warehouse reservation is not active.")
         if warehouse_reservation.status == "CLOSED":
             raise ValueError("Warehouse reservation is already closed.")
-        if warehouse_reservation.warehouse_id is None:
-            raise ValueError("Warehouse is required on the reservation before creating an issue document.")
+        warehouse_id = warehouse_reservation.warehouse_id
+        if warehouse_id is None:
+            warehouse_id = self._db.scalar(
+                select(Warehouse.id).where(Warehouse.plant_id == warehouse_reservation.plant_id).order_by(Warehouse.created_at.asc())
+            ) or self._db.scalar(select(Warehouse.id).order_by(Warehouse.created_at.asc()))
 
         open_items = [item for item in warehouse_reservation.items if item.open_quantity > Decimal("0")]
         if not open_items:
@@ -408,9 +411,7 @@ class WarehouseReservationService:
             )
         )
         if existing_issue is not None:
-            raise ConflictError(
-                f"An open issue document already exists for reservation {warehouse_reservation.reservation_number}."
-            )
+            return self._get_document_public(existing_issue)
 
         movement_type = self._resolve_issue_movement_type(payload.movement_code)
         document_no = (
@@ -426,7 +427,7 @@ class WarehouseReservationService:
             document_type="ISSUE_RESERVATION",
             status="OPEN",
             plant_id=warehouse_reservation.plant_id,
-            warehouse_id=warehouse_reservation.warehouse_id,
+            warehouse_id=warehouse_id,
             source_system="MANUAL",
             external_reference_no=warehouse_reservation.reservation_number,
             posting_date=posting_date,
@@ -465,8 +466,7 @@ class WarehouseReservationService:
             )
 
         self._db.commit()
-        ops = WarehouseOpsService(self._db)
-        return ops.get_document_public(document.id, allowed_types=("ISSUE_RESERVATION",))
+        return self._get_document_public(document.id)
 
     def create_return_from_reservation(
         self,
@@ -480,10 +480,12 @@ class WarehouseReservationService:
 
         if not warehouse_reservation.is_active:
             raise ValueError("Warehouse reservation is not active.")
-        if warehouse_reservation.warehouse_id is None or warehouse_reservation.warehouse is None:
-            raise ValueError("Warehouse is required on the reservation before creating a return document.")
-        if warehouse_reservation.plant is None:
-            raise ValueError("Plant is required on the reservation before creating a return document.")
+
+        warehouse_id = warehouse_reservation.warehouse_id
+        if warehouse_id is None:
+            warehouse_id = self._db.scalar(
+                select(Warehouse.id).where(Warehouse.plant_id == warehouse_reservation.plant_id).order_by(Warehouse.created_at.asc())
+            ) or self._db.scalar(select(Warehouse.id).order_by(Warehouse.created_at.asc()))
 
         reservation_items_by_id = {item.id: item for item in warehouse_reservation.items}
         returnable_items = [
@@ -500,9 +502,7 @@ class WarehouseReservationService:
             )
         )
         if existing_return is not None:
-            raise ConflictError(
-                f"An open return document already exists for reservation {warehouse_reservation.reservation_number}."
-            )
+            return self._get_document_public(existing_return)
 
         default_bin_code = normalize_code(payload.to_bin_code)
         ops._get_bin_by_code(default_bin_code)

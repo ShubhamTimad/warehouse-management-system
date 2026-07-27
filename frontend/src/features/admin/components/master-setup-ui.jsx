@@ -42,11 +42,11 @@ export function MasterFieldSelect({
           disabled={disabled}
           className={cn(
             masterInputClass,
-            "h-9 w-full justify-between px-3 font-normal hover:bg-background",
+            "h-9 w-full justify-between px-3 font-normal hover:bg-background min-w-0",
             !selected && "text-muted-foreground",
           )}
         >
-          <span className="truncate">{triggerLabel}</span>
+          <span className="truncate text-left min-w-0 mr-2 flex-1">{triggerLabel}</span>
           <ChevronDown
             className="size-4 shrink-0 text-muted-foreground/70"
             aria-hidden

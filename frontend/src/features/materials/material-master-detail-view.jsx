@@ -63,10 +63,10 @@ function formatMasterLabel(line) {
 function ProfileRow({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-3 last:border-b-0">
-      <dt className="shrink-0 text-xs font-medium text-muted-foreground">
+      <dt className="shrink-0 text-xs font-bold text-black dark:text-white">
         {label}
       </dt>
-      <dd className="min-w-0 text-right text-sm font-medium text-foreground">
+      <dd className="min-w-0 text-right text-sm font-normal text-black dark:text-white">
         {value}
       </dd>
     </div>
@@ -224,7 +224,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
         <AdminTableHeaderRow>
           <AdminTableHeadCell>GR no.</AdminTableHeadCell>
           <AdminTableHeadCell>Posting date</AdminTableHeadCell>
-          <AdminTableHeadCell>PO reference</AdminTableHeadCell>
+          <AdminTableHeadCell>Reference</AdminTableHeadCell>
           <AdminTableHeadCell>Line</AdminTableHeadCell>
           <AdminTableHeadCell>Batch</AdminTableHeadCell>
           <AdminTableHeadCell className="text-right">
@@ -479,7 +479,7 @@ export function MaterialMasterDetailView({
             <ProfileRow
               label="Extended description"
               value={
-                <span className="block max-w-[14rem] text-right text-sm leading-relaxed font-normal text-muted-foreground">
+                <span className="block max-w-[14rem] text-right text-sm leading-relaxed font-normal text-black dark:text-white">
                   {material.material_description?.trim() || "—"}
                 </span>
               }

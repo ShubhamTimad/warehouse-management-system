@@ -226,11 +226,11 @@ export function GoodsReceiptFormView({
                   disabled={loadingOptions}
                 />
               </MasterField>
-              <MasterField label="PO reference (optional)">
+              <MasterField label="Reference No (optional)">
                 <Input
                   className={masterInputClass}
                   value={form.po_reference_no}
-                  placeholder="PO number if available"
+                  placeholder="Reference number if available"
                   onChange={(event) =>
                     onUpdateForm("po_reference_no", event.target.value)
                   }

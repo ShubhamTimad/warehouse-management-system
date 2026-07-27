@@ -22,6 +22,13 @@ export function buildBinStockSummaries(quants) {
         (sum, row) => sum + Number(row.available_qty),
         0,
       );
+      const materialsList = Array.from(
+        new Set(rows.map((row) => row.material_code).filter(Boolean)),
+      );
+      const materialNamesList = Array.from(
+        new Set(rows.map((row) => row.material_name).filter(Boolean)),
+      );
+
       return {
         binId: binKey(first),
         binCode: first.bin_code ?? "—",
@@ -29,7 +36,10 @@ export function buildBinStockSummaries(quants) {
         plantCode: first.plant_code ?? "—",
         storageTypeCode: first.storage_type_code,
         storageLocationCode: first.storage_location_code,
-        materialCount: new Set(rows.map((row) => row.material_code)).size,
+        materialsList,
+        materialCodeDisplay: materialsList.length > 0 ? materialsList.join(", ") : "—",
+        materialNamesList,
+        materialCount: materialsList.length,
         positionCount: rows.length,
         totalAvailableQty,
       };
@@ -37,17 +47,21 @@ export function buildBinStockSummaries(quants) {
     .sort((left, right) => left.binCode.localeCompare(right.binCode));
 }
 
-export function enrichBinStockLines(quants, labels, tasks) {
+export function enrichBinStockLines(quants = [], labels = [], tasks = []) {
+  if (!Array.isArray(quants)) return [];
+  const safeLabels = Array.isArray(labels) ? labels : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+
   return quants.map((quant) => {
     const label =
-      labels.find(
+      safeLabels.find(
         (row) =>
           row.material_code === quant.material_code &&
           row.su_no &&
           quant.su_no &&
           row.su_no === quant.su_no,
       ) ??
-      labels.find(
+      safeLabels.find(
         (row) =>
           row.material_code === quant.material_code &&
           row.batch_code &&
@@ -55,7 +69,7 @@ export function enrichBinStockLines(quants, labels, tasks) {
           row.batch_code === quant.batch_code,
       );
 
-    const putawayTask = tasks
+    const putawayTask = safeTasks
       .filter(
         (task) =>
           task.task_type === "PUTAWAY" &&
@@ -93,6 +107,9 @@ export function matchesBinSummarySearch(summary, query) {
     summary.plantCode,
     summary.storageTypeCode,
     summary.storageLocationCode,
+    summary.materialCodeDisplay,
+    ...(summary.materialsList ?? []),
+    ...(summary.materialNamesList ?? []),
   ].some((value) => value?.toLowerCase().includes(normalized));
 }
 

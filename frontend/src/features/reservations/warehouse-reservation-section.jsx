@@ -53,6 +53,9 @@ function returnableQuantity(item) {
 function matchesReservationSearch(reservation, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
+  const itemCodes = Array.isArray(reservation?.items)
+    ? reservation.items.map((item) => item.material_code ?? "")
+    : [];
   return [
     reservation.reservation_number,
     reservation.external_reference_no ?? "",
@@ -61,7 +64,7 @@ function matchesReservationSearch(reservation, query) {
     reservation.warehouse_code ?? "",
     reservation.status,
     reservation.remarks ?? "",
-    ...reservation.items.map((item) => item.material_code),
+    ...itemCodes,
   ]
     .join(" ")
     .toLowerCase()
@@ -163,14 +166,16 @@ export function WarehouseReservationSection({
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
 
   const filteredReservations = useMemo(
-    () =>
-      [...reservations]
+    () => {
+      const safeReservations = Array.isArray(reservations) ? reservations : [];
+      return [...safeReservations]
         .filter((reservation) => matchesReservationSearch(reservation, search))
         .sort(
           (left, right) =>
-            right.reservation_date.localeCompare(left.reservation_date) ||
-            left.reservation_number.localeCompare(right.reservation_number),
-        ),
+            (right?.reservation_date ?? "").localeCompare(left?.reservation_date ?? "") ||
+            (left?.reservation_number ?? "").localeCompare(right?.reservation_number ?? ""),
+        );
+    },
     [reservations, search],
   );
 

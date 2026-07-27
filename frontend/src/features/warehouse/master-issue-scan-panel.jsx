@@ -178,6 +178,19 @@ export function MasterIssueScanPanel({
     }
   }
 
+  const fallbackStockBins = useMemo(() => {
+    if (!selectedLine || lineCandidates.length > 0) return [];
+    const safeQuants = Array.isArray(inventoryQuants) ? inventoryQuants : [];
+    return safeQuants
+      .filter(
+        (quant) =>
+          quant.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
+          quant.bin_code &&
+          Number(quant.available_qty) > 0,
+      )
+      .slice(0, 8);
+  }, [inventoryQuants, lineCandidates.length, selectedLine]);
+
   function resolveBinFromScan(value) {
     if (!selectedLine) {
       setFeedback("Select a line before scanning a bin.");
@@ -186,6 +199,17 @@ export function MasterIssueScanPanel({
 
     const binCode = extractScannedBinCode(value);
     setBinScanInput(binCode);
+
+    if (!binCode) {
+      return;
+    }
+
+    if (binCode === selectedLine.material_code?.toUpperCase()) {
+      setFeedback(
+        `${binCode} is a material code, not a bin code. Please scan or select a bin (e.g. BIN-A1-1-01).`,
+      );
+      return;
+    }
 
     const candidate = lineCandidates.find(
       (row) => row.bin_code?.toUpperCase() === binCode,
@@ -196,14 +220,15 @@ export function MasterIssueScanPanel({
       return;
     }
 
-    const quant = inventoryQuants.find(
+    const quant = (inventoryQuants || []).find(
       (row) =>
         row.bin_code?.toUpperCase() === binCode &&
-        row.material_code === selectedLine.material_code &&
+        row.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
         Number(row.available_qty) > 0,
     );
-    if (quant?.bin_id) {
-      setSelectedBinId(quant.bin_id);
+    if (quant?.bin_id || quant?.bin_code) {
+      const activeBinId = quant.bin_id || quant.bin_code || binCode;
+      setSelectedBinId(activeBinId);
       setSelectedBinCode(quant.bin_code ?? binCode);
       setSelectedStorageUnitId(null);
       const remainingLine = lineOpenQuantity(selectedLine);
@@ -215,7 +240,7 @@ export function MasterIssueScanPanel({
       return;
     }
 
-    setSelectedBinId("");
+    setSelectedBinId(binCode);
     setSelectedBinCode(binCode);
     setSelectedStorageUnitId(null);
     setFeedback(
@@ -230,7 +255,8 @@ export function MasterIssueScanPanel({
       );
       return;
     }
-    if (!selectedBinId.trim()) {
+    const effectiveBinId = selectedBinId.trim() || selectedBinCode.trim();
+    if (!effectiveBinId) {
       setFeedback("Scan or select a source bin before confirming.");
       return;
     }
@@ -253,7 +279,7 @@ export function MasterIssueScanPanel({
     setFeedback(null);
     await onConfirmPick({
       task: selectedTask,
-      sourceBinId: selectedBinId,
+      sourceBinId: effectiveBinId,
       storageUnitId: selectedStorageUnitId,
       confirmedQty: String(qty),
     });
@@ -400,9 +426,29 @@ export function MasterIssueScanPanel({
                     {candidate.su_no ? ` · ${candidate.su_no}` : ""}
                   </span>
                   <span className="tabular-nums text-muted-foreground">
-                    {candidate.available_qty}
+                    {candidate.available_qty} {selectedLine?.uom ?? ""}
                   </span>
                 </button>
+              ))}
+            </div>
+          </div>
+        ) : fallbackStockBins.length ? (
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Available stock bins for {selectedLine?.material_code}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {fallbackStockBins.map((quant) => (
+                <Button
+                  key={quant.id}
+                  type="button"
+                  variant={selectedBinCode === quant.bin_code ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 font-mono text-xs"
+                  onClick={() => resolveBinFromScan(quant.bin_code)}
+                >
+                  {quant.bin_code} ({quant.available_qty} {quant.uom})
+                </Button>
               ))}
             </div>
           </div>
@@ -441,7 +487,9 @@ export function MasterIssueScanPanel({
             working === "prepare-issue-execution" ||
             !canExecute ||
             !selectedTask ||
-            !selectedBinId.trim()
+            (!selectedBinId.trim() && !selectedBinCode.trim()) ||
+            !confirmQty ||
+            Number(confirmQty) <= 0
           }
           onClick={() => void handleConfirm()}
         >

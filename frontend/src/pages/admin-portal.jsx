@@ -8,13 +8,16 @@ import {
   createBin,
   createMaterial,
   createPlant,
-  createPurchaseOrder,
   createStorageLocation,
-  createStorageType,
   createWarehouse,
-  createStation,
-  createRack,
-  createLevel,
+  updatePlant,
+  updateWarehouse,
+  updateStorageLocation,
+  updateBin,
+  deletePlant,
+  deleteWarehouse,
+  deleteStorageLocation,
+  deleteBin,
   loadAdminMasterData,
   loadAdminPortalData,
   loadAllInventoryQuants,
@@ -45,16 +48,11 @@ import { RolesSection } from "../features/admin/sections/roles-section";
 import { SettingsSection } from "../features/admin/sections/settings-section";
 import { UsersSection } from "../features/admin/sections/users-section";
 import {
-  createPurchaseOrderFormState,
   EMPTY_BIN_FORM,
   EMPTY_MATERIAL_FORM,
   EMPTY_PLANT_FORM,
   EMPTY_ROLE_FORM,
   EMPTY_STORAGE_LOCATION_FORM,
-  EMPTY_STORAGE_TYPE_FORM,
-  EMPTY_STATION_FORM,
-  EMPTY_RACK_FORM,
-  EMPTY_LEVEL_FORM,
   EMPTY_USER_FORM,
   EMPTY_WAREHOUSE_FORM,
 } from "../features/admin/types";
@@ -95,21 +93,7 @@ export function AdminPortalPage({
   const [plants, setPlants] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [storageLocations, setStorageLocations] = useState([]);
-  const [storageTypes, setStorageTypes] = useState([]);
-  const [stations, setStations] = useState([]);
-  const [stationForm, setStationForm] = useState(EMPTY_STATION_FORM);
-  const [racks, setRacks] = useState([]);
-  const [levels, setLevels] = useState([]);
-  const [rackForm, setRackForm] = useState(EMPTY_RACK_FORM);
-  const [levelForm, setLevelForm] = useState(EMPTY_LEVEL_FORM);
   const [bins, setBins] = useState([]);
-  const [purchaseOrders, setPurchaseOrders] = useState([]);
-  const [purchaseOrderFormOptions, setPurchaseOrderFormOptions] = useState({
-    plants: [],
-    warehouses: [],
-    suppliers: [],
-    materials: [],
-  });
   const [materials, setMaterials] = useState([]);
   const [inventoryQuants, setInventoryQuants] = useState([]);
   const [selectedMaterial, setSelectedMaterial] = useState(null);
@@ -129,15 +113,11 @@ export function AdminPortalPage({
   const [storageLocationForm, setStorageLocationForm] = useState(
     EMPTY_STORAGE_LOCATION_FORM,
   );
-  const [storageTypeForm, setStorageTypeForm] = useState(
-    EMPTY_STORAGE_TYPE_FORM,
-  );
   const [binForm, setBinForm] = useState(EMPTY_BIN_FORM);
-  const [purchaseOrderForm, setPurchaseOrderForm] = useState(
-    createPurchaseOrderFormState(),
-  );
   const [materialForm, setMaterialForm] = useState(EMPTY_MATERIAL_FORM);
   const [tabResetKeys, setTabResetKeys] = useState({});
+  const [masterFormMode, setMasterFormMode] = useState("create");
+  const [editingEntityId, setEditingEntityId] = useState(null);
 
   const [passwordPolicy, setPasswordPolicy] = useState({
     min_length: 8,
@@ -244,12 +224,7 @@ export function AdminPortalPage({
         setPlantForm(EMPTY_PLANT_FORM);
         setWarehouseForm(EMPTY_WAREHOUSE_FORM);
         setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
-        setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
-        setStationForm(EMPTY_STATION_FORM);
-        setRackForm(EMPTY_RACK_FORM);
-        setLevelForm(EMPTY_LEVEL_FORM);
         setBinForm(EMPTY_BIN_FORM);
-        setPurchaseOrderForm(createPurchaseOrderFormState());
         break;
       case "users":
         setUserForm(EMPTY_USER_FORM);
@@ -310,40 +285,12 @@ export function AdminPortalPage({
       ),
     [storageLocations],
   );
-  const sortedStorageTypes = useMemo(
-    () =>
-      [...storageTypes].sort((left, right) =>
-        left.storage_type_code.localeCompare(right.storage_type_code),
-      ),
-    [storageTypes],
-  );
   const sortedBins = useMemo(
     () =>
       [...bins].sort((left, right) =>
         left.bin_code.localeCompare(right.bin_code),
       ),
     [bins],
-  );
-  const sortedStations = useMemo(
-    () =>
-      [...stations].sort((left, right) =>
-        left.station_code.localeCompare(right.station_code),
-      ),
-    [stations],
-  );
-  const sortedRacks = useMemo(
-    () =>
-      [...racks].sort((left, right) =>
-        left.rack_code.localeCompare(right.rack_code),
-      ),
-    [racks],
-  );
-  const sortedLevels = useMemo(
-    () =>
-      [...levels].sort((left, right) =>
-        left.level_code.localeCompare(right.level_code),
-      ),
-    [levels],
   );
 
   const plantsById = useMemo(
@@ -364,188 +311,36 @@ export function AdminPortalPage({
       ),
     [storageLocations],
   );
-  const storageTypesById = useMemo(
-    () =>
-      new Map(storageTypes.map((storageType) => [storageType.id, storageType])),
-    [storageTypes],
-  );
-  const stationsById = useMemo(
-    () => new Map(stations.map((s) => [s.id, s])),
-    [stations],
-  );
-  const racksById = useMemo(
-    () => new Map(racks.map((r) => [r.id, r])),
-    [racks],
-  );
-  const levelsById = useMemo(
-    () => new Map(levels.map((l) => [l.id, l])),
-    [levels],
-  );
 
   const storageLocationWarehouses = useMemo(
     () =>
       storageLocationForm.plant_id
         ? sortedWarehouses.filter(
-            (warehouse) =>
-              String(warehouse.plant_id) === storageLocationForm.plant_id,
-          )
+          (warehouse) =>
+            String(warehouse.plant_id) === storageLocationForm.plant_id,
+        )
         : sortedWarehouses,
     [sortedWarehouses, storageLocationForm.plant_id],
-  );
-  const storageTypeWarehouses = useMemo(
-    () =>
-      storageTypeForm.plant_id
-        ? sortedWarehouses.filter(
-            (warehouse) =>
-              String(warehouse.plant_id) === storageTypeForm.plant_id,
-          )
-        : sortedWarehouses,
-    [sortedWarehouses, storageTypeForm.plant_id],
-  );
-  const stationWarehouses = useMemo(
-    () =>
-      stationForm.plant_id
-        ? sortedWarehouses.filter(
-            (warehouse) => String(warehouse.plant_id) === stationForm.plant_id,
-          )
-        : sortedWarehouses,
-    [sortedWarehouses, stationForm.plant_id],
-  );
-  const rackWarehouses = useMemo(
-    () =>
-      rackForm.plant_id
-        ? sortedWarehouses.filter(
-            (warehouse) => String(warehouse.plant_id) === rackForm.plant_id,
-          )
-        : sortedWarehouses,
-    [sortedWarehouses, rackForm.plant_id],
-  );
-  const levelWarehouses = useMemo(
-    () =>
-      levelForm.plant_id
-        ? sortedWarehouses.filter(
-            (warehouse) => String(warehouse.plant_id) === levelForm.plant_id,
-          )
-        : sortedWarehouses,
-    [sortedWarehouses, levelForm.plant_id],
   );
   const binWarehouses = useMemo(
     () =>
       binForm.plant_id
         ? sortedWarehouses.filter(
-            (warehouse) => String(warehouse.plant_id) === binForm.plant_id,
-          )
+          (warehouse) => String(warehouse.plant_id) === binForm.plant_id,
+        )
         : sortedWarehouses,
     [sortedWarehouses, binForm.plant_id],
   );
 
-  const storageLocationsForType = useMemo(
-    () =>
-      storageTypeForm.warehouse_id
-        ? sortedStorageLocations.filter(
-            (storageLocation) =>
-              storageLocation.warehouse_id === storageTypeForm.warehouse_id,
-          )
-        : sortedStorageLocations,
-    [sortedStorageLocations, storageTypeForm.warehouse_id],
-  );
-  const storageLocationsForStation = useMemo(
-    () =>
-      stationForm.warehouse_id
-        ? sortedStorageLocations.filter(
-            (location) => location.warehouse_id === stationForm.warehouse_id,
-          )
-        : sortedStorageLocations,
-    [sortedStorageLocations, stationForm.warehouse_id],
-  );
-  const storageLocationsForRack = useMemo(
-    () =>
-      rackForm.warehouse_id
-        ? sortedStorageLocations.filter(
-            (location) => location.warehouse_id === rackForm.warehouse_id,
-          )
-        : sortedStorageLocations,
-    [sortedStorageLocations, rackForm.warehouse_id],
-  );
-  const storageLocationsForLevel = useMemo(
-    () =>
-      levelForm.warehouse_id
-        ? sortedStorageLocations.filter(
-            (location) => location.warehouse_id === levelForm.warehouse_id,
-          )
-        : sortedStorageLocations,
-    [sortedStorageLocations, levelForm.warehouse_id],
-  );
   const storageLocationsForBin = useMemo(
     () =>
       binForm.warehouse_id
         ? sortedStorageLocations.filter(
-            (storageLocation) =>
-              storageLocation.warehouse_id === binForm.warehouse_id,
-          )
+          (storageLocation) =>
+            storageLocation.warehouse_id === binForm.warehouse_id,
+        )
         : sortedStorageLocations,
     [sortedStorageLocations, binForm.warehouse_id],
-  );
-  const storageTypesForBin = useMemo(
-    () =>
-      binForm.storage_location_id
-        ? sortedStorageTypes.filter(
-            (storageType) =>
-              storageType.storage_location_id === binForm.storage_location_id,
-          )
-        : sortedStorageTypes,
-    [sortedStorageTypes, binForm.storage_location_id],
-  );
-  const stationsForRack = useMemo(
-    () =>
-      rackForm.storage_location_id
-        ? sortedStations.filter(
-            (station) =>
-              station.storage_location_id === rackForm.storage_location_id,
-          )
-        : sortedStations,
-    [sortedStations, rackForm.storage_location_id],
-  );
-  const stationsForLevel = useMemo(
-    () =>
-      levelForm.storage_location_id
-        ? sortedStations.filter(
-            (station) =>
-              station.storage_location_id === levelForm.storage_location_id,
-          )
-        : sortedStations,
-    [sortedStations, levelForm.storage_location_id],
-  );
-  const stationsForBin = useMemo(
-    () =>
-      binForm.storage_location_id
-        ? sortedStations.filter(
-            (station) =>
-              station.storage_location_id === binForm.storage_location_id,
-          )
-        : sortedStations,
-    [sortedStations, binForm.storage_location_id],
-  );
-  const racksForLevel = useMemo(
-    () =>
-      levelForm.station_id
-        ? sortedRacks.filter((rack) => rack.station_id === levelForm.station_id)
-        : sortedRacks,
-    [sortedRacks, levelForm.station_id],
-  );
-  const levelsForBin = useMemo(
-    () =>
-      binForm.rack_id
-        ? sortedLevels.filter((level) => level.rack_id === binForm.rack_id)
-        : sortedLevels,
-    [sortedLevels, binForm.rack_id],
-  );
-  const racksForBin = useMemo(
-    () =>
-      binForm.station_id
-        ? sortedRacks.filter((rack) => rack.station_id === binForm.station_id)
-        : sortedRacks,
-    [sortedRacks, binForm.station_id],
   );
 
   useEffect(() => {
@@ -567,13 +362,7 @@ export function AdminPortalPage({
     setPlants(data.plants);
     setWarehouses(data.warehouses);
     setStorageLocations(data.storageLocations);
-    setStorageTypes(data.storageTypes);
-    setStations(data.stations);
-    setRacks(data.racks);
-    setLevels(data.levels);
     setBins(data.bins);
-    setPurchaseOrders(data.purchaseOrders);
-    setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
   }
 
   async function refreshMaterialsData() {
@@ -583,19 +372,6 @@ export function AdminPortalPage({
     ]);
     setMaterials(nextMaterials);
     setInventoryQuants(nextInventoryQuants);
-    setPurchaseOrderFormOptions((current) => ({
-      ...current,
-      materials: nextMaterials.map((material) => ({
-        id: material.id,
-        material_code: material.material_code,
-        material_name: material.material_name,
-        material_description: material.material_description,
-        base_uom: material.base_uom,
-        material_group: material.material_group,
-        is_batch_managed: material.is_batch_managed,
-        is_serial_managed: material.is_serial_managed,
-      })),
-    }));
   }
 
   async function loadAdminData() {
@@ -610,13 +386,7 @@ export function AdminPortalPage({
       setPlants(data.plants);
       setWarehouses(data.warehouses);
       setStorageLocations(data.storageLocations);
-      setStorageTypes(data.storageTypes);
-      setStations(data.stations);
-      setRacks(data.racks);
-      setLevels(data.levels);
       setBins(data.bins);
-      setPurchaseOrders(data.purchaseOrders);
-      setPurchaseOrderFormOptions(data.purchaseOrderFormOptions);
       try {
         await refreshMaterialsData();
       } catch (caught) {
@@ -653,7 +423,7 @@ export function AdminPortalPage({
     setRoles(response);
   }
 
-  async function handleCreatePlant() {
+  async function handleSavePlant() {
     if (!plantForm.name.trim() || !plantForm.code.trim()) {
       setFlash({
         type: "error",
@@ -662,32 +432,24 @@ export function AdminPortalPage({
       return false;
     }
 
-    setWorking("create-plant");
+    const isEdit = masterFormMode === "edit";
+    setWorking(isEdit ? "update-plant" : "create-plant");
     setFlash(null);
 
     try {
-      const createdPlant = await createPlant(plantForm);
-      setPlantForm(EMPTY_PLANT_FORM);
-
-      setPlants((current) => {
-        const next = current.filter((plant) => plant.id !== createdPlant.id);
-        next.push(createdPlant);
-        next.sort((left, right) => left.name.localeCompare(right.name));
-        return next;
-      });
-
-      try {
-        await refreshMasterData();
-      } catch {
-        // Keep the optimistic local state when non-critical refresh calls fail.
+      if (isEdit) {
+        await updatePlant(editingEntityId, plantForm);
+      } else {
+        await createPlant(plantForm);
       }
-
-      setFlash({ type: "success", text: "Plant created." });
+      setPlantForm(EMPTY_PLANT_FORM);
+      await refreshMasterData();
+      setFlash({ type: "success", text: isEdit ? "Plant updated." : "Plant created." });
       return true;
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to create the plant."),
+        text: renderAdminError(caught, isEdit ? "Unable to update the plant." : "Unable to create the plant."),
       });
       return false;
     } finally {
@@ -695,7 +457,25 @@ export function AdminPortalPage({
     }
   }
 
-  async function handleCreateWarehouse() {
+  async function handleDeletePlant(id) {
+    if (!window.confirm("Are you sure you want to delete this plant?")) return;
+    setWorking("delete-plant");
+    setFlash(null);
+    try {
+      await deletePlant(id);
+      await refreshMasterData();
+      setFlash({ type: "success", text: "Plant deleted." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to delete the plant."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleSaveWarehouse() {
     if (
       !warehouseForm.plant_id ||
       !warehouseForm.warehouse_code.trim() ||
@@ -708,19 +488,24 @@ export function AdminPortalPage({
       return false;
     }
 
-    setWorking("create-warehouse");
+    const isEdit = masterFormMode === "edit";
+    setWorking(isEdit ? "update-warehouse" : "create-warehouse");
     setFlash(null);
 
     try {
-      await createWarehouse(warehouseForm);
+      if (isEdit) {
+        await updateWarehouse(editingEntityId, warehouseForm);
+      } else {
+        await createWarehouse(warehouseForm);
+      }
       setWarehouseForm(EMPTY_WAREHOUSE_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Warehouse created." });
+      setFlash({ type: "success", text: isEdit ? "Warehouse updated." : "Warehouse created." });
       return true;
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to create the warehouse."),
+        text: renderAdminError(caught, isEdit ? "Unable to update the warehouse." : "Unable to create the warehouse."),
       });
       return false;
     } finally {
@@ -728,7 +513,25 @@ export function AdminPortalPage({
     }
   }
 
-  async function handleCreateStorageLocation() {
+  async function handleDeleteWarehouse(id) {
+    if (!window.confirm("Are you sure you want to delete this warehouse?")) return;
+    setWorking("delete-warehouse");
+    setFlash(null);
+    try {
+      await deleteWarehouse(id);
+      await refreshMasterData();
+      setFlash({ type: "success", text: "Warehouse deleted." });
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to delete the warehouse."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleSaveStorageLocation() {
     if (
       !storageLocationForm.warehouse_id ||
       !storageLocationForm.storage_location_code.trim() ||
@@ -741,22 +544,24 @@ export function AdminPortalPage({
       return false;
     }
 
-    setWorking("create-storage-location");
+    const isEdit = masterFormMode === "edit";
+    setWorking(isEdit ? "update-storage-location" : "create-storage-location");
     setFlash(null);
 
     try {
-      await createStorageLocation(storageLocationForm);
+      if (isEdit) {
+        await updateStorageLocation(editingEntityId, storageLocationForm);
+      } else {
+        await createStorageLocation(storageLocationForm);
+      }
       setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Storage location created." });
+      setFlash({ type: "success", text: isEdit ? "Storage location updated." : "Storage location created." });
       return true;
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(
-          caught,
-          "Unable to create the storage location.",
-        ),
+        text: renderAdminError(caught, isEdit ? "Unable to update the storage location." : "Unable to create the storage location."),
       });
       return false;
     } finally {
@@ -764,65 +569,55 @@ export function AdminPortalPage({
     }
   }
 
-  async function handleCreateStorageType() {
-    if (
-      !storageTypeForm.storage_location_id ||
-      !storageTypeForm.storage_type_code.trim() ||
-      !storageTypeForm.storage_type_name.trim()
-    ) {
-      setFlash({
-        type: "error",
-        text: "Storage location, storage type code, and storage type name are required.",
-      });
-      return false;
-    }
-
-    setWorking("create-storage-type");
+  async function handleDeleteStorageLocation(id) {
+    if (!window.confirm("Are you sure you want to delete this storage location?")) return;
+    setWorking("delete-storage-location");
     setFlash(null);
-
     try {
-      await createStorageType(storageTypeForm);
-      setStorageTypeForm(EMPTY_STORAGE_TYPE_FORM);
+      await deleteStorageLocation(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Storage type created." });
-      return true;
+      setFlash({ type: "success", text: "Storage location deleted." });
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to create the storage type."),
+        text: renderAdminError(caught, "Unable to delete the storage location."),
       });
-      return false;
     } finally {
       setWorking(null);
     }
   }
 
-  async function handleCreateBin() {
+  async function handleSaveBin() {
     if (
-      !binForm.level_id ||
+      !binForm.storage_location_id ||
       !binForm.bin_code.trim() ||
       !binForm.bin_name.trim()
     ) {
       setFlash({
         type: "error",
-        text: "Level, bin code, and bin name are required.",
+        text: "Storage location, bin code, and bin name are required.",
       });
       return false;
     }
 
-    setWorking("create-bin");
+    const isEdit = masterFormMode === "edit";
+    setWorking(isEdit ? "update-bin" : "create-bin");
     setFlash(null);
 
     try {
-      await createBin(binForm);
+      if (isEdit) {
+        await updateBin(editingEntityId, binForm);
+      } else {
+        await createBin(binForm);
+      }
       setBinForm(EMPTY_BIN_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Bin created." });
+      setFlash({ type: "success", text: isEdit ? "Bin updated." : "Bin created." });
       return true;
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to create the bin."),
+        text: renderAdminError(caught, isEdit ? "Unable to update the bin." : "Unable to create the bin."),
       });
       return false;
     } finally {
@@ -830,149 +625,25 @@ export function AdminPortalPage({
     }
   }
 
-  async function handleCreateStation() {
-    if (
-      !stationForm.storage_location_id ||
-      !stationForm.station_code.trim() ||
-      !stationForm.station_name.trim()
-    ) {
-      setFlash({
-        type: "error",
-        text: "Storage location, station code, and station name are required.",
-      });
-      return false;
-    }
-
-    setWorking("create-station");
+  async function handleDeleteBin(id) {
+    if (!window.confirm("Are you sure you want to delete this bin?")) return;
+    setWorking("delete-bin");
     setFlash(null);
-
     try {
-      await createStation(stationForm);
-      setStationForm(EMPTY_STATION_FORM);
+      await deleteBin(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Station created." });
-      return true;
+      setFlash({ type: "success", text: "Bin deleted." });
     } catch (caught) {
       setFlash({
         type: "error",
-        text: renderAdminError(caught, "Unable to create the station."),
-      });
-      return false;
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  async function handleCreateRack() {
-    if (
-      !rackForm.station_id ||
-      !rackForm.rack_code.trim() ||
-      !rackForm.rack_name.trim()
-    ) {
-      setFlash({
-        type: "error",
-        text: "Station, rack code, and rack name are required.",
-      });
-      return false;
-    }
-
-    setWorking("create-rack");
-    setFlash(null);
-
-    try {
-      await createRack(rackForm);
-      setRackForm(EMPTY_RACK_FORM);
-        setLevelForm(EMPTY_LEVEL_FORM);
-      await refreshMasterData();
-      setFlash({ type: "success", text: "Rack created." });
-      return true;
-    } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to create the rack."),
-      });
-      return false;
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  async function handleCreateLevel() {
-    if (
-      !levelForm.rack_id ||
-      !levelForm.level_code.trim() ||
-      !levelForm.level_name.trim()
-    ) {
-      setFlash({
-        type: "error",
-        text: "Rack, level code, and level name are required.",
-      });
-      return false;
-    }
-
-    setWorking("create-level");
-    setFlash(null);
-
-    try {
-      await createLevel(levelForm);
-      setLevelForm(EMPTY_LEVEL_FORM);
-      await refreshMasterData();
-      setFlash({ type: "success", text: "Level created." });
-      return true;
-    } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to create the level."),
-      });
-      return false;
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  async function handleCreatePurchaseOrder() {
-    if (
-      !purchaseOrderForm.po_number.trim() ||
-      !purchaseOrderForm.po_date ||
-      !purchaseOrderForm.plant_id ||
-      !purchaseOrderForm.supplier_code.trim()
-    ) {
-      setFlash({
-        type: "error",
-        text: "PO number, PO date, plant, and supplier code are required.",
-      });
-      return;
-    }
-
-    if (
-      !purchaseOrderForm.items.some(
-        (item) => item.material_code.trim() && item.quantity.trim(),
-      )
-    ) {
-      setFlash({
-        type: "error",
-        text: "Add at least one PO line with material code and quantity.",
-      });
-      return;
-    }
-
-    setWorking("create-purchase-order");
-    setFlash(null);
-
-    try {
-      await createPurchaseOrder(purchaseOrderForm);
-      setPurchaseOrderForm(createPurchaseOrderFormState());
-      await refreshMasterData();
-      setFlash({ type: "success", text: "Purchase order created." });
-    } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to create the purchase order."),
+        text: renderAdminError(caught, "Unable to delete the bin."),
       });
     } finally {
       setWorking(null);
     }
   }
+
+
 
   async function handleCreateMaterial() {
     if (
@@ -1385,83 +1056,40 @@ export function AdminPortalPage({
           plants={plants}
           warehouses={warehouses}
           storageLocations={storageLocations}
-          storageTypes={storageTypes}
-          stations={stations}
-          racks={racks}
-          levels={levels}
           bins={bins}
-          purchaseOrders={purchaseOrders}
-          purchaseOrderFormOptions={purchaseOrderFormOptions}
           sortedPlants={sortedPlants}
           sortedWarehouses={sortedWarehouses}
           sortedStorageLocations={sortedStorageLocations}
-          sortedStorageTypes={sortedStorageTypes}
-          sortedStations={sortedStations}
-          sortedRacks={sortedRacks}
-          sortedLevels={sortedLevels}
           sortedBins={sortedBins}
           plantsById={plantsById}
           warehousesById={warehousesById}
           storageLocationsById={storageLocationsById}
-          storageTypesById={storageTypesById}
-          stationsById={stationsById}
-          racksById={racksById}
-          levelsById={levelsById}
           storageLocationWarehouses={storageLocationWarehouses}
-          storageTypeWarehouses={storageTypeWarehouses}
-          stationWarehouses={stationWarehouses}
-          rackWarehouses={rackWarehouses}
           binWarehouses={binWarehouses}
-          storageLocationsForType={storageLocationsForType}
-          storageLocationsForStation={storageLocationsForStation}
-          storageLocationsForRack={storageLocationsForRack}
-          storageLocationsForLevel={storageLocationsForLevel}
           storageLocationsForBin={storageLocationsForBin}
-          storageTypesForBin={storageTypesForBin}
-          stationsForRack={stationsForRack}
-          stationsForLevel={stationsForLevel}
-          stationsForBin={stationsForBin}
-          racksForBin={racksForBin}
-          racksForLevel={racksForLevel}
-          levelsForBin={levelsForBin}
           plantForm={plantForm}
           warehouseForm={warehouseForm}
           storageLocationForm={storageLocationForm}
-          storageTypeForm={storageTypeForm}
-          stationForm={stationForm}
-          rackForm={rackForm}
-          levelForm={levelForm}
           binForm={binForm}
-          purchaseOrderForm={purchaseOrderForm}
           emptyPlantForm={EMPTY_PLANT_FORM}
           emptyWarehouseForm={EMPTY_WAREHOUSE_FORM}
           emptyStorageLocationForm={EMPTY_STORAGE_LOCATION_FORM}
-          emptyStorageTypeForm={EMPTY_STORAGE_TYPE_FORM}
-          emptyStationForm={EMPTY_STATION_FORM}
-          emptyRackForm={EMPTY_RACK_FORM}
-          emptyLevelForm={EMPTY_LEVEL_FORM}
           emptyBinForm={EMPTY_BIN_FORM}
           setPlantForm={setPlantForm}
           setWarehouseForm={setWarehouseForm}
           setStorageLocationForm={setStorageLocationForm}
-          setStorageTypeForm={setStorageTypeForm}
-          setStationForm={setStationForm}
-          setRackForm={setRackForm}
-          setLevelForm={setLevelForm}
           setBinForm={setBinForm}
-          setPurchaseOrderForm={setPurchaseOrderForm}
-          onCreatePlant={() => handleCreatePlant()}
-          onCreateWarehouse={() => handleCreateWarehouse()}
-          onCreateStorageLocation={() => handleCreateStorageLocation()}
-          onCreateStorageType={() => handleCreateStorageType()}
-          onCreateStation={() => handleCreateStation()}
-          onCreateRack={() => handleCreateRack()}
-          onCreateLevel={() => handleCreateLevel()}
-          onCreateBin={() => handleCreateBin()}
-          onCreatePurchaseOrder={() => void handleCreatePurchaseOrder()}
-          onResetPurchaseOrderForm={() =>
-            setPurchaseOrderForm(createPurchaseOrderFormState())
-          }
+          onCreatePlant={() => handleSavePlant()}
+          onCreateWarehouse={() => handleSaveWarehouse()}
+          onCreateStorageLocation={() => handleSaveStorageLocation()}
+          onCreateBin={() => handleSaveBin()}
+          onDeletePlant={handleDeletePlant}
+          onDeleteWarehouse={handleDeleteWarehouse}
+          onDeleteStorageLocation={handleDeleteStorageLocation}
+          onDeleteBin={handleDeleteBin}
+          masterFormMode={masterFormMode}
+          setMasterFormMode={setMasterFormMode}
+          setEditingEntityId={setEditingEntityId}
         />
       ) : null}
 

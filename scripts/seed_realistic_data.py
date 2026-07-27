@@ -16,10 +16,6 @@ import db.models
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.station.model import Station
-from modules.platform.aisle.model import Aisle
-from modules.platform.rack.model import Rack
-from modules.platform.level.model import Level
 from modules.platform.bin.model import Bin
 from modules.platform.users.model import User
 from modules.platform.roles.model import Role
@@ -119,11 +115,7 @@ def seed_data():
         bulk_sl, _ = get_or_create(db, StorageLocation, storage_location_code="SL-BULK", defaults={"storage_location_name": "Bulk Storage", "warehouse_id": warehouse.id})
         cold_sl, _ = get_or_create(db, StorageLocation, storage_location_code="SL-COLD", defaults={"storage_location_name": "Cold Storage", "warehouse_id": wh_cold.id})
         
-        # 6. Stations
-        recv_station, _ = get_or_create(db, Station, station_code="ST-RCV-01", defaults={"station_name": "Dock Door 1", "storage_location_id": receiving_sl.id})
-        pick_station, _ = get_or_create(db, Station, station_code="ST-PCK-01", defaults={"station_name": "Fast Pick Area 1", "storage_location_id": picking_sl.id})
-        
-        # 7. Aisles, Racks, Levels, Bins
+        # 6. Bins
         aisles = ["A", "B", "C"]
         racks_per_aisle = 2
         levels_per_rack = 3
@@ -131,23 +123,14 @@ def seed_data():
         
         picking_bins = []
         for a in aisles:
-            aisle, _ = get_or_create(db, Aisle, aisle_code=f"AISLE-{a}", defaults={"aisle_name": f"Aisle {a}", "station_id": pick_station.id})
             for r in range(1, racks_per_aisle + 1):
-                rack, _ = get_or_create(db, Rack, rack_code=f"RACK-{a}{r}", defaults={"rack_name": f"Rack {a}{r}", "aisle_id": aisle.id})
                 for l in range(1, levels_per_rack + 1):
-                    level, _ = get_or_create(db, Level, level_code=f"LVL-{a}{r}-{l}", defaults={"level_name": f"Level {l}", "rack_id": rack.id})
                     for b in range(1, bins_per_level + 1):
-                        bin_obj, _ = get_or_create(db, Bin, bin_code=f"BIN-{a}{r}-{l}-{b:02d}", defaults={"bin_name": f"Slot {b}", "level_id": level.id})
+                        bin_obj, _ = get_or_create(db, Bin, bin_code=f"BIN-{a}{r}-{l}-{b:02d}", defaults={"bin_name": f"Slot {a}{r}-{l}-{b:02d}", "storage_location_id": picking_sl.id})
                         picking_bins.append(bin_obj)
         
         # Bulk Bins
-        bulk_bin, _ = get_or_create(db, Bin, bin_code="BIN-BULK-01", defaults={"bin_name": "Bulk Floor 1"}) 
-        bulk_station, _ = get_or_create(db, Station, station_code="ST-BLK-01", defaults={"station_name": "Bulk Station", "storage_location_id": bulk_sl.id})
-        
-        aisle_bulk, _ = get_or_create(db, Aisle, aisle_code="AISLE-BLK", defaults={"aisle_name": "Bulk Floor Aisle", "station_id": bulk_station.id})
-        rack_bulk, _ = get_or_create(db, Rack, rack_code="RACK-BLK1", defaults={"rack_name": "Bulk Rack", "aisle_id": aisle_bulk.id})
-        level_bulk, _ = get_or_create(db, Level, level_code="LVL-BLK1", defaults={"level_name": "Floor", "rack_id": rack_bulk.id})
-        bulk_bin, _ = get_or_create(db, Bin, bin_code="BIN-BLK-01", defaults={"bin_name": "Bulk Slot 1", "level_id": level_bulk.id})
+        bulk_bin, _ = get_or_create(db, Bin, bin_code="BIN-BLK-01", defaults={"bin_name": "Bulk Floor 1", "storage_location_id": bulk_sl.id})
 
         # 8. Suppliers
         suppliers_data = [

@@ -94,8 +94,8 @@ function MaterialToolbar({
 
 export function MaterialMasterSection({
   working,
-  materials,
-  inventoryByMaterialCode,
+  materials = [],
+  inventoryByMaterialCode = new Map(),
   materialForm,
   emptyMaterialForm,
   selectedMaterial,
@@ -256,7 +256,7 @@ export function MaterialMasterSection({
           {filteredMaterials.length ? (
             filteredMaterials.map((material) => {
               const inventoryQty =
-                inventoryByMaterialCode.get(material.material_code) ?? 0;
+                inventoryByMaterialCode?.get?.(material.material_code) ?? 0;
               return (
                 <AdminTableBodyRow
                   key={material.id}

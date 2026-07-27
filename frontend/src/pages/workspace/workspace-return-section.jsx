@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import {
   AdminPanel,
   AdminTableCell,
@@ -8,13 +10,39 @@ import {
 import { AdminDataTable } from "@/components/layout/list-page-ui";
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusBadge } from "./workspace-shared";
+import { issueReturnService } from "@/services";
+import { renderError } from "./workspace-helpers";
 
 export function WorkspaceReturnSection({
   activePage,
-  returnOrders,
-  returnReservations,
-  supplierReturns,
 }) {
+  const [loading, setLoading] = useState(true);
+  const [returnOrders, setReturnOrders] = useState([]);
+  const [returnReservations, setReturnReservations] = useState([]);
+  const [supplierReturns, setSupplierReturns] = useState([]);
+
+  async function loadReturnData() {
+    try {
+      const [ordersRes, reservationsRes, supplierRes] = await Promise.all([
+        issueReturnService.getOrderReturns(100),
+        issueReturnService.getReservationReturns(100),
+        issueReturnService.getSupplierReturns(100),
+      ]);
+      setReturnOrders(ordersRes);
+      setReturnReservations(reservationsRes);
+      setSupplierReturns(supplierRes);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to load return data"));
+    }
+  }
+
+  useEffect(() => {
+    setLoading(true);
+    loadReturnData().finally(() => {
+      setLoading(false);
+    });
+  }, [activePage]);
+
   const activeDocuments =
     activePage === "return-reservation"
       ? returnReservations
@@ -28,6 +56,14 @@ export function WorkspaceReturnSection({
       : activePage === "return-order"
         ? "Return against order"
         : "Supplier return";
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="text-muted-copy animate-pulse">Loading return documents...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-[var(--app-section-gap)]">

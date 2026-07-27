@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Download, Search } from "lucide-react";
+import { toast } from "sonner";
 import { BinStockDetailView } from "@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
@@ -22,6 +23,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { inventoryService, labelService } from "@/services";
+import { api } from "@/lib/api";
+import { renderError } from "./workspace-helpers";
 
 const compactCellClass = "py-2.5";
 
@@ -75,15 +79,42 @@ function ListToolbar({
 
 export function WorkspaceStockSection({
   activePage,
-  emptyBins,
-  inventoryQuants,
-  labels,
-  tasks,
   embedded = true,
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
   const [selectedBin, setSelectedBin] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // Internal API state
+  const [inventoryQuants, setInventoryQuants] = useState([]);
+  const [emptyBins, setEmptyBins] = useState([]);
+  const [labels, setLabels] = useState([]);
+  const [tasks, setTasks] = useState([]);
+
+  async function loadStockData() {
+    try {
+      const [quants, empty, labelRows, taskRows] = await Promise.all([
+        inventoryService.getInventoryQuants(200),
+        inventoryService.getEmptyBins(200),
+        labelService.getLabelHistory(500),
+        api.get("/warehouse/tasks?limit=500", { auth: true }),
+      ]);
+      setInventoryQuants(quants);
+      setEmptyBins(empty);
+      setLabels(labelRows);
+      setTasks(taskRows);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to load stock data"));
+    }
+  }
+
+  useEffect(() => {
+    setLoading(true);
+    loadStockData().finally(() => {
+      setLoading(false);
+    });
+  }, [activePage]);
 
   const enrichedLines = useMemo(
     () => enrichBinStockLines(inventoryQuants, labels, tasks),
@@ -103,10 +134,12 @@ export function WorkspaceStockSection({
   );
 
   const filteredEmptyBins = useMemo(
-    () =>
-      [...emptyBins]
+    () => {
+      const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
+      return [...safeEmpty]
         .filter((bin) => matchesEmptyBinSearch(bin, search))
-        .sort((left, right) => left.bin_code.localeCompare(right.bin_code)),
+        .sort((left, right) => left.bin_code.localeCompare(right.bin_code));
+    },
     [emptyBins, search],
   );
 
@@ -142,8 +175,8 @@ export function WorkspaceStockSection({
         "Bin",
         "Warehouse",
         "Plant",
-        "Storage type",
-        "Materials",
+        "Material(s)",
+        "Materials Count",
         "Positions",
         "Total qty",
       ],
@@ -151,7 +184,7 @@ export function WorkspaceStockSection({
         summary.binCode,
         summary.warehouseCode,
         summary.plantCode,
-        summary.storageTypeCode ?? "",
+        summary.materialCodeDisplay ?? "",
         String(summary.materialCount),
         String(summary.positionCount),
         String(summary.totalAvailableQty),
@@ -181,6 +214,14 @@ export function WorkspaceStockSection({
     );
   }
 
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="text-muted-copy animate-pulse">Loading stock data...</div>
+      </div>
+    );
+  }
+
   if (activePage === "stock-view" && selectedBin) {
     return (
       <BinStockDetailView
@@ -202,7 +243,7 @@ export function WorkspaceStockSection({
           onSearchChange={setSearch}
           filteredCount={filteredBinSummaries.length}
           totalCount={binSummaries.length}
-          placeholder="Search bin, warehouse, plant, or storage type"
+          placeholder="Search bin, warehouse, plant, or material"
           onExport={exportBinStock}
         />
 
@@ -212,7 +253,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Storage type</AdminTableHeadCell>
+              <AdminTableHeadCell>Material(s)</AdminTableHeadCell>
               <AdminTableHeadCell className="text-right">
                 Materials
               </AdminTableHeadCell>
@@ -245,14 +286,14 @@ export function WorkspaceStockSection({
                     {summary.warehouseCode}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "font-medium text-foreground")}
                   >
                     {summary.plantCode}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "font-mono text-xs font-semibold text-foreground/90")}
                   >
-                    {summary.storageTypeCode ?? "—"}
+                    {summary.materialCodeDisplay ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(compactCellClass, "text-right tabular-nums")}
@@ -296,7 +337,7 @@ export function WorkspaceStockSection({
           search={search}
           onSearchChange={setSearch}
           filteredCount={filteredEmptyBins.length}
-          totalCount={emptyBins.length}
+          totalCount={Array.isArray(emptyBins) ? emptyBins.length : 0}
           placeholder="Search bin, warehouse, plant, or storage location"
           onExport={exportEmptyBins}
         />
@@ -322,7 +363,7 @@ export function WorkspaceStockSection({
                     )}
                   >
                     {bin.bin_code}
-                    <div className="truncate text-xs font-normal text-muted-foreground">
+                    <div className="truncate text-xs font-medium text-foreground/80">
                       {bin.bin_name}
                     </div>
                   </AdminTableCell>
@@ -332,17 +373,17 @@ export function WorkspaceStockSection({
                     {bin.warehouse_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "font-medium text-foreground")}
                   >
                     {bin.plant_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "font-medium text-foreground")}
                   >
                     {bin.storage_type_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "font-medium text-foreground")}
                   >
                     {bin.storage_location_code}
                   </AdminTableCell>
@@ -350,7 +391,7 @@ export function WorkspaceStockSection({
               ))
             ) : (
               <AdminTableEmptyRow colSpan={5}>
-                {emptyBins.length
+                {Array.isArray(emptyBins) && emptyBins.length
                   ? "No matching empty bins."
                   : "No empty bins available."}
               </AdminTableEmptyRow>

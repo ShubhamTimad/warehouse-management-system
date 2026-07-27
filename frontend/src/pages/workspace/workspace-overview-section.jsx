@@ -57,6 +57,7 @@ function formatMetricValue(value) {
 }
 
 function sortRecentGoodsReceipts(rows) {
+  if (!Array.isArray(rows)) return [];
   return [...rows]
     .sort((left, right) => {
       const leftDate = Date.parse(left.posting_date ?? left.created_at);
@@ -135,21 +136,27 @@ function GridCell({ cell }) {
 }
 
 export function WorkspaceOverviewSection({
-  canViewInventory,
+  canViewInventory = true,
   dashboardSummary,
   emptyBins,
   goodsReceipts,
-  occupiedBinCount,
-  occupiedBinSummaries,
-  pendingPrintItemsCount,
-  putawayTasksCount,
+  occupiedBinCount = 0,
+  occupiedBinSummaries = [],
+  pendingPrintItemsCount = 0,
+  putawayTasksCount = 0,
 }) {
   const emptyBinTotal =
-    dashboardSummary?.hierarchy.empty_bins_total ?? emptyBins.length;
+    dashboardSummary?.hierarchy.empty_bins_total ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
   const occupiedBinTotal =
     dashboardSummary?.hierarchy.occupied_bins_total ?? occupiedBinCount;
+
+  const totalStockQty = useMemo(() => {
+    const safeOccupied = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
+    return safeOccupied.reduce((sum, b) => sum + Number(b.totalAvailableQty || 0), 0);
+  }, [occupiedBinSummaries]);
+
   const storageUnitStockTotal = canViewInventory
-    ? (dashboardSummary?.stock.storage_units_in_stock_total ?? "-")
+    ? (dashboardSummary?.stock.storage_units_in_stock_total ?? (totalStockQty > 0 ? totalStockQty.toLocaleString() : occupiedBinCount ? String(occupiedBinCount) : "0"))
     : (dashboardSummary?.master_data.storage_units_total ?? "-");
   const pendingPutawayTotal =
     dashboardSummary?.operations.putaway_tasks_open ?? putawayTasksCount;
@@ -181,8 +188,10 @@ export function WorkspaceOverviewSection({
     const centerCols = 2;
     const rightCols = 6;
 
+    const safeOccupied = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
+    const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
     const dbBins = [
-      ...occupiedBinSummaries.map((b) => ({
+      ...safeOccupied.map((b) => ({
         code: b.binCode,
         warehouse: b.warehouseCode,
         storageType: b.storageTypeCode,
@@ -192,7 +201,7 @@ export function WorkspaceOverviewSection({
         rack: b.rack,
         station: b.station,
       })),
-      ...emptyBins.map((b) => ({
+      ...safeEmpty.map((b) => ({
         code: b.bin_code,
         warehouse: b.warehouse_code,
         storageType: b.storage_type_code,
@@ -303,12 +312,6 @@ export function WorkspaceOverviewSection({
 
   return (
     <div className="flex flex-col gap-[var(--app-section-gap)]">
-      {!dashboardSummary ? (
-        <p className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground">
-          Live dashboard summary is still loading. Showing the workspace
-          counters already available in this session.
-        </p>
-      ) : null}
 
       {!canViewInventory ? (
         <p className="rounded-lg border border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
@@ -378,207 +381,7 @@ export function WorkspaceOverviewSection({
         />
       </KpiGrid>
 
-      {canViewInventory && gridCells.length > 0 ? (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          {/* Warehouse visual 2D Grid map */}
-          <AdminPanel
-            title="Real-time warehouse grid map"
-            description="Visual rack status and layouts. Hover over cells to see details."
-            contentClassName="p-5 flex flex-col gap-4 overflow-hidden"
-          >
-            <div className="flex flex-col gap-4 overflow-x-auto min-w-[550px]">
-              <div className="flex items-center gap-4 text-xs font-bold text-muted-foreground/80 px-2 border-b border-border/40 pb-2 select-none">
-                <div className="w-6 shrink-0 text-center">Level</div>
-                <div className="flex-1 text-center">Rack 1</div>
-                <div className="flex-[0.5] text-center">Aisle</div>
-                <div className="flex-1 text-center">Rack 2</div>
-                <div className="w-16 shrink-0 text-center">Zone</div>
-              </div>
 
-              {gridCells.map((level) => (
-                <div
-                  key={level.rowLabel}
-                  className="flex items-center gap-4 py-1.5 border-b border-border/10 last:border-0"
-                >
-                  <div className="w-6 shrink-0 flex items-center justify-center font-extrabold text-base text-muted-foreground bg-muted/20 rounded-lg h-14 select-none">
-                    {level.rowLabel}
-                  </div>
-
-                  <div className="flex-1 flex flex-col gap-1">
-                    {level.leftSubRows.map((subRow, subIdx) => (
-                      <div key={subIdx} className="grid grid-cols-6 gap-1">
-                        {subRow.map((cell) => (
-                          <GridCell key={cell.id} cell={cell} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex-[0.5] flex flex-col items-center justify-center bg-muted/5 rounded-xl py-1 px-1.5 border border-dashed border-border/60 select-none">
-                    <span className="text-[8px] font-extrabold uppercase tracking-wider text-muted-foreground/80 leading-none">
-                      {level.aisleLabel}
-                    </span>
-                  </div>
-
-                  <div className="flex-1 flex flex-col gap-1">
-                    {level.rightSubRows.map((subRow, subIdx) => (
-                      <div key={subIdx} className="grid grid-cols-6 gap-1">
-                        {subRow.map((cell) => (
-                          <GridCell key={cell.id} cell={cell} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="w-16 shrink-0 flex flex-col gap-1 items-stretch select-none">
-                    <div className="text-[8px] font-bold text-center bg-brand/10 text-brand px-1.5 py-0.5 rounded border border-brand/20 uppercase truncate">
-                      Station 1
-                    </div>
-                    <div className="text-[8px] font-bold text-center bg-muted text-muted-foreground px-1.5 py-0.5 rounded border border-border/80 uppercase truncate">
-                      Station 2
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              <div className="flex justify-between items-center px-4 pt-2 text-[10px] font-bold text-muted-foreground/80 border-t border-border/40 mt-1 select-none">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-brand"></span>
-                  <span>Grid Map:</span>
-                  <span className="size-2.5 rounded bg-emerald-500/10 border border-emerald-500/50"></span>
-                  <span>Occupied</span>
-                  <span className="size-2.5 rounded bg-brand/10 border border-brand/50"></span>
-                  <span>Alert/Error</span>
-                  <span className="size-2.5 rounded bg-muted/20 border border-border/70"></span>
-                  <span>Empty</span>
-                </div>
-                <div className="flex gap-4">
-                  <span className="bg-muted/30 px-2 py-0.5 rounded">
-                    Station 1
-                  </span>
-                  <span className="bg-muted/30 px-2 py-0.5 rounded">
-                    Station 2
-                  </span>
-                </div>
-              </div>
-            </div>
-          </AdminPanel>
-
-          {/* Warehouse custom stock levels Bar Chart */}
-          <AdminPanel
-            title="Warehouse stock levels"
-            headerActions={
-              <div className="flex gap-1.5 select-none">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-7 text-[9px] font-extrabold uppercase tracking-wider bg-primary/10 text-primary border-primary/20 px-2.5 rounded-lg"
-                >
-                  Bar Chart
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-7 text-[9px] font-extrabold uppercase tracking-wider px-2.5 rounded-lg"
-                >
-                  Vertical
-                </Button>
-              </div>
-            }
-          >
-            <div className="p-5 flex flex-col gap-4">
-              <div className="relative flex items-end gap-1.5 h-[200px] pb-6 border-b border-border/50">
-                <div
-                  className="absolute left-8 right-0 top-0 bottom-6 flex flex-col justify-between pointer-events-none"
-                  aria-hidden
-                >
-                  <div className="border-t border-border/20 w-full h-0"></div>
-                  <div className="border-t border-border/20 w-full h-0"></div>
-                  <div className="border-t border-border/20 w-full h-0"></div>
-                  <div className="border-t border-border/20 w-full h-0"></div>
-                  <div className="border-t border-border/20 w-full h-0"></div>
-                </div>
-
-                <div className="w-8 shrink-0 h-[140px] flex flex-col justify-between text-[9px] font-bold text-muted-foreground/80 pr-1.5 text-right select-none">
-                  <span>10.0k</span>
-                  <span>7.5k</span>
-                  <span>5.0k</span>
-                  <span>2.5k</span>
-                  <span>0</span>
-                </div>
-
-                <div className="flex-1 h-[140px] flex items-end justify-between px-1 gap-1 sm:gap-2">
-                  {racksData.map((rack, idx) => {
-                    const isHovered = activeHoverRack === idx;
-                    const maxScaleVal = 10000;
-                    const redHeight = (rack.red / maxScaleVal) * 100;
-                    const grayHeight = (rack.gray / maxScaleVal) * 100;
-
-                    return (
-                      <div
-                        key={rack.name}
-                        className="flex-1 flex flex-col items-center justify-end h-full relative cursor-pointer group"
-                        onMouseEnter={() => setActiveHoverRack(idx)}
-                        onMouseLeave={() => setActiveHoverRack(null)}
-                      >
-                        <span className="text-[7.5px] font-bold text-foreground mb-1 block scale-90 sm:scale-100 opacity-80 group-hover:text-primary transition-colors">
-                          {rack.red}
-                        </span>
-
-                        <div className="flex items-end gap-0.5 justify-center w-full h-full min-h-[4px]">
-                          <div
-                            className={cn(
-                              "w-2 bg-brand rounded-t-sm transition-all duration-300",
-                              isHovered
-                                ? "brightness-110 shadow-lg shadow-brand/20"
-                                : "opacity-95",
-                            )}
-                            style={{ height: `${redHeight}%` }}
-                          />
-
-                          <div
-                            className="w-1 bg-muted-foreground/30 rounded-t-sm transition-all duration-300 group-hover:bg-muted-foreground/50"
-                            style={{ height: `${grayHeight}%` }}
-                          />
-                        </div>
-
-                        <span className="absolute top-full mt-1.5 text-[9px] font-extrabold text-muted-foreground group-hover:text-primary transition-colors">
-                          {idx + 1}
-                        </span>
-
-                        {isHovered && (
-                          <div className="absolute bottom-full mb-8 z-50 p-2.5 rounded-xl bg-card text-foreground text-xs shadow-lg border border-border/80 pointer-events-none animate-in fade-in-50 slide-in-from-bottom-2 duration-150 w-32 text-left">
-                            <div className="font-extrabold text-xs text-muted-foreground border-b border-border/40 pb-1 mb-1">
-                              {rack.name}
-                            </div>
-                            <div className="font-extrabold text-sm text-brand">
-                              {rack.red.toLocaleString()} Items
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-[9px] font-extrabold tracking-wider text-muted-foreground px-6 uppercase select-none">
-                <span>Racks</span>
-                <div className="flex gap-4">
-                  <div className="flex items-center gap-1.5">
-                    <div className="size-2 bg-brand rounded-sm"></div>
-                    <span>Stocked Qty</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <div className="size-2 bg-muted-foreground/30 rounded-sm"></div>
-                    <span>Total Capacity</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </AdminPanel>
-        </div>
-      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
@@ -595,25 +398,25 @@ export function WorkspaceOverviewSection({
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Bin</AdminTableHeadCell>
-                    <AdminTableHeadCell>Storage type</AdminTableHeadCell>
+                    {/* <AdminTableHeadCell>Storage type</AdminTableHeadCell> */}
                     <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                    <AdminTableHeadCell>Status</AdminTableHeadCell>
+                    {/* <AdminTableHeadCell>Status</AdminTableHeadCell> */}
                   </AdminTableHeaderRow>
                 </TableHeader>
                 <TableBody>
-                  {emptyBins.length > 0 ? (
+                  {Array.isArray(emptyBins) && emptyBins.length > 0 ? (
                     emptyBins.slice(0, 5).map((bin) => (
                       <TableRow key={bin.bin_id}>
                         <AdminTableCell>
                           <div className="font-medium">{bin.bin_code}</div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="text-xs text-foreground/80 font-medium">
                             {bin.bin_name}
                           </div>
                         </AdminTableCell>
-                        <AdminTableCell>{bin.storage_type_code}</AdminTableCell>
+                        {/* <AdminTableCell>{bin.storage_type_code}</AdminTableCell> */}
                         <AdminTableCell>{bin.warehouse_code}</AdminTableCell>
                         <AdminTableCell>
-                          <AdminPillBadge tone="success">Empty</AdminPillBadge>
+                          {/* <AdminPillBadge tone="success">Empty</AdminPillBadge> */}
                         </AdminTableCell>
                       </TableRow>
                     ))
@@ -688,27 +491,24 @@ export function WorkspaceOverviewSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                  <AdminTableHeadCell>Materials (SU)</AdminTableHeadCell>
-                  <AdminTableHeadCell>Positions</AdminTableHeadCell>
+                  <AdminTableHeadCell>Material(s)</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {occupiedBinSummaries.length > 0 ? (
                   occupiedBinSummaries.slice(0, 6).map((bin) => (
-                    <TableRow key={bin.key}>
+                    <TableRow key={bin.binId || bin.binCode}>
                       <AdminTableCell>
-                        <div className="font-medium">{bin.binCode}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {bin.storageTypeCode}
-                        </div>
+                        <div className="font-medium font-mono text-sm">{bin.binCode}</div>
                       </AdminTableCell>
-                      <AdminTableCell>{bin.warehouseCode}</AdminTableCell>
-                      <AdminTableCell>{bin.materialCount}</AdminTableCell>
-                      <AdminTableCell>{bin.stockPositions}</AdminTableCell>
+                      <AdminTableCell className="font-medium text-foreground">{bin.warehouseCode}</AdminTableCell>
+                      <AdminTableCell className="font-mono text-xs font-semibold text-foreground/90">
+                        {bin.materialCodeDisplay ?? "—"}
+                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
+                  <AdminTableEmptyRow colSpan={3}>
                     No occupied bins are currently visible.
                   </AdminTableEmptyRow>
                 )}

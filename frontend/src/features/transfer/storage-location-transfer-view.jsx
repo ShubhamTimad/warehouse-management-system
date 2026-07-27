@@ -18,6 +18,7 @@ export function StorageLocationTransferView({
   destinationStorageLocationCode,
   destinationBinCode,
   destinationBinOptions,
+  suggestedDestinationBins = [],
   selectedSourceBin,
   selectedDestinationBin,
   feedback,
@@ -395,6 +396,33 @@ export function StorageLocationTransferView({
                   disabled={!canViewInventory || !selectedQuant}
                   className="h-8 text-xs"
                 />
+              ) : null}
+
+              {suggestedDestinationBins.length ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Empty bins
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestedDestinationBins.map((bin) => (
+                      <Button
+                        key={bin.bin_id ?? bin.bin_code}
+                        type="button"
+                        variant={
+                          destinationBinCode === bin.bin_code
+                            ? "default"
+                            : "outline"
+                        }
+                        size="sm"
+                        className="h-8 font-mono text-xs"
+                        disabled={!canViewInventory || !selectedQuant}
+                        onClick={() => onSelectDestinationBin(bin.bin_code)}
+                      >
+                        {bin.bin_code}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
               ) : null}
 
               <div className="flex gap-2">

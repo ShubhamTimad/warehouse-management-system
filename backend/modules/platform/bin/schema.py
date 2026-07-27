@@ -17,7 +17,7 @@ class BinCreate(BaseModel):
     bin_code: str = Field(min_length=1, max_length=64)
     bin_name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
-    level_id: uuid.UUID
+    storage_location_id: uuid.UUID
 
     @field_validator("bin_code")
     @classmethod
@@ -37,12 +37,11 @@ class BinCreate(BaseModel):
         normalized = value.strip()
         return normalized or None
 
-
 class BinUpdate(BaseModel):
     bin_code: str | None = Field(default=None, min_length=1, max_length=64)
     bin_name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
-    level_id: uuid.UUID | None = None
+    storage_location_id: uuid.UUID | None = None
 
     @field_validator("bin_code")
     @classmethod
@@ -74,7 +73,7 @@ class BinResponse(BaseModel):
     bin_code: str
     bin_name: str
     description: str | None
-    level_id: uuid.UUID
+    storage_location_id: uuid.UUID
     is_active: bool
     created_at: datetime
     updated_at: datetime

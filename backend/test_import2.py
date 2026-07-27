@@ -8,10 +8,6 @@ modules = [
     "modules.platform.org_units.model",
     "modules.platform.warehouse.model",
     "modules.platform.storage_location.model",
-    "modules.platform.station.model",
-    "modules.platform.aisle.model",
-    "modules.platform.rack.model",
-    "modules.platform.level.model",
     "modules.platform.bin.model",
     "modules.platform.purchase_orders.model",
 ]

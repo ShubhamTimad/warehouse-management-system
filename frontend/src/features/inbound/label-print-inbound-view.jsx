@@ -286,44 +286,44 @@ export function LabelPrintInboundView({
               <div className="space-y-4 p-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <p className="text-xs text-muted-foreground">GR no.</p>
-                    <p className="font-mono text-sm font-semibold">
+                    <p className="text-xs font-bold text-black dark:text-white">GR no.</p>
+                    <p className="font-mono text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.documentNo}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Material</p>
-                    <p className="font-mono text-sm font-semibold">
+                    <p className="text-xs font-bold text-black dark:text-white">Material</p>
+                    <p className="font-mono text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialCode}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialName}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Open qty</p>
-                    <p className="text-sm font-medium">
+                    <p className="text-xs font-bold text-black dark:text-white">Open qty</p>
+                    <p className="text-xs font-normal text-black dark:text-white">
                       {formatItemQuantity(activeLineItem)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs font-bold text-black dark:text-white">
                       Printed labels
                     </p>
-                    <p className="text-sm font-medium">{printedCount}</p>
+                    <p className="text-xs font-normal text-black dark:text-white">{printedCount}</p>
                   </div>
                 </div>
 
                 {!canPrintLabels ? (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs font-normal text-black dark:text-white">
                     This user can view the print queue but does not have print
                     permission.
                   </p>
                 ) : null}
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-xs font-bold text-black dark:text-white">
                       Copies
                     </span>
                     <Input
@@ -336,8 +336,8 @@ export function LabelPrintInboundView({
                       }
                     />
                   </label>
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-xs font-bold text-black dark:text-white">
                       Printer name
                     </span>
                     <Input
@@ -350,25 +350,25 @@ export function LabelPrintInboundView({
                   </label>
                 </div>
 
-                <div className="rounded-lg border border-border/60 bg-muted/20 p-4 text-sm">
-                  <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <div className="rounded-lg border border-border/60 bg-muted/20 p-4 text-xs">
+                  <p className="text-xs font-bold tracking-wide text-black uppercase dark:text-white">
                     Label preview
                   </p>
-                  <p className="mt-2 font-mono font-semibold">
+                  <p className="mt-2 font-mono text-xs font-normal text-black dark:text-white">
                     {activePrintTarget.materialCode}
                   </p>
-                  <p className="text-muted-foreground">
+                  <p className="text-xs font-normal text-black dark:text-white">
                     {activePrintTarget.materialName}
                   </p>
-                  <p className="mt-3 text-xs text-muted-foreground">GR / Qty</p>
-                  <p className="font-medium">
+                  <p className="mt-3 text-xs font-bold text-black dark:text-white">GR / Qty</p>
+                  <p className="text-xs font-normal text-black dark:text-white">
                     {activePrintTarget.documentNo} ·{" "}
                     {formatQuantityWithUom(
                       activePrintTarget.quantity,
                       activePrintTarget.uom,
                     )}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs font-normal text-black dark:text-white">
                     UOM: {formatUomDisplay(activeLineItem.uom)}
                   </p>
                 </div>

@@ -51,11 +51,13 @@ export function IssueExecutionSection({
   const [selectedTask, setSelectedTask] = useState(null);
 
   const pickTasks = useMemo(
-    () =>
-      [...tasks]
-        .filter((task) => task.task_type === "PICK")
+    () => {
+      const safeTasks = Array.isArray(tasks) ? tasks : [];
+      return [...safeTasks]
+        .filter((task) => task?.task_type === "PICK")
         .filter((task) => matchesTaskSearch(task, search))
-        .sort((left, right) => left.task_no.localeCompare(right.task_no)),
+        .sort((left, right) => (left?.task_no ?? "").localeCompare(right?.task_no ?? ""));
+    },
     [search, tasks],
   );
 

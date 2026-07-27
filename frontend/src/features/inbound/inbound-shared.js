@@ -4,8 +4,12 @@ import {
   parseQuantityValue,
 } from "@/pages/workspace/workspace-shared";
 
-export function buildMaterialLabelQrPayload(materialCode) {
-  return materialCode.trim().toUpperCase();
+export function buildMaterialLabelQrPayload(material) {
+  if (!material) return "";
+  if (typeof material === "object") {
+    return String(material.material_code ?? material.materialCode ?? "").trim().toUpperCase();
+  }
+  return String(material).trim().toUpperCase();
 }
 
 function formatLabelTime(value) {
@@ -81,7 +85,7 @@ export function getActiveLabelItemIds(labels) {
     labels
       .filter(
         (label) =>
-          label.status.trim().toUpperCase() === "ACTIVE" &&
+          String(label.status ?? "").trim().toUpperCase() === "ACTIVE" &&
           label.document_item_id,
       )
       .map((label) => label.document_item_id),

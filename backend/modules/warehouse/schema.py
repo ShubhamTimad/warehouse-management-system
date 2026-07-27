@@ -604,8 +604,6 @@ class WarehouseCodeEntityRequest(BaseModel):
     value: str | None = Field(default=None, max_length=1_024)
     bin_code: str | None = Field(default=None, max_length=64)
     storage_location_code: str | None = Field(default=None, max_length=64)
-    station_code: str | None = Field(default=None, max_length=64)
-    rack_code: str | None = Field(default=None, max_length=64)
     material_code: str | None = Field(default=None, max_length=64)
     document_no: str | None = Field(default=None, max_length=64)
     label_no: str | None = Field(default=None, max_length=64)
@@ -628,8 +626,6 @@ class WarehouseCodeEntityRequest(BaseModel):
             "STORAGE_LOCATION": "STORAGE_LOCATION",
             "STORAGE_LOC": "STORAGE_LOCATION",
             "SLOC": "STORAGE_LOCATION",
-            "STATION": "STATION",
-            "RACK": "RACK",
             "MATERIAL": "MATERIAL",
             "GOODS_RECEIPT": "GOODS_RECEIPT",
             "LABEL": "LABEL",
@@ -641,8 +637,6 @@ class WarehouseCodeEntityRequest(BaseModel):
     @field_validator(
         "bin_code",
         "storage_location_code",
-        "station_code",
-        "rack_code",
         "material_code",
         "document_no",
         "label_no",
@@ -1278,3 +1272,41 @@ class PhysicalInventoryVerifyRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+
+class WarehouseDraftCreateRequest(BaseModel):
+    id: uuid.UUID | None = None
+    transaction_type: str = Field(min_length=1, max_length=32)
+    status: str = Field(default="DRAFT", max_length=32)
+    gr_number: str | None = Field(default=None, max_length=64)
+    material_code: str | None = Field(default=None, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    serial_number: str | None = Field(default=None, max_length=255)
+    quantity: Decimal | None = None
+    source_bin_code: str | None = Field(default=None, max_length=64)
+    destination_bin_code: str | None = Field(default=None, max_length=64)
+    source_storage_location_code: str | None = Field(default=None, max_length=64)
+    destination_storage_location_code: str | None = Field(default=None, max_length=64)
+    warehouse_id: uuid.UUID | None = None
+    current_step: str | None = Field(default=None, max_length=64)
+
+
+class WarehouseDraftPublic(BaseModel):
+    id: uuid.UUID
+    transaction_type: str
+    status: str
+    gr_number: str | None = None
+    material_code: str | None = None
+    batch_code: str | None = None
+    serial_number: str | None = None
+    quantity: Decimal | None = None
+    source_bin_code: str | None = None
+    destination_bin_code: str | None = None
+    source_storage_location_code: str | None = None
+    destination_storage_location_code: str | None = None
+    user_id: int
+    warehouse_id: uuid.UUID | None = None
+    current_step: str | None = None
+    created_at: datetime
+    updated_at: datetime
+

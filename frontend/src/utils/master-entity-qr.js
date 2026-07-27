@@ -12,22 +12,6 @@ function buildEntityQrRequest(target) {
         target_type: "STORAGE_LOCATION",
         storage_location_code: target.code,
       };
-    case "STORAGE_TYPE":
-      return {
-        target_type: "STORAGE_TYPE",
-        storage_type_code: target.code,
-        storage_location_code: target.storageLocationCode,
-      };
-    case "STATION":
-      return {
-        target_type: "STATION",
-        station_code: target.code,
-      };
-    case "RACK":
-      return {
-        target_type: "RACK",
-        rack_code: target.code,
-      };
     default:
       return {
         target_type: target.targetType,
@@ -51,12 +35,6 @@ export function masterEntityQrLabel(targetType) {
       return "Bin";
     case "STORAGE_LOCATION":
       return "Storage location";
-    case "STORAGE_TYPE":
-      return "Storage type";
-    case "STATION":
-      return "Station";
-    case "RACK":
-      return "Rack";
     default:
       return "Master entity";
   }

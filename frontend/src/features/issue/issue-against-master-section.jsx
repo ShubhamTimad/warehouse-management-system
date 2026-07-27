@@ -65,7 +65,9 @@ export function IssueAgainstMasterSection({
           order.plant_code ?? "",
           order.warehouse_code ?? "",
           order.status,
-          ...order.items.map((item) => item.material_code),
+          ...(Array.isArray(order?.items)
+            ? order.items.map((item) => item.material_code ?? "")
+            : []),
         ]
           .join(" ")
           .toLowerCase()
@@ -91,7 +93,9 @@ export function IssueAgainstMasterSection({
           reservation.plant_code ?? "",
           reservation.warehouse_code ?? "",
           reservation.status,
-          ...reservation.items.map((item) => item.material_code),
+          ...(Array.isArray(reservation?.items)
+            ? reservation.items.map((item) => item.material_code ?? "")
+            : []),
         ]
           .join(" ")
           .toLowerCase()

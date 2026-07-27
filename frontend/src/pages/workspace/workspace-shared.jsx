@@ -141,3 +141,7 @@ export function StatusBadge({ status }) {
     </AdminPillBadge>
   );
 }
+
+export function draftStatusTone(status) {
+  return statusTone(status);
+}

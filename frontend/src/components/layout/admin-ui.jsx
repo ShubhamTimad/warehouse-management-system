@@ -70,8 +70,8 @@ export function AdminTableHeadCell({ children, className }) {
   return (
     <TableHead
       className={cn(
-        "h-auto px-5 py-3 text-[11px] font-semibold tracking-[0.08em] uppercase",
-        "text-muted-foreground/85 whitespace-nowrap",
+        "h-auto px-5 py-3 text-[11px] font-bold tracking-[0.08em] uppercase",
+        "text-foreground font-bold whitespace-nowrap",
         className,
       )}
     >
@@ -208,8 +208,8 @@ export function AdminDetailGrid({ children, className }) {
 export function AdminDetailField({ label, value, className }) {
   return (
     <div className={className}>
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1.5 text-sm font-medium leading-snug text-foreground">
+      <dt className="text-xs font-bold text-black dark:text-white">{label}</dt>
+      <dd className="mt-1.5 text-sm font-normal leading-snug text-black dark:text-white">
         {value}
       </dd>
     </div>

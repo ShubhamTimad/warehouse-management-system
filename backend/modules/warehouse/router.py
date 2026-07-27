@@ -17,13 +17,17 @@ from modules.warehouse.routers.supplier_returns_router import router as supplier
 from modules.warehouse.routers.tasks_router import router as tasks_router
 from modules.warehouse.routers.transfers_router import router as transfers_router
 from modules.warehouse.routers.utils_router import router as utils_router
+from modules.warehouse.routers.sap_router import router as sap_router
+from modules.warehouse.routers.drafts_router import router as drafts_router
 
 router = APIRouter(prefix="/warehouse")
 router.include_router(inventory_router)
 router.include_router(materials_router)
 router.include_router(storage_units_router)
 router.include_router(goods_receipts_router)
+router.include_router(sap_router)
 router.include_router(putaway_router)
+router.include_router(drafts_router)
 router.include_router(labels_router)
 router.include_router(issues_router)
 router.include_router(orders_router)

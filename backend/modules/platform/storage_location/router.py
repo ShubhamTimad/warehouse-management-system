@@ -352,3 +352,15 @@ def deactivate_storage_location(
         return svc.deactivate_storage_location(storage_location_id)
     except NotFoundError as exc:
         raise _translate_storage_location_error(exc) from exc
+
+
+@router.delete("/{storage_location_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_storage_location(
+    storage_location_id: uuid.UUID,
+    svc: Annotated[StorageLocationService, Depends(get_storage_location_service)],
+    _: Annotated[object, Depends(require_permission("storage_location.delete"))],
+) -> None:
+    try:
+        svc.delete_storage_location(storage_location_id)
+    except (NotFoundError, ConflictError) as exc:
+        raise _translate_storage_location_error(exc) from exc

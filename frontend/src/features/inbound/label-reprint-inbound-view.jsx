@@ -71,7 +71,7 @@ export function LabelReprintInboundView({
     () =>
       [...labels]
         .filter((label) => matchesLabelSearch(label, search))
-        .sort((left, right) => left.label_no.localeCompare(right.label_no)),
+        .sort((left, right) => right.label_no.localeCompare(left.label_no)),
     [labels, search],
   );
 
@@ -149,10 +149,10 @@ export function LabelReprintInboundView({
                   key={label}
                   className="flex items-start justify-between gap-4 px-4 py-3"
                 >
-                  <dt className="text-xs font-medium text-muted-foreground">
+                  <dt className="text-xs font-bold text-black dark:text-white">
                     {label}
                   </dt>
-                  <dd className="text-right text-sm font-medium">{value}</dd>
+                  <dd className="text-right text-xs font-normal text-black dark:text-white">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -166,12 +166,12 @@ export function LabelReprintInboundView({
             description="Capture the reason and number of copies."
           >
             <div className="space-y-4 p-4">
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs font-normal text-black dark:text-white">
                 Use reprint only when the original label is missing, damaged,
                 unreadable, or otherwise unusable.
               </p>
-              <label className="block space-y-1.5 text-sm">
-                <span className="text-xs font-medium text-muted-foreground">
+              <label className="block space-y-1.5 text-xs">
+                <span className="text-xs font-bold text-black dark:text-white">
                   Reason
                 </span>
                 <Input
@@ -182,8 +182,8 @@ export function LabelReprintInboundView({
                   placeholder="State why the label needs to be reprinted"
                 />
               </label>
-              <label className="block space-y-1.5 text-sm">
-                <span className="text-xs font-medium text-muted-foreground">
+              <label className="block space-y-1.5 text-xs">
+                <span className="text-xs font-bold text-black dark:text-white">
                   Copies
                 </span>
                 <Input
@@ -196,8 +196,8 @@ export function LabelReprintInboundView({
                   }
                 />
               </label>
-              <label className="block space-y-1.5 text-sm">
-                <span className="text-xs font-medium text-muted-foreground">
+              <label className="block space-y-1.5 text-xs">
+                <span className="text-xs font-bold text-black dark:text-white">
                   Printer name
                 </span>
                 <Input

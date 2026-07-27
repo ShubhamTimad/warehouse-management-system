@@ -97,13 +97,13 @@ def list_bins(
     ],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
-    level_id: uuid.UUID | None = Query(default=None),
+    storage_location_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),
 ) -> BinListResponse:
     items, total = svc.list_bins(
         skip=skip,
         limit=limit,
-        level_id=level_id,
+        storage_location_id=storage_location_id,
         is_active=is_active,
     )
 
@@ -116,11 +116,11 @@ def list_bins(
 
 
 @router.get(
-    "/by-level/{level_id}",
+    "/by-storage-location/{storage_location_id}",
     response_model=list[BinResponse],
 )
-def get_bins_by_level(
-    level_id: uuid.UUID,
+def get_bins_by_storage_location(
+    storage_location_id: uuid.UUID,
     svc: Annotated[
         BinService,
         Depends(get_bin_service),
@@ -131,8 +131,8 @@ def get_bins_by_level(
     ],
 ):
     try:
-        return svc.get_bins_by_level(
-            level_id
+        return svc.get_bins_by_storage_location(
+            storage_location_id
         )
     except NotFoundError as exc:
         raise _translate_bin_error(exc) from exc
@@ -154,7 +154,8 @@ def download_import_template(
             "bin_code",
             "bin_name",
             "description",
-            "level_code",
+            "warehouse_code",
+            "storage_location_code",
         ]
     )
 
@@ -241,7 +242,8 @@ def export_bins(
             "bin_code",
             "bin_name",
             "description",
-            "level_code",
+            "warehouse_code",
+            "storage_location_code",
             "is_active",
         ],
         rows=[
@@ -249,7 +251,8 @@ def export_bins(
                 bin_obj.bin_code,
                 bin_obj.bin_name,
                 bin_obj.description,
-                bin_obj.level.level_code,
+                bin_obj.storage_location.warehouse.warehouse_code,
+                bin_obj.storage_location.storage_location_code,
                 bin_obj.is_active,
             ]
             for bin_obj in bins
@@ -358,5 +361,17 @@ def deactivate_bin(
     try:
         return svc.deactivate_bin(bin_id)
     except NotFoundError as exc:
+        raise _translate_bin_error(exc) from exc
+
+
+@router.delete("/{bin_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_bin(
+    bin_id: uuid.UUID,
+    svc: Annotated[BinService, Depends(get_bin_service)],
+    _: Annotated[object, Depends(require_permission("bin.delete"))],
+) -> None:
+    try:
+        svc.delete_bin(bin_id)
+    except (NotFoundError, ConflictError) as exc:
         raise _translate_bin_error(exc) from exc
     

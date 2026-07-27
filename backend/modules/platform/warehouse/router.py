@@ -280,3 +280,15 @@ def deactivate_warehouse(
         raise _translate_warehouse_error(exc) from exc
 
 
+@router.delete("/{warehouse_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_warehouse(
+    warehouse_id: uuid.UUID,
+    svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
+    _: Annotated[object, Depends(require_permission("warehouse.delete"))],
+) -> None:
+    try:
+        svc.delete_warehouse(warehouse_id)
+    except (NotFoundError, ConflictError) as exc:
+        raise _translate_warehouse_error(exc) from exc
+
+

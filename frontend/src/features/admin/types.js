@@ -8,7 +8,7 @@ export const ADMIN_TABS = [
     key: "masters",
     title: "Masters",
     subtitle:
-      "Create Plants, Warehouses, Storage Locations, Stations, Racks, Levels, and Bins",
+      "Create Plants, Warehouses, Storage Locations, and Bins",
   },
   {
     key: "materials",
@@ -83,15 +83,6 @@ export const EMPTY_STORAGE_LOCATION_FORM = {
   warehouse_id: "",
 };
 
-export const EMPTY_STORAGE_TYPE_FORM = {
-  storage_type_code: "",
-  storage_type_name: "",
-  description: "",
-  plant_id: "",
-  warehouse_id: "",
-  storage_location_id: "",
-};
-
 export const EMPTY_BIN_FORM = {
   bin_code: "",
   bin_name: "",
@@ -99,10 +90,6 @@ export const EMPTY_BIN_FORM = {
   plant_id: "",
   warehouse_id: "",
   storage_location_id: "",
-  station_id: "",
-  aisle_id: "",
-  rack_id: "",
-  level_id: "",
 };
 
 export function createPurchaseOrderItemFormState(rowKey) {
@@ -137,45 +124,3 @@ export function createPurchaseOrderFormState() {
     items: [createPurchaseOrderItemFormState(`po-line-${Date.now()}`)],
   };
 }
-
-export const EMPTY_STATION_FORM = {
-  station_code: "",
-  station_name: "",
-  description: "",
-  plant_id: "",
-  warehouse_id: "",
-  storage_location_id: "",
-};
-
-export const EMPTY_AISLE_FORM = {
-  aisle_code: "",
-  aisle_name: "",
-  description: "",
-  plant_id: "",
-  warehouse_id: "",
-  storage_location_id: "",
-  station_id: "",
-};
-
-export const EMPTY_RACK_FORM = {
-  rack_code: "",
-  rack_name: "",
-  description: "",
-  plant_id: "",
-  warehouse_id: "",
-  storage_location_id: "",
-  station_id: "",
-  aisle_id: "",
-};
-
-export const EMPTY_LEVEL_FORM = {
-  level_code: "",
-  level_name: "",
-  description: "",
-  plant_id: "",
-  warehouse_id: "",
-  storage_location_id: "",
-  station_id: "",
-  aisle_id: "",
-  rack_id: "",
-};

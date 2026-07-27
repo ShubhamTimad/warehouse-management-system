@@ -282,3 +282,12 @@ class WarehouseService:
         return list(
             self._db.scalars(stmt).all()
         )
+
+    def delete_warehouse(self, warehouse_id: uuid.UUID) -> None:
+        warehouse = self.get_warehouse(warehouse_id)
+        self._db.delete(warehouse)
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise ConflictError("Could not delete warehouse because other records still reference it.") from exc

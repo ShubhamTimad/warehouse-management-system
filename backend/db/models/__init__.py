@@ -23,10 +23,6 @@ from modules.platform.settings.model import Setting
 from modules.platform.users.model import User
 from modules.platform.warehouse.model import Warehouse
 from modules.platform.storage_location.model import StorageLocation
-from modules.platform.station.model import Station
-from modules.platform.aisle.model import Aisle
-from modules.platform.rack.model import Rack
-from modules.platform.level.model import Level
 from modules.platform.bin.model import Bin
 from modules.warehouse.model import (
     InventoryQuant,
@@ -85,9 +81,5 @@ __all__ = [
     "role_permission",
     "Warehouse",
     "StorageLocation",
-    "Station",
-    "Aisle",
-    "Rack",
-    "Level",
     "Bin"
 ]

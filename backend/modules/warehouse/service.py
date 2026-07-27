@@ -14,11 +14,7 @@ from modules.platform.imports.error_report import build_import_result
 from modules.platform.imports.schemas import ImportResult, ImportRowError
 from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
-from modules.platform.aisle.model import Aisle
 from modules.platform.bin.model import Bin
-from modules.platform.level.model import Level
-from modules.platform.rack.model import Rack
-from modules.platform.station.model import Station
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.warehouse.model import Warehouse
@@ -39,6 +35,7 @@ from modules.warehouse.model import (
     WarehouseLabelEvent,
     WarehouseTask,
     WarehouseTaskScan,
+    WarehouseDraft,
 )
 from modules.warehouse.schema import (
     BinTransferConfirmRequest,
@@ -62,6 +59,8 @@ from modules.warehouse.schema import (
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
+    WarehouseDraftCreateRequest,
+    WarehouseDraftPublic,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
     PhysicalInventoryDocumentCreateRequest,
@@ -234,18 +233,28 @@ class WarehouseOpsService:
     def _generate_number(self, prefix: str) -> str:
         return f"{prefix}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
 
-    def _get_bin_context(self, bin_id: uuid.UUID) -> BinContext:
+    def _get_bin_context(self, bin_id: uuid.UUID | str) -> BinContext:
+        is_uuid = False
+        if isinstance(bin_id, uuid.UUID):
+            is_uuid = True
+        else:
+            try:
+                bin_id = uuid.UUID(str(bin_id))
+                is_uuid = True
+            except (ValueError, AttributeError):
+                is_uuid = False
+
         stmt = (
             select(Bin, StorageLocation, Warehouse, OrgUnit)
-            .join(Level, Level.id == Bin.level_id)
-            .join(Rack, Rack.id == Level.rack_id)
-            .join(Aisle, Aisle.id == Rack.aisle_id)
-            .join(Station, Station.id == Aisle.station_id)
-            .join(StorageLocation, StorageLocation.id == Station.storage_location_id)
+            .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
-            .where(Bin.id == bin_id)
         )
+        if is_uuid:
+            stmt = stmt.where(Bin.id == bin_id)
+        else:
+            stmt = stmt.where(func.upper(Bin.bin_code) == str(bin_id).upper())
+
         row = self._db.execute(stmt).first()
         if row is None:
             raise NotFoundError("Bin", str(bin_id))
@@ -482,10 +491,7 @@ class WarehouseOpsService:
         bin_ = self._db.scalar(
             select(Bin)
             .options(
-                joinedload(Bin.level)
-                .joinedload(Level.rack)
-                .joinedload(Rack.station)
-                .joinedload(Station.storage_location)
+                joinedload(Bin.storage_location)
                 .joinedload(StorageLocation.warehouse)
                 .joinedload(Warehouse.plant)
             )
@@ -960,6 +966,9 @@ class WarehouseOpsService:
         remaining_qty = self._remaining_document_quantity(item)
         if remaining_qty <= 0:
             return None
+
+        # Flush the session to ensure any newly added labels are written to DB before querying
+        self._db.flush()
 
         has_printed_label = self._db.scalar(
             select(WarehouseLabel.id).where(
@@ -1455,11 +1464,7 @@ class WarehouseOpsService:
         return GoodsReceiptFormMaterialPublic(**self._serialize_material(material).model_dump())
 
     def _serialize_goods_receipt_form_bin(self, bin_: Bin) -> GoodsReceiptFormBinPublic:
-        storage_location = (
-            bin_.level.rack.station.storage_location
-            if bin_.level and bin_.level.rack and bin_.level.rack.station
-            else None
-        )
+        storage_location = bin_.storage_location
         warehouse = storage_location.warehouse if storage_location else None
         plant = warehouse.plant if warehouse else None
         if storage_location is None or warehouse is None or plant is None:
@@ -1637,12 +1642,8 @@ class WarehouseOpsService:
         )
 
         stmt = (
-            select(Bin, Level, Rack, Station, StorageLocation, Warehouse, OrgUnit)
-            .join(Level, Level.id == Bin.level_id)
-            .join(Rack, Rack.id == Level.rack_id)
-            .join(Aisle, Aisle.id == Rack.aisle_id)
-            .join(Station, Station.id == Aisle.station_id)
-            .join(StorageLocation, StorageLocation.id == Station.storage_location_id)
+            select(Bin, StorageLocation, Warehouse, OrgUnit)
+            .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
             .where(~Bin.id.in_(occupied_bin_ids))
@@ -1655,7 +1656,7 @@ class WarehouseOpsService:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
 
         results: list[EmptyBinPublic] = []
-        for bin_, level, rack, station, storage_location, warehouse, plant in self._db.execute(stmt).all():
+        for bin_, storage_location, warehouse, plant in self._db.execute(stmt).all():
             results.append(
                 EmptyBinPublic(
                     bin_id=bin_.id,
@@ -2461,4 +2462,135 @@ class WarehouseOpsService:
             item_id=item_id,
             remarks=remarks,
             actor_user_id=actor_user_id,
+        )
+
+    def save_draft(
+        self,
+        *,
+        payload: WarehouseDraftCreateRequest,
+        actor_user_id: int,
+    ) -> WarehouseDraftPublic:
+        normalized_transaction_type = payload.transaction_type.strip().upper()
+        normalized_status = payload.status.strip().upper()
+        draft = None
+        if payload.id is not None:
+            draft = self._db.scalar(
+                select(WarehouseDraft).where(
+                    WarehouseDraft.id == payload.id,
+                    WarehouseDraft.user_id == actor_user_id,
+                )
+            )
+
+        if draft is None:
+            stmt = select(WarehouseDraft).where(
+                WarehouseDraft.user_id == actor_user_id,
+                WarehouseDraft.transaction_type == normalized_transaction_type,
+                WarehouseDraft.status != "COMPLETED",
+            )
+            if payload.gr_number:
+                stmt = stmt.where(WarehouseDraft.gr_number == payload.gr_number)
+            elif payload.source_bin_code:
+                stmt = stmt.where(WarehouseDraft.source_bin_code == payload.source_bin_code)
+
+            draft = self._db.scalar(stmt)
+
+        if draft is None:
+            draft = WarehouseDraft(
+                id=payload.id or uuid.uuid4(),
+                transaction_type=normalized_transaction_type,
+                status=normalized_status,
+                gr_number=payload.gr_number,
+                material_code=payload.material_code,
+                batch_code=payload.batch_code,
+                serial_number=payload.serial_number,
+                quantity=payload.quantity,
+                source_bin_code=payload.source_bin_code,
+                destination_bin_code=payload.destination_bin_code,
+                source_storage_location_code=payload.source_storage_location_code,
+                destination_storage_location_code=payload.destination_storage_location_code,
+                user_id=actor_user_id,
+                warehouse_id=payload.warehouse_id,
+                current_step=payload.current_step,
+            )
+            self._db.add(draft)
+        else:
+            draft.transaction_type = normalized_transaction_type
+            draft.status = normalized_status
+            if payload.gr_number is not None:
+                draft.gr_number = payload.gr_number
+            if payload.material_code is not None:
+                draft.material_code = payload.material_code
+            if payload.batch_code is not None:
+                draft.batch_code = payload.batch_code
+            if payload.serial_number is not None:
+                draft.serial_number = payload.serial_number
+            if payload.quantity is not None:
+                draft.quantity = payload.quantity
+            if payload.source_bin_code is not None:
+                draft.source_bin_code = payload.source_bin_code
+            if payload.destination_bin_code is not None:
+                draft.destination_bin_code = payload.destination_bin_code
+            if payload.source_storage_location_code is not None:
+                draft.source_storage_location_code = payload.source_storage_location_code
+            if payload.destination_storage_location_code is not None:
+                draft.destination_storage_location_code = payload.destination_storage_location_code
+            if payload.warehouse_id is not None:
+                draft.warehouse_id = payload.warehouse_id
+            if payload.current_step is not None:
+                draft.current_step = payload.current_step
+
+        self._db.commit()
+        self._db.refresh(draft)
+        return self._serialize_draft(draft)
+
+    def list_drafts(
+        self,
+        *,
+        actor_user_id: int,
+        transaction_type: str | None = None,
+        limit: int = 100,
+    ) -> list[WarehouseDraftPublic]:
+        stmt = (
+            select(WarehouseDraft)
+            .where(
+                WarehouseDraft.user_id == actor_user_id,
+                WarehouseDraft.status != "COMPLETED",
+            )
+            .order_by(WarehouseDraft.updated_at.desc())
+            .limit(limit)
+        )
+        if transaction_type:
+            stmt = stmt.where(WarehouseDraft.transaction_type == transaction_type.strip().upper())
+        return [self._serialize_draft(row) for row in self._db.scalars(stmt).all()]
+
+    def delete_draft(self, draft_id: uuid.UUID, *, actor_user_id: int) -> None:
+        draft = self._db.scalar(
+            select(WarehouseDraft).where(
+                WarehouseDraft.id == draft_id,
+                WarehouseDraft.user_id == actor_user_id,
+            )
+        )
+        if draft is not None:
+            self._db.delete(draft)
+            self._db.commit()
+
+    def _serialize_draft(self, draft: WarehouseDraft) -> WarehouseDraftPublic:
+        return WarehouseDraftPublic(
+            id=draft.id,
+            transaction_type=draft.transaction_type,
+            status=draft.status,
+            gr_number=draft.gr_number,
+            material_code=draft.material_code,
+            batch_code=draft.batch_code,
+            serial_number=draft.serial_number,
+            quantity=draft.quantity,
+            source_bin_code=draft.source_bin_code,
+            destination_bin_code=draft.destination_bin_code,
+            source_storage_location_code=draft.source_storage_location_code,
+            destination_storage_location_code=draft.destination_storage_location_code,
+            user_id=draft.user_id,
+            warehouse_id=draft.warehouse_id,
+            current_step=draft.current_step,
+            created_at=draft.created_at,
+            updated_at=draft.updated_at,
         )

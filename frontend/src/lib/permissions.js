@@ -25,7 +25,7 @@ export const WORKSPACE_MODULES = [
     key: "inbound",
     title: "Inbound Process",
     description:
-      "PO to GR, label print, optional reprint, and PutAway from receiving area to final storage bin.",
+      "Goods Receipt, label print, optional reprint, and PutAway from receiving area to final storage bin.",
     status: "active",
     permissions: ["warehouse_ops.labels.view", "warehouse_ops.tasks.view"],
   },

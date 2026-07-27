@@ -355,4 +355,13 @@ class StorageLocationService:
         return list(
             self._db.scalars(stmt).all()
         )
+
+    def delete_storage_location(self, storage_location_id: uuid.UUID) -> None:
+        location = self.get_storage_location(storage_location_id)
+        self._db.delete(location)
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise ConflictError("Could not delete storage location because other records still reference it.") from exc
     

@@ -1,4 +1,4 @@
-import { ApiError, api } from "../../../lib/api";
+import { api } from "../../../lib/api";
 
 export {
   createMaterial,
@@ -10,26 +10,6 @@ export {
   updateMaterial,
 } from "../../materials/material-api";
 
-function emptyListResponse(limit = 200) {
-  return {
-    items: [],
-    total: 0,
-    skip: 0,
-    limit,
-  };
-}
-
-async function getOptionalList(path, options, fallback = emptyListResponse()) {
-  try {
-    return await api.get(path, options);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      return fallback;
-    }
-    throw error;
-  }
-}
-
 export async function loadAdminPortalData() {
   const [
     users,
@@ -38,13 +18,7 @@ export async function loadAdminPortalData() {
     plants,
     warehouses,
     storageLocations,
-    storageTypes,
-    stations,
-    racks,
-    levels,
     bins,
-    purchaseOrders,
-    purchaseOrderFormOptions,
     passwordPolicy,
     authPolicy,
     sessionIdle,
@@ -57,13 +31,7 @@ export async function loadAdminPortalData() {
     api.get("/admin/org-units?type=PLANT", { auth: true }),
     api.get("/admin/warehouses?limit=200", { auth: true }),
     api.get("/admin/storage-locations?limit=200", { auth: true }),
-    getOptionalList("/admin/storage-types?limit=200", { auth: true }),
-    api.get("/admin/stations?limit=200", { auth: true }),
-    api.get("/admin/racks?limit=200", { auth: true }),
-    api.get("/admin/levels?limit=200", { auth: true }),
     api.get("/admin/bins?limit=200", { auth: true }),
-    api.get("/admin/purchase-orders?limit=200", { auth: true }),
-    api.get("/admin/purchase-orders/form-options", { auth: true }),
     api.get("/admin/settings/password-policy", { auth: true }),
     api.get("/admin/settings/auth-policy", { auth: true }),
     api.get("/admin/settings/session-idle", { auth: true }),
@@ -78,13 +46,7 @@ export async function loadAdminPortalData() {
     plants,
     warehouses: warehouses.items,
     storageLocations: storageLocations.items,
-    storageTypes: storageTypes.items,
-    stations: stations.items,
-    racks: racks.items,
-    levels: levels.items,
     bins: bins.items,
-    purchaseOrders: purchaseOrders.items,
-    purchaseOrderFormOptions,
     passwordPolicy,
     authPolicy,
     sessionIdle,
@@ -98,37 +60,19 @@ export async function loadAdminMasterData() {
     plants,
     warehouses,
     storageLocations,
-    storageTypes,
-    stations,
-    racks,
-    levels,
     bins,
-    purchaseOrders,
-    purchaseOrderFormOptions,
   ] = await Promise.all([
     api.get("/admin/org-units?type=PLANT", { auth: true }),
     api.get("/admin/warehouses?limit=200", { auth: true }),
     api.get("/admin/storage-locations?limit=200", { auth: true }),
-    getOptionalList("/admin/storage-types?limit=200", { auth: true }),
-    api.get("/admin/stations?limit=200", { auth: true }),
-    api.get("/admin/racks?limit=200", { auth: true }),
-    api.get("/admin/levels?limit=200", { auth: true }),
     api.get("/admin/bins?limit=200", { auth: true }),
-    api.get("/admin/purchase-orders?limit=200", { auth: true }),
-    api.get("/admin/purchase-orders/form-options", { auth: true }),
   ]);
 
   return {
     plants,
     warehouses: warehouses.items,
     storageLocations: storageLocations.items,
-    storageTypes: storageTypes.items,
-    stations: stations.items,
-    racks: racks.items,
-    levels: levels.items,
     bins: bins.items,
-    purchaseOrders: purchaseOrders.items,
-    purchaseOrderFormOptions,
   };
 }
 
@@ -254,59 +198,15 @@ export function createStorageLocation(storageLocationForm) {
   return api.post("/admin/storage-locations", payload, { auth: true });
 }
 
-export function createStorageType(storageTypeForm) {
-  const payload = {
-    storage_location_id: storageTypeForm.storage_location_id,
-    storage_type_code: storageTypeForm.storage_type_code.trim(),
-    storage_type_name: storageTypeForm.storage_type_name.trim(),
-    description: storageTypeForm.description.trim() || null,
-  };
-
-  return api.post("/admin/storage-types", payload, { auth: true });
-}
-
 export function createBin(binForm) {
   const payload = {
-    level_id: binForm.level_id,
+    storage_location_id: binForm.storage_location_id,
     bin_code: binForm.bin_code.trim(),
     bin_name: binForm.bin_name.trim(),
     description: binForm.description.trim() || null,
   };
 
   return api.post("/admin/bins", payload, { auth: true });
-}
-
-export function createStation(stationForm) {
-  const payload = {
-    storage_location_id: stationForm.storage_location_id,
-    station_code: stationForm.station_code.trim(),
-    station_name: stationForm.station_name.trim(),
-    description: stationForm.description.trim() || null,
-  };
-
-  return api.post("/admin/stations", payload, { auth: true });
-}
-
-export function createRack(rackForm) {
-  const payload = {
-    station_id: rackForm.station_id,
-    rack_code: rackForm.rack_code.trim(),
-    rack_name: rackForm.rack_name.trim(),
-    description: rackForm.description.trim() || null,
-  };
-
-  return api.post("/admin/racks", payload, { auth: true });
-}
-
-export function createLevel(levelForm) {
-  const payload = {
-    rack_id: levelForm.rack_id,
-    level_code: levelForm.level_code.trim(),
-    level_name: levelForm.level_name.trim(),
-    description: levelForm.description.trim() || null,
-  };
-
-  return api.post("/admin/levels", payload, { auth: true });
 }
 
 export function createPurchaseOrder(purchaseOrderForm) {
@@ -335,4 +235,62 @@ export function createPurchaseOrder(purchaseOrderForm) {
   };
 
   return api.post("/admin/purchase-orders", payload, { auth: true });
+}
+
+// Master Setup Updates
+export function updatePlant(id, plantForm) {
+  return api.patch(
+    `/admin/org-units/${id}`,
+    {
+      name: plantForm.name.trim(),
+      code: plantForm.code.trim(),
+    },
+    { auth: true },
+  );
+}
+
+export function deletePlant(id) {
+  return api.delete(`/admin/org-units/${id}`, { auth: true });
+}
+
+export function updateWarehouse(id, warehouseForm) {
+  const payload = {
+    plant_id: Number(warehouseForm.plant_id),
+    warehouse_code: warehouseForm.warehouse_code.trim(),
+    warehouse_name: warehouseForm.warehouse_name.trim(),
+    description: warehouseForm.description.trim() || null,
+  };
+  return api.patch(`/admin/warehouses/${id}`, payload, { auth: true });
+}
+
+export function deleteWarehouse(id) {
+  return api.delete(`/admin/warehouses/${id}`, { auth: true });
+}
+
+export function updateStorageLocation(id, storageLocationForm) {
+  const payload = {
+    warehouse_id: storageLocationForm.warehouse_id,
+    storage_location_code: storageLocationForm.storage_location_code.trim(),
+    storage_location_name: storageLocationForm.storage_location_name.trim(),
+    description: storageLocationForm.description.trim() || null,
+  };
+  return api.patch(`/admin/storage-locations/${id}`, payload, { auth: true });
+}
+
+export function deleteStorageLocation(id) {
+  return api.delete(`/admin/storage-locations/${id}`, { auth: true });
+}
+
+export function updateBin(id, binForm) {
+  const payload = {
+    storage_location_id: binForm.storage_location_id,
+    bin_code: binForm.bin_code.trim(),
+    bin_name: binForm.bin_name.trim(),
+    description: binForm.description.trim() || null,
+  };
+  return api.patch(`/admin/bins/${id}`, payload, { auth: true });
+}
+
+export function deleteBin(id) {
+  return api.delete(`/admin/bins/${id}`, { auth: true });
 }
