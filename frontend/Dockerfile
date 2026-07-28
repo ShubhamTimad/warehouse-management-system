@@ -5,7 +5,8 @@ WORKDIR /app/frontend
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
+COPY jsconfig.json vite.config.js index.html ./
+COPY public ./public
 COPY src ./src
 
 ARG VITE_API_URL=/api
