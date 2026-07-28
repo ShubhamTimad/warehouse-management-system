@@ -261,6 +261,8 @@ class WarehouseLabelPublic(BaseModel):
     material_name: str
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
+    serial_number: str | None = None
+    is_serial_managed: bool = False
     quantity: Decimal
     uom: str
     print_count: int
@@ -1131,6 +1133,7 @@ class WarehouseTaskPublic(BaseModel):
     required_scan_count: int | None = None
     valid_material_scan_count: int = 0
     valid_serial_scan_count: int = 0
+    scanned_serials: list[str] = Field(default_factory=list)
     valid_bin_scan_count: int = 0
     last_valid_bin_code: str | None = None
     planned_qty: Decimal

@@ -7,21 +7,25 @@ import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 
 export function BinTransferInboundView({
-  sourceBinCode,
-  sourceBinOptions,
-  sourceQuants,
-  sourceQuantsLoading,
-  selectedQuant,
-  selectedQuantId,
-  transferQuantity,
-  destinationBinCode,
-  destinationBinOptions,
-  suggestedDestinationBins,
-  feedback,
-  lastTransferResult,
-  canViewInventory,
-  canConfirmTasks,
-  working,
+  sourceStorageLocationCode = "",
+  sourceBinCode = "",
+  sourceBinOptions = [],
+  sourceQuants = [],
+  sourceQuantsLoading = false,
+  selectedQuant = null,
+  selectedQuantId = "",
+  transferQuantity = "",
+  destinationStorageLocationCode = "",
+  destinationBinCode = "",
+  destinationBinOptions = [],
+  suggestedDestinationBins = [],
+  selectedSourceBin = null,
+  selectedDestinationBin = null,
+  feedback = null,
+  lastTransferResult = null,
+  canViewInventory = true,
+  canConfirmTasks = true,
+  working = null,
   onSourceBinCodeChange,
   onSelectSourceBin,
   onCommitSourceBin,
@@ -30,7 +34,9 @@ export function BinTransferInboundView({
   onTransferQuantityChange,
   onDestinationBinCodeChange,
   onSelectDestinationBin,
+  onCommitDestinationBin,
   onOpenDestinationBinScanner,
+  onSaveDraft,
   onExecuteTransfer,
   onReset,
 }) {
@@ -53,6 +59,8 @@ export function BinTransferInboundView({
     [destinationBinFilter, destinationBinOptions],
   );
 
+  const sourceContext = selectedQuant ?? sourceQuants[0] ?? null;
+
   const step = !sourceBinCode.trim()
     ? 1
     : !selectedQuant
@@ -72,7 +80,7 @@ export function BinTransferInboundView({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <AdminPanel
         title="Bin-to-bin transfer"
-        description="Select or scan source bin, pick material and quantity, then select or scan destination bin."
+        description="Scan or select source and destination bins. Storage locations are derived automatically from the selected bins."
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
@@ -84,7 +92,7 @@ export function BinTransferInboundView({
           {feedback ? (
             <p
               className={cn(
-                "text-sm",
+                "text-sm font-medium",
                 feedback.type === "error"
                   ? "text-destructive"
                   : "text-emerald-700",
@@ -103,8 +111,15 @@ export function BinTransferInboundView({
                   lastTransferResult.uom,
                 )}{" "}
                 {lastTransferResult.material_code} moved from{" "}
-                {lastTransferResult.from_bin_code} to{" "}
-                {lastTransferResult.to_bin_code}.
+                {lastTransferResult.from_bin_code}{" "}
+                {lastTransferResult.source_storage_location_code
+                  ? `(${lastTransferResult.source_storage_location_code})`
+                  : ""}{" "}
+                to {lastTransferResult.to_bin_code}{" "}
+                {lastTransferResult.destination_storage_location_code
+                  ? `(${lastTransferResult.destination_storage_location_code})`
+                  : ""}
+                .
               </p>
               <p className="mt-1 text-xs text-emerald-700">
                 {lastTransferResult.transaction_no} ·{" "}
@@ -123,15 +138,32 @@ export function BinTransferInboundView({
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <section className="space-y-2 rounded-lg border border-border/60 p-3">
+            {/* STEP 1: SOURCE BIN */}
+            <section className="space-y-3 rounded-lg border border-border/60 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Step 1 · Source bin
               </p>
 
               <label className="block space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">
-                  Select bin with stock
+                  Storage location
                 </span>
+                <Input
+                  value={
+                    sourceStorageLocationCode ||
+                    selectedSourceBin?.storage_location_code ||
+                    sourceContext?.storage_location_code ||
+                    ""
+                  }
+                  readOnly
+                  placeholder="Auto-selected from source bin"
+                  disabled={!canViewInventory}
+                  className="font-mono"
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs text-muted-foreground">From bin</span>
                 <select
                   className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
                   value={sourceBinCode}
@@ -150,9 +182,8 @@ export function BinTransferInboundView({
                     <option key={bin.bin_code} value={bin.bin_code}>
                       {bin.bin_code}
                       {bin.stock_positions
-                        ? ` · ${bin.stock_positions} position${bin.stock_positions === 1 ? "" : "s"}`
+                        ? ` · ${bin.stock_positions} stock`
                         : ""}
-                      {bin.warehouse_code ? ` · ${bin.warehouse_code}` : ""}
                     </option>
                   ))}
                 </select>
@@ -183,7 +214,7 @@ export function BinTransferInboundView({
                       onCommitSourceBin();
                     }
                   }}
-                  placeholder="Or type bin code"
+                  placeholder="Or type source bin code"
                   disabled={!canViewInventory}
                   className="font-mono"
                 />
@@ -198,8 +229,43 @@ export function BinTransferInboundView({
                   Scan
                 </Button>
               </div>
+
+              {selectedSourceBin ||
+              sourceContext ||
+              sourceStorageLocationCode.trim() ? (
+                <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Plant</span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.plant_code ??
+                        sourceContext?.plant_code ??
+                        "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Warehouse</span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.warehouse_code ??
+                        sourceContext?.warehouse_code ??
+                        "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">
+                      Storage location
+                    </span>
+                    <span className="font-medium">
+                      {selectedSourceBin?.storage_location_code ??
+                        sourceContext?.storage_location_code ??
+                        sourceStorageLocationCode ??
+                        "—"}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
             </section>
 
+            {/* STEP 2: MATERIAL & QTY */}
             <section
               className={cn(
                 "space-y-2 rounded-lg border border-border/60 p-3",
@@ -209,6 +275,7 @@ export function BinTransferInboundView({
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Step 2 · Material & qty
               </p>
+
               {sourceBinCode.trim() ? (
                 <p className="text-xs text-muted-foreground">
                   {sourceQuantsLoading
@@ -217,9 +284,10 @@ export function BinTransferInboundView({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Select a source bin first.
+                  Select or scan a source bin first.
                 </p>
               )}
+
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {sourceQuants.length ? (
                   sourceQuants.map((quant) => (
@@ -238,18 +306,20 @@ export function BinTransferInboundView({
                         <span className="font-mono text-sm font-semibold">
                           {quant.material_code}
                         </span>
-                        <span className="text-xs tabular-nums">
+                        <span className="text-xs tabular-nums font-semibold">
                           {quant.available_qty} {quant.uom}
                         </span>
                       </div>
                       <span className="truncate text-xs text-muted-foreground">
                         {quant.material_name}
                       </span>
-                      {(quant.batch_code || quant.su_no) && (
-                        <span className="text-xs text-muted-foreground">
-                          {quant.batch_code ?? quant.su_no}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                        <span>{quant.storage_location_code ?? "—"}</span>
+                        <span>{quant.warehouse_code ?? "—"}</span>
+                        {(quant.batch_code || quant.su_no) && (
+                          <span>{quant.batch_code ?? quant.su_no}</span>
+                        )}
+                      </div>
                     </button>
                   ))
                 ) : sourceBinCode.trim() && !sourceQuantsLoading ? (
@@ -258,6 +328,7 @@ export function BinTransferInboundView({
                   </p>
                 ) : null}
               </div>
+
               {selectedQuant ? (
                 <label className="block space-y-1 text-sm">
                   <span className="text-xs text-muted-foreground">
@@ -277,9 +348,10 @@ export function BinTransferInboundView({
               ) : null}
             </section>
 
+            {/* STEP 3: DESTINATION BIN */}
             <section
               className={cn(
-                "space-y-2 rounded-lg border border-border/60 p-3",
+                "space-y-3 rounded-lg border border-border/60 p-3",
                 step < 3 && "opacity-50",
               )}
             >
@@ -289,8 +361,23 @@ export function BinTransferInboundView({
 
               <label className="block space-y-1 text-sm">
                 <span className="text-xs text-muted-foreground">
-                  Select destination bin
+                  Storage location
                 </span>
+                <Input
+                  value={
+                    destinationStorageLocationCode ||
+                    selectedDestinationBin?.storage_location_code ||
+                    ""
+                  }
+                  readOnly
+                  placeholder="Auto-selected from destination bin"
+                  disabled={!canViewInventory || !selectedQuant}
+                  className="font-mono"
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm">
+                <span className="text-xs text-muted-foreground">To bin</span>
                 <select
                   className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono shadow-sm"
                   value={destinationBinCode}
@@ -311,7 +398,6 @@ export function BinTransferInboundView({
                       {bin.storage_type_code
                         ? ` · ${bin.storage_type_code}`
                         : ""}
-                      {bin.warehouse_code ? ` · ${bin.warehouse_code}` : ""}
                     </option>
                   ))}
                 </select>
@@ -323,7 +409,7 @@ export function BinTransferInboundView({
                   onChange={(event) =>
                     setDestinationBinFilter(event.target.value)
                   }
-                  placeholder="Filter bins"
+                  placeholder="Filter destination bins"
                   disabled={!canViewInventory || !selectedQuant}
                   className="h-8 text-xs"
                 />
@@ -337,7 +423,7 @@ export function BinTransferInboundView({
                   <div className="flex flex-wrap gap-2">
                     {suggestedDestinationBins.map((bin) => (
                       <Button
-                        key={bin.bin_id}
+                        key={bin.bin_id ?? bin.bin_code}
                         type="button"
                         variant={
                           destinationBinCode === bin.bin_code
@@ -346,7 +432,7 @@ export function BinTransferInboundView({
                         }
                         size="sm"
                         className="h-8 font-mono text-xs"
-                        disabled={!selectedQuant}
+                        disabled={!canViewInventory || !selectedQuant}
                         onClick={() => onSelectDestinationBin(bin.bin_code)}
                       >
                         {bin.bin_code}
@@ -362,7 +448,22 @@ export function BinTransferInboundView({
                   onChange={(event) =>
                     onDestinationBinCodeChange(event.target.value)
                   }
-                  placeholder="Or type bin code"
+                  onBlur={() => {
+                    if (destinationBinCode.trim() && onCommitDestinationBin) {
+                      onCommitDestinationBin();
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      destinationBinCode.trim() &&
+                      onCommitDestinationBin
+                    ) {
+                      event.preventDefault();
+                      onCommitDestinationBin();
+                    }
+                  }}
+                  placeholder="Or type destination bin code"
                   disabled={!canViewInventory || !selectedQuant}
                   className="font-mono"
                 />
@@ -377,6 +478,32 @@ export function BinTransferInboundView({
                   Scan
                 </Button>
               </div>
+
+              <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Plant</span>
+                  <span className="font-medium">
+                    {selectedDestinationBin?.plant_code ?? "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Warehouse</span>
+                  <span className="font-medium">
+                    {selectedDestinationBin?.warehouse_code ?? "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    Storage location
+                  </span>
+                  <span className="font-medium">
+                    {selectedDestinationBin?.storage_location_code ??
+                      destinationStorageLocationCode ??
+                      "—"}
+                  </span>
+                </div>
+              </div>
+
               {selectedQuant ? (
                 <div className="rounded-md bg-muted/30 p-2 text-xs text-muted-foreground">
                   <p>
@@ -391,21 +518,29 @@ export function BinTransferInboundView({
                   </p>
                 </div>
               ) : null}
-              {!canConfirmTasks ? (
-                <p className="text-xs text-muted-foreground">
-                  Transfer permission is required.
-                </p>
-              ) : null}
-              <Button
-                type="button"
-                className="w-full"
-                onClick={onExecuteTransfer}
-                disabled={!canTransfer || working === "submit-bin-transfer"}
-              >
-                {working === "submit-bin-transfer"
-                  ? "Transferring..."
-                  : "Transfer"}
-              </Button>
+
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  disabled={!sourceBinCode.trim() || working === "submit-bin-transfer" || working === "save-bin-transfer-draft"}
+                  onClick={onSaveDraft}
+                >
+                  {working === "save-bin-transfer-draft" ? "Saving..." : "Save to Draft"}
+                </Button>
+
+                <Button
+                  type="button"
+                  className="flex-1"
+                  disabled={!canTransfer || working === "submit-bin-transfer"}
+                  onClick={onExecuteTransfer}
+                >
+                  {working === "submit-bin-transfer"
+                    ? "Posting transfer..."
+                    : "Transfer"}
+                </Button>
+              </div>
             </section>
           </div>
         </div>

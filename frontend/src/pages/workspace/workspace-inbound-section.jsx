@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { hasPermission } from "@/lib/permissions";
@@ -17,6 +17,7 @@ import {
 } from "@/services";
 import {
   resolveLabelPrintLineItems,
+  buildLabelPrintTarget,
   buildLabelPrintTargetFromLabel,
   buildMaterialLabelQrPayload,
 } from "@/features/inbound/inbound-shared";
@@ -50,6 +51,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [pendingPrintItems, setPendingPrintItems] = useState([]);
   const [labels, setLabels] = useState([]);
   const [selectedLabel, setSelectedLabel] = useState(null);
+  const [materials, setMaterials] = useState([]);
 
   const [printCopies, setPrintCopies] = useState(1);
   const [printerName, setPrinterName] = useState("");
@@ -62,6 +64,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [backendDrafts, setBackendDrafts] = useState([]);
+  const lastRestoredTaskIdRef = useRef(null);
   const [putawayConfirmQty, setPutawayConfirmQty] = useState("");
   const [putawayDestinationBinId, setPutawayDestinationBinId] = useState("");
   const [putawayDestinationBinCode, setPutawayDestinationBinCode] = useState("");
@@ -168,14 +171,16 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   async function loadLabelData() {
     if (!canViewLabels) return;
     try {
-      const [pending, labelRows, receiptRows] = await Promise.all([
+      const [pending, labelRows, receiptRows, matRows] = await Promise.all([
         labelService.getPendingLabels(500),
         labelService.getLabelHistory(500),
         goodsReceiptService.getGoodsReceipts({ limit: 500 }),
+        goodsReceiptService.getMaterials().catch(() => []),
       ]);
       setPendingPrintItems(pending);
       setLabels(labelRows);
       setGoodsReceipts(receiptRows);
+      setMaterials(Array.isArray(matRows) ? matRows : []);
 
       setSelectedLabel((current) => {
         if (!current) return labelRows[0] ?? null;
@@ -288,7 +293,14 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
   // Restore draft state and backend task scan state whenever active task changes or on page load/relogin
   useEffect(() => {
-    if (activePage !== "putaway" || !activePutawayTask) return;
+    if (activePage !== "putaway" || !activePutawayTask) {
+      lastRestoredTaskIdRef.current = null;
+      return;
+    }
+
+    const currentTaskIdKey = `${activePutawayTask.id}_${draftId ?? ""}`;
+    if (lastRestoredTaskIdRef.current === currentTaskIdKey) return;
+    lastRestoredTaskIdRef.current = currentTaskIdKey;
 
     // Check backend draft directly from PostgreSQL database
     const backendMatch = findPutawayBackendDraft(activePutawayTask);
@@ -386,82 +398,64 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   }
 
   async function openLabelPrintForDocument(document) {
+    if (!document) return null;
     const loadedItems = await handleOpenGoodsReceipt(document);
-    if (!loadedItems) return false;
+    if (!loadedItems) return null;
 
     const printableLines = resolveLabelPrintLineItems(
       document.id,
       pendingPrintItems,
       loadedItems,
     );
-    setSelectedGoodsReceiptItem(printableLines[0] ?? null);
-    return true;
+    setSelectedGoodsReceiptItem(printableLines[0] ?? loadedItems[0] ?? null);
+    return loadedItems;
   }
 
   function handleSelectGoodsReceiptItem(item) {
     setSelectedGoodsReceiptItem(item);
   }
 
+  const materialsMap = useMemo(
+    () => new Map((materials ?? []).map((m) => [m.material_code, m])),
+    [materials],
+  );
+
   // Print Preview Payload Builder
   const printTarget = useMemo(() => {
     if (labelPreviewAction === "reprint") {
-      return selectedLabel ? buildLabelPrintTargetFromLabel(selectedLabel) : null;
+      return selectedLabel ? buildLabelPrintTargetFromLabel(selectedLabel, selectedGoodsReceipt, { materialsMap }) : null;
     }
 
     const item = selectedGoodsReceiptItem ?? pendingPrintItems[0];
     if (!item) return null;
+    const document =
+      selectedGoodsReceipt ??
+      goodsReceipts.find((candidate) => candidate.id === item.document_id) ??
+      null;
 
-    const grDate = formatDate(item.goods_receipt_date || item.created_at);
-    const grTime = formatTime(item.goods_receipt_date || item.created_at);
-
-    return {
-      documentId: item.document_id,
-      documentNo: item.document_no || item.goods_receipt_no,
-      itemId: item.item_id || item.id,
-      materialCode: item.material_code,
-      materialName: item.material_name,
-      quantity: item.qty_to_print ?? item.received_qty,
-      uom: item.uom,
-      supplierName: item.supplier_name,
-      batchCode: item.batch_code,
-      qrPayload: buildMaterialLabelQrPayload(item.material_code ?? item),
-      grDate,
-      grTime,
-      labelDate: grDate,
-      labelTime: grTime,
-    };
-  }, [selectedGoodsReceiptItem, pendingPrintItems, selectedLabel, labelPreviewAction]);
-
-  function formatDate(value) {
-    if (!value) return "-";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
-  }
-
-  function formatTime(value) {
-    if (!value) return "-";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
+    return buildLabelPrintTarget(item, document, {
+      requestedBy: auth.user?.full_name ?? auth.user?.username ?? "-",
+      materialsMap,
+    });
+  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
 
   // API Print Action
-  async function handlePrintLabels() {
+  async function handlePrintLabels(targetItemIds = null) {
     const documentId = selectedGoodsReceiptItem?.document_id ?? printTarget?.documentId;
     const itemId = selectedGoodsReceiptItem?.id ?? printTarget?.itemId;
+    const itemIds = targetItemIds || (itemId ? [itemId] : []);
 
-    if (!documentId || !itemId) return false;
+    if (!documentId || itemIds.length === 0) return false;
 
     setWorking("print-labels");
     try {
       await labelService.printLabels({
         document_id: documentId,
-        item_ids: [itemId],
+        item_ids: itemIds,
         copies: printCopies,
         printer_name: printerName.trim() || null,
       });
-      toast.success("Label printed successfully. The line has moved out of the print queue.");
+      toast.success("Labels printed successfully. Line(s) updated in print queue.");
       await Promise.all([loadLabelData(), loadTaskData()]);
       return true;
     } catch (caught) {
@@ -469,6 +463,15 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       return false;
     } finally {
       setWorking(null);
+    }
+  }
+
+  async function handlePrintAllDocumentLabels() {
+    const activeDoc = selectedGoodsReceipt || (selectedGoodsReceiptItem?.document_id ? { id: selectedGoodsReceiptItem.document_id } : null);
+    if (!activeDoc) return;
+    const allIds = goodsReceiptItems.map((item) => item.id);
+    if (allIds.length > 0) {
+      await handlePrintLabels(allIds);
     }
   }
 
@@ -767,6 +770,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           goodsReceiptItems={goodsReceiptItems}
           pendingPrintItems={pendingPrintItems}
           labels={labels}
+          materials={materials}
           selectedGoodsReceipt={selectedGoodsReceipt}
           selectedGoodsReceiptItem={selectedGoodsReceiptItem}
           printCopies={printCopies}
@@ -778,6 +782,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           onSelectItem={handleSelectGoodsReceiptItem}
           onSelectPrintCopies={setPrintCopies}
           onSelectPrinterName={setPrinterName}
+          onPrintAllDocumentLabels={() => void handlePrintAllDocumentLabels()}
           onOpenLabelPreview={(stamp) => {
             setLabelPreviewAction("print");
             setIsLabelPreviewOpen(true);

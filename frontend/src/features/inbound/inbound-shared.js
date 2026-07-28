@@ -24,18 +24,39 @@ function formatLabelTime(value) {
   }).format(date);
 }
 
+function isSerialManagedEntity(entity, options) {
+  const code = entity?.material_code || entity?.materialCode;
+  const masterMat = options?.materialsMap?.get(code);
+  return Boolean(
+    entity?.is_serial_managed ||
+      entity?.tracking_type === "SERIAL" ||
+      entity?.tracking_type === "SERIAL_MANAGED" ||
+      entity?.serial_managed ||
+      entity?.material?.is_serial_managed ||
+      masterMat?.is_serial_managed ||
+      masterMat?.tracking_type === "SERIAL",
+  );
+}
+
 export function buildLabelPrintTarget(item, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
   const documentNo = document?.document_no ?? item.document_no ?? "-";
-  const quantity = item.open_quantity ?? item.quantity;
+  const parsedItemQty = parseQuantityValue(item.quantity);
+  const parsedOpenQty = parseQuantityValue(item.open_quantity);
+  const quantity = parsedItemQty > 0 ? item.quantity : parsedOpenQty > 0 ? item.open_quantity : 1;
+  const numQty = parseQuantityValue(quantity);
+  const serialNumber = item.serial_number ?? item.serialNumber ?? null;
+  const isSerialManaged = Boolean(isSerialManagedEntity(item, options) || serialNumber);
 
-  return {
+  const baseTarget = {
     documentNo,
     itemId: item.id,
-    lineNo: item.external_item_ref ?? String(item.line_no),
+    lineNo: item.external_item_ref ?? String(item.line_no ?? "1"),
     materialCode: item.material_code,
     materialName: item.material_name,
     batchCode: item.batch_code,
+    serialNumber,
+    isSerialManaged,
     suNo: item.su_no,
     quantity,
     uom: item.uom,
@@ -48,14 +69,41 @@ export function buildLabelPrintTarget(item, document, options) {
     ),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload: buildMaterialLabelQrPayload(item.material_code),
+    qrPayload: item.qrcode_value || item.qrcodeValue || (serialNumber ? `${item.material_code}|${serialNumber}` : item.material_code),
   };
+
+  if (isSerialManaged && numQty > 1 && !serialNumber) {
+    const totalUnits = Math.round(numQty);
+    const lineNum = String(item.line_no ?? 1).padStart(2, "0");
+    const serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
+      const unitIdx = idx + 1;
+      const unitSerialNo = `SN-${documentNo}-${lineNum}-${String(unitIdx).padStart(3, "0")}`;
+      return {
+        ...baseTarget,
+        unitIndex: unitIdx,
+        totalUnits,
+        quantity: 1,
+        serialNumber: unitSerialNo,
+        qrPayload: `${item.material_code}|${unitSerialNo}`,
+      };
+    });
+
+    return {
+      ...baseTarget,
+      totalUnits,
+      serialLabels,
+    };
+  }
+
+  return baseTarget;
 }
 
 export function buildLabelPrintTargetFromLabel(label, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
   const documentNo = label.document_no ?? document?.document_no ?? "-";
   const quantity = label.quantity;
+  const serialNumber = label.serial_number ?? label.serialNumber ?? null;
+  const qrVal = label.qrcode_value || label.qrcodeValue || (serialNumber ? `${label.material_code}|${serialNumber}` : label.material_code);
 
   return {
     documentNo,
@@ -64,6 +112,8 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     materialCode: label.material_code,
     materialName: label.material_name,
     batchCode: label.batch_code,
+    serialNumber,
+    isSerialManaged: Boolean(isSerialManagedEntity(label) || serialNumber),
     suNo: label.su_no,
     quantity,
     uom: label.uom,
@@ -76,7 +126,7 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     ),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload: buildMaterialLabelQrPayload(label.material_code),
+    qrPayload: qrVal,
   };
 }
 
@@ -258,9 +308,35 @@ export function resolveLabelPrintDocument(summary, goodsReceipts) {
   );
 }
 
-export function managementTypeLabel(item) {
-  if (item.is_serial_managed) return "Serial";
-  if (item.is_batch_managed || item.batch_id) return "Batch";
+export function managementTypeLabel(item, options) {
+  if (!item) return "Standard";
+  const code = item.material_code || item.materialCode;
+  const masterMat = options?.materialsMap?.get(code);
+  if (
+    item.is_serial_managed ||
+    item.tracking_type === "SERIAL" ||
+    item.tracking_type === "SERIAL_MANAGED" ||
+    item.serial_managed ||
+    item.material?.is_serial_managed ||
+    masterMat?.is_serial_managed ||
+    masterMat?.tracking_type === "SERIAL" ||
+    masterMat?.tracking_type === "SERIAL_MANAGED"
+  ) {
+    return "Serial";
+  }
+  if (
+    item.is_batch_managed ||
+    item.batch_id ||
+    item.batch_code ||
+    item.tracking_type === "BATCH" ||
+    item.tracking_type === "BATCH_MANAGED" ||
+    item.material?.is_batch_managed ||
+    masterMat?.is_batch_managed ||
+    masterMat?.tracking_type === "BATCH" ||
+    masterMat?.tracking_type === "BATCH_MANAGED"
+  ) {
+    return "Batch";
+  }
   return "Standard";
 }
 
@@ -281,8 +357,25 @@ export function getPutawayRemainingQuantity(task) {
 }
 
 export function putawayManagementLabel(task) {
-  if (task.is_serial_managed) return "Serial";
-  if (task.is_batch_managed) return "Batch";
+  if (!task) return "Standard";
+  if (
+    task.is_serial_managed ||
+    task.tracking_type === "SERIAL" ||
+    task.tracking_type === "SERIAL_MANAGED" ||
+    task.serial_managed ||
+    task.material?.is_serial_managed
+  ) {
+    return "Serial";
+  }
+  if (
+    task.is_batch_managed ||
+    task.tracking_type === "BATCH" ||
+    task.tracking_type === "BATCH_MANAGED" ||
+    task.batch_managed ||
+    task.material?.is_batch_managed
+  ) {
+    return "Batch";
+  }
   return "Standard";
 }
 

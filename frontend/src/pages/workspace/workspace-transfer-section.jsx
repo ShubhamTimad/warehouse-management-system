@@ -2,12 +2,12 @@ import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
-import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspace-drafts";
 import { BinTransferInboundView } from "@/features/transfer/bin-transfer-view";
 import { StorageLocationTransferView } from "@/features/transfer/storage-location-transfer-view";
 import { PlantTransferInboundView } from "@/features/transfer/plant-transfer-view";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
-import { inventoryService, transferService } from "@/services";
+import { draftService, inventoryService, transferService } from "@/services";
+import { useRef } from "react";
 import {
   buildTransferBinDetailsFromQuant,
   buildTransferBinDetailsFromLookup,
@@ -43,6 +43,8 @@ export function WorkspaceTransferSection({
   const [binTransferToBinCode, setBinTransferToBinCode] = useState("");
   const [binTransferFeedback, setBinTransferFeedback] = useState(null);
   const [lastBinTransferResult, setLastBinTransferResult] = useState(null);
+  const [binTransferBackendDrafts, setBackendDrafts] = useState([]);
+  const lastRestoredBinTransferRef = useRef(false);
 
   const [storageLocationTransferSourceStorageLocationCode, setStorageLocationTransferSourceStorageLocationCode] = useState("");
   const [storageLocationTransferDestinationStorageLocationCode, setStorageLocationTransferDestinationStorageLocationCode] = useState("");
@@ -67,39 +69,20 @@ export function WorkspaceTransferSection({
   const [plantTransferRemarks, setPlantTransferRemarks] = useState("");
   const [plantTransferFeedback, setPlantTransferFeedback] = useState(null);
 
-  function persistTransferDraft({ transactionType, referenceNumber, material, currentStep, routePage, payload, status = "Process Saved" }) {
-    if (!draftUserId || !referenceNumber) return;
-    saveWorkspaceDraft({
-      userId: draftUserId,
-      transactionType,
-      referenceNumber,
-      material,
-      currentStep,
-      status,
-      routePage,
-      payload,
-    });
-    onDraftsChange?.();
-  }
-
-  function removeTransferDraft(transactionType, referenceNumber) {
-    if (!draftUserId || !referenceNumber) return;
-    clearWorkspaceDraft(draftUserId, transactionType, referenceNumber);
-    onDraftsChange?.();
-  }
-
   async function loadReferenceData() {
     try {
-      const [quants, empty, plantsRes] = await Promise.all([
+      const [quants, empty, plantsRes, draftsRes] = await Promise.all([
         inventoryService.getInventoryQuants(200),
         inventoryService.getEmptyBins(200),
         transferService.getPlantTransfers(100),
+        draftService.getDrafts("BIN_TRANSFER").catch(() => []),
       ]);
       setInventoryQuants(quants);
       setEmptyBins(empty);
       setPlantTransfers(plantsRes);
+      setBackendDrafts(draftsRes || []);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load transfer reference data"));
+      toast.error(renderError(err, "Failed to load reference data"));
     }
   }
 
@@ -156,6 +139,42 @@ export function WorkspaceTransferSection({
   const selectedBinTransferQuant = useMemo(() => {
     return binTransferSourceQuants.find((q) => q.id === selectedBinTransferQuantId) ?? null;
   }, [binTransferSourceQuants, selectedBinTransferQuantId]);
+
+  const selectedBinTransferSourceBin = useMemo(() => {
+    if (!binTransferSourceBinCode) return null;
+    const binCode = binTransferSourceBinCode.trim().toUpperCase();
+
+    if (binTransferSourceQuants.length && binTransferSourceQuants[0].bin_code === binCode) {
+      return buildTransferBinDetailsFromQuant(binTransferSourceQuants[0]);
+    }
+
+    const quantMatch = inventoryQuants.find((q) => q.bin_code === binCode);
+    if (quantMatch) return buildTransferBinDetailsFromQuant(quantMatch);
+
+    const resolvedMatch = resolvedTransferBins[binCode] || knownTransferBins.get(binCode);
+    if (resolvedMatch) return buildTransferBinDetailsFromLookup(resolvedMatch);
+
+    const emptyMatch = Array.isArray(emptyBins) ? emptyBins.find((b) => b.bin_code === binCode) : null;
+    if (emptyMatch) return buildTransferBinDetailsFromLookup(emptyMatch);
+
+    return null;
+  }, [binTransferSourceBinCode, binTransferSourceQuants, inventoryQuants, resolvedTransferBins, knownTransferBins, emptyBins]);
+
+  const selectedBinTransferDestination = useMemo(() => {
+    if (!binTransferToBinCode) return null;
+    const binCode = binTransferToBinCode.trim().toUpperCase();
+
+    const emptyMatch = Array.isArray(emptyBins) ? emptyBins.find((b) => b.bin_code === binCode) : null;
+    if (emptyMatch) return buildTransferBinDetailsFromLookup(emptyMatch);
+
+    const resolvedMatch = resolvedTransferBins[binCode] || knownTransferBins.get(binCode);
+    if (resolvedMatch) return buildTransferBinDetailsFromLookup(resolvedMatch);
+
+    const quantMatch = inventoryQuants.find((q) => q.bin_code === binCode);
+    if (quantMatch) return buildTransferBinDetailsFromQuant(quantMatch);
+
+    return null;
+  }, [binTransferToBinCode, emptyBins, resolvedTransferBins, knownTransferBins, inventoryQuants]);
 
   const occupiedBinSummaries = useMemo(() => {
     const grouped = new Map();
@@ -301,11 +320,121 @@ export function WorkspaceTransferSection({
     });
   }
 
-  async function onSubmitBinTransfer(destinationBinOverride) {
-    if (!selectedBinTransferQuant) return;
-    const normalizedQuantity = binTransferQuantity.trim();
+  async function saveBinTransferDraft(overrides = {}) {
+    const fromBin = overrides.sourceBinCode ?? binTransferSourceBinCode;
+    const toBin = overrides.destinationBinCode ?? binTransferToBinCode;
+    const matCode = overrides.materialCode ?? selectedBinTransferQuant?.material_code;
+    const qtyVal = Number(overrides.quantity ?? binTransferQuantity);
+
+    if (!fromBin && !toBin && !matCode) return null;
+
+    setWorking("save-bin-transfer-draft");
+    try {
+      const savedDraft = await draftService.saveDraft({
+        transaction_type: "BIN_TRANSFER",
+        status: String(overrides.status ?? "Process Saved").replace(/\s+/g, "_").toUpperCase(),
+        source_bin_code: fromBin || undefined,
+        destination_bin_code: toBin || undefined,
+        material_code: matCode || undefined,
+        quantity: Number.isFinite(qtyVal) && qtyVal > 0 ? qtyVal : undefined,
+        source_storage_location_code: selectedBinTransferSourceBin?.storage_location_code || undefined,
+        destination_storage_location_code: selectedBinTransferDestination?.storage_location_code || undefined,
+        current_step: overrides.currentStep || (toBin ? "Ready to transfer" : matCode ? "Material selected" : "Source bin selected"),
+      });
+
+      setBackendDrafts((current) => {
+        const filtered = current.filter((d) => String(d.id) !== String(savedDraft.id));
+        return [savedDraft, ...filtered];
+      });
+      onDraftsChange?.();
+      return savedDraft;
+    } catch (err) {
+      console.error(err);
+      throw err;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleManualSaveBinTransferDraft() {
+    if (!binTransferSourceBinCode) {
+      toast.error("Enter or scan a source bin code first.");
+      return;
+    }
+    try {
+      await saveBinTransferDraft({
+        status: "Process Saved",
+        currentStep: binTransferToBinCode ? "Ready to transfer" : selectedBinTransferQuant ? "Material selected" : "Source bin selected",
+      });
+      toast.success("Bin-to-bin transfer progress saved to draft.");
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to save draft."));
+    }
+  }
+
+  async function clearBinTransferDraft() {
+    try {
+      if (binTransferBackendDrafts.length) {
+        await Promise.all(binTransferBackendDrafts.map((d) => draftService.deleteDraft(d.id)));
+        setBackendDrafts([]);
+        onDraftsChange?.();
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  useEffect(() => {
+    if ((activePage !== "bin-transfer" && activePage !== "storage-location-transfer") || !binTransferBackendDrafts.length) return;
+    if (lastRestoredBinTransferRef.current) return;
+
+    const draft = binTransferBackendDrafts[0];
+    if (!draft) return;
+
+    lastRestoredBinTransferRef.current = true;
+
+    if (draft.source_bin_code) {
+      setBinTransferSourceBinCode(draft.source_bin_code);
+      void loadBinTransferSourceQuants(draft.source_bin_code);
+    }
+    if (draft.destination_bin_code) {
+      setBinTransferToBinCode(draft.destination_bin_code);
+    }
+    if (draft.quantity) {
+      setBinTransferQuantity(String(draft.quantity));
+    }
+  }, [activePage, binTransferBackendDrafts]);
+
+  useEffect(() => {
+    if (!binTransferSourceQuants.length || !binTransferBackendDrafts.length) return;
+    const draft = binTransferBackendDrafts[0];
+    if (draft?.material_code && !selectedBinTransferQuantId) {
+      const match = binTransferSourceQuants.find((q) => q.material_code === draft.material_code);
+      if (match) {
+        setSelectedBinTransferQuantId(match.id);
+      }
+    }
+  }, [binTransferSourceQuants, binTransferBackendDrafts, selectedBinTransferQuantId]);
+
+  async function onSubmitBinTransfer() {
+    if (!selectedBinTransferQuant) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Select a material stock position to transfer.",
+      });
+      return;
+    }
     const normalizedFromBin = binTransferSourceBinCode.trim().toUpperCase();
-    const normalizedToBin = (destinationBinOverride ?? binTransferToBinCode).trim().toUpperCase();
+    const normalizedToBin = binTransferToBinCode.trim().toUpperCase();
+    const normalizedQuantity = Number(binTransferQuantity);
+
+    if (!normalizedFromBin || !normalizedToBin || !normalizedQuantity || normalizedQuantity <= 0) {
+      setBinTransferFeedback({
+        type: "error",
+        text: "Please fill source bin, destination bin, and valid quantity.",
+      });
+      return;
+    }
 
     setWorking("submit-bin-transfer");
     setBinTransferFeedback(null);
@@ -314,24 +443,23 @@ export function WorkspaceTransferSection({
         from_bin_code: normalizedFromBin,
         to_bin_code: normalizedToBin,
         material_code: selectedBinTransferQuant.material_code,
-        quantity: Number(normalizedQuantity),
+        quantity: normalizedQuantity,
         uom: selectedBinTransferQuant.uom,
         batch_code: selectedBinTransferQuant.batch_code ?? undefined,
         su_no: selectedBinTransferQuant.su_no ?? undefined,
-        movement_code: "WMSD-311",
       });
 
       setLastBinTransferResult(result);
-      setBinTransferSourceQuants((current) =>
+      setInventoryQuants((current) =>
         applyTransferredQuantityToQuants(current, selectedBinTransferQuant.id, Number(normalizedQuantity))
       );
-      removeTransferDraft("Bin-to-Bin Transfer", normalizedFromBin || selectedBinTransferQuant.bin_code || String(selectedBinTransferQuant.id));
-      setSelectedBinTransferQuantId("");
-      setBinTransferQuantity("");
-      setBinTransferToBinCode("");
-      toast.success("Bin transfer completed.");
-    } catch (err) {
-      setBinTransferFeedback({ type: "error", text: renderError(err, "Bin transfer failed") });
+      await clearBinTransferDraft();
+      toast.success(`Moved ${normalizedQuantity} ${selectedBinTransferQuant.uom} of ${selectedBinTransferQuant.material_code} to ${normalizedToBin}`);
+    } catch (caught) {
+      setBinTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to complete bin-to-bin transfer."),
+      });
     } finally {
       setWorking(null);
     }
@@ -602,114 +730,6 @@ export function WorkspaceTransferSection({
     }
   }
 
-  useEffect(() => {
-    if (!draftId || !draftUserId) return;
-
-    if (activePage === "bin-transfer") {
-      const draft = [binTransferSourceBinCode, ...binTransferSourceQuants.map((q) => q.bin_code), selectedBinTransferQuant?.bin_code, selectedBinTransferQuant?.id]
-        .filter(Boolean)
-        .map((reference) => getWorkspaceDraft(draftUserId, "Bin-to-Bin Transfer", String(reference)))
-        .find((entry) => entry?.id === draftId);
-      if (!draft?.payload) return;
-      const payload = draft.payload;
-      setBinTransferSourceBinCode(payload.sourceBinCode ?? "");
-      setSelectedBinTransferQuantId(payload.selectedQuantId ?? "");
-      setBinTransferQuantity(payload.quantity ?? "");
-      setBinTransferToBinCode(payload.destinationBinCode ?? "");
-      if (payload.sourceBinCode) void loadBinTransferSourceQuants(payload.sourceBinCode);
-      setBinTransferFeedback({ type: "success", text: `Draft resumed: ${draft.currentStep}.` });
-      return;
-    }
-
-    if (activePage === "storage-location-transfer") {
-      const draft = [
-        storageLocationTransferSourceStorageLocationCode,
-        storageLocationTransferSourceBinCode,
-        selectedStorageLocationTransferQuant?.id,
-      ]
-        .filter(Boolean)
-        .map((reference) => getWorkspaceDraft(draftUserId, "Storage Location Transfer", String(reference)))
-        .find((entry) => entry?.id === draftId);
-      if (!draft?.payload) return;
-      const payload = draft.payload;
-      setStorageLocationTransferSourceStorageLocationCode(payload.sourceStorageLocationCode ?? "");
-      setStorageLocationTransferDestinationStorageLocationCode(payload.destinationStorageLocationCode ?? "");
-      setStorageLocationTransferSourceBinCode(payload.sourceBinCode ?? "");
-      setSelectedStorageLocationTransferQuantId(payload.selectedQuantId ?? "");
-      setStorageLocationTransferQuantity(payload.quantity ?? "");
-      setStorageLocationTransferToBinCode(payload.destinationBinCode ?? "");
-      if (payload.sourceBinCode) void loadStorageLocationTransferSourceQuants(payload.sourceBinCode);
-      setStorageLocationTransferFeedback({ type: "success", text: `Draft resumed: ${draft.currentStep}.` });
-    }
-  }, [activePage, draftId, draftUserId]);
-
-  useEffect(() => {
-    const persistCurrentTransferDraft = () => {
-      if (activePage === "bin-transfer" && selectedBinTransferQuant) {
-        persistTransferDraft({
-          transactionType: "Bin-to-Bin Transfer",
-          referenceNumber: binTransferSourceBinCode || selectedBinTransferQuant.bin_code || String(selectedBinTransferQuant.id),
-          material: selectedBinTransferQuant.material_code,
-          currentStep: binTransferToBinCode ? "Ready to transfer" : "Material selected",
-          routePage: "bin-transfer",
-          payload: {
-            sourceBinCode: binTransferSourceBinCode,
-            selectedQuantId: selectedBinTransferQuant.id,
-            quantity: binTransferQuantity,
-            destinationBinCode: binTransferToBinCode,
-          },
-        });
-      }
-
-      if (activePage === "storage-location-transfer" && selectedStorageLocationTransferQuant) {
-        persistTransferDraft({
-          transactionType: "Storage Location Transfer",
-          referenceNumber: storageLocationTransferSourceStorageLocationCode || storageLocationTransferSourceBinCode || String(selectedStorageLocationTransferQuant.id),
-          material: selectedStorageLocationTransferQuant.material_code,
-          currentStep: storageLocationTransferToBinCode ? "Ready to transfer" : "Material selected",
-          routePage: "storage-location-transfer",
-          payload: {
-            sourceStorageLocationCode: storageLocationTransferSourceStorageLocationCode,
-            destinationStorageLocationCode: storageLocationTransferDestinationStorageLocationCode,
-            sourceBinCode: storageLocationTransferSourceBinCode,
-            selectedQuantId: selectedStorageLocationTransferQuant.id,
-            quantity: storageLocationTransferQuantity,
-            destinationBinCode: storageLocationTransferToBinCode,
-          },
-        });
-      }
-    };
-
-    const handleBeforeUnload = () => persistCurrentTransferDraft();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") persistCurrentTransferDraft();
-    };
-    const handleOffline = () => persistCurrentTransferDraft();
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    window.addEventListener("offline", handleOffline);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      window.removeEventListener("offline", handleOffline);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [
-    activePage,
-    binTransferQuantity,
-    binTransferSourceBinCode,
-    binTransferToBinCode,
-    draftUserId,
-    selectedBinTransferQuant,
-    selectedStorageLocationTransferQuant,
-    storageLocationTransferDestinationStorageLocationCode,
-    storageLocationTransferQuantity,
-    storageLocationTransferSourceBinCode,
-    storageLocationTransferSourceStorageLocationCode,
-    storageLocationTransferToBinCode,
-  ]);
-
   function handleTransferViewChange(view, title) {
     onViewChange?.(view, title ?? null);
   }
@@ -724,8 +744,9 @@ export function WorkspaceTransferSection({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {activePage === "bin-transfer" ? (
+      {activePage === "bin-transfer" || activePage === "storage-location-transfer" ? (
         <BinTransferInboundView
+          sourceStorageLocationCode={selectedBinTransferSourceBin?.storage_location_code || ""}
           sourceBinCode={binTransferSourceBinCode}
           sourceBinOptions={binTransferSourceBinOptions}
           sourceQuants={binTransferSourceQuants}
@@ -733,9 +754,12 @@ export function WorkspaceTransferSection({
           selectedQuant={selectedBinTransferQuant}
           selectedQuantId={selectedBinTransferQuantId}
           transferQuantity={binTransferQuantity}
+          destinationStorageLocationCode={selectedBinTransferDestination?.storage_location_code || ""}
           destinationBinCode={binTransferToBinCode}
           destinationBinOptions={binTransferDestinationBinOptions}
           suggestedDestinationBins={binTransferSuggestedDestinationBins}
+          selectedSourceBin={selectedBinTransferSourceBin}
+          selectedDestinationBin={selectedBinTransferDestination}
           feedback={binTransferFeedback}
           lastTransferResult={lastBinTransferResult}
           canViewInventory={canViewInventory}
@@ -750,78 +774,9 @@ export function WorkspaceTransferSection({
           onDestinationBinCodeChange={setBinTransferToBinCode}
           onSelectDestinationBin={setBinTransferToBinCode}
           onOpenDestinationBinScanner={() => setCameraScanTarget("bin-transfer-dest-bin")}
+          onSaveDraft={() => void handleManualSaveBinTransferDraft()}
           onExecuteTransfer={() => void onSubmitBinTransfer()}
           onReset={resetBinTransfer}
-          onViewChange={handleTransferViewChange}
-        />
-      ) : null}
-
-      {activePage === "plant-transfer" ? (
-        <PlantTransferInboundView
-          plantTransfers={plantTransfers}
-          plantTransferSourceCandidates={plantTransferSourceCandidates}
-          selectedPlantTransfer={selectedPlantTransfer}
-          selectedPlantTransferItems={selectedPlantTransferItems}
-          selectedPlantTransferQuant={selectedPlantTransferQuant}
-          selectedPlantTransferQuantId={selectedPlantTransferQuantId}
-          plantTransferMaterialQuery={plantTransferMaterialQuery}
-          plantTransferQuantity={plantTransferQuantity}
-          plantTransferFromBinCode={plantTransferFromBinCode}
-          plantTransferToBinCode={plantTransferToBinCode}
-          plantTransferReferenceNo={plantTransferReferenceNo}
-          plantTransferRemarks={plantTransferRemarks}
-          plantTransferFeedback={plantTransferFeedback}
-          suggestedDestinationBins={suggestedPlantTransferBins}
-          selectedDestinationBin={selectedPlantTransferDestination}
-          working={working}
-          onOpenDocument={handleOpenPlantTransferDocument}
-          onStartNew={handleStartNewPlantTransfer}
-          onSelectQuant={(quant) => setSelectedPlantTransferQuantId(quant?.id ?? "")}
-          onMaterialQueryChange={setPlantTransferMaterialQuery}
-          onQuantityChange={setPlantTransferQuantity}
-          onFromBinCodeChange={setPlantTransferFromBinCode}
-          onToBinCodeChange={setPlantTransferToBinCode}
-          onReferenceNoChange={setPlantTransferReferenceNo}
-          onRemarksChange={setPlantTransferRemarks}
-          onExecuteTransfer={() => void onSubmitPlantTransfer()}
-          onViewChange={handleTransferViewChange}
-        />
-      ) : null}
-
-      {activePage === "storage-location-transfer" ? (
-        <StorageLocationTransferView
-          sourceStorageLocationCode={storageLocationTransferSourceStorageLocationCode}
-          destinationStorageLocationCode={storageLocationTransferDestinationStorageLocationCode}
-          sourceBinCode={storageLocationTransferSourceBinCode}
-          sourceBinOptions={storageLocationTransferSourceBinOptions}
-          sourceQuants={storageLocationTransferSourceQuants}
-          sourceQuantsLoading={storageLocationTransferSourceQuantsLoading}
-          selectedQuant={selectedStorageLocationTransferQuant}
-          selectedQuantId={selectedStorageLocationTransferQuantId}
-          transferQuantity={storageLocationTransferQuantity}
-          destinationBinCode={storageLocationTransferToBinCode}
-          destinationBinOptions={storageLocationTransferDestinationBinOptions}
-          suggestedDestinationBins={suggestedStorageLocationDestinationBins}
-          selectedSourceBin={selectedStorageLocationTransferSourceBin}
-          selectedDestinationBin={selectedStorageLocationTransferDestination}
-          feedback={storageLocationTransferFeedback}
-          lastTransferResult={lastStorageLocationTransferResult}
-          canViewInventory={canViewInventory}
-          canConfirmTasks={canConfirmTasks}
-          working={working}
-          onSourceStorageLocationCodeChange={setStorageLocationTransferSourceStorageLocationCode}
-          onDestinationStorageLocationCodeChange={setStorageLocationTransferDestinationStorageLocationCode}
-          onSourceBinCodeChange={setStorageLocationTransferSourceBinCode}
-          onSelectSourceBin={handleSelectStorageLocationTransferSourceBin}
-          onCommitSourceBin={() => void loadStorageLocationTransferSourceQuants()}
-          onOpenSourceBinScanner={() => setCameraScanTarget("storage-location-transfer-source-bin")}
-          onSelectQuant={selectStorageLocationTransferSource}
-          onTransferQuantityChange={setStorageLocationTransferQuantity}
-          onDestinationBinCodeChange={setStorageLocationTransferToBinCode}
-          onSelectDestinationBin={setStorageLocationTransferToBinCode}
-          onOpenDestinationBinScanner={() => setCameraScanTarget("storage-location-transfer-dest-bin")}
-          onExecuteTransfer={() => void onSubmitStorageLocationTransfer()}
-          onReset={resetStorageLocationTransfer}
           onViewChange={handleTransferViewChange}
         />
       ) : null}

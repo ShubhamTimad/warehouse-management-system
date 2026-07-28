@@ -26,21 +26,30 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {drafts.map((draft) => (
-              <tr key={draft.id}>
-                <td className="px-4 py-3">{draft.transactionType}</td>
-                <td className="px-4 py-3">{draft.referenceNumber}</td>
-                <td className="px-4 py-3">{draft.material || "—"}</td>
-                <td className="px-4 py-3">{draft.currentStep}</td>
-                <td className="px-4 py-3"><StatusBadge status={draft.status} /></td>
-                <td className="px-4 py-3">{formatDateTime(draft.updatedAt)}</td>
-                <td className="px-4 py-3 text-right">
-                  <Button type="button" size="sm" onClick={() => onResumeDraft?.(draft)}>
-                    Resume
-                  </Button>
-                </td>
-              </tr>
-            ))}
+            {drafts.map((draft) => {
+              const txType = draft.transactionType || draft.transaction_type || "Draft";
+              const refNo = draft.referenceNumber || draft.source_bin_code || draft.gr_number || String(draft.id);
+              const mat = draft.material || draft.material_code || "—";
+              const step = draft.currentStep || draft.current_step || "Process Saved";
+              const stat = draft.status || "DRAFT";
+              const updated = draft.updatedAt || draft.updated_at;
+
+              return (
+                <tr key={draft.id}>
+                  <td className="px-4 py-3">{txType}</td>
+                  <td className="px-4 py-3">{refNo}</td>
+                  <td className="px-4 py-3">{mat}</td>
+                  <td className="px-4 py-3">{step}</td>
+                  <td className="px-4 py-3"><StatusBadge status={stat} /></td>
+                  <td className="px-4 py-3">{updated ? formatDateTime(updated) : "—"}</td>
+                  <td className="px-4 py-3 text-right">
+                    <Button type="button" size="sm" onClick={() => onResumeDraft?.(draft)}>
+                      Resume
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

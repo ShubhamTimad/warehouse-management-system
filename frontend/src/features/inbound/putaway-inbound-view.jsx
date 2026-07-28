@@ -353,19 +353,32 @@ export function PutawayInboundView({
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2 rounded-lg border border-border/60 p-3">
-                      <p className="text-xs font-medium text-muted-foreground">
-                        Material scan
-                      </p>
-                      <p className="text-sm tabular-nums">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          {activePutawayTask?.is_serial_managed
+                            ? "Serial QR scan (Unit-by-Unit)"
+                            : "Material scan"}
+                        </p>
+                        {activePutawayTask?.is_serial_managed ? (
+                          <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                            Serial Managed
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-sm font-semibold tabular-nums text-foreground">
                         {putawayMaterialScanProgress.current} /{" "}
-                        {putawayMaterialScanProgress.required}
+                        {putawayMaterialScanProgress.required} scanned
                       </p>
                       <Input
                         value={putawayMaterialScanInput}
                         onChange={(event) =>
                           onPutawayMaterialInputChange(event.target.value)
                         }
-                        placeholder="Scan or enter material code"
+                        placeholder={
+                          activePutawayTask?.is_serial_managed
+                            ? "Enter or scan serial no. (e.g. SN-G002-10-001)"
+                            : "Scan or enter material code"
+                        }
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
@@ -394,9 +407,30 @@ export function PutawayInboundView({
                         >
                           {working === "scan-putaway-material"
                             ? "Validating..."
-                            : "Validate material"}
+                            : activePutawayTask?.is_serial_managed
+                              ? "Validate Serial"
+                              : "Validate material"}
                         </Button>
                       </div>
+
+                      {activePutawayTask?.is_serial_managed &&
+                      (activePutawayTask.scanned_serials || []).length > 0 ? (
+                        <div className="mt-2.5 space-y-1 border-t border-border/40 pt-2">
+                          <p className="text-[11px] font-medium text-muted-foreground">
+                            Scanned Serial Units:
+                          </p>
+                          <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                            {(activePutawayTask.scanned_serials || []).map((sn, idx) => (
+                              <span
+                                key={`${sn}-${idx}`}
+                                className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                              >
+                                ✓ {sn}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
 
                     <div className="space-y-2 rounded-lg border border-border/60 p-3">

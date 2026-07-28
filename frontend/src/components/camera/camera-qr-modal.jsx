@@ -38,7 +38,9 @@ export function CameraQrModal({ title, onResult, onClose }) {
             resolvedRef.current = true;
 
             try {
-              await scanner.stop();
+              if (scanner.isScanning) {
+                await scanner.stop();
+              }
             } catch {
               // Ignore stop errors during rapid unmount / rescan transitions.
             }
@@ -51,7 +53,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
               onResult(decodedText);
             }
           },
-          () => { },
+          () => {},
         );
       } catch (caught) {
         if (!isDisposed) {
@@ -77,16 +79,24 @@ export function CameraQrModal({ title, onResult, onClose }) {
         return;
       }
 
-      void activeScanner
-        .stop()
-        .catch(() => { })
-        .then(() => {
-          try {
-            activeScanner.clear();
-          } catch {
-            // Ignore clear errors while unmounting the modal.
+      const safeCleanup = async () => {
+        try {
+          if (activeScanner?.isScanning) {
+            await activeScanner.stop();
           }
-        });
+        } catch {
+          // Ignore stop errors if scanner is not running or paused
+        }
+        try {
+          if (activeScanner) {
+            await activeScanner.clear();
+          }
+        } catch {
+          // Ignore clear errors while unmounting the modal.
+        }
+      };
+
+      void safeCleanup();
     };
   }, [onResult, readerId]);
 

@@ -45,6 +45,7 @@ export function LabelPrintInboundView({
   goodsReceiptItems,
   pendingPrintItems,
   labels,
+  materials,
   selectedGoodsReceipt,
   selectedGoodsReceiptItem,
   printCopies,
@@ -57,12 +58,18 @@ export function LabelPrintInboundView({
   onSelectPrintCopies,
   onSelectPrinterName,
   onOpenLabelPreview,
+  onPrintAllDocumentLabels,
   onCloseDocument,
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("list");
   const [openingDocument, setOpeningDocument] = useState(null);
+
+  const materialsMap = useMemo(
+    () => new Map((materials ?? []).map((m) => [m.material_code, m])),
+    [materials],
+  );
 
   const activeDocument = selectedGoodsReceipt ?? openingDocument;
 
@@ -106,11 +113,11 @@ export function LabelPrintInboundView({
 
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
-    if (printTarget?.itemId === activeLineItem.id) {
+    if (printTarget?.itemId === activeLineItem.id && printTarget?.isSerialManaged) {
       return printTarget;
     }
-    return buildLabelPrintTarget(activeLineItem, activeDocument);
-  }, [activeDocument, activeLineItem, printTarget]);
+    return buildLabelPrintTarget(activeLineItem, activeDocument, { materialsMap });
+  }, [activeDocument, activeLineItem, materialsMap, printTarget]);
 
   const printedCount = useMemo(() => {
     if (!activeLineItem) return 0;
@@ -168,7 +175,7 @@ export function LabelPrintInboundView({
       const pendingLines = resolveLabelPrintLineItems(
         document.id,
         pendingPrintItems,
-        goodsReceiptItems,
+        loaded,
       );
       if (pendingLines[0]) {
         onSelectItem(pendingLines[0]);
@@ -255,8 +262,8 @@ export function LabelPrintInboundView({
                         </div>
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <AdminPillBadge tone="neutral">
-                          {managementTypeLabel(item)}
+                        <AdminPillBadge tone={managementTypeLabel(item, { materialsMap }) === "Serial" ? "info" : "neutral"}>
+                          {managementTypeLabel(item, { materialsMap })}
                         </AdminPillBadge>
                       </AdminTableCell>
                       <AdminTableCell
@@ -350,45 +357,82 @@ export function LabelPrintInboundView({
                   </label>
                 </div>
 
-                <div className="rounded-lg border border-border/60 bg-muted/20 p-4 text-xs">
-                  <p className="text-xs font-bold tracking-wide text-black uppercase dark:text-white">
-                    Label preview
-                  </p>
-                  <p className="mt-2 font-mono text-xs font-normal text-black dark:text-white">
+                <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold tracking-wide text-blue-700 uppercase dark:text-blue-400">
+                      Label Summary ({activePrintTarget.isSerialManaged ? "Serial Managed" : "Standard"})
+                    </p>
+                    {activePrintTarget.isSerialManaged ? (
+                      <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        {activePrintTarget.totalUnits ?? Math.round(activePrintTarget.quantity)} Serial Labels
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-2 font-mono text-sm font-semibold text-foreground">
                     {activePrintTarget.materialCode}
                   </p>
-                  <p className="text-xs font-normal text-black dark:text-white">
+                  <p className="text-xs font-normal text-muted-foreground">
                     {activePrintTarget.materialName}
                   </p>
-                  <p className="mt-3 text-xs font-bold text-black dark:text-white">GR / Qty</p>
-                  <p className="text-xs font-normal text-black dark:text-white">
-                    {activePrintTarget.documentNo} ·{" "}
-                    {formatQuantityWithUom(
-                      activePrintTarget.quantity,
-                      activePrintTarget.uom,
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs font-normal text-black dark:text-white">
-                    UOM: {formatUomDisplay(activeLineItem.uom)}
-                  </p>
+
+                  {activePrintTarget.isSerialManaged ? (
+                    <div className="mt-3 space-y-1.5 border-t border-blue-200/60 pt-2.5 dark:border-blue-900/40">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground">Label Quantity:</span>
+                        <span className="font-medium text-blue-600 dark:text-blue-400">1.000 {formatUomDisplay(activeLineItem.uom)} / Label</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground">Total Labels to Print:</span>
+                        <span className="font-bold text-foreground">{activePrintTarget.totalUnits ?? Math.round(activePrintTarget.quantity)} Individual QR Labels</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-mono text-[11px] text-muted-foreground">
+                        <span>Serial Pattern:</span>
+                        <span>SN-{activePrintTarget.documentNo}-{String(activePrintTarget.lineNo).padStart(2, "0")}-001...</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 border-t border-border/40 pt-2 text-xs">
+                      <p className="font-bold text-foreground">GR / Qty</p>
+                      <p className="text-muted-foreground">
+                        {activePrintTarget.documentNo} · {formatQuantityWithUom(activePrintTarget.quantity, activePrintTarget.uom)}
+                      </p>
+                      <p className="mt-1 text-muted-foreground">
+                        UOM: {formatUomDisplay(activeLineItem.uom)}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={handleOpenPreview}
-                  disabled={
-                    working === "print-labels" ||
-                    !canPrintLabels ||
-                    !canPrintActiveLine
-                  }
-                >
-                  {working === "print-labels"
-                    ? "Printing..."
-                    : printCopies > 1
-                      ? `Print ${printCopies} labels`
-                      : "Print label"}
-                </Button>
+                <div className="flex flex-col gap-2 pt-2">
+                  <Button
+                    type="button"
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm"
+                    onClick={handleOpenPreview}
+                    disabled={
+                      working === "print-labels" ||
+                      !canPrintLabels ||
+                      !canPrintActiveLine
+                    }
+                  >
+                    {working === "print-labels"
+                      ? "Printing..."
+                      : activePrintTarget?.serialLabels?.length > 1
+                        ? `Print All ${activePrintTarget.serialLabels.length} Serial Labels`
+                        : "Print All Labels"}
+                  </Button>
+
+                  {lineItems.length > 1 && onPrintAllDocumentLabels ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full font-medium border-border/80 text-foreground hover:bg-muted/50"
+                      onClick={onPrintAllDocumentLabels}
+                      disabled={working === "print-labels" || !canPrintLabels}
+                    >
+                      Print All Document Lines ({lineItems.length})
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             ) : (
               <p className="p-4 text-sm text-muted-foreground">

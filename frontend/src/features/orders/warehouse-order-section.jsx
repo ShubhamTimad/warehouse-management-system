@@ -180,11 +180,11 @@ export function WarehouseOrderSection({
   );
 
   const warehousesForPlant = useMemo(() => {
-    if (!form.plant_code) return formOptions?.warehouses ?? [];
+    if (!form?.plant_code) return formOptions?.warehouses ?? [];
     return (formOptions?.warehouses ?? []).filter(
-      (warehouse) => warehouse.plant_code === form.plant_code,
+      (warehouse) => warehouse.plant_code === form?.plant_code,
     );
-  }, [form.plant_code, formOptions?.warehouses]);
+  }, [form?.plant_code, formOptions?.warehouses]);
 
   const materials = useMemo(
     () => formOptions?.materials ?? [],
@@ -192,11 +192,12 @@ export function WarehouseOrderSection({
   );
 
   useEffect(() => {
-    if (!materials.length) {
+    if (!materials.length || !form?.lines) {
       return;
     }
 
     setForm((current) => {
+      if (!current?.lines) return current;
       let changed = false;
       const nextLines = current.lines.map((line) => {
         if (!line.material_code.trim()) {
@@ -278,7 +279,7 @@ export function WarehouseOrderSection({
   function updateLine(index, patch) {
     setForm((current) => ({
       ...current,
-      lines: current.lines.map((line, lineIndex) =>
+      lines: (current?.lines || []).map((line, lineIndex) =>
         lineIndex === index ? { ...line, ...patch } : line,
       ),
     }));
@@ -431,7 +432,7 @@ export function WarehouseOrderSection({
                   Add line
                 </Button>
               </div>
-              {form.lines.map((line, index) => (
+              {(form?.lines || []).map((line, index) => (
                 <div
                   key={index}
                   className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]"

@@ -54,7 +54,6 @@ import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section
 import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
-import { DraftTransactionsSection } from "./workspace/draft-transactions-section";
 
 import {
   formatQuantityWithUom,
@@ -81,7 +80,6 @@ const WORKSPACE_PAGE_KEYS = [
   "bin-transfer",
   "plant-transfer",
   "storage-location-transfer",
-  "draft-transactions",
   "warehouse-orders",
   "warehouse-reservations",
   "issue-documents",
@@ -173,12 +171,6 @@ const WORKSPACE_PAGE_META = {
     title: "Storage Location Transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
-  },
-  "draft-transactions": {
-    groupKey: "transfer",
-    title: "Draft Transactions",
-    description:
-      "Resume saved putaway and transfer transactions after timeout, logout, or interruption.",
   },
   "warehouse-orders": {
     groupKey: "orders",
@@ -286,13 +278,17 @@ const BACKEND_DRAFT_TYPE_META = {
     transactionType: "Put Away",
     routePage: "putaway",
   },
+  BIN_TRANSFER: {
+    transactionType: "Bin-to-Bin Transfer",
+    routePage: "bin-transfer",
+  },
   BIN_TO_BIN_TRANSFER: {
     transactionType: "Bin-to-Bin Transfer",
     routePage: "bin-transfer",
   },
   STORAGE_LOCATION_TRANSFER: {
-    transactionType: "Storage Location Transfer",
-    routePage: "storage-location-transfer",
+    transactionType: "Bin-to-Bin Transfer",
+    routePage: "bin-transfer",
   },
 };
 
@@ -552,8 +548,8 @@ export function WarehouseWorkspacePage() {
   const visiblePageKeys = WORKSPACE_PAGE_KEYS;
   const activePage = visiblePageKeys.includes(requestedPage) ? requestedPage : "overview";
 
-  const activePageMeta = WORKSPACE_PAGE_META[activePage];
-  const activeTab = activePageMeta.groupKey;
+  const activePageMeta = WORKSPACE_PAGE_META[activePage] ?? WORKSPACE_PAGE_META["overview"];
+  const activeTab = activePageMeta?.groupKey ?? "overview";
   const embeddedAdminTab = adminTabForWorkspacePage(activePage);
 
   const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
@@ -704,8 +700,16 @@ export function WarehouseWorkspacePage() {
   }
 
   const goodsReceiptMaterialMap = useMemo(
-    () => new Map((goodsReceiptFormOptions?.materials ?? []).map((m) => [m.material_code, m])),
-    [goodsReceiptFormOptions],
+    () => {
+      const map = new Map();
+      (materials ?? []).forEach((m) => map.set(m.material_code, m));
+      (goodsReceiptFormOptions?.materials ?? []).forEach((m) => {
+        const existing = map.get(m.material_code) ?? {};
+        map.set(m.material_code, { ...existing, ...m });
+      });
+      return map;
+    },
+    [goodsReceiptFormOptions, materials],
   );
 
   function updateGoodsReceiptLine(rowKey, field, value) {
@@ -720,12 +724,20 @@ export function WarehouseWorkspacePage() {
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
-            nextItem.material_name = matchedMaterial.material_name;
-            nextItem.material_description = matchedMaterial.material_description ?? "";
-            nextItem.base_uom = matchedMaterial.base_uom;
+            nextItem.material_name = matchedMaterial.material_name ?? matchedMaterial.name ?? "";
+            nextItem.material_description = matchedMaterial.material_description ?? matchedMaterial.description ?? "";
+            nextItem.base_uom = matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT";
             nextItem.material_group = matchedMaterial.material_group ?? "";
-            nextItem.is_batch_managed = matchedMaterial.is_batch_managed;
-            nextItem.is_serial_managed = matchedMaterial.is_serial_managed;
+            nextItem.is_batch_managed = Boolean(
+              matchedMaterial.is_batch_managed ||
+              matchedMaterial.tracking_type === "BATCH" ||
+              matchedMaterial.tracking_type === "BATCH_MANAGED"
+            );
+            nextItem.is_serial_managed = Boolean(
+              matchedMaterial.is_serial_managed ||
+              matchedMaterial.tracking_type === "SERIAL" ||
+              matchedMaterial.tracking_type === "SERIAL_MANAGED"
+            );
             nextItem.uom = matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT" ? "UNIT" : matchedMaterial.base_uom;
           }
         }
@@ -767,12 +779,18 @@ export function WarehouseWorkspacePage() {
         remarks: goodsReceiptForm.remarks.trim() || null,
         items: goodsReceiptForm.items.map((item) => ({
           material_code: item.material_code.trim().toUpperCase(),
-          material_name: item.material_name.trim() || null,
+          material_name: item.material_name ? item.material_name.trim() : null,
+          material_description: item.material_description ? item.material_description.trim() : null,
+          base_uom: item.base_uom ? item.base_uom.trim().toUpperCase() : null,
+          material_group: item.material_group ? item.material_group.trim().toUpperCase() : null,
+          is_batch_managed: Boolean(item.is_batch_managed),
+          is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
           uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
-          batch_code: item.batch_code.trim().toUpperCase() || null,
-          su_no: item.su_no.trim().toUpperCase() || null,
-          movement_code: item.movement_code.trim().toUpperCase() || "WMSD-101",
+          batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
+          su_no: item.su_no ? item.su_no.trim().toUpperCase() : null,
+          movement_code: item.movement_code ? item.movement_code.trim().toUpperCase() : "WMSD-101",
+          item_text: item.item_text ? item.item_text.trim() : null,
         })),
       };
 
@@ -1022,8 +1040,6 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "Storage Location Transfer", pageKey: "storage-location-transfer", visible: canViewTasks, badge: "Planned" },
-          { key: "draft-transactions", label: "Draft Transactions", pageKey: "draft-transactions", visible: canViewTasks, badge: workspaceDrafts.length ? workspaceDrafts.length : null },
         ].filter(i => i.visible),
       },
       {
@@ -1220,19 +1236,7 @@ export function WarehouseWorkspacePage() {
           />
         ) : null}
 
-        {activePage === "draft-transactions" ? (
-          <DraftTransactionsSection
-            drafts={workspaceDrafts}
-            onResumeDraft={(draft) => {
-              const nextParams = new URLSearchParams(searchParams);
-              nextParams.set("page", draft.routePage ?? "draft-transactions");
-              nextParams.set("draft", String(draft.id));
-              setSearchParams(nextParams);
-            }}
-          />
-        ) : null}
-
-        {activeTab === "transfer" && activePage !== "draft-transactions" ? (
+        {activeTab === "transfer" ? (
           <WorkspaceTransferSection
             activePage={activePage}
             onViewChange={(view, title) => {

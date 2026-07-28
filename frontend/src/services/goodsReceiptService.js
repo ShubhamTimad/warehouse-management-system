@@ -19,4 +19,7 @@ export const goodsReceiptService = {
   getMaterials: async () => {
     return api.get("/warehouse/materials", { auth: true });
   },
+  listMaterials: async () => {
+    return api.get("/warehouse/materials", { auth: true });
+  },
 };

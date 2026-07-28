@@ -273,9 +273,24 @@ export function GoodsReceiptFormView({
                   >
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          Line {index + 1}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-semibold text-foreground">
+                            Line {index + 1}
+                          </p>
+                          {item.is_serial_managed ? (
+                            <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                              Serial Managed
+                            </span>
+                          ) : item.is_batch_managed ? (
+                            <span className="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                              Batch Managed
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-md bg-slate-500/10 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                              Standard
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {matchedMaterial
                             ? `${matchedMaterial.material_group ?? "Material"} · ${formatUomDisplay(matchedMaterial.base_uom)}`

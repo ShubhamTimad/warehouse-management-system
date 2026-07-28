@@ -141,6 +141,11 @@ def _replace_goods_receipt_items(
             service._db.add(material)
             service._db.flush()
 
+        if row.is_serial_managed is True and not material.is_serial_managed:
+            material.is_serial_managed = True
+        if row.is_batch_managed is True and not material.is_batch_managed:
+            material.is_batch_managed = True
+
         if row.base_uom and material.base_uom != row.base_uom:
             raise InvalidWarehouseOperationError(
                 f"base_uom {row.base_uom} does not match existing material base_uom {material.base_uom} for {material.material_code}"
@@ -177,6 +182,7 @@ def _replace_goods_receipt_items(
                 batch = MaterialBatch(
                     material_id=material.id,
                     batch_code=row.batch_code,
+                    manufacture_date=_utcnow(),
                     is_active=True,
                 )
                 service._db.add(batch)
@@ -226,6 +232,8 @@ def _replace_goods_receipt_items(
             meta_json={
                 "source": "goods_receipt_popup",
                 "po_item_id": str(row.po_item_id) if row.po_item_id is not None else None,
+                "is_serial_managed": bool(row.is_serial_managed or material.is_serial_managed),
+                "is_batch_managed": bool(row.is_batch_managed or material.is_batch_managed),
             },
         )
         service._db.add(item)

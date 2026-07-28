@@ -791,33 +791,36 @@ class WarehouseOpsService:
         if expected_total is None:
             return False, None, "Serial-managed PutAway requires a whole-number GR quantity."
 
-        expected_payload = self._build_putaway_material_qr_payload(task)
         normalized_value = scan_value.strip()
-        if expected_payload is None or "|SER|" not in normalized_value:
-            return False, None, "Scan the serial QR from the physical label for this GR line."
+        if not normalized_value:
+            return False, None, "Please enter or scan a serial number."
 
-        payload_prefix, serial_suffix = normalized_value.rsplit("|SER|", 1)
-        if payload_prefix != expected_payload or not serial_suffix.isdigit():
-            return False, None, "The scanned serial QR does not belong to the selected GR line."
+        serial_code = normalized_value
+        if "|SER|" in normalized_value:
+            _, serial_code = normalized_value.rsplit("|SER|", 1)
+        elif "|" in normalized_value:
+            parts = [p.strip() for p in normalized_value.split("|") if p.strip()]
+            serial_code = parts[-1] if parts else normalized_value
 
-        serial_number = int(serial_suffix)
-        if serial_number < 1 or serial_number > expected_total:
-            return False, None, f"Serial QR must be between 1 and {expected_total} for this GR line."
+        serial_code = serial_code.strip()
 
         _, valid_serial_scans, _ = self._get_task_scan_summary(task)
-        if normalized_value in valid_serial_scans:
-            return False, None, f"Serial {serial_number:04d} is already scanned for this PutAway task."
+        if serial_code in valid_serial_scans or normalized_value in valid_serial_scans:
+            return False, None, f"Serial '{serial_code}' is already scanned for this PutAway task."
+
+        if len(valid_serial_scans) >= expected_total:
+            return False, None, f"All {expected_total} serial items have already been scanned."
 
         matched = MatchedEntityPublic(
             type="putaway_serial",
             id=str(material.id),
-            code=f"SER-{serial_number:04d}",
+            code=serial_code,
             description=material.material_name,
         )
         return (
             True,
             matched,
-            f"Serial {serial_number:04d} validated ({len(valid_serial_scans) + 1}/{expected_total}).",
+            f"Serial '{serial_code}' validated ({len(valid_serial_scans) + 1}/{expected_total}).",
         )
 
     def _get_material_batch_by_code(
@@ -1088,6 +1091,16 @@ class WarehouseOpsService:
 
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
         payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
+        serial_number = getattr(label, "serial_number", None) or payload.get("serial_no")
+        is_serial_managed = bool(
+            (label.material and label.material.is_serial_managed)
+            or payload.get("is_serial_managed")
+        )
+        qr_val = payload.get("qr_value")
+        if not qr_val and label.material:
+            mat_code = label.material.material_code.strip().upper()
+            qr_val = f"{mat_code}|{serial_number}" if serial_number else mat_code
+
         return WarehouseLabelPublic(
             id=label.id,
             label_no=label.label_no,
@@ -1098,10 +1111,12 @@ class WarehouseOpsService:
             storage_unit_id=label.storage_unit_id,
             su_no=label.storage_unit.su_no if label.storage_unit else None,
             material_id=label.material_id,
-            material_code=label.material.material_code,
-            material_name=label.material.material_name,
+            material_code=label.material.material_code if label.material else "",
+            material_name=label.material.material_name if label.material else "",
             batch_id=label.batch_id,
             batch_code=label.batch.batch_code if label.batch else None,
+            serial_number=serial_number,
+            is_serial_managed=is_serial_managed,
             quantity=label.quantity,
             uom=label.uom,
             print_count=label.print_count,
@@ -1110,11 +1125,7 @@ class WarehouseOpsService:
             label_technology=payload.get("label_technology"),
             print_format=payload.get("print_format"),
             barcode_value=payload.get("barcode_value"),
-            qrcode_value=(
-                label.material.material_code.strip().upper()
-                if label.material is not None
-                else payload.get("qr_value")
-            ),
+            qrcode_value=qr_val,
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
             status=label.status,
@@ -1262,6 +1273,7 @@ class WarehouseOpsService:
             required_scan_count=required_scan_count,
             valid_material_scan_count=len(valid_material_scans),
             valid_serial_scan_count=len(valid_serial_scans),
+            scanned_serials=valid_serial_scans,
             valid_bin_scan_count=len(valid_bin_scans),
             last_valid_bin_code=valid_bin_scans[-1] if valid_bin_scans else None,
             planned_qty=task.planned_qty,
@@ -1334,6 +1346,14 @@ class WarehouseOpsService:
         item: WarehouseDocumentItem,
     ) -> WarehouseDocumentItemPublic:
         document = item.document
+        material = item.material
+        if material is None and item.material_id:
+            material = self._db.get(Material, item.material_id)
+
+        meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+        is_batch_managed = bool((material and material.is_batch_managed) or meta.get("is_batch_managed"))
+        is_serial_managed = bool((material and material.is_serial_managed) or meta.get("is_serial_managed"))
+
         return WarehouseDocumentItemPublic(
             id=item.id,
             document_id=item.document_id,
@@ -1341,10 +1361,10 @@ class WarehouseOpsService:
             document_type=document.document_type if document else None,
             line_no=item.line_no,
             material_id=item.material_id,
-            material_code=item.material.material_code,
-            material_name=item.material.material_name,
-            is_batch_managed=bool(item.material.is_batch_managed),
-            is_serial_managed=bool(item.material.is_serial_managed),
+            material_code=material.material_code if material else "",
+            material_name=material.material_name if material else "",
+            is_batch_managed=is_batch_managed,
+            is_serial_managed=is_serial_managed,
             batch_id=item.batch_id,
             batch_code=item.batch.batch_code if item.batch else None,
             storage_unit_id=item.storage_unit_id,

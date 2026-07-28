@@ -2277,6 +2277,16 @@ button {
     border-radius: 0;
     box-shadow: none;
   }
+
+  .label-preview-sheet-print {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .label-preview-sheet-print:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
 }
 
 @media (max-width: 980px) {
@@ -4519,4 +4529,3 @@ button {
     padding: 0.95rem 0.9rem 0.85rem;
   }
 }
-
