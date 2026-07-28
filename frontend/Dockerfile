@@ -5,9 +5,7 @@ WORKDIR /app/frontend
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY jsconfig.json vite.config.js index.html ./
-COPY public ./public
-COPY src ./src
+COPY . .
 
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=${VITE_API_URL}
