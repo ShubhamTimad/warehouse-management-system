@@ -129,7 +129,7 @@ export function UsersSection({
         contentClassName="p-5"
       >
         <MasterFormGrid>
-          <MasterField label="Full name">
+          <MasterField label="Full name" required>
             <Input
               value={userForm.full_name}
               placeholder="Jane Doe"
@@ -141,7 +141,7 @@ export function UsersSection({
               }
             />
           </MasterField>
-          <MasterField label="Username">
+          <MasterField label="Username" required>
             <Input
               value={userForm.username}
               placeholder="jdoe"
@@ -153,7 +153,7 @@ export function UsersSection({
               }
             />
           </MasterField>
-          <MasterField label="Phone">
+          <MasterField label="Phone" required>
             <Input
               value={userForm.phone}
               placeholder="e.g. 9876543210"
@@ -169,7 +169,7 @@ export function UsersSection({
               }}
             />
           </MasterField>
-          <MasterField label="Email">
+          <MasterField label="Email" required>
             <Input
               type="email"
               value={userForm.email}
@@ -182,7 +182,7 @@ export function UsersSection({
               }
             />
           </MasterField>
-          <MasterField label="Role">
+          <MasterField label="Role" required>
             <select
               className={adminSelectClass}
               value={userForm.role_id}
@@ -201,7 +201,7 @@ export function UsersSection({
               ))}
             </select>
           </MasterField>
-          <MasterField label="Plant">
+          <MasterField label="Plant" required>
             <select
               className={adminSelectClass}
               value={userForm.org_unit_id}

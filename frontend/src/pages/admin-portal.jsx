@@ -895,19 +895,69 @@ export function AdminPortalPage({
   }
 
   async function handleSaveUser() {
-    if (!userForm.role_id || !userForm.org_unit_id) {
+    if (!userForm.full_name?.trim()) {
       setFlash({
         type: "error",
-        text: "Role and plant are required to save a user.",
+        text: "Full name is required.",
+      });
+      return;
+    }
+
+    if (!userForm.username?.trim()) {
+      setFlash({
+        type: "error",
+        text: "Username is required.",
       });
       return;
     }
 
     const phoneDigits = (userForm.phone || "").replace(/\D/g, "");
-    if (!phoneDigits || !/^[6-9]\d{9}$/.test(phoneDigits)) {
+    if (!phoneDigits) {
+      setFlash({
+        type: "error",
+        text: "Phone number is required.",
+      });
+      return;
+    }
+
+    if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
       setFlash({
         type: "error",
         text: "Phone number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9.",
+      });
+      return;
+    }
+
+    const emailTrim = (userForm.email || "").trim();
+    if (!emailTrim) {
+      setFlash({
+        type: "error",
+        text: "Email address is required.",
+      });
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailTrim)) {
+      setFlash({
+        type: "error",
+        text: "Please enter a valid email address (e.g. user@company.com).",
+      });
+      return;
+    }
+
+    if (!userForm.role_id) {
+      setFlash({
+        type: "error",
+        text: "Please select a role for the user.",
+      });
+      return;
+    }
+
+    if (!userForm.org_unit_id) {
+      setFlash({
+        type: "error",
+        text: "Please select a plant for the user.",
       });
       return;
     }
