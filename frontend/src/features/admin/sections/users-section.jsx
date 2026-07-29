@@ -156,13 +156,17 @@ export function UsersSection({
           <MasterField label="Phone">
             <Input
               value={userForm.phone}
-              placeholder="+1 555 000 1234"
-              onChange={(event) =>
-                setUserForm((current) => ({
-                  ...current,
-                  phone: event.target.value,
-                }))
-              }
+              placeholder="e.g. 9876543210"
+              maxLength={10}
+              onChange={(event) => {
+                const digits = event.target.value.replace(/\D/g, "");
+                if (digits === "" || (/^[6-9]/.test(digits) && digits.length <= 10)) {
+                  setUserForm((current) => ({
+                    ...current,
+                    phone: digits,
+                  }));
+                }
+              }}
             />
           </MasterField>
           <MasterField label="Email">
