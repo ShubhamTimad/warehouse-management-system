@@ -237,6 +237,7 @@ def me(
         ) from exc
 
 
+@router.post("/auth/forgot-password", response_model=ForgotPasswordResponse)
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(
     payload: ForgotPasswordRequest,
@@ -265,6 +266,7 @@ def forgot_password(
     )
 
 
+@router.post("/auth/reset-password", response_model=ResetPasswordResponse)
 @router.post("/reset-password", response_model=ResetPasswordResponse)
 def reset_password(
     payload: ResetPasswordRequest,
