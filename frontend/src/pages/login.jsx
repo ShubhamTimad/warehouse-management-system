@@ -81,6 +81,8 @@ function LoginFormPage({ target }) {
         `/mfa?mode=setup&target=${target}&setup=${encodeURIComponent(result.setupToken)}&expires=${result.expiresIn}`,
       );
     } catch (caught) {
+      setIdentifier("");
+      setPassword("");
       setError(caught instanceof Error ? caught.message : "Unable to sign in.");
     } finally {
       setSubmitting(false);
@@ -118,7 +120,7 @@ function LoginFormPage({ target }) {
               id="identifier"
               value={identifier}
               onChange={(event) => setIdentifier(event.target.value)}
-              placeholder="you@example.com or username"
+              placeholder="Email or Username"
               autoComplete="username"
               className="h-11"
               required

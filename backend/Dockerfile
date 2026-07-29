@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
 COPY scripts ./scripts
+COPY create_superuser.py ./create_superuser.py
 
 RUN chmod +x /app/backend/docker-entrypoint.sh
 
