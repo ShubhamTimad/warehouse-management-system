@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,9 +20,31 @@ class DuplicateOrgUnitCodeError(Exception):
     pass
 
 
+class DuplicateOrgUnitNameError(Exception):
+    pass
+
+
 class OrgUnitService:
     def __init__(self, db: Session) -> None:
         self._db = db
+
+    def _check_unique_name_and_code(self, name: str, code: str, *, exclude_id: int | None = None) -> None:
+        norm_name = name.strip().lower()
+        norm_code = code.strip().upper()
+
+        # Check duplicate code
+        stmt_code = select(OrgUnit).where(func.upper(OrgUnit.code) == norm_code)
+        if exclude_id is not None:
+            stmt_code = stmt_code.where(OrgUnit.id != exclude_id)
+        if self._db.scalar(stmt_code.limit(1)) is not None:
+            raise DuplicateOrgUnitCodeError(f"A plant with code '{code}' already exists.")
+
+        # Check duplicate name
+        stmt_name = select(OrgUnit).where(func.lower(OrgUnit.name) == norm_name)
+        if exclude_id is not None:
+            stmt_name = stmt_name.where(OrgUnit.id != exclude_id)
+        if self._db.scalar(stmt_name.limit(1)) is not None:
+            raise DuplicateOrgUnitNameError(f"A plant with name '{name}' already exists.")
 
     def list_org_units(self, *, org_type: str | None = None) -> list[OrgUnit]:
         stmt = select(OrgUnit).order_by(OrgUnit.name.asc())
@@ -37,9 +59,13 @@ class OrgUnitService:
         return row
 
     def create_org_unit(self, data: OrgUnitCreate) -> OrgUnit:
+        name = data.name.strip()
+        code = data.code.strip()
+        self._check_unique_name_and_code(name, code)
+
         row = OrgUnit(
-            name=data.name.strip(),
-            code=data.code,
+            name=name,
+            code=code,
             type=data.type.strip().upper(),
             parent_id=data.parent_id,
         )
@@ -54,8 +80,12 @@ class OrgUnitService:
 
     def update_org_unit(self, org_unit_id: int, data: OrgUnitUpdate) -> OrgUnit:
         row = self.get_org_unit(org_unit_id)
-        row.name = data.name.strip()
-        row.code = data.code
+        name = data.name.strip()
+        code = data.code.strip()
+        self._check_unique_name_and_code(name, code, exclude_id=org_unit_id)
+
+        row.name = name
+        row.code = code
         try:
             self._db.commit()
         except IntegrityError as exc:

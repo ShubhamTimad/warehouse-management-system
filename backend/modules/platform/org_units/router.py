@@ -12,6 +12,7 @@ from modules.platform.org_units.model import OrgUnit
 from modules.platform.org_units.schema import OrgUnitCreate, OrgUnitPublic, OrgUnitUpdate
 from modules.platform.org_units.service import (
     DuplicateOrgUnitCodeError,
+    DuplicateOrgUnitNameError,
     NotFoundError,
     OrgUnitService,
 )
@@ -80,6 +81,11 @@ def create_org_unit(
             status_code=status.HTTP_409_CONFLICT,
             detail="A plant with this code already exists.",
         ) from exc
+    except DuplicateOrgUnitNameError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A plant with this name already exists.",
+        ) from exc
 
 
 @router.patch("/{org_unit_id}", response_model=OrgUnitPublic)
@@ -97,6 +103,11 @@ def update_org_unit(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A plant with this code already exists.",
+        ) from exc
+    except DuplicateOrgUnitNameError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A plant with this name already exists.",
         ) from exc
 
 
