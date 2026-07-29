@@ -65,29 +65,33 @@ function MaterialToolbar({
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+      <span className="text-xs font-medium text-muted-foreground">
         {filteredCount === totalCount
           ? `${totalCount} records`
           : `${filteredCount} / ${totalCount}`}
       </span>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9"
-          onClick={onExport}
-        >
-          <Download className="size-4" aria-hidden />
-          Export
-        </Button>
-        {canCreate ? (
-          <Button type="button" size="sm" className="h-9" onClick={onCreate}>
-            <Plus className="size-4" aria-hidden />
-            Create
-          </Button>
-        ) : null}
-      </div>
+      {onExport || (canCreate && onCreate) ? (
+        <div className="flex items-center gap-2">
+          {onExport ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9"
+              onClick={onExport}
+            >
+              <Download className="size-4" aria-hidden />
+              Export
+            </Button>
+          ) : null}
+          {canCreate && onCreate ? (
+            <Button type="button" size="sm" className="h-9" onClick={onCreate}>
+              <Plus className="size-4" aria-hidden />
+              Create
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -232,9 +236,9 @@ export function MaterialMasterSection({
         onSearchChange={setSearch}
         filteredCount={filteredMaterials.length}
         totalCount={materials.length}
-        canCreate={canCreate}
-        onExport={onExportMaterials}
-        onCreate={openCreatePage}
+        canCreate={embedded ? canCreate : false}
+        onExport={embedded ? onExportMaterials : undefined}
+        onCreate={embedded ? openCreatePage : undefined}
       />
 
       <Table>
