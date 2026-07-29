@@ -127,10 +127,7 @@ function LoginFormPage({ target }) {
             />
           </div>
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">Password</Label>
-              
-            </div>
+            <Label htmlFor="password">Password</Label>
             <PasswordInput
               id="password"
               value={password}
@@ -140,16 +137,18 @@ function LoginFormPage({ target }) {
               className="h-11"
               required
             />
-            <Link
-                to={`/forgot-password?target=${target}`}
-                className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-              >
-                Forgot password?
-              </Link>
           </div>
           <Button type="submit" className="h-11 w-full" disabled={submitting}>
             {submitting ? "Signing in..." : copy.submitLabel}
           </Button>
+          <div className="flex justify-end pt-0.5">
+            <Link
+              to={`/forgot-password?target=${target}`}
+              className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
         </form>
       </AuthFormShell>
     </AppAuthMarketingLayout>
