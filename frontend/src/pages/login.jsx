@@ -127,7 +127,15 @@ function LoginFormPage({ target }) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Password</Label>
+              <Link
+                to={`/forgot-password?target=${target}`}
+                className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <PasswordInput
               id="password"
               value={password}

@@ -10,6 +10,16 @@ import {
   WorkspaceLoginPage,
 } from "./pages/login";
 
+const ForgotPasswordPage = lazy(async () => {
+  const module = await import("./pages/forgot-password");
+  return { default: module.ForgotPasswordPage };
+});
+
+const ResetPasswordPage = lazy(async () => {
+  const module = await import("./pages/reset-password");
+  return { default: module.ResetPasswordPage };
+});
+
 const MfaPage = lazy(async () => {
   const module = await import("./pages/mfa");
   return { default: module.MfaPage };
@@ -75,6 +85,22 @@ export default function App() {
       <Route path="/workspace/login" element={<WorkspaceLoginPage />} />
       <Route path="/dashboard" element={<LegacyDashboardRedirect />} />
       <Route path="/dashboard/*" element={<LegacyDashboardRedirect />} />
+      <Route
+        path="/forgot-password"
+        element={
+          <LazyRoute>
+            <ForgotPasswordPage />
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <LazyRoute>
+            <ResetPasswordPage />
+          </LazyRoute>
+        }
+      />
       <Route
         path="/mfa"
         element={
