@@ -53,9 +53,27 @@ class WarehouseService:
         if self._db.scalar(stmt) is not None:
             raise ConflictError("A warehouse with this code already exists.")
 
+    def _ensure_unique_name_in_plant(
+        self,
+        plant_id: int,
+        warehouse_name: str,
+        *,
+        exclude_id: uuid.UUID | None = None,
+    ) -> None:
+        norm_name = warehouse_name.strip().lower()
+        stmt = select(Warehouse.id).where(
+            Warehouse.plant_id == plant_id,
+            func.lower(Warehouse.warehouse_name) == norm_name,
+        )
+        if exclude_id is not None:
+            stmt = stmt.where(Warehouse.id != exclude_id)
+        if self._db.scalar(stmt) is not None:
+            raise ConflictError("A warehouse with this name already exists in the selected plant.")
+
     def create_warehouse(self, data: WarehouseCreate) -> Warehouse:
         self._get_plant(data.plant_id)
         self._ensure_unique_code(data.warehouse_code)
+        self._ensure_unique_name_in_plant(data.plant_id, data.warehouse_name)
         warehouse = Warehouse(
             warehouse_code=data.warehouse_code,
             warehouse_name=data.warehouse_name,
@@ -68,7 +86,7 @@ class WarehouseService:
             self._db.commit()
         except IntegrityError:
             self._db.rollback()
-            raise ConflictError("A warehouse with this code already exists.") from None
+            raise ConflictError("A warehouse with this code or name already exists in the selected plant.") from None
         self._db.refresh(warehouse)
         return warehouse
 
@@ -80,17 +98,26 @@ class WarehouseService:
         warehouse = self.get_warehouse(warehouse_id)
         updates = data.model_dump(exclude_unset=True)
 
+        target_plant_id = updates.get("plant_id", warehouse.plant_id)
+        target_name = updates.get("warehouse_name", warehouse.warehouse_name)
+        target_code = updates.get("warehouse_code", warehouse.warehouse_code)
+
+        if "plant_id" in updates and updates["plant_id"] is not None:
+            self._get_plant(updates["plant_id"])
+
+        if "warehouse_code" in updates and target_code != warehouse.warehouse_code:
+            self._ensure_unique_code(target_code, exclude_id=warehouse.id)
+
+        if ("warehouse_name" in updates or "plant_id" in updates) and target_name:
+            self._ensure_unique_name_in_plant(target_plant_id, target_name, exclude_id=warehouse.id)
+
         if "warehouse_code" in updates:
-            code = updates["warehouse_code"]
-            if code is not None and code != warehouse.warehouse_code:
-                self._ensure_unique_code(code, exclude_id=warehouse.id)
-                warehouse.warehouse_code = code
+            warehouse.warehouse_code = updates["warehouse_code"]
         if "warehouse_name" in updates and updates["warehouse_name"] is not None:
             warehouse.warehouse_name = updates["warehouse_name"]
         if "description" in updates:
             warehouse.description = updates["description"]
         if "plant_id" in updates and updates["plant_id"] is not None:
-            self._get_plant(updates["plant_id"])
             warehouse.plant_id = updates["plant_id"]
 
         try:

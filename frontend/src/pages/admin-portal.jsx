@@ -514,6 +514,23 @@ export function AdminPortalPage({
     }
 
     const isEdit = masterFormMode === "edit";
+    const targetPlantId = String(warehouseForm.plant_id);
+    const trimmedName = warehouseForm.warehouse_name.trim().toLowerCase();
+
+    const duplicateNameInPlant = (masterData?.warehouses || []).some(
+      (w) =>
+        String(w.plant_id) === targetPlantId &&
+        w.warehouse_name?.trim().toLowerCase() === trimmedName &&
+        (!isEdit || String(w.id) !== String(editingEntityId))
+    );
+    if (duplicateNameInPlant) {
+      setFlash({
+        type: "error",
+        text: "A warehouse with this name already exists in the selected plant.",
+      });
+      return false;
+    }
+
     setWorking(isEdit ? "update-warehouse" : "create-warehouse");
     setFlash(null);
 
