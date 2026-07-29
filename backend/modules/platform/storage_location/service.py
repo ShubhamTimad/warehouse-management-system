@@ -56,6 +56,25 @@ class StorageLocationService:
                 "A storage location with this code already exists in the warehouse."
             )
 
+    def _ensure_unique_name_in_warehouse(
+        self,
+        warehouse_id: uuid.UUID,
+        storage_location_name: str,
+        *,
+        exclude_id: uuid.UUID | None = None,
+    ) -> None:
+        norm_name = storage_location_name.strip().lower()
+        stmt = select(StorageLocation.id).where(
+            StorageLocation.warehouse_id == warehouse_id,
+            func.lower(StorageLocation.storage_location_name) == norm_name,
+        )
+        if exclude_id is not None:
+            stmt = stmt.where(StorageLocation.id != exclude_id)
+        if self._db.scalar(stmt) is not None:
+            raise ConflictError(
+                "A storage location with this name already exists in the selected warehouse."
+            )
+
     def create_storage_location(
         self,
         data: StorageLocationCreate,
@@ -65,6 +84,10 @@ class StorageLocationService:
         self._ensure_unique_code(
             data.warehouse_id,
             data.storage_location_code,
+        )
+        self._ensure_unique_name_in_warehouse(
+            data.warehouse_id,
+            data.storage_location_name,
         )
 
         location = StorageLocation(
@@ -82,7 +105,7 @@ class StorageLocationService:
         except IntegrityError:
             self._db.rollback()
             raise ConflictError(
-                "A storage location with this code already exists in the warehouse."
+                "A storage location with this code or name already exists in the warehouse."
             ) from None
 
         self._db.refresh(location)
@@ -115,6 +138,7 @@ class StorageLocationService:
             "warehouse_id",
             location.warehouse_id,
         )
+        target_name = updates.get("storage_location_name", location.storage_location_name)
 
         if "warehouse_id" in updates and updates["warehouse_id"] is not None:
             self._get_warehouse(updates["warehouse_id"])
@@ -131,6 +155,13 @@ class StorageLocationService:
             )
 
             location.storage_location_code = updates["storage_location_code"]
+
+        if ("storage_location_name" in updates or "warehouse_id" in updates) and target_name:
+            self._ensure_unique_name_in_warehouse(
+                warehouse_id,
+                target_name,
+                exclude_id=location.id,
+            )
 
         if (
             "storage_location_name" in updates

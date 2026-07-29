@@ -587,6 +587,23 @@ export function AdminPortalPage({
     }
 
     const isEdit = masterFormMode === "edit";
+    const targetWarehouseId = String(storageLocationForm.warehouse_id);
+    const trimmedName = storageLocationForm.storage_location_name.trim().toLowerCase();
+
+    const duplicateNameInWarehouse = (masterData?.storageLocations || []).some(
+      (s) =>
+        String(s.warehouse_id) === targetWarehouseId &&
+        s.storage_location_name?.trim().toLowerCase() === trimmedName &&
+        (!isEdit || String(s.id) !== String(editingEntityId))
+    );
+    if (duplicateNameInWarehouse) {
+      setFlash({
+        type: "error",
+        text: "A storage location with this name already exists in the selected warehouse.",
+      });
+      return false;
+    }
+
     setWorking(isEdit ? "update-storage-location" : "create-storage-location");
     setFlash(null);
 
