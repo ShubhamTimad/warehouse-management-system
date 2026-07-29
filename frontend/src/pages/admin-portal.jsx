@@ -660,6 +660,23 @@ export function AdminPortalPage({
     }
 
     const isEdit = masterFormMode === "edit";
+    const targetStorageLocId = String(binForm.storage_location_id);
+    const trimmedName = binForm.bin_name.trim().toLowerCase();
+
+    const duplicateNameInStorageLoc = (masterData?.bins || []).some(
+      (b) =>
+        String(b.storage_location_id) === targetStorageLocId &&
+        b.bin_name?.trim().toLowerCase() === trimmedName &&
+        (!isEdit || String(b.id) !== String(editingEntityId))
+    );
+    if (duplicateNameInStorageLoc) {
+      setFlash({
+        type: "error",
+        text: "A bin with this name already exists in the selected storage location.",
+      });
+      return false;
+    }
+
     setWorking(isEdit ? "update-bin" : "create-bin");
     setFlash(null);
 

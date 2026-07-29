@@ -83,9 +83,29 @@ class BinService:
                 "A bin with this code already exists in the selected storage location."
             )
 
+    def _ensure_unique_name_in_storage_location(
+        self,
+        storage_location_id: uuid.UUID,
+        bin_name: str,
+        *,
+        exclude_id: uuid.UUID | None = None,
+    ) -> None:
+        norm_name = bin_name.strip().lower()
+        stmt = select(Bin.id).where(
+            Bin.storage_location_id == storage_location_id,
+            func.lower(Bin.bin_name) == norm_name,
+        )
+        if exclude_id is not None:
+            stmt = stmt.where(Bin.id != exclude_id)
+        if self._db.scalar(stmt) is not None:
+            raise ConflictError(
+                "A bin with this name already exists in the selected storage location."
+            )
+
     def create_bin(self, data: BinCreate) -> Bin:
         self._get_storage_location(data.storage_location_id)
         self._ensure_unique_code(data.storage_location_id, data.bin_code)
+        self._ensure_unique_name_in_storage_location(data.storage_location_id, data.bin_name)
 
         bin_obj = Bin(
             bin_code=data.bin_code,
@@ -100,7 +120,7 @@ class BinService:
             self._db.commit()
         except IntegrityError:
             self._db.rollback()
-            raise ConflictError("A bin with this code already exists.") from None
+            raise ConflictError("A bin with this code or name already exists in the selected storage location.") from None
 
         return self.get_bin(bin_obj.id)
 
@@ -124,24 +144,28 @@ class BinService:
             "storage_location_id",
             bin_obj.storage_location_id,
         )
+        target_name = updates.get("bin_name", bin_obj.bin_name)
+        target_code = updates.get("bin_code", bin_obj.bin_code)
+
         if "storage_location_id" in updates and updates["storage_location_id"] is not None:
             self._get_storage_location(updates["storage_location_id"])
 
+        if ("bin_code" in updates or "storage_location_id" in updates) and target_code:
+            self._ensure_unique_code(
+                new_storage_location_id,
+                target_code,
+                exclude_id=bin_obj.id,
+            )
+
+        if ("bin_name" in updates or "storage_location_id" in updates) and target_name:
+            self._ensure_unique_name_in_storage_location(
+                new_storage_location_id,
+                target_name,
+                exclude_id=bin_obj.id,
+            )
+
         if "bin_code" in updates:
-            new_code = updates["bin_code"]
-            if (
-                new_code is not None
-                and (
-                    new_code != bin_obj.bin_code
-                    or new_storage_location_id != bin_obj.storage_location_id
-                )
-            ):
-                self._ensure_unique_code(
-                    new_storage_location_id,
-                    new_code,
-                    exclude_id=bin_obj.id,
-                )
-                bin_obj.bin_code = new_code
+            bin_obj.bin_code = updates["bin_code"]
 
         if "bin_name" in updates and updates["bin_name"] is not None:
             bin_obj.bin_name = updates["bin_name"]
