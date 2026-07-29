@@ -34,6 +34,16 @@ def _setting_or_env(key: str, env_key: str, default: str = "") -> str:
     return (os.environ.get(env_key) or default).strip()
 
 
+def _env_override(env_key: str) -> str | None:
+    raw = os.environ.get(env_key)
+    if raw is None:
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    return text
+
+
 @dataclass(frozen=True)
 class SmtpConfig:
     host: str
@@ -46,6 +56,10 @@ class SmtpConfig:
 
 
 def is_email_delivery_enabled() -> bool:
+    env_override = _env_override("EMAIL_DELIVERY_ENABLED")
+    if env_override is not None:
+        return _truthy(env_override)
+
     raw = get_setting("email.delivery_enabled")
     if raw is not None and str(raw).strip():
         return _truthy(raw)

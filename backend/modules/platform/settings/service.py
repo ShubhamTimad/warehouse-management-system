@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +25,7 @@ from modules.platform.settings.schema import (
 )
 from modules.platform.settings.smtp_config import (
     get_smtp_config,
+    is_email_delivery_enabled,
     normalize_smtp_host,
     resolve_smtp_config_error,
     smtp_config_from_public,
@@ -137,28 +140,52 @@ class SettingsService:
                 return default
             return str(row.value).strip()
 
+        def env(key: str, default: str = "") -> str:
+            return str(os.environ.get(key) or default).strip()
+
+        def merged_text(key: str, env_key: str, default: str = "") -> str:
+            value = s(key)
+            if value:
+                return value
+            return env(env_key, default)
+
         def b(key: str, default: bool) -> bool:
             raw = s(key, "")
             if not raw:
                 return default
             return raw.lower() in ("1", "true", "yes", "on")
 
-        port_raw = s("smtp.port", "587")
+        env_delivery = env("EMAIL_DELIVERY_ENABLED", "")
+        db_delivery = s("email.delivery_enabled", "")
+        if env_delivery:
+            delivery_enabled = env_delivery.lower() in ("1", "true", "yes", "on")
+        elif db_delivery:
+            delivery_enabled = db_delivery.lower() in ("1", "true", "yes", "on")
+        else:
+            delivery_enabled = is_email_delivery_enabled()
+
+        port_raw = merged_text("smtp.port", "SMTP_PORT", "587")
         try:
             port = int(port_raw or "587")
         except ValueError:
             port = 587
 
+        smtp_username = merged_text("smtp.username", "SMTP_USERNAME")
+        smtp_from_email = merged_text("smtp.from_email", "SMTP_FROM_EMAIL") or smtp_username
+
         return EmailDeliveryPublic(
-            delivery_enabled=b("email.delivery_enabled", False),
-            smtp_host=normalize_smtp_host(s("smtp.host")),
+            delivery_enabled=delivery_enabled,
+            smtp_host=normalize_smtp_host(merged_text("smtp.host", "SMTP_HOST")),
             smtp_port=port,
-            smtp_username=s("smtp.username"),
+            smtp_username=smtp_username,
             smtp_password="",
-            password_configured=bool(s("smtp.password")),
-            smtp_use_tls=b("smtp.use_tls", True),
-            smtp_from_email=s("smtp.from_email"),
-            smtp_from_name=s("smtp.from_name"),
+            password_configured=bool(s("smtp.password") or env("SMTP_PASSWORD")),
+            smtp_use_tls=b(
+                "smtp.use_tls",
+                env("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes", "on"),
+            ),
+            smtp_from_email=smtp_from_email,
+            smtp_from_name=merged_text("smtp.from_name", "SMTP_FROM_NAME"),
         )
 
     def put_email_delivery(self, payload: EmailDeliveryPublic) -> EmailDeliveryPublic:
