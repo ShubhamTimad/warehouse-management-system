@@ -433,6 +433,31 @@ export function AdminPortalPage({
     }
 
     const isEdit = masterFormMode === "edit";
+    const trimmedName = plantForm.name.trim().toLowerCase();
+    const trimmedCode = plantForm.code.trim().toUpperCase();
+
+    const duplicateName = (masterData?.plants || []).some(
+      (p) => p.name?.trim().toLowerCase() === trimmedName && (!isEdit || String(p.id) !== String(editingEntityId))
+    );
+    if (duplicateName) {
+      setFlash({
+        type: "error",
+        text: "A plant with this name already exists.",
+      });
+      return false;
+    }
+
+    const duplicateCode = (masterData?.plants || []).some(
+      (p) => p.code?.trim().toUpperCase() === trimmedCode && (!isEdit || String(p.id) !== String(editingEntityId))
+    );
+    if (duplicateCode) {
+      setFlash({
+        type: "error",
+        text: "A plant with this code already exists.",
+      });
+      return false;
+    }
+
     setWorking(isEdit ? "update-plant" : "create-plant");
     setFlash(null);
 
