@@ -900,7 +900,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Full name is required.",
       });
-      return;
+      return false;
     }
 
     if (!userForm.username?.trim()) {
@@ -908,7 +908,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Username is required.",
       });
-      return;
+      return false;
     }
 
     const phoneDigits = (userForm.phone || "").replace(/\D/g, "");
@@ -917,7 +917,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Phone number is required.",
       });
-      return;
+      return false;
     }
 
     if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
@@ -925,7 +925,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Phone number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9.",
       });
-      return;
+      return false;
     }
 
     const emailTrim = (userForm.email || "").trim();
@@ -934,7 +934,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Email address is required.",
       });
-      return;
+      return false;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -943,7 +943,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Please enter a valid email address (e.g. user@company.com).",
       });
-      return;
+      return false;
     }
 
     if (!userForm.role_id) {
@@ -951,7 +951,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Please select a role for the user.",
       });
-      return;
+      return false;
     }
 
     if (!userForm.org_unit_id) {
@@ -959,7 +959,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Please select a plant for the user.",
       });
-      return;
+      return false;
     }
 
     setWorking("save-user");
@@ -976,11 +976,13 @@ export function AdminPortalPage({
         setUserForm(EMPTY_USER_FORM);
       }
       await refreshUsers();
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to save the user."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
