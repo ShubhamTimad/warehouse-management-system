@@ -47,7 +47,7 @@ class OrgUnitService:
             raise DuplicateOrgUnitNameError(f"A plant with name '{name}' already exists.")
 
     def list_org_units(self, *, org_type: str | None = None) -> list[OrgUnit]:
-        stmt = select(OrgUnit).order_by(OrgUnit.name.asc())
+        stmt = select(OrgUnit).order_by(OrgUnit.created_at.desc(), OrgUnit.id.desc())
         if org_type:
             stmt = stmt.where(OrgUnit.type == org_type)
         return list(self._db.scalars(stmt).all())

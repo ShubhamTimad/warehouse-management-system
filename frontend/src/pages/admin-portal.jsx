@@ -268,7 +268,14 @@ export function AdminPortalPage({
 
   const sortedPlants = useMemo(
     () =>
-      [...plants].sort((left, right) => left.code.localeCompare(right.code)),
+      [...plants].sort((left, right) => {
+        const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
+        const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
+        if (timeLeft !== timeRight) {
+          return timeRight - timeLeft;
+        }
+        return Number(right.id || 0) - Number(left.id || 0);
+      }),
     [plants],
   );
   const sortedWarehouses = useMemo(
