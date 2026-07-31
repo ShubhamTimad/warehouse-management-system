@@ -1281,7 +1281,7 @@ export function AdminPortalPage({
           emptyUserForm={EMPTY_USER_FORM}
           setUserForm={setUserForm}
           onPickUser={pickUser}
-          onSaveUser={() => void handleSaveUser()}
+          onSaveUser={() => handleSaveUser()}
           onResendWelcome={() => void handleResendWelcome()}
         />
       ) : null}

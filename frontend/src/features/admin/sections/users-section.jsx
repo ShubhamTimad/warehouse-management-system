@@ -119,6 +119,7 @@ export function UsersSection({
     const success = await onSaveUser();
     if (success) {
       setViewMode("list");
+      setUserForm(emptyUserForm);
     }
   }
 
