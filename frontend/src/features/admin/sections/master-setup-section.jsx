@@ -94,6 +94,7 @@ export function MasterSetupSection({
   masterFormMode,
   setMasterFormMode,
   setEditingEntityId,
+  flash,
 }) {
   const [activeTab, setActiveTab] = useState("plants");
   const [search, setSearch] = useState("");
@@ -797,6 +798,7 @@ export function MasterSetupSection({
           closeCreateDialog();
         }}
         mode={masterFormMode}
+        flash={flash}
       />
 
       <MasterEntityQrDialog

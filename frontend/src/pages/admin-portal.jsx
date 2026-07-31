@@ -436,7 +436,7 @@ export function AdminPortalPage({
     const trimmedName = plantForm.name.trim().toLowerCase();
     const trimmedCode = plantForm.code.trim().toUpperCase();
 
-    const duplicateName = (masterData?.plants || []).some(
+    const duplicateName = (plants || []).some(
       (p) => p.name?.trim().toLowerCase() === trimmedName && (!isEdit || String(p.id) !== String(editingEntityId))
     );
     if (duplicateName) {
@@ -447,7 +447,7 @@ export function AdminPortalPage({
       return false;
     }
 
-    const duplicateCode = (masterData?.plants || []).some(
+    const duplicateCode = (plants || []).some(
       (p) => p.code?.trim().toUpperCase() === trimmedCode && (!isEdit || String(p.id) !== String(editingEntityId))
     );
     if (duplicateCode) {
@@ -1227,6 +1227,7 @@ export function AdminPortalPage({
           masterFormMode={masterFormMode}
           setMasterFormMode={setMasterFormMode}
           setEditingEntityId={setEditingEntityId}
+          flash={flash}
         />
       ) : null}
 

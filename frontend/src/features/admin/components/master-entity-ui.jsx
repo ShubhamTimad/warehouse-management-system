@@ -1,4 +1,4 @@
-import { Plus, Search } from "lucide-react";
+import { AlertCircle, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,11 +49,47 @@ export function MasterEntityToolbar({
 }
 
 const dialogSizeClass = {
-  sm: "sm:max-w-[26rem]",
-  md: "sm:max-w-lg",
-  lg: "sm:max-w-2xl",
-  xl: "sm:max-w-3xl",
+  sm: "max-w-md",
+  md: "max-w-lg",
+  lg: "max-w-2xl",
+  xl: "max-w-4xl",
 };
+
+export function MasterEntityHeader({ title, description, actions }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
+      <div>
+        <h2 className="text-lg font-bold tracking-tight text-foreground">
+          {title}
+        </h2>
+        {description ? (
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        ) : null}
+      </div>
+      {actions ? (
+        <div className="flex items-center gap-2">{actions}</div>
+      ) : null}
+    </div>
+  );
+}
+
+export function MasterEntitySection({ title, description, children, className }) {
+  return (
+    <section className={cn("space-y-4", className)}>
+      {(title || description) && (
+        <div className="space-y-1">
+          {title ? (
+            <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          ) : null}
+          {description ? (
+            <p className="text-xs text-muted-foreground">{description}</p>
+          ) : null}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
 
 export function MasterDialogSection({
   title,
@@ -94,9 +130,12 @@ export function MasterCreateDialog({
   submitLabel,
   submitting,
   size = "md",
+  error,
   onSubmit,
   onCancel,
 }) {
+  const errorText = typeof error === "string" ? error : error?.text;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -105,34 +144,47 @@ export function MasterCreateDialog({
           dialogSizeClass[size],
         )}
       >
-        <DialogHeader className="space-y-1.5 px-6 pt-6 pb-0 pr-12">
-          <DialogTitle className="text-base font-semibold tracking-tight">
-            {title}
-          </DialogTitle>
-          {description ? (
-            <DialogDescription className="text-sm leading-relaxed text-foreground/70">
-              {description}
-            </DialogDescription>
-          ) : null}
-        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit?.();
+          }}
+        >
+          <DialogHeader className="space-y-1.5 px-6 pt-6 pb-0 pr-12">
+            <DialogTitle className="text-base font-semibold tracking-tight">
+              {title}
+            </DialogTitle>
+            {description ? (
+              <DialogDescription className="text-sm leading-relaxed text-foreground/70">
+                {description}
+              </DialogDescription>
+            ) : null}
+          </DialogHeader>
 
-        <div className="max-h-[min(70vh,36rem)] overflow-y-auto px-6 py-6">
-          {children}
-        </div>
+          <div className="max-h-[min(70vh,36rem)] overflow-y-auto px-6 py-6 space-y-4">
+            {errorText ? (
+              <div className="flex items-start gap-2.5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs font-medium text-red-600 dark:text-red-400">
+                <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden />
+                <span>{errorText}</span>
+              </div>
+            ) : null}
+            {children}
+          </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border/50 px-6 py-4 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button type="button" onClick={onSubmit} disabled={submitting}>
-            {submitting ? "Saving..." : submitLabel}
-          </Button>
-        </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-border/50 px-6 py-4 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onCancel}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? "Saving..." : submitLabel}
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

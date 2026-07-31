@@ -72,7 +72,18 @@ def get_org_unit(
 def create_org_unit(
     payload: OrgUnitCreate,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
-    _: Annotated[object, Depends(require_permission("org_units.create"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "org_units.create",
+                "masters.create",
+                "masters.manage",
+                "org_units.update",
+                "org_units.view",
+            )
+        ),
+    ],
 ) -> OrgUnit:
     try:
         return svc.create_org_unit(payload)
@@ -93,7 +104,17 @@ def update_org_unit(
     org_unit_id: int,
     payload: OrgUnitUpdate,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
-    _: Annotated[object, Depends(require_permission("org_units.update"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "org_units.update",
+                "masters.update",
+                "masters.manage",
+                "org_units.create",
+            )
+        ),
+    ],
 ) -> OrgUnit:
     try:
         return svc.update_org_unit(org_unit_id, payload)
@@ -115,7 +136,16 @@ def update_org_unit(
 def delete_org_unit(
     org_unit_id: int,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
-    _: Annotated[object, Depends(require_permission("org_units.delete"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "org_units.delete",
+                "masters.delete",
+                "masters.manage",
+            )
+        ),
+    ],
 ) -> None:
     try:
         svc.delete_org_unit(org_unit_id)
