@@ -179,9 +179,9 @@ export function createPlant(plantForm) {
 export function createWarehouse(warehouseForm) {
   const payload = {
     plant_id: Number(warehouseForm.plant_id),
-    warehouse_code: warehouseForm.warehouse_code.trim(),
-    warehouse_name: warehouseForm.warehouse_name.trim(),
-    description: warehouseForm.description.trim() || null,
+    warehouse_code: (warehouseForm.warehouse_code || "").trim(),
+    warehouse_name: (warehouseForm.warehouse_name || "").trim(),
+    description: warehouseForm.description?.trim() || null,
   };
 
   return api.post("/admin/warehouses", payload, { auth: true });
@@ -190,9 +190,9 @@ export function createWarehouse(warehouseForm) {
 export function createStorageLocation(storageLocationForm) {
   const payload = {
     warehouse_id: storageLocationForm.warehouse_id,
-    storage_location_code: storageLocationForm.storage_location_code.trim(),
-    storage_location_name: storageLocationForm.storage_location_name.trim(),
-    description: storageLocationForm.description.trim() || null,
+    storage_location_code: (storageLocationForm.storage_location_code || "").trim(),
+    storage_location_name: (storageLocationForm.storage_location_name || "").trim(),
+    description: storageLocationForm.description?.trim() || null,
   };
 
   return api.post("/admin/storage-locations", payload, { auth: true });
@@ -201,9 +201,9 @@ export function createStorageLocation(storageLocationForm) {
 export function createBin(binForm) {
   const payload = {
     storage_location_id: binForm.storage_location_id,
-    bin_code: binForm.bin_code.trim(),
-    bin_name: binForm.bin_name.trim(),
-    description: binForm.description.trim() || null,
+    bin_code: (binForm.bin_code || "").trim(),
+    bin_name: (binForm.bin_name || "").trim(),
+    description: binForm.description?.trim() || null,
   };
 
   return api.post("/admin/bins", payload, { auth: true });
@@ -211,26 +211,26 @@ export function createBin(binForm) {
 
 export function createPurchaseOrder(purchaseOrderForm) {
   const payload = {
-    po_number: purchaseOrderForm.po_number.trim().toUpperCase(),
+    po_number: (purchaseOrderForm.po_number || "").trim().toUpperCase(),
     po_date: purchaseOrderForm.po_date,
     plant_id: Number(purchaseOrderForm.plant_id),
     warehouse_id: purchaseOrderForm.warehouse_id || null,
-    supplier_code: purchaseOrderForm.supplier_code.trim().toUpperCase(),
-    supplier_name: purchaseOrderForm.supplier_name.trim() || null,
-    remarks: purchaseOrderForm.remarks.trim() || null,
-    items: purchaseOrderForm.items
-      .filter((item) => item.material_code.trim() && item.quantity.trim())
+    supplier_code: (purchaseOrderForm.supplier_code || "").trim().toUpperCase(),
+    supplier_name: purchaseOrderForm.supplier_name?.trim() || null,
+    remarks: purchaseOrderForm.remarks?.trim() || null,
+    items: (purchaseOrderForm.items || [])
+      .filter((item) => (item.material_code || "").trim() && (item.quantity || "").trim())
       .map((item) => ({
-        material_code: item.material_code.trim().toUpperCase(),
-        material_name: item.material_name.trim() || null,
-        material_description: item.material_description.trim() || null,
-        base_uom: item.base_uom.trim().toUpperCase() || null,
-        material_group: item.material_group.trim().toUpperCase() || null,
+        material_code: (item.material_code || "").trim().toUpperCase(),
+        material_name: item.material_name?.trim() || null,
+        material_description: item.material_description?.trim() || null,
+        base_uom: (item.base_uom || "").trim().toUpperCase() || null,
+        material_group: (item.material_group || "").trim().toUpperCase() || null,
         is_batch_managed: item.is_batch_managed,
         is_serial_managed: item.is_serial_managed,
         quantity: item.quantity,
-        uom: item.uom.trim().toUpperCase(),
-        item_text: item.item_text.trim() || null,
+        uom: (item.uom || "").trim().toUpperCase(),
+        item_text: item.item_text?.trim() || null,
       })),
   };
 
@@ -242,8 +242,8 @@ export function updatePlant(id, plantForm) {
   return api.patch(
     `/admin/org-units/${id}`,
     {
-      name: plantForm.name.trim(),
-      code: plantForm.code.trim(),
+      name: (plantForm.name || "").trim(),
+      code: (plantForm.code || "").trim(),
     },
     { auth: true },
   );
@@ -256,9 +256,9 @@ export function deletePlant(id) {
 export function updateWarehouse(id, warehouseForm) {
   const payload = {
     plant_id: Number(warehouseForm.plant_id),
-    warehouse_code: warehouseForm.warehouse_code.trim(),
-    warehouse_name: warehouseForm.warehouse_name.trim(),
-    description: warehouseForm.description.trim() || null,
+    warehouse_code: (warehouseForm.warehouse_code || "").trim(),
+    warehouse_name: (warehouseForm.warehouse_name || "").trim(),
+    description: warehouseForm.description?.trim() || null,
   };
   return api.patch(`/admin/warehouses/${id}`, payload, { auth: true });
 }
@@ -270,9 +270,9 @@ export function deleteWarehouse(id) {
 export function updateStorageLocation(id, storageLocationForm) {
   const payload = {
     warehouse_id: storageLocationForm.warehouse_id,
-    storage_location_code: storageLocationForm.storage_location_code.trim(),
-    storage_location_name: storageLocationForm.storage_location_name.trim(),
-    description: storageLocationForm.description.trim() || null,
+    storage_location_code: (storageLocationForm.storage_location_code || "").trim(),
+    storage_location_name: (storageLocationForm.storage_location_name || "").trim(),
+    description: storageLocationForm.description?.trim() || null,
   };
   return api.patch(`/admin/storage-locations/${id}`, payload, { auth: true });
 }
@@ -284,9 +284,9 @@ export function deleteStorageLocation(id) {
 export function updateBin(id, binForm) {
   const payload = {
     storage_location_id: binForm.storage_location_id,
-    bin_code: binForm.bin_code.trim(),
-    bin_name: binForm.bin_name.trim(),
-    description: binForm.description.trim() || null,
+    bin_code: (binForm.bin_code || "").trim(),
+    bin_name: (binForm.bin_name || "").trim(),
+    description: binForm.description?.trim() || null,
   };
   return api.patch(`/admin/bins/${id}`, payload, { auth: true });
 }

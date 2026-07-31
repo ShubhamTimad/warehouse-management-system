@@ -533,7 +533,7 @@ export function AdminPortalPage({
     const targetPlantId = String(warehouseForm.plant_id);
     const trimmedName = warehouseForm.warehouse_name.trim().toLowerCase();
 
-    const duplicateNameInPlant = (masterData?.warehouses || []).some(
+    const duplicateNameInPlant = (warehouses || []).some(
       (w) =>
         String(w.plant_id) === targetPlantId &&
         w.warehouse_name?.trim().toLowerCase() === trimmedName &&
@@ -606,7 +606,7 @@ export function AdminPortalPage({
     const targetWarehouseId = String(storageLocationForm.warehouse_id);
     const trimmedName = storageLocationForm.storage_location_name.trim().toLowerCase();
 
-    const duplicateNameInWarehouse = (masterData?.storageLocations || []).some(
+    const duplicateNameInWarehouse = (storageLocations || []).some(
       (s) =>
         String(s.warehouse_id) === targetWarehouseId &&
         s.storage_location_name?.trim().toLowerCase() === trimmedName &&
@@ -679,7 +679,7 @@ export function AdminPortalPage({
     const targetStorageLocId = String(binForm.storage_location_id);
     const trimmedName = binForm.bin_name.trim().toLowerCase();
 
-    const duplicateNameInStorageLoc = (masterData?.bins || []).some(
+    const duplicateNameInStorageLoc = (bins || []).some(
       (b) =>
         String(b.storage_location_id) === targetStorageLocId &&
         b.bin_name?.trim().toLowerCase() === trimmedName &&
