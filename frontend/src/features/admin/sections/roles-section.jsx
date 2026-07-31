@@ -1,4 +1,5 @@
-import { Plus, RotateCcw, Save, ShieldCheck } from "lucide-react";
+import { CheckCircle2, CheckSquare, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from "lucide-react";
+import { useMemo } from "react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -25,7 +26,7 @@ function CheckPill({ checked, label, onChange }) {
       className={cn(
         "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
         checked
-          ? "border-primary/40 bg-primary/5 text-foreground"
+          ? "border-primary/40 bg-primary/5 text-foreground font-medium"
           : "border-border/70 bg-background text-muted-foreground hover:border-border hover:bg-muted/40",
       )}
     >
@@ -45,12 +46,78 @@ export function RolesSection({
   permissionCatalog,
   roleForm,
   emptyRoleForm,
+  setUserForm,
   setRoleForm,
   onPickRole,
   onSaveRole,
 }) {
   const isEditing = roleForm.id !== null;
   const selectedPermissionCount = roleForm.permission_ids.length;
+
+  // Gather all valid permission IDs across modules
+  const allPermissionIds = useMemo(() => {
+    const ids = [];
+    if (!permissionCatalog?.modules) return ids;
+    for (const mod of permissionCatalog.modules) {
+      for (const tab of mod.tabs || []) {
+        for (const perm of tab.permissions || []) {
+          if (perm.id !== null && perm.id !== undefined) {
+            ids.push(perm.id);
+          }
+        }
+      }
+    }
+    return ids;
+  }, [permissionCatalog]);
+
+  const isAllSelected = useMemo(() => {
+    if (!allPermissionIds.length) return false;
+    return allPermissionIds.every((id) => roleForm.permission_ids.includes(id));
+  }, [allPermissionIds, roleForm.permission_ids]);
+
+  function handleToggleSelectAll() {
+    if (isAllSelected) {
+      setRoleForm((current) => ({
+        ...current,
+        permission_ids: [],
+      }));
+    } else {
+      setRoleForm((current) => ({
+        ...current,
+        permission_ids: [...allPermissionIds],
+      }));
+    }
+  }
+
+  function getModulePermissionIds(module) {
+    const ids = [];
+    for (const tab of module.tabs || []) {
+      for (const perm of tab.permissions || []) {
+        if (perm.id !== null && perm.id !== undefined) {
+          ids.push(perm.id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  function handleToggleModuleSelectAll(module) {
+    const moduleIds = getModulePermissionIds(module);
+    const allModuleSelected = moduleIds.length > 0 && moduleIds.every((id) =>
+      roleForm.permission_ids.includes(id)
+    );
+
+    setRoleForm((current) => {
+      let nextIds;
+      if (allModuleSelected) {
+        nextIds = current.permission_ids.filter((id) => !moduleIds.includes(id));
+      } else {
+        const set = new Set([...current.permission_ids, ...moduleIds]);
+        nextIds = Array.from(set);
+      }
+      return { ...current, permission_ids: nextIds };
+    });
+  }
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -124,23 +191,23 @@ export function RolesSection({
         title={isEditing ? "Edit role" : "Create role"}
         description={
           isEditing
-            ? "Update the role's plant scope and permission bundle."
-            : "Bundle permissions and plant scope into a reusable role."
+            ? "Update the role's name, description, plant scope, and permission bundle."
+            : "Bundle permissions and plant scope into a new reusable role."
         }
         headerActions={
           selectedPermissionCount ? (
             <AdminPillBadge tone="primary">
-              {selectedPermissionCount} selected
+              {selectedPermissionCount} / {allPermissionIds.length} permissions selected
             </AdminPillBadge>
           ) : null
         }
         contentClassName="space-y-5 p-5"
       >
         <div className="grid gap-4">
-          <MasterField label="Name">
+          <MasterField label="Role Name">
             <Input
-              value={roleForm.name}
-              placeholder="Warehouse Supervisor"
+              value={roleForm.name || ""}
+              placeholder="e.g. Warehouse Supervisor, Inventory Clerk"
               onChange={(event) =>
                 setRoleForm((current) => ({
                   ...current,
@@ -149,12 +216,12 @@ export function RolesSection({
               }
             />
           </MasterField>
-          <MasterField label="Description">
+          <MasterField label="Role Description">
             <textarea
               className={adminTextareaClass}
               rows={3}
-              value={roleForm.description}
-              placeholder="Describe what this role can do."
+              value={roleForm.description || ""}
+              placeholder="Describe what this role can do (e.g. Manage inbound putaways, issue materials against reservations)."
               onChange={(event) =>
                 setRoleForm((current) => ({
                   ...current,
@@ -197,55 +264,108 @@ export function RolesSection({
           </div>
         </div>
 
-        <div className="space-y-2.5">
-          <span className="text-sm font-medium text-foreground">
-            Permissions
-          </span>
-          <div className="space-y-3">
-            {permissionCatalog.modules.map((module) => (
-              <section
-                key={module.key}
-                className="rounded-[var(--app-radius-surface)] border border-border/70 bg-muted/15 p-4"
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-foreground">
+                Permissions
+              </span>
+              <span className="text-xs text-muted-foreground">
+                ({selectedPermissionCount} of {allPermissionIds.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={handleToggleSelectAll}
               >
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <ShieldCheck className="size-4 text-primary" aria-hidden />
-                  {module.title}
-                </h3>
-                <div className="mt-3 space-y-3">
-                  {module.tabs.map((tab) => (
-                    <div key={`${module.key}-${tab.key}`} className="space-y-2">
-                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        {tab.title}
-                      </span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {tab.permissions
-                          .filter((permission) => permission.id !== null)
-                          .map((permission) => (
-                            <CheckPill
-                              key={permission.code}
-                              label={permission.code}
-                              checked={roleForm.permission_ids.includes(
-                                permission.id,
-                              )}
-                              onChange={(checked) =>
-                                setRoleForm((current) => ({
-                                  ...current,
-                                  permission_ids: checked
-                                    ? [...current.permission_ids, permission.id]
-                                    : current.permission_ids.filter(
-                                        (permissionId) =>
-                                          permissionId !== permission.id,
-                                      ),
-                                }))
-                              }
-                            />
-                          ))}
+                {isAllSelected ? (
+                  <>
+                    <XCircle className="size-3.5 text-red-500" aria-hidden />
+                    Deselect All
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+                    Select All Permissions
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {permissionCatalog.modules.map((module) => {
+              const moduleIds = getModulePermissionIds(module);
+              const allModuleSelected =
+                moduleIds.length > 0 &&
+                moduleIds.every((id) => roleForm.permission_ids.includes(id));
+              const someModuleSelected =
+                moduleIds.some((id) => roleForm.permission_ids.includes(id));
+
+              return (
+                <section
+                  key={module.key}
+                  className="rounded-[var(--app-radius-surface)] border border-border/70 bg-muted/15 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <ShieldCheck className="size-4 text-primary" aria-hidden />
+                      {module.title}
+                    </h3>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs font-medium px-2"
+                      onClick={() => handleToggleModuleSelectAll(module)}
+                    >
+                      {allModuleSelected ? (
+                        <span className="text-muted-foreground">Deselect Module</span>
+                      ) : (
+                        <span className="text-primary font-medium">Select Module</span>
+                      )}
+                    </Button>
+                  </div>
+                  <div className="space-y-3">
+                    {module.tabs.map((tab) => (
+                      <div key={`${module.key}-${tab.key}`} className="space-y-2">
+                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {tab.title}
+                        </span>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {tab.permissions
+                            .filter((permission) => permission.id !== null)
+                            .map((permission) => (
+                              <CheckPill
+                                key={permission.code}
+                                label={permission.code}
+                                checked={roleForm.permission_ids.includes(
+                                  permission.id,
+                                )}
+                                onChange={(checked) =>
+                                  setRoleForm((current) => ({
+                                    ...current,
+                                    permission_ids: checked
+                                      ? [...current.permission_ids, permission.id]
+                                      : current.permission_ids.filter(
+                                          (permissionId) =>
+                                            permissionId !== permission.id,
+                                        ),
+                                  }))
+                                }
+                              />
+                            ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </div>
 
