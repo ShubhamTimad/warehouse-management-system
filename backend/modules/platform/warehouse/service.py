@@ -154,7 +154,7 @@ class WarehouseService:
             count_stmt = count_stmt.where(*filters)
             list_stmt = list_stmt.where(*filters)
         list_stmt = (
-            list_stmt.order_by(Warehouse.warehouse_name.asc(), Warehouse.warehouse_code.asc())
+            list_stmt.order_by(Warehouse.created_at.desc(), Warehouse.warehouse_name.asc())
             .offset(skip)
             .limit(limit)
         )

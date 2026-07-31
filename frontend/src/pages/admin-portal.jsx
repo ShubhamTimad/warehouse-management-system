@@ -280,23 +280,32 @@ export function AdminPortalPage({
   );
   const sortedWarehouses = useMemo(
     () =>
-      [...warehouses].sort((left, right) =>
-        left.warehouse_code.localeCompare(right.warehouse_code),
-      ),
+      [...warehouses].sort((left, right) => {
+        const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
+        const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
+        if (timeLeft !== timeRight) return timeRight - timeLeft;
+        return String(right.id || "").localeCompare(String(left.id || ""));
+      }),
     [warehouses],
   );
   const sortedStorageLocations = useMemo(
     () =>
-      [...storageLocations].sort((left, right) =>
-        left.storage_location_code.localeCompare(right.storage_location_code),
-      ),
+      [...storageLocations].sort((left, right) => {
+        const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
+        const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
+        if (timeLeft !== timeRight) return timeRight - timeLeft;
+        return String(right.id || "").localeCompare(String(left.id || ""));
+      }),
     [storageLocations],
   );
   const sortedBins = useMemo(
     () =>
-      [...bins].sort((left, right) =>
-        left.bin_code.localeCompare(right.bin_code),
-      ),
+      [...bins].sort((left, right) => {
+        const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
+        const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
+        if (timeLeft !== timeRight) return timeRight - timeLeft;
+        return String(right.id || "").localeCompare(String(left.id || ""));
+      }),
     [bins],
   );
 

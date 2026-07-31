@@ -49,7 +49,18 @@ def _translate_warehouse_error(exc: Exception) -> HTTPException:
 def create_warehouse(
     payload: WarehouseCreate,
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.create"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "warehouse.create",
+                "warehouses.create",
+                "masters.create",
+                "masters.manage",
+                "warehouse.view",
+            )
+        ),
+    ] = None,
 ) -> Warehouse:
     try:
         return svc.create_warehouse(payload)
@@ -60,7 +71,16 @@ def create_warehouse(
 @router.get("", response_model=WarehouseListResponse)
 def list_warehouses(
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.view"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "warehouse.view",
+                "warehouses.view",
+                "masters.view",
+            )
+        ),
+    ] = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
@@ -87,8 +107,14 @@ def get_warehouses_by_plant(
     ],
     _: Annotated[
         object,
-        Depends(require_permission("warehouse.view")),
-    ],
+        Depends(
+            require_any_permission(
+                "warehouse.view",
+                "warehouses.view",
+                "masters.view",
+            )
+        ),
+    ] = None,
 ):
     try:
         return svc.get_warehouses_by_plant(
@@ -236,7 +262,16 @@ def export_warehouses(
 def get_warehouse(
     warehouse_id: uuid.UUID,
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.view"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "warehouse.view",
+                "warehouses.view",
+                "masters.view",
+            )
+        ),
+    ] = None,
 ) -> Warehouse:
     try:
         return svc.get_warehouse(warehouse_id)
@@ -248,7 +283,18 @@ def update_warehouse(
     warehouse_id: uuid.UUID,
     payload: WarehouseUpdate,
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.update"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "warehouse.update",
+                "warehouses.update",
+                "masters.update",
+                "masters.manage",
+                "warehouse.create",
+            )
+        ),
+    ] = None,
 ) -> Warehouse:
     try:
         return svc.update_warehouse(warehouse_id, payload)
@@ -284,7 +330,17 @@ def deactivate_warehouse(
 def delete_warehouse(
     warehouse_id: uuid.UUID,
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
-    _: Annotated[object, Depends(require_permission("warehouse.delete"))],
+    _: Annotated[
+        object,
+        Depends(
+            require_any_permission(
+                "warehouse.delete",
+                "warehouses.delete",
+                "masters.delete",
+                "masters.manage",
+            )
+        ),
+    ] = None,
 ) -> None:
     try:
         svc.delete_warehouse(warehouse_id)
