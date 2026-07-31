@@ -452,7 +452,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       await labelService.printLabels({
         document_id: documentId,
         item_ids: itemIds,
-        copies: printCopies,
+        copies: Number(printCopies) || 1,
         printer_name: printerName.trim() || null,
       });
       toast.success("Labels printed successfully. Line(s) updated in print queue.");
@@ -490,7 +490,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       await labelService.reprintLabel({
         label_no: selectedLabel.label_no,
         reason: reprintReason.trim(),
-        copies: reprintCopies,
+        copies: Number(reprintCopies) || 1,
       });
       toast.success("Label reprinted successfully.");
       await loadLabelData();

@@ -190,10 +190,21 @@ export function LabelReprintInboundView({
                   type="number"
                   min={1}
                   max={20}
-                  value={reprintCopies}
-                  onChange={(event) =>
-                    onReprintCopiesChange(Number(event.target.value))
-                  }
+                  value={reprintCopies === "" ? "" : reprintCopies}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    if (raw === "") {
+                      onReprintCopiesChange("");
+                    } else {
+                      const num = parseInt(raw, 10);
+                      onReprintCopiesChange(isNaN(num) ? "" : num);
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!reprintCopies || Number(reprintCopies) < 1) {
+                      onReprintCopiesChange(1);
+                    }
+                  }}
                 />
               </label>
               <label className="block space-y-1.5 text-xs">

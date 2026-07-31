@@ -337,10 +337,21 @@ export function LabelPrintInboundView({
                       type="number"
                       min={1}
                       max={100}
-                      value={printCopies}
-                      onChange={(event) =>
-                        onSelectPrintCopies(Number(event.target.value))
-                      }
+                      value={printCopies === "" ? "" : printCopies}
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        if (raw === "") {
+                          onSelectPrintCopies("");
+                        } else {
+                          const num = parseInt(raw, 10);
+                          onSelectPrintCopies(isNaN(num) ? "" : num);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!printCopies || Number(printCopies) < 1) {
+                          onSelectPrintCopies(1);
+                        }
+                      }}
                     />
                   </label>
                   <label className="space-y-1.5 text-xs">
