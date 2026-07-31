@@ -1,5 +1,4 @@
 import {
-  CalendarRange,
   KeyRound,
   QrCode,
   ShieldCheck,
@@ -244,61 +243,6 @@ export function SettingsSection({
             disabled={working === "save-session-idle"}
           >
             {working === "save-session-idle" ? "Saving..." : "Save timeout"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
-
-      <AdminPanel
-        title={<PanelTitle icon={CalendarRange}>Financial year</PanelTitle>}
-        description="Define the fiscal year start."
-        contentClassName="space-y-4 p-5"
-      >
-        <MasterFormGrid>
-          <MasterField label="Start month">
-            <Input
-              type="number"
-              min={1}
-              max={12}
-              value={financialYear.start_month}
-              onChange={(event) =>
-                setFinancialYear((current) => ({
-                  ...current,
-                  start_month: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Start day">
-            <Input
-              type="number"
-              min={1}
-              max={31}
-              value={financialYear.start_day}
-              onChange={(event) =>
-                setFinancialYear((current) => ({
-                  ...current,
-                  start_day: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Computed period" className="md:col-span-2">
-            <Input
-              value={`${financialYear.period_label} · ${financialYear.period_start} to ${financialYear.period_end}`}
-              readOnly
-              className="bg-muted/40 text-muted-foreground"
-            />
-          </MasterField>
-        </MasterFormGrid>
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveFinancialYear}
-            disabled={working === "save-financial-year"}
-          >
-            {working === "save-financial-year"
-              ? "Saving..."
-              : "Save financial year"}
           </Button>
         </MasterFormActions>
       </AdminPanel>
