@@ -190,14 +190,17 @@ export function WorkspaceIssueDocumentsSection({
 
       toast.success("Pick confirmed.");
       await loadIssueData();
+      let refreshedOrder = null;
+      let refreshedRes = null;
       if (selectedIssueOrder) {
-        const refreshed = await orderService.getWarehouseOrderById(selectedIssueOrder.id);
-        setSelectedIssueOrder(refreshed);
+        refreshedOrder = await orderService.getWarehouseOrderById(selectedIssueOrder.id);
+        setSelectedIssueOrder(refreshedOrder);
       }
       if (selectedIssueReservation) {
-        const refreshed = await orderService.getWarehouseReservationById(selectedIssueReservation.id);
-        setSelectedIssueReservation(refreshed);
+        refreshedRes = await orderService.getWarehouseReservationById(selectedIssueReservation.id);
+        setSelectedIssueReservation(refreshedRes);
       }
+      await handlePrepareIssueExecution(refreshedOrder, refreshedRes);
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm the issue task."));
     } finally {
@@ -205,9 +208,9 @@ export function WorkspaceIssueDocumentsSection({
     }
   }
 
-  async function handlePrepareIssueExecution() {
-    const order = selectedIssueOrder;
-    const reservation = selectedIssueReservation;
+  async function handlePrepareIssueExecution(overrideOrder, overrideRes) {
+    const order = overrideOrder ?? selectedIssueOrder;
+    const reservation = overrideRes ?? selectedIssueReservation;
     if (!order && !reservation) return;
 
     setPreparingIssueExecution(true);
@@ -246,16 +249,20 @@ export function WorkspaceIssueDocumentsSection({
           isOpenDocumentStatus(task.status)
       );
 
-      if (!hasOpenPickTasks) {
-        await api.post(
-          `/warehouse/issues/${issueDocument.id}/tasks`,
-          {
-            assigned_to_user_id: auth.user?.id ?? null,
-            priority: taskPriority,
-            due_at: taskDueAt ? new Date(taskDueAt).toISOString() : null,
-          },
-          { auth: true }
-        );
+      if (!hasOpenPickTasks && Number(order?.open_item_count ?? reservation?.open_item_count ?? 1) > 0) {
+        try {
+          await api.post(
+            `/warehouse/issues/${issueDocument.id}/tasks`,
+            {
+              assigned_to_user_id: auth.user?.id ?? null,
+              priority: taskPriority,
+              due_at: taskDueAt ? new Date(taskDueAt).toISOString() : null,
+            },
+            { auth: true }
+          );
+        } catch {
+          // Ignored if no open lines available
+        }
       }
       await loadIssueData();
     } catch (caught) {

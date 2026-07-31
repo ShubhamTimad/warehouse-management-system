@@ -27,6 +27,8 @@ SessionLocal = sessionmaker(
     expire_on_commit=False,
 )
 
+import db.models  # noqa: F401
+
 
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()

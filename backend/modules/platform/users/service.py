@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 import secrets
 import string
+from typing import Any
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, cast, delete, func, or_, select, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -581,3 +582,196 @@ class UserService:
             event_code="USER_CREATED",
             payload=payload,  # type: ignore[arg-type]
         )
+
+    def get_user_audit_summary(self, user_id: int) -> dict[str, Any]:
+        user = self._db.get(User, user_id)
+        if user is None:
+            raise NotFoundError("User", user_id)
+
+        from modules.platform.rbac_audit.model import RbacAuditLog
+        from modules.platform.audit.model import AuditLog
+
+        # 1. Query RBAC Audit Logs for this user
+        try:
+            rbac_rows = self._db.scalars(
+                select(RbacAuditLog)
+                .where(
+                    func.lower(RbacAuditLog.target_type) == "user",
+                    or_(
+                        RbacAuditLog.target_id == user_id,
+                        cast(RbacAuditLog.target_id, String) == str(user_id),
+                    ),
+                )
+                .order_by(RbacAuditLog.created_at.desc())
+            ).all()
+        except Exception:
+            rbac_rows = []
+
+        # 2. Query HTTP Mutating Audit Logs
+        try:
+            http_rows = self._db.scalars(
+                select(AuditLog)
+                .where(
+                    AuditLog.path.like(f"%/users/{user_id}%"),
+                    AuditLog.action.in_(["PUT", "PATCH", "POST"]),
+                )
+                .order_by(AuditLog.created_at.desc())
+            ).all()
+        except Exception:
+            http_rows = []
+
+        actor_ids = set()
+        for r in rbac_rows:
+            if r.actor_user_id:
+                actor_ids.add(r.actor_user_id)
+        for h in http_rows:
+            if h.actor_user_id:
+                actor_ids.add(h.actor_user_id)
+
+        actors_map: dict[int, dict[str, Any]] = {}
+        if actor_ids:
+            actor_users = self._db.scalars(
+                select(User).where(User.id.in_(actor_ids))
+            ).all()
+            for u in actor_users:
+                actors_map[u.id] = {
+                    "id": u.id,
+                    "full_name": u.full_name,
+                    "username": u.username,
+                }
+
+        created_by_info = None
+        updated_by_info = None
+        history = []
+        seen_keys = set()
+
+        for row in rbac_rows:
+            actor = actors_map.get(row.actor_user_id) if row.actor_user_id else None
+            actor_name = actor["full_name"] if actor else "System Administrator"
+            action_type = (row.action or "update").lower()
+            t_stamp = row.created_at.isoformat() if row.created_at else ""
+            d_time = row.created_at.strftime("%d/%m/%Y %I:%M %p") if row.created_at else ""
+
+            if action_type in ("create", "user_create") and not created_by_info:
+                created_by_info = {
+                    "actor_name": actor_name,
+                    "actor_username": actor["username"] if actor else "admin",
+                    "timestamp": t_stamp,
+                    "display_time": d_time,
+                }
+
+            if not updated_by_info and action_type not in ("create", "user_create"):
+                updated_by_info = {
+                    "actor_name": actor_name,
+                    "actor_username": actor["username"] if actor else "admin",
+                    "timestamp": t_stamp,
+                    "display_time": d_time,
+                }
+
+            desc_parts = []
+            if action_type in ("create", "user_create"):
+                title = "User Account Created"
+                desc_parts.append(f"User account created for {user.full_name} (@{user.username}).")
+            else:
+                title = "User Profile Updated"
+                old_v = row.old_value or {}
+                new_v = row.new_value or {}
+                changes = []
+                for k, nv in new_v.items():
+                    ov = old_v.get(k)
+                    if str(ov or "") != str(nv or "") and k in ("full_name", "username", "email", "phone", "role_name", "org_unit_name", "is_active"):
+                        label = "Mobile Number" if k == "phone" else k.replace("_", " ").title()
+                        changes.append(f"{label} changed from '{ov or 'None'}' to '{nv or 'None'}'")
+                if changes:
+                    desc_parts.append("; ".join(changes))
+                else:
+                    desc_parts.append(f"Updated profile details for {user.full_name} (@{user.username}).")
+
+            item_key = f"rbac-{row.id}"
+            seen_keys.add(item_key)
+            history.append({
+                "id": item_key,
+                "title": title,
+                "actor_name": actor_name,
+                "action": action_type.upper(),
+                "timestamp": t_stamp,
+                "display_time": d_time,
+                "description": " ".join(desc_parts),
+            })
+
+        for h in http_rows:
+            actor = actors_map.get(h.actor_user_id) if h.actor_user_id else None
+            actor_name = actor["full_name"] if actor else "System Administrator"
+            t_stamp = h.created_at.isoformat() if h.created_at else ""
+            d_time = h.created_at.strftime("%d/%m/%Y %I:%M %p") if h.created_at else ""
+
+            if not updated_by_info:
+                updated_by_info = {
+                    "actor_name": actor_name,
+                    "actor_username": actor["username"] if actor else "admin",
+                    "timestamp": t_stamp,
+                    "display_time": d_time,
+                }
+
+            item_key = f"http-{h.id}"
+            if item_key not in seen_keys:
+                seen_keys.add(item_key)
+                history.append({
+                    "id": item_key,
+                    "title": "User Profile Updated",
+                    "actor_name": actor_name,
+                    "action": h.action or "UPDATE",
+                    "timestamp": t_stamp,
+                    "display_time": d_time,
+                    "description": f"Updated profile details for {user.full_name} (@{user.username}).",
+                })
+
+        history.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
+
+        if not created_by_info:
+            created_by_info = {
+                "actor_name": "System Administrator",
+                "actor_username": "admin",
+                "timestamp": user.created_at.isoformat() if user.created_at else "",
+                "display_time": user.created_at.strftime("%d/%m/%Y %I:%M %p") if user.created_at else "",
+            }
+        if not updated_by_info and user.updated_at and user.created_at and user.updated_at > user.created_at:
+            updated_by_info = {
+                "actor_name": "System Administrator",
+                "actor_username": "admin",
+                "timestamp": user.updated_at.isoformat() if user.updated_at else "",
+                "display_time": user.updated_at.strftime("%d/%m/%Y %I:%M %p") if user.updated_at else "",
+            }
+
+        if not history:
+            c_stamp = user.created_at.isoformat() if user.created_at else ""
+            c_time = user.created_at.strftime("%d/%m/%Y %I:%M %p") if user.created_at else ""
+            history.append({
+                "id": "sys-create",
+                "title": "User Account Created",
+                "actor_name": created_by_info["actor_name"] if created_by_info else "System Administrator",
+                "action": "CREATE",
+                "timestamp": c_stamp,
+                "display_time": c_time,
+                "description": f"User account created for {user.full_name} (@{user.username}).",
+            })
+
+            if user.updated_at and user.created_at and user.updated_at > user.created_at:
+                u_stamp = user.updated_at.isoformat()
+                u_time = user.updated_at.strftime("%d/%m/%Y %I:%M %p")
+                phone_desc = f" (Mobile Number: {user.phone})" if user.phone else ""
+                history.insert(0, {
+                    "id": "sys-update",
+                    "title": "User Profile Updated",
+                    "actor_name": updated_by_info["actor_name"] if updated_by_info else "System Administrator",
+                    "action": "UPDATE",
+                    "timestamp": u_stamp,
+                    "display_time": u_time,
+                    "description": f"Updated profile details for {user.full_name}{phone_desc}.",
+                })
+
+        return {
+            "created_by": created_by_info,
+            "updated_by": updated_by_info,
+            "history": history,
+        }

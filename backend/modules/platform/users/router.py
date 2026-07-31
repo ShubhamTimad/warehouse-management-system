@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
@@ -184,3 +184,16 @@ def delete_user(
     except RbacSafetyError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{user_id}/audit-logs")
+def get_user_audit_logs(
+    user_id: int,
+    svc: Annotated[UserService, Depends(get_user_service)],
+    _: Annotated[object, Depends(require_permission("users.view"))],
+) -> dict[str, Any]:
+    try:
+        return svc.get_user_audit_summary(user_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+

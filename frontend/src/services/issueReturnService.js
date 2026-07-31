@@ -31,4 +31,16 @@ export const issueReturnService = {
     const res = await api.get(`/warehouse/supplier-returns?limit=${limit}`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];
   },
+  createOrderReturn: async (orderId, payload) => {
+    return api.post(`/warehouse/orders/${orderId}/returns`, payload, { auth: true });
+  },
+  confirmOrderReturn: async (orderId, documentId, payload) => {
+    return api.post(`/warehouse/orders/${orderId}/returns/${documentId}/confirm`, payload, { auth: true });
+  },
+  createReservationReturn: async (reservationId, payload) => {
+    return api.post(`/warehouse/reservations/${reservationId}/returns`, payload, { auth: true });
+  },
+  confirmReservationReturn: async (reservationId, documentId, payload) => {
+    return api.post(`/warehouse/reservations/${reservationId}/returns/${documentId}/confirm`, payload, { auth: true });
+  },
 };

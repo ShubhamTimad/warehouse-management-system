@@ -254,23 +254,35 @@ export function isOpenDocumentStatus(status) {
 }
 
 export function findOpenIssueDocumentForOrder(order, documents) {
+  if (!order || !Array.isArray(documents)) return null;
+  const orderNo = order.order_number?.trim()?.toLowerCase();
+  const orderId = String(order.id);
   return (
     documents.find(
-      (document) =>
-        isOpenDocumentStatus(document.status) &&
-        (document.external_reference_no === order.order_number ||
-          document.meta_json?.warehouse_order_id === order.id),
+      (doc) =>
+        isOpenDocumentStatus(doc.status) &&
+        ((doc.external_reference_no && doc.external_reference_no.trim().toLowerCase() === orderNo) ||
+          (doc.meta_json?.warehouse_order_number &&
+            doc.meta_json.warehouse_order_number.trim().toLowerCase() === orderNo) ||
+          (doc.meta_json?.warehouse_order_id &&
+            String(doc.meta_json.warehouse_order_id) === orderId)),
     ) ?? null
   );
 }
 
 export function findOpenIssueDocumentForReservation(reservation, documents) {
+  if (!reservation || !Array.isArray(documents)) return null;
+  const resNo = reservation.reservation_number?.trim()?.toLowerCase();
+  const resId = String(reservation.id);
   return (
     documents.find(
-      (document) =>
-        isOpenDocumentStatus(document.status) &&
-        (document.external_reference_no === reservation.reservation_number ||
-          document.meta_json?.warehouse_reservation_id === reservation.id),
+      (doc) =>
+        isOpenDocumentStatus(doc.status) &&
+        ((doc.external_reference_no && doc.external_reference_no.trim().toLowerCase() === resNo) ||
+          (doc.meta_json?.warehouse_reservation_number &&
+            doc.meta_json.warehouse_reservation_number.trim().toLowerCase() === resNo) ||
+          (doc.meta_json?.warehouse_reservation_id &&
+            String(doc.meta_json.warehouse_reservation_id) === resId)),
     ) ?? null
   );
 }

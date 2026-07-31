@@ -57,6 +57,13 @@ class WarehouseOrderService:
     def _get_material_by_code(self, material_code: str) -> Material | None:
         return self._db.scalar(select(Material).where(Material.material_code == normalize_code(material_code)))
 
+    def _get_document_public(self, document_id: uuid.UUID) -> WarehouseDocumentPublic:
+        doc = self._db.get(WarehouseDocument, document_id)
+        if doc is None:
+            raise NotFoundError("WarehouseDocument", str(document_id))
+        from modules.warehouse.service import WarehouseOpsService
+        return WarehouseOpsService(self._db)._serialize_document(doc)
+
     def _ensure_order_number_available(self, order_number: str) -> None:
         existing = self._db.scalar(select(WarehouseOrder.id).where(WarehouseOrder.order_number == order_number))
         if existing is not None:

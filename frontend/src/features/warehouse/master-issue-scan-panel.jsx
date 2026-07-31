@@ -22,19 +22,33 @@ function taskRemainingQuantity(task) {
 }
 
 function findOpenTaskForLine(tasks, item, documentId) {
-  if (!documentId) {
+  if (!item) {
     return null;
   }
-  return (
-    tasks.find(
-      (task) =>
-        task.document_id === documentId &&
-        task.task_type === "PICK" &&
-        task.line_no === item.line_no &&
-        task.material_code === item.material_code &&
-        ["OPEN", "IN_PROGRESS"].includes(task.status.toUpperCase()),
-    ) ?? null
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const targetLineNo = Number(item.line_no);
+  const targetMatCode = item.material_code?.trim()?.toUpperCase();
+
+  let match = safeTasks.find(
+    (task) =>
+      (documentId ? task.document_id === documentId : true) &&
+      task.task_type === "PICK" &&
+      Number(task.line_no) === targetLineNo &&
+      task.material_code?.trim()?.toUpperCase() === targetMatCode &&
+      ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
   );
+
+  if (!match) {
+    match = safeTasks.find(
+      (task) =>
+        task.task_type === "PICK" &&
+        Number(task.line_no) === targetLineNo &&
+        task.material_code?.trim()?.toUpperCase() === targetMatCode &&
+        ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
+    );
+  }
+
+  return match ?? null;
 }
 
 export function MasterIssueScanPanel({
@@ -163,16 +177,16 @@ export function MasterIssueScanPanel({
     }
     if (candidate.bin_code) {
       setSelectedBinCode(candidate.bin_code);
+      setBinScanInput(candidate.bin_code);
     }
     if (candidate.storage_unit_id) {
       setSelectedStorageUnitId(candidate.storage_unit_id);
     }
     const remainingLine = selectedLine ? lineOpenQuantity(selectedLine) : 0;
-    const pickQty = Math.min(
-      Number(candidate.remaining_qty),
-      remainingLine,
-      Number(candidate.available_qty),
-    );
+    const remainingTask = selectedTask ? taskRemainingQuantity(selectedTask) : remainingLine;
+    const maxDemand = Math.min(remainingLine, remainingTask);
+    const available = Number(candidate.available_qty);
+    const pickQty = Math.min(maxDemand, available);
     if (Number.isFinite(pickQty) && pickQty > 0) {
       setConfirmQty(String(pickQty));
     }
@@ -188,8 +202,65 @@ export function MasterIssueScanPanel({
           quant.bin_code &&
           Number(quant.available_qty) > 0,
       )
+      .sort((a, b) => {
+        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return timeA - timeB;
+      })
       .slice(0, 8);
   }, [inventoryQuants, lineCandidates.length, selectedLine]);
+
+  const maxAvailableInBin = useMemo(() => {
+    if (!selectedLine || !selectedBinCode) return null;
+    const candidate = lineCandidates.find(
+      (c) => c.bin_code?.toUpperCase() === selectedBinCode.toUpperCase(),
+    );
+    if (candidate) return Number(candidate.available_qty);
+
+    if (stockAtSelectedBin && stockAtSelectedBin.availableQty > 0) {
+      return stockAtSelectedBin.availableQty;
+    }
+
+    const quant = (inventoryQuants || []).find(
+      (q) =>
+        q.bin_code?.toUpperCase() === selectedBinCode.toUpperCase() &&
+        q.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase(),
+    );
+    if (quant) return Number(quant.available_qty);
+    return null;
+  }, [inventoryQuants, lineCandidates, selectedBinCode, selectedLine, stockAtSelectedBin]);
+
+  const maxAllowedQty = useMemo(() => {
+    const remainingLine = selectedLine ? lineOpenQuantity(selectedLine) : 0;
+    const remainingTask = selectedTask ? taskRemainingQuantity(selectedTask) : remainingLine;
+    const maxDemand = Math.min(remainingLine, remainingTask);
+    if (maxAvailableInBin !== null && maxAvailableInBin >= 0) {
+      return Math.min(maxDemand, maxAvailableInBin);
+    }
+    return maxDemand;
+  }, [maxAvailableInBin, selectedLine, selectedTask]);
+
+  useEffect(() => {
+    if (!selectedBinCode && selectedLine) {
+      if (lineCandidates.length > 0 && lineCandidates[0]) {
+        applyCandidate(lineCandidates[0]);
+      } else if (fallbackStockBins.length > 0 && fallbackStockBins[0]) {
+        const quant = fallbackStockBins[0];
+        if (quant.bin_id || quant.bin_code) {
+          const activeBinId = quant.bin_id || quant.bin_code;
+          setSelectedBinId(activeBinId);
+          setSelectedBinCode(quant.bin_code);
+          setBinScanInput(quant.bin_code);
+          setSelectedStorageUnitId(null);
+          const remainingLine = lineOpenQuantity(selectedLine);
+          const remainingTask = selectedTask ? taskRemainingQuantity(selectedTask) : remainingLine;
+          const maxDemand = Math.min(remainingLine, remainingTask);
+          const available = Number(quant.available_qty);
+          setConfirmQty(String(Math.min(maxDemand, available)));
+        }
+      }
+    }
+  }, [selectedLineId, selectedBinCode, lineCandidates, fallbackStockBins, selectedTask]);
 
   function resolveBinFromScan(value) {
     if (!selectedLine) {
@@ -230,10 +301,13 @@ export function MasterIssueScanPanel({
       const activeBinId = quant.bin_id || quant.bin_code || binCode;
       setSelectedBinId(activeBinId);
       setSelectedBinCode(quant.bin_code ?? binCode);
+      setBinScanInput(quant.bin_code ?? binCode);
       setSelectedStorageUnitId(null);
       const remainingLine = lineOpenQuantity(selectedLine);
+      const remainingTask = selectedTask ? taskRemainingQuantity(selectedTask) : remainingLine;
+      const maxDemand = Math.min(remainingLine, remainingTask);
       const available = Number(quant.available_qty);
-      setConfirmQty(String(Math.min(remainingLine, available)));
+      setConfirmQty(String(Math.min(maxDemand, available)));
       setFeedback(
         `Bin ${binCode} matched warehouse stock for ${selectedLine.material_code}.`,
       );
@@ -242,6 +316,7 @@ export function MasterIssueScanPanel({
 
     setSelectedBinId(binCode);
     setSelectedBinCode(binCode);
+    setBinScanInput(binCode);
     setSelectedStorageUnitId(null);
     setFeedback(
       `Bin ${binCode} captured. Confirm only if stock exists in this bin.`,
@@ -262,16 +337,13 @@ export function MasterIssueScanPanel({
     }
 
     const qty = Number(confirmQty);
-    const remainingLine = lineOpenQuantity(selectedLine);
-    const remainingTask = taskRemainingQuantity(selectedTask);
-    const maxQty = Math.min(remainingLine, remainingTask);
     if (!Number.isFinite(qty) || qty <= 0) {
       setFeedback("Enter a valid quantity.");
       return;
     }
-    if (qty > maxQty) {
+    if (qty > maxAllowedQty) {
       setFeedback(
-        `Quantity cannot exceed remaining open quantity (${maxQty}).`,
+        `Quantity cannot exceed available stock in bin or required quantity (${maxAllowedQty}).`,
       );
       return;
     }
@@ -473,8 +545,19 @@ export function MasterIssueScanPanel({
           <Input
             type="number"
             min={0}
+            max={maxAllowedQty}
             value={confirmQty}
-            onChange={(event) => setConfirmQty(event.target.value)}
+            onChange={(event) => {
+              const val = event.target.value;
+              if (val !== "" && Number(val) > maxAllowedQty) {
+                setConfirmQty(String(maxAllowedQty));
+                setFeedback(
+                  `Quantity capped at maximum available quantity in bin (${maxAllowedQty}).`,
+                );
+              } else {
+                setConfirmQty(val);
+              }
+            }}
             placeholder="Enter quantity for this bin"
           />
         </label>

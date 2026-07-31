@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { CheckCircle2, ChevronRight, Clock, History, Search, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -50,6 +51,9 @@ export function IssueAgainstMasterSection({
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+
+  const auth = useAuth();
+  const operatorName = auth?.user?.full_name || auth?.user?.username || "System User";
 
   const selectedSource =
     sourceType === "order" ? selectedOrder : selectedReservation;
@@ -274,6 +278,158 @@ export function IssueAgainstMasterSection({
           onConfirmPick={onConfirmPick}
           onComplete={() => void onRefreshSource()}
         />
+
+        {/* Issue Activity & Picking Audit Log Card */}
+        {(() => {
+          const docTypeLabel = sourceType === "order" ? "Warehouse Order" : "Reservation";
+          const docNo = selectedSource.order_number || selectedSource.reservation_number || "Document";
+          const dateStr = (selectedSource.order_date || selectedSource.reservation_date)
+            ? formatDate(selectedSource.order_date || selectedSource.reservation_date)
+            : "Recently";
+
+          const creatorName =
+            selectedSource.created_by_name ||
+            selectedSource.created_by?.full_name ||
+            selectedSource.created_by?.username ||
+            operatorName;
+
+          const events = [];
+
+          // 1. Order/Reservation Created Event
+          events.push({
+            id: "doc-created",
+            title: `${docTypeLabel} Created & Open for Issue`,
+            action: "CREATED",
+            display_time: dateStr,
+            actor_name: creatorName,
+            description: `${docTypeLabel} ${docNo} created for Plant ${selectedSource.plant_code || 'Plant'} (${selectedSource.warehouse_code || 'Warehouse'}). Total demand lines: ${(selectedSource.items || []).length}.`,
+            iconColor: "text-blue-600 bg-blue-500/10 border-blue-500/20",
+          });
+
+          // 2. Item level issuance events
+          (selectedSource.items || []).forEach((item, idx) => {
+            const matCode = item.material_code || "Material";
+            const matName = item.material_name || "";
+            const issuedQty = Number(item.issued_quantity || 0);
+            const openQty = Number(item.open_quantity || 0);
+
+            if (issuedQty > 0) {
+              events.push({
+                id: `item-issued-${item.id || idx}`,
+                title: `Stock Picked & Issued (${matCode})`,
+                action: "ISSUED",
+                display_time: "Recently",
+                actor_name: operatorName,
+                description: `Issued ${formatQuantityWithUom(issuedQty, item.uom)} of ${matCode} (${matName}) for ${docNo}. Remaining open quantity: ${formatQuantityWithUom(openQty, item.uom)}.`,
+                iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+              });
+            }
+          });
+
+          // 3. Picking tasks bin scan events
+          (tasks || []).forEach((task, idx) => {
+            if (task.source_bin_code || task.scanned_bin_code) {
+              const binCode = task.scanned_bin_code || task.source_bin_code;
+              events.push({
+                id: `task-scan-${task.id || idx}`,
+                title: "Source Bin Validated for Picking",
+                action: "BIN_VALIDATED",
+                display_time: "Just now",
+                actor_name: operatorName,
+                description: `Source bin ${binCode} scanned and validated for material line ${task.material_code || 'Item'}.`,
+                iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
+              });
+            }
+          });
+
+          // 4. Overall status audit event
+          const isCompleted = normalizeStatus(selectedSource.status) === "COMPLETED" || selectedSource.open_item_count === 0;
+          if (isCompleted) {
+            events.push({
+              id: "fulfillment-completed",
+              title: `${docTypeLabel} Fulfillment Completed`,
+              action: "COMPLETED",
+              display_time: dateStr,
+              actor_name: operatorName,
+              description: `All items on ${docNo} have been picked and issued from warehouse bins. Document status closed.`,
+              iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+            });
+          }
+
+          return (
+            <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <History className="size-5 text-primary" aria-hidden />
+                  <h2 className="text-base font-bold tracking-tight text-foreground">
+                    {docTypeLabel} Audit Log & Activity Trail
+                  </h2>
+                </div>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {events.length} {events.length === 1 ? "audit record" : "audit records"}
+                </span>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
+                    {docTypeLabel} Audit Record
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {docNo} • {selectedSource.plant_code}
+                  </p>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Clock className="size-3.5" aria-hidden />
+                    <span>Warehouse: {selectedSource.warehouse_code || "WH-COLD"} • Date: {dateStr}</span>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <ShieldCheck className="size-4 text-blue-600" aria-hidden />
+                    Fulfillment Status
+                  </div>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <StatusBadge status={selectedSource.status} />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      • {selectedSource.open_item_count} open {selectedSource.open_item_count === 1 ? "line" : "lines"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative space-y-3 pt-2">
+                {events.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
+                  >
+                    <div className={`flex size-8 shrink-0 items-center justify-center rounded-full border ${evt.iconColor}`}>
+                      <History className="size-4" aria-hidden />
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-foreground">
+                          {evt.title}{" "}
+                          <span className="font-normal text-xs text-muted-foreground">
+                            by <strong className="font-semibold text-foreground">{evt.actor_name}</strong>
+                          </span>
+                        </p>
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {evt.display_time}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {evt.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
   }

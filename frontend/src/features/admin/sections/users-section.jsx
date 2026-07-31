@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
-import { ArrowLeft, Mail, Pencil, Plus, RotateCcw, Search, Send, UserPlus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus } from "lucide-react";
 import {
-  AdminPanel,
   AdminPillBadge,
   AdminStatusBadge,
   AdminTableCell,
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { api } from "@/lib/api";
 
 function matchesUserSearch(user, query) {
   const norm = query.trim().toLowerCase();
@@ -36,6 +36,29 @@ function matchesUserSearch(user, query) {
   );
 }
 
+function getInitials(name) {
+  if (!name) return "U";
+  const parts = name.trim().split(" ");
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase();
+}
+
+function getRoleName(roleId, user, roles) {
+  if (user?.role?.name) return user.role.name;
+  if (!roleId) return "No Role";
+  const matched = roles?.find((r) => String(r.id) === String(roleId));
+  return matched ? matched.name : "User";
+}
+
+function getPlantName(plantId, user, plants) {
+  if (user?.org_unit?.name) return user.org_unit.name;
+  if (!plantId) return "No Plant Assigned";
+  const matched = plants?.find((p) => String(p.id) === String(plantId));
+  return matched ? matched.name : "Plant";
+}
+
 export function UsersSection({
   working,
   users,
@@ -48,18 +71,38 @@ export function UsersSection({
   onSaveUser,
   onResendWelcome,
 }) {
-  const [viewMode, setViewMode] = useState("list"); // 'list' | 'create' | 'edit'
+  const [viewMode, setViewMode] = useState("list"); // 'list' | 'profile' | 'create' | 'edit'
   const [search, setSearch] = useState("");
-
-  const isEditing = viewMode === "edit" || userForm.id !== null;
+  const [auditSummary, setAuditSummary] = useState(null);
+  const [loadingAudit, setLoadingAudit] = useState(false);
 
   const filteredUsers = useMemo(() => {
     return (users || []).filter((user) => matchesUserSearch(user, search));
   }, [users, search]);
 
+  useEffect(() => {
+    if (viewMode === "profile" && userForm.id !== null) {
+      setLoadingAudit(true);
+      api
+        .get(`/admin/users/${userForm.id}/audit-logs`, { auth: true })
+        .then((res) => {
+          setAuditSummary(res || null);
+        })
+        .catch(() => {
+          setAuditSummary(null);
+        })
+        .finally(() => setLoadingAudit(false));
+    }
+  }, [viewMode, userForm.id]);
+
   function handleOpenCreate() {
     setUserForm(emptyUserForm);
     setViewMode("create");
+  }
+
+  function handleOpenProfile(user) {
+    onPickUser(user);
+    setViewMode("profile");
   }
 
   function handleOpenEdit(user) {
@@ -79,7 +122,265 @@ export function UsersSection({
     }
   }
 
-  // Render Full Page Form View for Create & Edit User
+  // 1. Render User Profile View
+  if (viewMode === "profile" && userForm.id !== null) {
+    const roleName = getRoleName(userForm.role_id, userForm, roles);
+    const plantName = getPlantName(userForm.org_unit_id, userForm, plants);
+    const createdBy = auditSummary?.created_by;
+    const updatedBy = auditSummary?.updated_by;
+    const historyList = auditSummary?.history || [];
+
+    return (
+      <div className="space-y-6">
+        {/* Navigation & Action Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleBackToList}
+              className="h-9 gap-2 font-medium"
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              Back to Users
+            </Button>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
+                User Profile
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Viewing profile details and access account for {userForm.full_name}.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onResendWelcome}
+              disabled={working === "resend-welcome"}
+              className="h-9 gap-1.5"
+            >
+              <Mail className="size-4" aria-hidden />
+              {working === "resend-welcome" ? "Sending..." : "Resend Welcome Email"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setViewMode("edit")}
+              className="h-9 gap-1.5"
+            >
+              <Pencil className="size-4" aria-hidden />
+              Edit Profile
+            </Button>
+          </div>
+        </div>
+
+        {/* Main Profile Details Card */}
+        <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-[var(--app-shadow-surface)]">
+          {/* Header Banner */}
+          <div className="flex flex-col gap-6 border-b border-border/60 pb-6 md:flex-row md:items-center justify-between">
+            <div className="flex items-center gap-5">
+              <div className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary border border-primary/20 shadow-inner">
+                {getInitials(userForm.full_name)}
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-2xl font-bold text-foreground">
+                    {userForm.full_name}
+                  </h2>
+                  <AdminStatusBadge active={userForm.is_active} />
+                </div>
+                <p className="text-sm font-mono text-muted-foreground">
+                  @{userForm.username}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <AdminPillBadge tone="info">{roleName}</AdminPillBadge>
+                  <span className="text-xs text-muted-foreground">
+                    • {plantName}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Profile Information Grid */}
+          <div className="grid gap-6 pt-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <User className="size-4 text-primary" aria-hidden />
+                Full Name
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {userForm.full_name || "—"}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <User className="size-4 text-primary" aria-hidden />
+                Username
+              </div>
+              <p className="text-base font-mono text-foreground">
+                {userForm.username || "—"}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Mail className="size-4 text-primary" aria-hidden />
+                Email Address
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {userForm.email || "—"}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Phone className="size-4 text-primary" aria-hidden />
+                Phone Number
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {userForm.phone || "—"}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Shield className="size-4 text-primary" aria-hidden />
+                Assigned Role
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {roleName}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Building2 className="size-4 text-primary" aria-hidden />
+                Assigned Plant
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {plantName}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Audit Metadata Cards: Created By & Modified By */}
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 pb-2">
+              <UserCheck className="size-4 text-emerald-600" aria-hidden />
+              Created By Audit Record
+            </div>
+            {createdBy ? (
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">
+                  {createdBy.actor_name}{" "}
+                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                    (@{createdBy.actor_username})
+                  </span>
+                </p>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Clock className="size-3.5" aria-hidden />
+                  <span>{createdBy.display_time}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {loadingAudit ? "Loading creation audit record..." : "Created by System Administrator."}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 pb-2">
+              <Pencil className="size-4 text-blue-600" aria-hidden />
+              Last Modified By Audit Record
+            </div>
+            {updatedBy ? (
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">
+                  {updatedBy.actor_name}{" "}
+                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                    (@{updatedBy.actor_username})
+                  </span>
+                </p>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Clock className="size-3.5" aria-hidden />
+                  <span>{updatedBy.display_time}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {loadingAudit ? "Loading modification audit record..." : "No edits recorded yet."}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* User Account Audit Log Timeline */}
+        <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <History className="size-5 text-primary" aria-hidden />
+              <h2 className="text-base font-bold tracking-tight text-foreground">
+                User Profile Audit Log
+              </h2>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              {historyList.length} {historyList.length === 1 ? "audit record" : "audit records"}
+            </span>
+          </div>
+
+          {loadingAudit ? (
+            <div className="py-6 text-center text-xs text-muted-foreground animate-pulse">
+              Fetching audit logs...
+            </div>
+          ) : historyList.length ? (
+            <div className="relative space-y-4">
+              {historyList.map((log) => (
+                <div
+                  key={log.id}
+                  className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
+                >
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <UserCheck className="size-4" aria-hidden />
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-foreground">
+                        {log.title}{" "}
+                        <span className="font-normal text-xs text-muted-foreground">
+                          by <strong className="font-semibold text-foreground">{log.actor_name}</strong>
+                        </span>
+                      </p>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {log.display_time}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {log.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No audit logs captured for this user account yet.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Render Full Page Form View for Create & Edit User
   if (viewMode === "create" || (viewMode === "edit" && userForm.id !== null)) {
     return (
       <div className="space-y-6">
@@ -245,7 +546,7 @@ export function UsersSection({
                 {working === "save-user"
                   ? "Saving..."
                   : viewMode === "edit"
-                    ? "Save User Changes"
+                    ? "Save"
                     : "Create User"}
               </Button>
               <Button
@@ -278,7 +579,7 @@ export function UsersSection({
     );
   }
 
-  // Render Full-Width List View for User Directory
+  // 3. Render Full-Width List View for User Directory
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <ListPageHeader
@@ -346,7 +647,7 @@ export function UsersSection({
                 <tr
                   key={user.id}
                   className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40"
-                  onClick={() => handleOpenEdit(user)}
+                  onClick={() => handleOpenProfile(user)}
                 >
                   <AdminTableCell>
                     <AdminTablePrimaryCell
@@ -379,19 +680,34 @@ export function UsersSection({
                     <AdminStatusBadge active={user.is_active} />
                   </AdminTableCell>
                   <AdminTableCell className="text-right">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 px-2.5 text-xs font-medium"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEdit(user);
-                      }}
-                    >
-                      <Pencil className="size-3.5" aria-hidden />
-                      Edit
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-1 px-2 text-xs font-medium"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenProfile(user);
+                        }}
+                      >
+                        <Eye className="size-3.5" aria-hidden />
+                        Profile
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenEdit(user);
+                        }}
+                      >
+                        <Pencil className="size-3.5" aria-hidden />
+                        Edit
+                      </Button>
+                    </div>
                   </AdminTableCell>
                 </tr>
               ))

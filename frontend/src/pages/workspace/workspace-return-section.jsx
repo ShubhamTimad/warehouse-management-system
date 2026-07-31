@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { useAuth } from "@/context/auth-context";
+import { ReturnAgainstMasterSection } from "@/features/return/return-against-master-section";
 import {
   AdminPanel,
   AdminTableCell,
@@ -10,27 +12,46 @@ import {
 import { AdminDataTable } from "@/components/layout/list-page-ui";
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusBadge } from "./workspace-shared";
-import { issueReturnService } from "@/services";
+import {
+  issueReturnService,
+  orderService,
+  inventoryService,
+} from "@/services";
 import { renderError } from "./workspace-helpers";
 
 export function WorkspaceReturnSection({
   activePage,
+  onViewChange,
 }) {
+  const auth = useAuth();
+  const permissions = auth.permissions;
+  const canConfirmTasks = permissions.includes("warehouse_ops.tasks.confirm");
+
   const [loading, setLoading] = useState(true);
-  const [returnOrders, setReturnOrders] = useState([]);
-  const [returnReservations, setReturnReservations] = useState([]);
+  const [working, setWorking] = useState(null);
+
+  const [warehouseOrders, setWarehouseOrders] = useState([]);
+  const [warehouseReservations, setWarehouseReservations] = useState([]);
+  const [emptyBins, setEmptyBins] = useState([]);
   const [supplierReturns, setSupplierReturns] = useState([]);
+
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedReservation, setSelectedReservation] = useState(null);
+  const [orderDetailLoading, setOrderDetailLoading] = useState(false);
+  const [reservationDetailLoading, setReservationDetailLoading] = useState(false);
 
   async function loadReturnData() {
     try {
-      const [ordersRes, reservationsRes, supplierRes] = await Promise.all([
-        issueReturnService.getOrderReturns(100),
-        issueReturnService.getReservationReturns(100),
+      const [ordersRes, reservationsRes, emptyBinsRes, supplierRes] = await Promise.all([
+        orderService.getWarehouseOrders(200),
+        orderService.getWarehouseReservations(200),
+        inventoryService.getEmptyBins(200),
         issueReturnService.getSupplierReturns(100),
       ]);
-      setReturnOrders(ordersRes);
-      setReturnReservations(reservationsRes);
-      setSupplierReturns(supplierRes);
+      setWarehouseOrders(Array.isArray(ordersRes) ? ordersRes : []);
+      setWarehouseReservations(Array.isArray(reservationsRes) ? reservationsRes : []);
+      setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : []);
+      setSupplierReturns(Array.isArray(supplierRes) ? supplierRes : []);
     } catch (err) {
       toast.error(renderError(err, "Failed to load return data"));
     }
@@ -43,55 +64,161 @@ export function WorkspaceReturnSection({
     });
   }, [activePage]);
 
-  const activeDocuments =
-    activePage === "return-reservation"
-      ? returnReservations
-      : activePage === "return-order"
-        ? returnOrders
-        : supplierReturns;
+  async function openOrderDetail(order) {
+    setOrderDetailLoading(true);
+    try {
+      const detail = await orderService.getWarehouseOrderById(order.id);
+      setSelectedOrder(detail);
+    } finally {
+      setOrderDetailLoading(false);
+    }
+  }
 
-  const activeTitle =
-    activePage === "return-reservation"
-      ? "Return against reservation"
-      : activePage === "return-order"
-        ? "Return against order"
-        : "Supplier return";
+  function closeOrderDetail() {
+    setSelectedOrder(null);
+  }
+
+  async function openReservationDetail(reservation) {
+    setReservationDetailLoading(true);
+    try {
+      const detail = await orderService.getWarehouseReservationById(reservation.id);
+      setSelectedReservation(detail);
+    } finally {
+      setReservationDetailLoading(false);
+    }
+  }
+
+  function closeReservationDetail() {
+    setSelectedReservation(null);
+  }
+
+  async function handleConfirmOrderReturn({ line, toBinCode, quantity }) {
+    if (!selectedOrder) return;
+    setWorking("confirm-return");
+    try {
+      const returnDoc = await issueReturnService.createOrderReturn(selectedOrder.id, {
+        to_bin_code: toBinCode,
+        remarks: `Returned from order ${selectedOrder.order_number}`,
+        items: [
+          {
+            order_item_id: line.id,
+            quantity: quantity,
+            to_bin_code: toBinCode,
+          },
+        ],
+      });
+
+      await issueReturnService.confirmOrderReturn(selectedOrder.id, returnDoc.id, {
+        item_ids: (returnDoc.items || []).map((i) => i.id),
+        remarks: `Confirmed return for line ${line.line_no}`,
+      });
+
+      toast.success("Return putaway confirmed.");
+      await loadReturnData();
+      const refreshed = await orderService.getWarehouseOrderById(selectedOrder.id);
+      setSelectedOrder(refreshed);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm order return."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleConfirmReservationReturn({ line, toBinCode, quantity }) {
+    if (!selectedReservation) return;
+    setWorking("confirm-return");
+    try {
+      const returnDoc = await issueReturnService.createReservationReturn(selectedReservation.id, {
+        to_bin_code: toBinCode,
+        remarks: `Returned from reservation ${selectedReservation.reservation_number}`,
+        items: [
+          {
+            reservation_item_id: line.id,
+            quantity: quantity,
+            to_bin_code: toBinCode,
+          },
+        ],
+      });
+
+      await issueReturnService.confirmReservationReturn(selectedReservation.id, returnDoc.id, {
+        item_ids: (returnDoc.items || []).map((i) => i.id),
+        remarks: `Confirmed return for line ${line.line_no}`,
+      });
+
+      toast.success("Return putaway confirmed.");
+      await loadReturnData();
+      const refreshed = await orderService.getWarehouseReservationById(selectedReservation.id);
+      setSelectedReservation(refreshed);
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to confirm reservation return."));
+    } finally {
+      setWorking(null);
+    }
+  }
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading return documents...</div>
+        <div className="text-muted-copy animate-pulse">Loading return operations...</div>
       </div>
+    );
+  }
+
+  if (activePage === "return-order") {
+    return (
+      <ReturnAgainstMasterSection
+        sourceType="order"
+        orders={warehouseOrders}
+        reservations={warehouseReservations}
+        emptyBins={emptyBins}
+        selectedOrder={selectedOrder}
+        selectedReservation={null}
+        detailLoading={orderDetailLoading}
+        working={working}
+        canReturn={canConfirmTasks}
+        onOpenOrder={openOrderDetail}
+        onOpenReservation={openReservationDetail}
+        onCloseSource={closeOrderDetail}
+        onConfirmReturn={handleConfirmOrderReturn}
+        onViewChange={onViewChange}
+      />
+    );
+  }
+
+  if (activePage === "return-reservation") {
+    return (
+      <ReturnAgainstMasterSection
+        sourceType="reservation"
+        orders={warehouseOrders}
+        reservations={warehouseReservations}
+        emptyBins={emptyBins}
+        selectedOrder={null}
+        selectedReservation={selectedReservation}
+        detailLoading={reservationDetailLoading}
+        working={working}
+        canReturn={canConfirmTasks}
+        onOpenOrder={openOrderDetail}
+        onOpenReservation={openReservationDetail}
+        onCloseSource={closeReservationDetail}
+        onConfirmReturn={handleConfirmReservationReturn}
+        onViewChange={onViewChange}
+      />
     );
   }
 
   return (
     <div className="flex flex-col gap-[var(--app-section-gap)]">
       <AdminPanel
-        title="Return process"
-        description="Return posting APIs are available, but this desktop view still presents them as inquiry boards."
-        headerActions={
-          <span className="text-xs font-medium text-muted-foreground">
-            Read-only visibility
-          </span>
-        }
+        title="Supplier return process"
+        description="Supplier returns list"
         contentClassName="p-4"
       >
         <p className="rounded-lg border border-border/70 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
-          Order returns, reservation returns, and supplier-return dispatch are
-          now supported in the backend. The web workspace has not yet added
-          interactive create and confirm forms for these flows.
+          Supplier returns dispatch process.
         </p>
       </AdminPanel>
 
-      <AdminDataTable
-        title={activeTitle}
-        headerActions={
-          <span className="text-xs font-medium text-muted-foreground">
-            {activeDocuments.length} documents
-          </span>
-        }
-      >
+      <AdminDataTable title="Supplier returns">
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
@@ -100,8 +227,8 @@ export function WorkspaceReturnSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {activeDocuments.length ? (
-              activeDocuments.map((document) => (
+            {supplierReturns.length ? (
+              supplierReturns.map((document) => (
                 <TableRow key={document.id}>
                   <AdminTableCell className="font-medium">
                     {document.document_no}
@@ -113,7 +240,7 @@ export function WorkspaceReturnSection({
               ))
             ) : (
               <AdminTableEmptyRow colSpan={2}>
-                No return documents are available for this view.
+                No supplier return documents found.
               </AdminTableEmptyRow>
             )}
           </TableBody>

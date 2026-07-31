@@ -2053,7 +2053,7 @@ class WarehouseOpsService:
                     InventoryQuant.available_qty > 0,
                 )
                 .order_by(
-                    InventoryQuant.last_inventory_date.asc(),
+                    InventoryQuant.created_at.asc(),
                     InventoryQuant.updated_at.asc(),
                 )
             )

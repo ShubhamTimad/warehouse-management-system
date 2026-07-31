@@ -717,6 +717,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       setPutawayDestinationBinCode("");
       setPutawayDestinationBinInput("");
       setPutawayConfirmQty("");
+      setSelectedTask(null);
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm PutAway."));
     } finally {

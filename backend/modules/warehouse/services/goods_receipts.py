@@ -37,6 +37,7 @@ from modules.warehouse.service import (
     GOODS_RECEIPT_IMPORT_INSTRUCTIONS,
     GOODS_RECEIPT_IMPORT_SAMPLE_ROWS,
     InvalidWarehouseOperationError,
+    _utcnow,
 )
 
 if TYPE_CHECKING:
@@ -182,7 +183,7 @@ def _replace_goods_receipt_items(
                 batch = MaterialBatch(
                     material_id=material.id,
                     batch_code=row.batch_code,
-                    manufacture_date=_utcnow(),
+                    manufacturing_date=_utcnow().date(),
                     is_active=True,
                 )
                 service._db.add(batch)
