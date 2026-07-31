@@ -217,37 +217,6 @@ export function SettingsSection({
       </AdminPanel>
 
       <AdminPanel
-        title={<PanelTitle icon={Timer}>Session timeout</PanelTitle>}
-        description="Automatically sign out idle sessions."
-        contentClassName="space-y-4 p-5"
-      >
-        <MasterFormGrid>
-          <MasterField label="Idle timeout (minutes)">
-            <Input
-              type="number"
-              min={1}
-              max={1440}
-              value={sessionIdle.idle_timeout_minutes}
-              onChange={(event) =>
-                setSessionIdle({
-                  idle_timeout_minutes: Number(event.target.value),
-                })
-              }
-            />
-          </MasterField>
-        </MasterFormGrid>
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveSessionIdle}
-            disabled={working === "save-session-idle"}
-          >
-            {working === "save-session-idle" ? "Saving..." : "Save timeout"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
-
-      <AdminPanel
         className="xl:col-span-2"
         title={
           <PanelTitle icon={QrCode}>
@@ -478,6 +447,37 @@ export function SettingsSection({
             {working === "save-warehouse-code-settings"
               ? "Saving..."
               : "Save barcode and QR settings"}
+          </Button>
+        </MasterFormActions>
+      </AdminPanel>
+
+      <AdminPanel
+        title={<PanelTitle icon={Timer}>Session timeout</PanelTitle>}
+        description="Automatically sign out idle sessions."
+        contentClassName="space-y-4 p-5"
+      >
+        <MasterFormGrid>
+          <MasterField label="Idle timeout (minutes)">
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={sessionIdle.idle_timeout_minutes}
+              onChange={(event) =>
+                setSessionIdle({
+                  idle_timeout_minutes: Number(event.target.value),
+                })
+              }
+            />
+          </MasterField>
+        </MasterFormGrid>
+        <MasterFormActions>
+          <Button
+            type="button"
+            onClick={onSaveSessionIdle}
+            disabled={working === "save-session-idle"}
+          >
+            {working === "save-session-idle" ? "Saving..." : "Save timeout"}
           </Button>
         </MasterFormActions>
       </AdminPanel>
