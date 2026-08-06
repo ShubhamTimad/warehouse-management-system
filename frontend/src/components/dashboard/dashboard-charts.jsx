@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
   BarChart3,
   Boxes,
+  Calendar,
   CheckCircle2,
   Clock,
   Layers,
@@ -168,15 +169,118 @@ export function StorageCapacityDonutChart({
  */
 export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   const [activePoint, setActivePoint] = useState(null);
+  const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "year"
 
-  // Generate 7-day trend data from real goodsReceipts or smart fallback
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const trendData = days.map((day, idx) => {
-    const val = 12 + ((idx * 7 + (goodsReceipts.length || 5) * 3) % 28);
-    return { day, value: val, date: `Day ${idx + 1}` };
-  });
+  const chartConfig = useMemo(() => {
+    const safeReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
 
-  const maxValue = Math.max(...trendData.map((d) => d.value), 35);
+    if (timeframe === "week") {
+      const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
+      const counts = [0, 0, 0, 0];
+      safeReceipts.forEach((r) => {
+        const rawDate = r.created_at || r.posting_date || r.date;
+        const dt = rawDate ? new Date(rawDate) : null;
+        if (dt && !isNaN(dt.getTime())) {
+          const dayOfMonth = dt.getDate();
+          const weekIdx = Math.min(Math.floor((dayOfMonth - 1) / 7), 3);
+          counts[weekIdx] += 1;
+        }
+      });
+      const data = labels.map((label, idx) => ({
+        label,
+        value: counts[idx],
+        subtitle: label,
+      }));
+      return {
+        labels,
+        data,
+        titleSubtitle: "Inbound Goods Receipts (Weekly Throughput)",
+      };
+    }
+
+    if (timeframe === "month") {
+      const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const counts = new Array(12).fill(0);
+      safeReceipts.forEach((r) => {
+        const rawDate = r.created_at || r.posting_date || r.date;
+        const dt = rawDate ? new Date(rawDate) : null;
+        if (dt && !isNaN(dt.getTime())) {
+          const monthIdx = dt.getMonth();
+          counts[monthIdx] += 1;
+        }
+      });
+      const data = labels.map((label, idx) => ({
+        label,
+        value: counts[idx],
+        subtitle: `Month: ${label}`,
+      }));
+      return {
+        labels,
+        data,
+        titleSubtitle: "Inbound Goods Receipts (Monthly Throughput)",
+      };
+    }
+
+    if (timeframe === "year") {
+      const currentYear = new Date().getFullYear();
+      const labels = [
+        String(currentYear - 3),
+        String(currentYear - 2),
+        String(currentYear - 1),
+        String(currentYear),
+      ];
+      const counts = new Array(4).fill(0);
+      safeReceipts.forEach((r) => {
+        const rawDate = r.created_at || r.posting_date || r.date;
+        const dt = rawDate ? new Date(rawDate) : null;
+        if (dt && !isNaN(dt.getTime())) {
+          const yearStr = String(dt.getFullYear());
+          const idx = labels.indexOf(yearStr);
+          if (idx !== -1) {
+            counts[idx] += 1;
+          }
+        }
+      });
+      const data = labels.map((label, idx) => ({
+        label,
+        value: counts[idx],
+        subtitle: `Year: ${label}`,
+      }));
+      return {
+        labels,
+        data,
+        titleSubtitle: "Inbound Goods Receipts (Yearly Throughput)",
+      };
+    }
+
+    // Default: Day (7 days of current week)
+    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const dayIndices = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
+    const counts = new Array(7).fill(0);
+    safeReceipts.forEach((r) => {
+      const rawDate = r.created_at || r.posting_date || r.date;
+      const dt = rawDate ? new Date(rawDate) : null;
+      if (dt && !isNaN(dt.getTime())) {
+        const dayIdx = dayIndices[dt.getDay()];
+        if (dayIdx !== undefined) {
+          counts[dayIdx] += 1;
+        }
+      }
+    });
+    const data = labels.map((label, idx) => ({
+      label,
+      value: counts[idx],
+      subtitle: `Day ${idx + 1}`,
+    }));
+    return {
+      labels,
+      data,
+      titleSubtitle: "Inbound Goods Receipts (7-Day Throughput)",
+    };
+  }, [timeframe, goodsReceipts]);
+
+  const { labels, data: trendData, titleSubtitle } = chartConfig;
+  const maxValue = Math.max(...trendData.map((d) => d.value), 10);
   const chartHeight = 120;
   const chartWidth = 320;
   const stepX = chartWidth / (trendData.length - 1);
@@ -218,14 +322,26 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
               Receiving Velocity Trend
             </h3>
             <p className="text-[11px] text-slate-500 font-medium">
-              Inbound Goods Receipts (7-Day Throughput)
+              {titleSubtitle}
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-md">
-          <ArrowUpRight className="size-3.5" />
-          +14.2%
-        </span>
+        <div className="flex items-center gap-2">
+          <Calendar className="size-3.5 text-slate-400" />
+          <select
+            value={timeframe}
+            onChange={(e) => {
+              setTimeframe(e.target.value);
+              setActivePoint(null);
+            }}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs focus:border-blue-500 focus:bg-white focus:outline-none cursor-pointer hover:border-slate-300"
+          >
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+            <option value="year">Year</option>
+          </select>
+        </div>
       </div>
 
       {/* SVG Area Line Chart */}
@@ -302,16 +418,16 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         {activePoint !== null ? (
           <div
             className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2"
-            style={{ left: `${(activePoint / (days.length - 1)) * 100}%` }}
+            style={{ left: `${(activePoint / (labels.length - 1)) * 100}%` }}
           >
-            {trendData[activePoint].day}: {trendData[activePoint].value} GR Units
+            {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
           </div>
         ) : null}
       </div>
 
       {/* X-Axis Labels */}
       <div className="flex justify-between border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400">
-        {days.map((d) => (
+        {labels.map((d) => (
           <span key={d}>{d}</span>
         ))}
       </div>
