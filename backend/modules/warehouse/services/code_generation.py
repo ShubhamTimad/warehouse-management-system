@@ -173,15 +173,69 @@ def _load_document_by_no(service: WarehouseOpsService, document_no: str) -> Ware
 
 
 def _build_label_qr_value(label: WarehouseLabel) -> str:
-    if label.material is not None:
-        return label.material.material_code.strip().upper()
-
     payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
-    material_code = payload.get("material_code")
-    if isinstance(material_code, str) and material_code.strip():
-        return material_code.strip().upper()
 
-    return ""
+    mat_code = (
+        (label.material.material_code if label.material else None)
+        or payload.get("material_code")
+        or ""
+    ).strip().upper()
+
+    mat_name = (
+        (label.material.material_name if label.material else None)
+        or payload.get("material_name")
+        or payload.get("material_desc")
+        or ""
+    ).strip()
+
+    mat_desc = (
+        (getattr(label.material, "description", None) if label.material else None)
+        or payload.get("description")
+        or ""
+    ).strip()
+
+    serial_no = (
+        payload.get("serial_no")
+        or payload.get("serial_number")
+        or (payload.get("serial_numbers")[0] if isinstance(payload.get("serial_numbers"), list) and payload.get("serial_numbers") else None)
+        or (label.storage_unit.su_no if label.storage_unit else None)
+        or payload.get("su_no")
+        or ""
+    )
+
+    batch_code = (
+        (label.batch.batch_code if label.batch else None)
+        or payload.get("batch_code")
+        or ""
+    )
+
+    doc_no = (
+        (label.document.document_no if label.document else None)
+        or payload.get("document_no")
+        or payload.get("gr_no")
+        or ""
+    )
+
+    qty = str(label.quantity) if label.quantity else (payload.get("quantity") or "")
+    uom = label.uom or payload.get("uom") or ""
+
+    lines = [f"LABEL: {label.label_no.strip().upper()}"]
+    if mat_code:
+        lines.append(f"Material Code: {mat_code}")
+    if mat_name:
+        lines.append(f"Material Name: {mat_name}")
+    if mat_desc and mat_desc != mat_name:
+        lines.append(f"Description: {mat_desc}")
+    if serial_no:
+        lines.append(f"Serial No: {serial_no}")
+    if batch_code:
+        lines.append(f"Batch No: {batch_code}")
+    if qty:
+        lines.append(f"Quantity: {qty} {uom}".strip())
+    if doc_no:
+        lines.append(f"GR Document: {doc_no}")
+
+    return "\n".join(lines)
 
 
 def _resolve_entity_code_value(
@@ -202,6 +256,31 @@ def _resolve_entity_code_value(
         if bin_code is None:
             raise ValueError("bin_code is required when target_type is BIN")
         bin_ = service._get_bin_by_code(bin_code)
+        if code_kind == "QR_CODE":
+            from modules.platform.rack.model import Rack
+            from modules.platform.storage_location.model import StorageLocation
+            from modules.platform.warehouse.model import Warehouse
+            from modules.platform.org_units.model import OrgUnit
+
+            rack = service._db.get(Rack, bin_.rack_id) if getattr(bin_, "rack_id", None) else None
+            sloc_id = getattr(bin_, "storage_location_id", None) or (rack.storage_location_id if rack else None)
+            sloc = service._db.get(StorageLocation, sloc_id) if sloc_id else None
+            wh = service._db.get(Warehouse, sloc.warehouse_id) if sloc and getattr(sloc, "warehouse_id", None) else None
+            plant = service._db.get(OrgUnit, wh.plant_id) if wh and getattr(wh, "plant_id", None) else None
+
+            lines = [
+                f"BIN: {bin_.bin_code.strip().upper()}",
+                f"Name: {bin_.bin_name}",
+            ]
+            if rack:
+                lines.append(f"Rack: {rack.rack_code} ({rack.rack_name})")
+            if sloc:
+                lines.append(f"Storage Loc: {sloc.storage_location_code} ({sloc.storage_location_name})")
+            if wh:
+                lines.append(f"Warehouse: {wh.warehouse_code} ({wh.warehouse_name})")
+            if plant:
+                lines.append(f"Plant: {plant.code} ({plant.name})")
+            return "\n".join(lines)
         return bin_.bin_code.strip().upper()
 
     if target_type == "STORAGE_LOCATION":
@@ -209,12 +288,52 @@ def _resolve_entity_code_value(
         if storage_location_code is None:
             raise ValueError("storage_location_code is required when target_type is STORAGE_LOCATION")
         location = service._get_storage_location_by_code(storage_location_code)
+        if code_kind == "QR_CODE":
+            from modules.platform.warehouse.model import Warehouse
+            from modules.platform.org_units.model import OrgUnit
+
+            wh = service._db.get(Warehouse, location.warehouse_id) if getattr(location, "warehouse_id", None) else None
+            plant = service._db.get(OrgUnit, wh.plant_id) if wh and getattr(wh, "plant_id", None) else None
+
+            lines = [
+                f"STORAGE LOCATION: {location.storage_location_code.strip().upper()}",
+                f"Name: {location.storage_location_name}",
+            ]
+            if wh:
+                lines.append(f"Warehouse: {wh.warehouse_code} ({wh.warehouse_name})")
+            if plant:
+                lines.append(f"Plant: {plant.code} ({plant.name})")
+            return "\n".join(lines)
         return location.storage_location_code.strip().upper()
 
     if target_type == "RACK":
         rack_code = payload.rack_code or payload.value
         if rack_code is None:
             raise ValueError("rack_code is required when target_type is RACK")
+        if code_kind == "QR_CODE":
+            from modules.platform.rack.model import Rack
+            from modules.platform.storage_location.model import StorageLocation
+            from modules.platform.warehouse.model import Warehouse
+            from modules.platform.org_units.model import OrgUnit
+
+            stmt = select(Rack).where(Rack.rack_code == rack_code.strip().upper())
+            rack = service._db.scalars(stmt).first()
+            if rack:
+                sloc = service._db.get(StorageLocation, rack.storage_location_id) if getattr(rack, "storage_location_id", None) else None
+                wh = service._db.get(Warehouse, sloc.warehouse_id) if sloc and getattr(sloc, "warehouse_id", None) else None
+                plant = service._db.get(OrgUnit, wh.plant_id) if wh and getattr(wh, "plant_id", None) else None
+
+                lines = [
+                    f"RACK: {rack.rack_code.strip().upper()}",
+                    f"Name: {rack.rack_name}",
+                ]
+                if sloc:
+                    lines.append(f"Storage Loc: {sloc.storage_location_code} ({sloc.storage_location_name})")
+                if wh:
+                    lines.append(f"Warehouse: {wh.warehouse_code} ({wh.warehouse_name})")
+                if plant:
+                    lines.append(f"Plant: {plant.code} ({plant.name})")
+                return "\n".join(lines)
         return rack_code.strip().upper()
 
     if target_type == "MATERIAL":
@@ -222,6 +341,16 @@ def _resolve_entity_code_value(
         if material_code is None:
             raise ValueError("material_code is required when target_type is MATERIAL")
         material = service._get_material_by_code(material_code)
+        if code_kind == "QR_CODE":
+            lines = [
+                f"MATERIAL: {material.material_code.strip().upper()}",
+                f"Material Name: {material.material_name}",
+            ]
+            if getattr(material, "description", None):
+                lines.append(f"Description: {material.description}")
+            if getattr(material, "base_uom", None):
+                lines.append(f"UOM: {material.base_uom}")
+            return "\n".join(lines)
         return material.material_code.strip().upper()
 
     if target_type == "GOODS_RECEIPT":
@@ -229,6 +358,14 @@ def _resolve_entity_code_value(
         if document_no is None:
             raise ValueError("document_no is required when target_type is GOODS_RECEIPT")
         document = _load_document_by_no(service, document_no)
+        if code_kind == "QR_CODE":
+            lines = [
+                f"GR DOCUMENT: {document.document_no.strip().upper()}",
+                f"Status: {document.status}",
+            ]
+            if getattr(document, "supplier", None):
+                lines.append(f"Supplier: {document.supplier.supplier_name}")
+            return "\n".join(lines)
         return document.document_no.strip().upper()
 
     if target_type == "LABEL":
@@ -245,6 +382,12 @@ def _resolve_entity_code_value(
         if su_no is None:
             raise ValueError("su_no is required when target_type is SU")
         storage_unit = service._get_storage_unit_by_no(su_no)
+        if code_kind == "QR_CODE":
+            lines = [f"SU: {storage_unit.su_no.strip().upper()}"]
+            if getattr(storage_unit, "material", None):
+                lines.append(f"Material Code: {storage_unit.material.material_code}")
+                lines.append(f"Material Name: {storage_unit.material.material_name}")
+            return "\n".join(lines)
         return storage_unit.su_no.strip().upper()
 
     if target_type == "BATCH":
@@ -255,6 +398,17 @@ def _resolve_entity_code_value(
             raise ValueError("batch_code is required when target_type is BATCH")
         material = service._get_material_by_code(payload.material_code)
         batch = service._get_material_batch_by_code(material_id=material.id, batch_code=batch_code)
+        if code_kind == "QR_CODE":
+            lines = [
+                f"BATCH: {batch.batch_code.strip().upper()}",
+                f"Material Code: {material.material_code.strip().upper()}",
+                f"Material Name: {material.material_name}",
+            ]
+            if getattr(batch, "manufacture_date", None):
+                lines.append(f"Mfg Date: {batch.manufacture_date}")
+            if getattr(batch, "expiry_date", None):
+                lines.append(f"Expiry Date: {batch.expiry_date}")
+            return "\n".join(lines)
         return batch.batch_code.strip().upper()
 
     if target_type == "SERIAL":
@@ -263,7 +417,16 @@ def _resolve_entity_code_value(
         serial_no = payload.serial_no or payload.value
         if serial_no is None:
             raise ValueError("serial_no is required when target_type is SERIAL")
-        service._get_material_by_code(payload.material_code)
+        material = service._get_material_by_code(payload.material_code)
+        if code_kind == "QR_CODE":
+            lines = [
+                f"SERIAL NO: {serial_no.strip().upper()}",
+                f"Material Code: {material.material_code.strip().upper()}",
+                f"Material Name: {material.material_name}",
+            ]
+            if payload.batch_code:
+                lines.append(f"Batch No: {payload.batch_code.strip().upper()}")
+            return "\n".join(lines)
         return serial_no.strip().upper()
 
     raise ValueError(f"Unsupported target_type {payload.target_type!r}")
@@ -301,6 +464,23 @@ def _parse_scan_value(scan_value: str) -> tuple[str | None, str | None]:
     raw = scan_value.strip()
     if not raw:
         return None, None
+
+    # Handle multi-line QR payloads with headers
+    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    if lines:
+        first_line = lines[0]
+        if first_line.upper().startswith("BIN:"):
+            code = first_line.split(":", 1)[1].strip().upper()
+            return "BIN", code
+        if first_line.upper().startswith("STORAGE LOCATION:") or first_line.upper().startswith("SLOC:"):
+            code = first_line.split(":", 1)[1].strip().upper()
+            return "STORAGE_LOCATION", code
+        if first_line.upper().startswith("RACK:"):
+            code = first_line.split(":", 1)[1].strip().upper()
+            return "RACK", code
+        if first_line.upper().startswith("MATERIAL:"):
+            code = first_line.split(":", 1)[1].strip().upper()
+            return "MATERIAL", code
 
     if "|SER|" in raw:
         return "SERIAL_QR", raw
