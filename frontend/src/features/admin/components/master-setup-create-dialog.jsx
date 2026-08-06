@@ -353,7 +353,7 @@ export function MasterSetupCreateDialog({
             title="Hierarchy"
             description="Racks are assigned directly to a storage location."
           >
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
               <MasterField label="Plant">
                 <MasterFieldSelect
                   showLabelOnly
@@ -449,7 +449,7 @@ export function MasterSetupCreateDialog({
             title="Hierarchy"
             description="Bins are assigned to a storage location and optional rack."
           >
-            <div className="grid gap-4 sm:grid-cols-4">
+            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
               <MasterField label="Plant">
                 <MasterFieldSelect
                   showLabelOnly
