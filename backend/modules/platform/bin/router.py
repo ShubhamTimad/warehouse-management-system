@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.permissions import require_permission
+from core.permissions import require_permission, require_superuser
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
@@ -368,7 +368,7 @@ def deactivate_bin(
 def delete_bin(
     bin_id: uuid.UUID,
     svc: Annotated[BinService, Depends(get_bin_service)],
-    _: Annotated[None, Depends(require_permission("bin.delete"))],
+    _: Annotated[None, Depends(require_superuser())],
 ) -> None:
     try:
         svc.delete_bin(bin_id)

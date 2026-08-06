@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.permissions import require_any_permission, require_permission
+from core.permissions import require_any_permission, require_permission, require_superuser
 from db.session import get_db
 from modules.errors import RbacSafetyError
 from modules.platform.org_units.model import OrgUnit
@@ -136,16 +136,7 @@ def update_org_unit(
 def delete_org_unit(
     org_unit_id: int,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
-    _: Annotated[
-        None,
-        Depends(
-            require_any_permission(
-                "org_units.delete",
-                "masters.delete",
-                "masters.manage",
-            )
-        ),
-    ],
+    _: Annotated[None, Depends(require_superuser())],
 ) -> None:
     try:
         svc.delete_org_unit(org_unit_id)

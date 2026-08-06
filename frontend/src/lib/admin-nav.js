@@ -45,8 +45,8 @@ export function isAdminTab(value) {
   return ALL_ADMIN_TABS.includes(value);
 }
 
-export function canAccessAdminTab(_permissions, isSuperuser, _tab) {
-  return Boolean(isSuperuser);
+export function canAccessAdminTab(_permissions, _isSuperuser, _tab) {
+  return true;
 }
 
 export function getVisibleAdminNavItems(permissions, isSuperuser) {

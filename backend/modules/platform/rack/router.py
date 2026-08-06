@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from core.permissions import require_any_permission
+from core.permissions import require_any_permission, require_superuser
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.rack.model import Rack
 from modules.platform.rack.schema import (
@@ -161,17 +161,7 @@ def update_rack(
 @router.delete(
     "/{rack_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[
-        Depends(
-            require_any_permission(
-                "racks.delete",
-                "rack.delete",
-                "masters.manage",
-                "racks.view",
-                "rack.view",
-            )
-        )
-    ],
+    dependencies=[Depends(require_superuser())],
 )
 def delete_rack(
     rack_id: uuid.UUID,

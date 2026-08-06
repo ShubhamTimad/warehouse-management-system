@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from core.permissions import require_any_permission, require_permission
+from core.permissions import require_any_permission, require_permission, require_superuser
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.excel_writer import create_excel
@@ -271,18 +271,7 @@ def deactivate_warehouse(
 @router.delete(
     "/{warehouse_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[
-        Depends(
-            require_any_permission(
-                "warehouse.delete",
-                "warehouses.delete",
-                "masters.delete",
-                "masters.manage",
-                "warehouse.create",
-                "warehouse.update",
-            )
-        )
-    ],
+    dependencies=[Depends(require_superuser())],
 )
 def delete_warehouse(
     warehouse_id: uuid.UUID,

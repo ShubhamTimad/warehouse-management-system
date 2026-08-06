@@ -6,8 +6,10 @@ export function hasAnyPermission(permissions, required) {
   return required.some((permission) => permissions.includes(permission));
 }
 
-export function canAccessAdmin(_permissions, isSuperuser) {
-  return isSuperuser;
+export function canAccessAdmin(permissions = [], isSuperuser = false) {
+  if (isSuperuser) return true;
+  const safePermissions = Array.isArray(permissions) ? permissions : [];
+  return safePermissions.length > 0;
 }
 
 export function canAccessWarehouse(permissions, isSuperuser) {

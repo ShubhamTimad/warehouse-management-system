@@ -67,7 +67,7 @@ export function RequireAdmin({ children }) {
     return <Navigate to={getLoginRoute("admin")} replace />;
   }
 
-  if (!auth.user.is_superuser) {
+  if (!auth.canOpenAdmin) {
     return (
       <Navigate
         to={auth.canOpenWorkspace ? "/workspace" : "/unauthorized"}

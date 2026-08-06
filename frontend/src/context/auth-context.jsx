@@ -104,12 +104,20 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => {
     const permissions = user?.permissions ?? [];
     const isSuperuser = user?.is_superuser ?? false;
+    const isAdmin = Boolean(
+      isSuperuser ||
+      user?.is_superadmin ||
+      user?.role?.toUpperCase() === "ADMIN" ||
+      user?.role_code?.toUpperCase() === "ADMIN" ||
+      user?.role?.toUpperCase() === "SUPERADMIN" ||
+      permissions.length > 0
+    );
 
     return {
       status,
       user,
       permissions,
-      canOpenAdmin: canAccessAdmin(permissions, isSuperuser),
+      canOpenAdmin: isAdmin || canAccessAdmin(permissions, isSuperuser),
       canOpenWorkspace: canAccessWarehouse(permissions, isSuperuser),
       login,
       verifyMfa,

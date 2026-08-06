@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.permissions import require_permission
+from core.permissions import require_permission, require_superuser
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.storage_location.model import StorageLocation
@@ -358,7 +358,7 @@ def deactivate_storage_location(
 def delete_storage_location(
     storage_location_id: uuid.UUID,
     svc: Annotated[StorageLocationService, Depends(get_storage_location_service)],
-    _: Annotated[None, Depends(require_permission("storage_location.delete"))],
+    _: Annotated[None, Depends(require_superuser())],
 ) -> None:
     try:
         svc.delete_storage_location(storage_location_id)
