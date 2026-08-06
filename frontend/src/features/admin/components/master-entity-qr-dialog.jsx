@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,11 +12,13 @@ import {
   generateMasterEntityQrCode,
   masterEntityQrLabel,
 } from "@/utils/master-entity-qr";
+import { BinInventoryInfoModal } from "@/components/inventory/bin-inventory-info-modal";
 
 export function MasterEntityQrDialog({ target, onOpenChange }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [qrResult, setQrResult] = useState(null);
+  const [viewBinModalOpen, setViewBinModalOpen] = useState(false);
 
   useEffect(() => {
     if (!target) {
@@ -171,6 +174,17 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
           >
             Close
           </Button>
+          {target?.targetType === "BIN" && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="gap-1.5 font-semibold text-primary"
+              onClick={() => setViewBinModalOpen(true)}
+            >
+              <Boxes className="size-4" />
+              View Bin Materials
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -188,6 +202,14 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
           </Button>
         </div>
       </DialogContent>
+
+      {target?.targetType === "BIN" && (
+        <BinInventoryInfoModal
+          binCode={target.code}
+          open={viewBinModalOpen}
+          onClose={() => setViewBinModalOpen(false)}
+        />
+      )}
     </Dialog>
   );
 }
