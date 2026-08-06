@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -74,6 +74,25 @@ class OrgUnitService:
             self._db.commit()
         except IntegrityError as exc:
             self._db.rollback()
+            # If Primary Key sequence (org_units_id_seq) was out of sync due to seeded data:
+            if "org_units_pkey" in str(exc).lower() or "primary" in str(exc).lower() or "id" in str(exc).lower():
+                try:
+                    self._db.execute(
+                        text("SELECT setval('org_units_id_seq', (SELECT COALESCE(MAX(id), 0) FROM org_units))")
+                    )
+                    self._db.commit()
+                    retry_row = OrgUnit(
+                        name=name,
+                        code=code,
+                        type=data.type.strip().upper(),
+                        parent_id=data.parent_id,
+                    )
+                    self._db.add(retry_row)
+                    self._db.commit()
+                    self._db.refresh(retry_row)
+                    return retry_row
+                except Exception:
+                    self._db.rollback()
             raise DuplicateOrgUnitCodeError from exc
         self._db.refresh(row)
         return row
