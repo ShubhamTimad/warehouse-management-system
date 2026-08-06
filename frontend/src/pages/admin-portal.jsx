@@ -550,12 +550,8 @@ export function AdminPortalPage({
       await deletePlant(id);
       await refreshMasterData();
       toast.success("Plant deleted.");
-      setFlash(null);
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to delete the plant."),
-      });
+      toast.error(renderAdminError(caught, "Unable to delete the plant."));
     } finally {
       setWorking(null);
     }
@@ -625,12 +621,8 @@ export function AdminPortalPage({
       await deleteWarehouse(id);
       await refreshMasterData();
       toast.success("Warehouse deleted.");
-      setFlash(null);
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to delete the warehouse."),
-      });
+      toast.error(renderAdminError(caught, "Unable to delete the warehouse."));
     } finally {
       setWorking(null);
     }
@@ -700,12 +692,8 @@ export function AdminPortalPage({
       await deleteStorageLocation(id);
       await refreshMasterData();
       toast.success("Storage location deleted.");
-      setFlash(null);
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to delete the storage location."),
-      });
+      toast.error(renderAdminError(caught, "Unable to delete the storage location."));
     } finally {
       setWorking(null);
     }
@@ -775,12 +763,8 @@ export function AdminPortalPage({
       await deleteRack(id);
       await refreshMasterData();
       toast.success("Rack deleted.");
-      setFlash(null);
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to delete the rack."),
-      });
+      toast.error(renderAdminError(caught, "Unable to delete the rack."));
     } finally {
       setWorking(null);
     }
@@ -849,12 +833,9 @@ export function AdminPortalPage({
     try {
       await deleteBin(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Bin deleted." });
+      toast.success("Bin deleted.");
     } catch (caught) {
-      setFlash({
-        type: "error",
-        text: renderAdminError(caught, "Unable to delete the bin."),
-      });
+      toast.error(renderAdminError(caught, "Unable to delete the bin."));
     } finally {
       setWorking(null);
     }

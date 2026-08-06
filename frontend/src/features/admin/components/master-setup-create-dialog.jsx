@@ -170,7 +170,7 @@ export function MasterSetupCreateDialog({
       submitLabel={meta.submitLabel}
       submitting={working === meta.workingKey || working === "update-plant" || working === "update-warehouse" || working === "update-storage-location" || working === "update-rack" || working === "update-bin"}
       size={meta.size}
-      error={error || (flash?.type === "error" ? flash : null)}
+      error={error}
       onSubmit={() => onSubmit(activeDialog)}
       onCancel={() => onCancel(activeDialog)}
     >
