@@ -59,7 +59,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [labelPreviewAction, setLabelPreviewAction] = useState("print");
 
   const [reprintCopies, setReprintCopies] = useState(1);
-  const [reprintReason, setReprintReason] = useState("");
+  const [reprintReason, setReprintReason] = useState("Damaged / Torn Label");
 
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);

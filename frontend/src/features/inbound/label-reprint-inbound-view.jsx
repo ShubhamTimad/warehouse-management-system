@@ -26,6 +26,16 @@ import {
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
 
+export const REPRINT_REASON_OPTIONS = [
+  "Damaged Label",
+  "Barcode Not Scanning",
+  "Lost Label",
+  "Incorrect Label Information",
+  "Printer Error",
+  "Duplicate Label Required",
+  "Other",
+];
+
 function matchesLabelSearch(label, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
@@ -192,13 +202,23 @@ export function LabelReprintInboundView({
                 <span className="text-xs font-bold text-black dark:text-white">
                   Reason
                 </span>
-                <Input
-                  value={reprintReason}
+                <select
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 text-foreground"
+                  value={
+                    REPRINT_REASON_OPTIONS.includes(reprintReason)
+                      ? reprintReason
+                      : "Damaged Label"
+                  }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
                   }
-                  placeholder="State why the label needs to be reprinted"
-                />
+                >
+                  {REPRINT_REASON_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
