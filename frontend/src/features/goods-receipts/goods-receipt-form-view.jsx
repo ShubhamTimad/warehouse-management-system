@@ -18,8 +18,8 @@ import {
 } from "@/pages/workspace/workspace-shared";
 
 const UOM_OPTIONS = [
-  { value: "NOS", label: "NOS (Numbers)" },
-  { value: "UNIT", label: "NOS (Numbers)" },
+  { value: "UNIT", label: "Unit" },
+  { value: "NOS", label: "NOS" },
   { value: "KG", label: "Kilogram" },
   { value: "G", label: "Gram" },
   { value: "L", label: "Liter" },
