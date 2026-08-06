@@ -108,6 +108,7 @@ export function MasterSetupSection({
   masterFormMode,
   setMasterFormMode,
   setEditingEntityId,
+  flash,
 }) {
   const auth = useAuth();
   const isSuperAdmin = Boolean(
