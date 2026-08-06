@@ -27,6 +27,7 @@ import {
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 
+import { useAuth } from "@/context/auth-context";
 import { MasterEntityToolbar } from "../components/master-entity-ui";
 import { MasterEntityQrAction } from "../components/master-entity-qr-action";
 import { MasterEntityQrDialog } from "../components/master-entity-qr-dialog";
@@ -107,8 +108,18 @@ export function MasterSetupSection({
   masterFormMode,
   setMasterFormMode,
   setEditingEntityId,
-  flash,
 }) {
+  const auth = useAuth();
+  const isSuperAdmin = Boolean(
+    auth.user?.is_superuser ||
+    auth.user?.is_superadmin ||
+    auth.user?.role?.toUpperCase() === "SUPERADMIN" ||
+    auth.user?.role_code?.toUpperCase() === "SUPERADMIN" ||
+    auth.user?.roles?.some((r) =>
+      (typeof r === "string" ? r : r.code || r.name || "").toUpperCase().includes("SUPER")
+    )
+  );
+
   const [activeTab, setActiveTab] = useState("plants");
   const [search, setSearch] = useState("");
   const [createDialog, setCreateDialog] = useState(null);
@@ -508,17 +519,19 @@ export function MasterSetupSection({
                             <Pencil className="size-4" />
                             <span className="sr-only">Edit</span>
                           </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                            onClick={() => onDeletePlant(plant.id)}
-                            disabled={!!working}
-                          >
-                            <Trash2 className="size-4" />
-                            <span className="sr-only">Delete</span>
-                          </Button>
+                          {isSuperAdmin && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              onClick={() => onDeletePlant(plant.id)}
+                              disabled={!!working}
+                            >
+                              <Trash2 className="size-4" />
+                              <span className="sr-only">Delete</span>
+                            </Button>
+                          )}
                         </div>
                       </AdminTableCell>
                     </AdminTableBodyRow>
@@ -593,17 +606,19 @@ export function MasterSetupSection({
                             <Pencil className="size-4" />
                             <span className="sr-only">Edit</span>
                           </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                            onClick={() => onDeleteWarehouse(warehouse.id)}
-                            disabled={!!working}
-                          >
-                            <Trash2 className="size-4" />
-                            <span className="sr-only">Delete</span>
-                          </Button>
+                          {isSuperAdmin && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              onClick={() => onDeleteWarehouse(warehouse.id)}
+                              disabled={!!working}
+                            >
+                              <Trash2 className="size-4" />
+                              <span className="sr-only">Delete</span>
+                            </Button>
+                          )}
                         </div>
                       </AdminTableCell>
                     </AdminTableBodyRow>
@@ -705,17 +720,19 @@ export function MasterSetupSection({
                               <Pencil className="size-4" />
                               <span className="sr-only">Edit</span>
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeleteStorageLocation(location.id)}
-                              disabled={!!working}
-                            >
-                              <Trash2 className="size-4" />
-                              <span className="sr-only">Delete</span>
-                            </Button>
+                            {isSuperAdmin && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => onDeleteStorageLocation(location.id)}
+                                disabled={!!working}
+                              >
+                                <Trash2 className="size-4" />
+                                <span className="sr-only">Delete</span>
+                              </Button>
+                            )}
                           </div>
                         </AdminTableCell>
                       </AdminTableBodyRow>
@@ -821,17 +838,19 @@ export function MasterSetupSection({
                               <Pencil className="size-4" />
                               <span className="sr-only">Edit</span>
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeleteRack(rack.id)}
-                              disabled={!!working}
-                            >
-                              <Trash2 className="size-4" />
-                              <span className="sr-only">Delete</span>
-                            </Button>
+                            {isSuperAdmin && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => onDeleteRack(rack.id)}
+                                disabled={!!working}
+                              >
+                                <Trash2 className="size-4" />
+                                <span className="sr-only">Delete</span>
+                              </Button>
+                            )}
                           </div>
                         </AdminTableCell>
                       </AdminTableBodyRow>
@@ -942,17 +961,19 @@ export function MasterSetupSection({
                               <Pencil className="size-4" />
                               <span className="sr-only">Edit</span>
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeleteBin(bin.id)}
-                              disabled={!!working}
-                            >
-                              <Trash2 className="size-4" />
-                              <span className="sr-only">Delete</span>
-                            </Button>
+                            {isSuperAdmin && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => onDeleteBin(bin.id)}
+                                disabled={!!working}
+                              >
+                                <Trash2 className="size-4" />
+                                <span className="sr-only">Delete</span>
+                              </Button>
+                            )}
                           </div>
                         </AdminTableCell>
                       </AdminTableBodyRow>
