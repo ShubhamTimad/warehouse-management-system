@@ -610,6 +610,7 @@ class WarehouseCodeEntityRequest(BaseModel):
     target_type: str = Field(default="RAW", min_length=1, max_length=32)
     value: str | None = Field(default=None, max_length=1_024)
     bin_code: str | None = Field(default=None, max_length=64)
+    rack_code: str | None = Field(default=None, max_length=64)
     storage_location_code: str | None = Field(default=None, max_length=64)
     material_code: str | None = Field(default=None, max_length=64)
     document_no: str | None = Field(default=None, max_length=64)

@@ -57,3 +57,11 @@ venv/
 # Temporary and backup files
 *.bad
 *.timeout-bad
+
+# Python virtual environments / backup
+engin_broken_20260715_135811/
+
+# Vite temporary files
+frontend/vite.config.js.timestamp-*
+vite.config.js.timestamp-*
+

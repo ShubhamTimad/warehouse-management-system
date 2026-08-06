@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   Boxes,
   Factory,
+  Layers,
   MapPin,
   Pencil,
   Trash2,
@@ -44,15 +45,17 @@ function resolveBinHierarchy(
   storageLocationsById,
   warehousesById,
   plantsById,
+  racksById,
 ) {
   const storageLocation = bin.storage_location_id
     ? storageLocationsById.get(bin.storage_location_id)
     : undefined;
+  const rack = bin.rack_id && racksById ? racksById.get(bin.rack_id) : undefined;
   const warehouse = storageLocation
     ? warehousesById.get(storageLocation.warehouse_id)
     : undefined;
   const plant = warehouse ? plantsById.get(warehouse.plant_id) : undefined;
-  return { storageLocation, warehouse, plant };
+  return { storageLocation, rack, warehouse, plant };
 }
 
 export function MasterSetupSection({
@@ -60,36 +63,46 @@ export function MasterSetupSection({
   plants,
   warehouses,
   storageLocations,
+  racks = [],
   bins,
   sortedPlants,
   sortedWarehouses,
   sortedStorageLocations,
+  sortedRacks = [],
   sortedBins,
   plantsById,
   warehousesById,
   storageLocationsById,
+  racksById,
   storageLocationWarehouses,
   binWarehouses,
+  storageLocationsForRack,
   storageLocationsForBin,
+  racksForBin,
   plantForm,
   warehouseForm,
   storageLocationForm,
+  rackForm,
   binForm,
   emptyPlantForm,
   emptyWarehouseForm,
   emptyStorageLocationForm,
+  emptyRackForm,
   emptyBinForm,
   setPlantForm,
   setWarehouseForm,
   setStorageLocationForm,
+  setRackForm,
   setBinForm,
   onCreatePlant,
   onCreateWarehouse,
   onCreateStorageLocation,
+  onCreateRack,
   onCreateBin,
   onDeletePlant,
   onDeleteWarehouse,
   onDeleteStorageLocation,
+  onDeleteRack,
   onDeleteBin,
   masterFormMode,
   setMasterFormMode,
@@ -160,20 +173,47 @@ export function MasterSetupSection({
     [normalizedSearch, plantsById, sortedStorageLocations, warehousesById],
   );
 
+  const filteredRacks = useMemo(
+    () =>
+      sortedRacks.filter((rack) => {
+        if (!normalizedSearch) return true;
+        const storageLocation = storageLocationsById.get(rack.storage_location_id);
+        const warehouse = storageLocation
+          ? warehousesById.get(storageLocation.warehouse_id)
+          : undefined;
+        const plant = warehouse ? plantsById.get(warehouse.plant_id) : undefined;
+        return (
+          rack.rack_code.toLowerCase().includes(normalizedSearch) ||
+          rack.rack_name.toLowerCase().includes(normalizedSearch) ||
+          (rack.description ?? "").toLowerCase().includes(normalizedSearch) ||
+          (storageLocation?.storage_location_code ?? "")
+            .toLowerCase()
+            .includes(normalizedSearch) ||
+          (warehouse?.warehouse_code ?? "")
+            .toLowerCase()
+            .includes(normalizedSearch) ||
+          (plant?.code ?? "").toLowerCase().includes(normalizedSearch)
+        );
+      }),
+    [normalizedSearch, plantsById, sortedRacks, storageLocationsById, warehousesById],
+  );
+
   const filteredBins = useMemo(
     () =>
       sortedBins.filter((bin) => {
         if (!normalizedSearch) return true;
-        const { storageLocation, warehouse, plant } = resolveBinHierarchy(
+        const { storageLocation, rack, warehouse, plant } = resolveBinHierarchy(
           bin,
           storageLocationsById,
           warehousesById,
           plantsById,
+          racksById,
         );
         return (
           bin.bin_code.toLowerCase().includes(normalizedSearch) ||
           bin.bin_name.toLowerCase().includes(normalizedSearch) ||
           (bin.description ?? "").toLowerCase().includes(normalizedSearch) ||
+          (rack?.rack_code ?? "").toLowerCase().includes(normalizedSearch) ||
           (storageLocation?.storage_location_code ?? "")
             .toLowerCase()
             .includes(normalizedSearch) ||
@@ -189,6 +229,7 @@ export function MasterSetupSection({
     [
       normalizedSearch,
       plantsById,
+      racksById,
       sortedBins,
       storageLocationsById,
       warehousesById,
@@ -226,6 +267,17 @@ export function MasterSetupSection({
         storage_location_name: value.storage_location_name,
         description: value.description ?? "",
       });
+    } else if (entity === "racks") {
+      const storageLocation = storageLocationsById.get(value.storage_location_id);
+      const warehouse = storageLocation ? warehousesById.get(storageLocation.warehouse_id) : null;
+      setRackForm({
+        plant_id: warehouse ? String(warehouse.plant_id) : "",
+        warehouse_id: storageLocation ? storageLocation.warehouse_id : "",
+        storage_location_id: value.storage_location_id,
+        rack_code: value.rack_code,
+        rack_name: value.rack_name,
+        description: value.description ?? "",
+      });
     } else if (entity === "destination-bins") {
       const storageLocation = storageLocationsById.get(value.storage_location_id);
       const warehouse = storageLocation ? warehousesById.get(storageLocation.warehouse_id) : null;
@@ -233,6 +285,7 @@ export function MasterSetupSection({
         plant_id: warehouse ? String(warehouse.plant_id) : "",
         warehouse_id: storageLocation ? storageLocation.warehouse_id : "",
         storage_location_id: value.storage_location_id,
+        rack_id: value.rack_id ?? "",
         bin_code: value.bin_code,
         bin_name: value.bin_name,
         description: value.description ?? "",
@@ -258,6 +311,9 @@ export function MasterSetupSection({
       case "storage-locations":
         success = await onCreateStorageLocation();
         break;
+      case "racks":
+        success = await onCreateRack();
+        break;
       case "destination-bins": {
         success = await onCreateBin();
         break;
@@ -279,6 +335,9 @@ export function MasterSetupSection({
         break;
       case "storage-locations":
         setStorageLocationForm(emptyStorageLocationForm);
+        break;
+      case "racks":
+        setRackForm(emptyRackForm);
         break;
       case "destination-bins":
         setBinForm(emptyBinForm);
@@ -312,11 +371,19 @@ export function MasterSetupSection({
       total: sortedStorageLocations.length,
       filtered: filteredStorageLocations.length,
     },
+    racks: {
+      title: "Racks",
+      description: "Storage racks inside a storage location.",
+      searchPlaceholder: "Search rack, location, warehouse, or plant",
+      createLabel: "Create rack",
+      total: sortedRacks.length,
+      filtered: filteredRacks.length,
+    },
     "destination-bins": {
       title: "Bins",
       description:
-        "Executable bins created directly inside a storage location.",
-      searchPlaceholder: "Search bin, location, warehouse, or plant",
+        "Executable bins created inside a storage location or rack.",
+      searchPlaceholder: "Search bin, rack, location, warehouse, or plant",
       createLabel: "Create bin",
       total: sortedBins.length,
       filtered: filteredBins.length,
@@ -325,7 +392,7 @@ export function MasterSetupSection({
 
   return (
     <>
-      <KpiGrid>
+      <KpiGrid className="grid-cols-2 lg:grid-cols-5">
         <KpiCard
           label="Plants"
           value={plants.length.toLocaleString()}
@@ -348,6 +415,14 @@ export function MasterSetupSection({
           icon={MapPin}
           accent={activeTab === "storage-locations"}
           onClick={() => setActiveTab("storage-locations")}
+        />
+
+        <KpiCard
+          label="Racks"
+          value={racks.length.toLocaleString()}
+          icon={Layers}
+          accent={activeTab === "racks"}
+          onClick={() => setActiveTab("racks")}
         />
 
         <KpiCard
@@ -374,6 +449,9 @@ export function MasterSetupSection({
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="storage-locations">
             Storage locations
+          </WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="racks">
+            Racks
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="destination-bins">
             Bins
@@ -655,6 +733,122 @@ export function MasterSetupSection({
           </AdminDataTable>
         </WorkspaceTabsContent>
 
+        <WorkspaceTabsContent value="racks" className="pt-4">
+          <AdminDataTable
+            title={entityMeta.racks.title}
+            description={entityMeta.racks.description}
+          >
+            <MasterEntityToolbar
+              search={search}
+              onSearchChange={setSearch}
+              searchPlaceholder={
+                entityMeta.racks.searchPlaceholder
+              }
+              filteredCount={entityMeta.racks.filtered}
+              totalCount={entityMeta.racks.total}
+              createLabel={entityMeta.racks.createLabel}
+              onCreate={() => openCreateDialog("racks")}
+            />
+
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell>Rack Code</AdminTableHeadCell>
+                  <AdminTableHeadCell>Rack Name</AdminTableHeadCell>
+                  <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+                  <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                  <AdminTableHeadCell>Plant</AdminTableHeadCell>
+                  <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-20 text-right">
+                    QR
+                  </AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {filteredRacks.length ? (
+                  filteredRacks.map((rack) => {
+                    const storageLocation = storageLocationsById.get(rack.storage_location_id);
+                    const warehouse = storageLocation
+                      ? warehousesById.get(storageLocation.warehouse_id)
+                      : undefined;
+                    const plant = warehouse
+                      ? plantsById.get(warehouse.plant_id)
+                      : undefined;
+                    return (
+                      <AdminTableBodyRow key={rack.id} interactive={false}>
+                        <AdminTableCell className={compactCellClass}>
+                           {rack.rack_code}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                           {rack.rack_name}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                           {storageLocation?.storage_location_code ?? "-"}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                           {warehouse?.warehouse_code ?? "-"}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                           {plant?.code ?? "-"}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                           <AdminStatusBadge active={rack.is_active} />
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={`${compactCellClass} text-right`}
+                        >
+                          <MasterEntityQrAction
+                            target={{
+                              targetType: "RACK",
+                              code: rack.rack_code,
+                              title: rack.rack_name,
+                              subtitle: storageLocation?.storage_location_code,
+                            }}
+                            onOpen={setQrTarget}
+                          />
+                        </AdminTableCell>
+                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                              onClick={() => openEditDialog("racks", rack)}
+                              disabled={!!working}
+                            >
+                              <Pencil className="size-4" />
+                              <span className="sr-only">Edit</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              onClick={() => onDeleteRack(rack.id)}
+                              disabled={!!working}
+                            >
+                              <Trash2 className="size-4" />
+                              <span className="sr-only">Delete</span>
+                            </Button>
+                          </div>
+                        </AdminTableCell>
+                      </AdminTableBodyRow>
+                    );
+                  })
+                ) : (
+                  <AdminTableEmptyRow colSpan={8}>
+                    {sortedRacks.length
+                      ? "No racks match your search."
+                      : "No racks created yet."}
+                  </AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          </AdminDataTable>
+        </WorkspaceTabsContent>
+
         <WorkspaceTabsContent value="destination-bins" className="pt-4">
           <AdminDataTable
             title={entityMeta["destination-bins"].title}
@@ -677,6 +871,7 @@ export function MasterSetupSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
+                  <AdminTableHeadCell>Rack</AdminTableHeadCell>
                   <AdminTableHeadCell>Storage location</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -690,12 +885,13 @@ export function MasterSetupSection({
               <TableBody>
                 {filteredBins.length ? (
                   filteredBins.map((bin) => {
-                    const { storageLocation, warehouse, plant } =
+                    const { storageLocation, rack, warehouse, plant } =
                       resolveBinHierarchy(
                         bin,
                         storageLocationsById,
                         warehousesById,
                         plantsById,
+                        racksById,
                       );
                     return (
                       <AdminTableBodyRow key={bin.id} interactive={false}>
@@ -704,6 +900,9 @@ export function MasterSetupSection({
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           {bin.bin_name}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                          {rack?.rack_code ?? "—"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           {storageLocation?.storage_location_code ?? "-"}
@@ -760,7 +959,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedBins.length
                       ? "No bins match your search."
                       : "No bins created yet."}
@@ -778,14 +977,18 @@ export function MasterSetupSection({
         sortedPlants={sortedPlants}
         storageLocationWarehouses={storageLocationWarehouses}
         binWarehouses={binWarehouses}
+        storageLocationsForRack={storageLocationsForRack}
         storageLocationsForBin={storageLocationsForBin}
+        racksForBin={racksForBin}
         plantForm={plantForm}
         warehouseForm={warehouseForm}
         storageLocationForm={storageLocationForm}
+        rackForm={rackForm}
         binForm={binForm}
         setPlantForm={setPlantForm}
         setWarehouseForm={setWarehouseForm}
         setStorageLocationForm={setStorageLocationForm}
+        setRackForm={setRackForm}
         setBinForm={setBinForm}
         onOpenChange={(open) => {
           if (!open) {

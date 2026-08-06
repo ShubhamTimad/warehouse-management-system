@@ -1,3 +1,7 @@
 node_modules
 dist
 *.tsbuildinfo
+
+# Vite temporary files
+vite.config.js.timestamp-*
+

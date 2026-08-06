@@ -18,6 +18,7 @@ class BinCreate(BaseModel):
     bin_name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     storage_location_id: uuid.UUID
+    rack_id: uuid.UUID | None = None
 
     @field_validator("bin_code")
     @classmethod
@@ -42,6 +43,7 @@ class BinUpdate(BaseModel):
     bin_name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     storage_location_id: uuid.UUID | None = None
+    rack_id: uuid.UUID | None = None
 
     @field_validator("bin_code")
     @classmethod
@@ -74,6 +76,7 @@ class BinResponse(BaseModel):
     bin_name: str
     description: str | None
     storage_location_id: uuid.UUID
+    rack_id: uuid.UUID | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

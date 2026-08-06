@@ -12,6 +12,11 @@ function buildEntityQrRequest(target) {
         target_type: "STORAGE_LOCATION",
         storage_location_code: target.code,
       };
+    case "RACK":
+      return {
+        target_type: "RACK",
+        rack_code: target.code,
+      };
     default:
       return {
         target_type: target.targetType,
@@ -35,6 +40,8 @@ export function masterEntityQrLabel(targetType) {
       return "Bin";
     case "STORAGE_LOCATION":
       return "Storage location";
+    case "RACK":
+      return "Rack";
     default:
       return "Master entity";
   }

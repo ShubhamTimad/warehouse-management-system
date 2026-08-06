@@ -112,6 +112,7 @@ class BinService:
             bin_name=data.bin_name,
             description=data.description,
             storage_location_id=data.storage_location_id,
+            rack_id=data.rack_id,
             is_active=True,
         )
         self._db.add(bin_obj)
@@ -175,6 +176,9 @@ class BinService:
 
         if "storage_location_id" in updates and updates["storage_location_id"] is not None:
             bin_obj.storage_location_id = updates["storage_location_id"]
+
+        if "rack_id" in updates:
+            bin_obj.rack_id = updates["rack_id"]
 
         try:
             self._db.commit()

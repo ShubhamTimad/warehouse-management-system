@@ -77,6 +77,24 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
         ],
     },
     {
+        "key": "rack",
+        "title": "Rack Master",
+        "tabs": [
+            {
+                "key": "rack",
+                "title": "Racks",
+                "actions": [
+                    "view",
+                    "create",
+                    "update",
+                    "delete",
+                    "activate",
+                    "deactivate",
+                ],
+            },
+        ],
+    },
+    {
         "key": "storage_type",
         "title": "Storage Type Master",
         "tabs": [

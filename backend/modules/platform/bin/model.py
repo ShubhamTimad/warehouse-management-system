@@ -43,6 +43,15 @@ class Bin(Base):
         index=True,
     )
 
+    rack_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "racks.id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -63,6 +72,7 @@ class Bin(Base):
     )
 
     storage_location = relationship("StorageLocation")
+    rack = relationship("Rack")
 
     @property
     def warehouse(self):

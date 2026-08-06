@@ -211,6 +211,12 @@ def _resolve_entity_code_value(
         location = service._get_storage_location_by_code(storage_location_code)
         return location.storage_location_code.strip().upper()
 
+    if target_type == "RACK":
+        rack_code = payload.rack_code or payload.value
+        if rack_code is None:
+            raise ValueError("rack_code is required when target_type is RACK")
+        return rack_code.strip().upper()
+
     if target_type == "MATERIAL":
         material_code = payload.material_code or payload.value
         if material_code is None:

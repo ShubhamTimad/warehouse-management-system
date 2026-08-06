@@ -9,14 +9,17 @@ import {
   createMaterial,
   createPlant,
   createStorageLocation,
+  createRack,
   createWarehouse,
   updatePlant,
   updateWarehouse,
   updateStorageLocation,
+  updateRack,
   updateBin,
   deletePlant,
   deleteWarehouse,
   deleteStorageLocation,
+  deleteRack,
   deleteBin,
   loadAdminMasterData,
   loadAdminPortalData,
@@ -51,6 +54,7 @@ import {
   EMPTY_BIN_FORM,
   EMPTY_MATERIAL_FORM,
   EMPTY_PLANT_FORM,
+  EMPTY_RACK_FORM,
   EMPTY_ROLE_FORM,
   EMPTY_STORAGE_LOCATION_FORM,
   EMPTY_USER_FORM,
@@ -93,6 +97,7 @@ export function AdminPortalPage({
   const [plants, setPlants] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [storageLocations, setStorageLocations] = useState([]);
+  const [racks, setRacks] = useState([]);
   const [bins, setBins] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [inventoryQuants, setInventoryQuants] = useState([]);
@@ -113,6 +118,7 @@ export function AdminPortalPage({
   const [storageLocationForm, setStorageLocationForm] = useState(
     EMPTY_STORAGE_LOCATION_FORM,
   );
+  const [rackForm, setRackForm] = useState(EMPTY_RACK_FORM);
   const [binForm, setBinForm] = useState(EMPTY_BIN_FORM);
   const [materialForm, setMaterialForm] = useState(EMPTY_MATERIAL_FORM);
   const [tabResetKeys, setTabResetKeys] = useState({});
@@ -298,6 +304,16 @@ export function AdminPortalPage({
       }),
     [storageLocations],
   );
+  const sortedRacks = useMemo(
+    () =>
+      [...racks].sort((left, right) => {
+        const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
+        const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
+        if (timeLeft !== timeRight) return timeRight - timeLeft;
+        return String(right.id || "").localeCompare(String(left.id || ""));
+      }),
+    [racks],
+  );
   const sortedBins = useMemo(
     () =>
       [...bins].sort((left, right) => {
@@ -327,6 +343,10 @@ export function AdminPortalPage({
       ),
     [storageLocations],
   );
+  const racksById = useMemo(
+    () => new Map(racks.map((rack) => [rack.id, rack])),
+    [racks],
+  );
 
   const storageLocationWarehouses = useMemo(
     () =>
@@ -348,6 +368,17 @@ export function AdminPortalPage({
     [sortedWarehouses, binForm.plant_id],
   );
 
+  const storageLocationsForRack = useMemo(
+    () =>
+      rackForm.warehouse_id
+        ? sortedStorageLocations.filter(
+          (storageLocation) =>
+            storageLocation.warehouse_id === rackForm.warehouse_id,
+        )
+        : sortedStorageLocations,
+    [sortedStorageLocations, rackForm.warehouse_id],
+  );
+
   const storageLocationsForBin = useMemo(
     () =>
       binForm.warehouse_id
@@ -357,6 +388,16 @@ export function AdminPortalPage({
         )
         : sortedStorageLocations,
     [sortedStorageLocations, binForm.warehouse_id],
+  );
+
+  const racksForBin = useMemo(
+    () =>
+      binForm.storage_location_id
+        ? sortedRacks.filter(
+          (rack) => rack.storage_location_id === binForm.storage_location_id,
+        )
+        : sortedRacks,
+    [sortedRacks, binForm.storage_location_id],
   );
 
   useEffect(() => {
@@ -378,6 +419,7 @@ export function AdminPortalPage({
     setPlants(data.plants);
     setWarehouses(data.warehouses);
     setStorageLocations(data.storageLocations);
+    setRacks(data.racks);
     setBins(data.bins);
   }
 
@@ -402,6 +444,7 @@ export function AdminPortalPage({
       setPlants(data.plants);
       setWarehouses(data.warehouses);
       setStorageLocations(data.storageLocations);
+      setRacks(data.racks);
       setBins(data.bins);
       try {
         await refreshMaterialsData();
@@ -662,6 +705,81 @@ export function AdminPortalPage({
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to delete the storage location."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleSaveRack() {
+    if (
+      !rackForm.storage_location_id ||
+      !rackForm.rack_code.trim() ||
+      !rackForm.rack_name.trim()
+    ) {
+      setFlash({
+        type: "error",
+        text: "Storage location, rack code, and rack name are required.",
+      });
+      return false;
+    }
+
+    const isEdit = masterFormMode === "edit";
+    const targetStorageLocId = String(rackForm.storage_location_id);
+    const trimmedCode = rackForm.rack_code.trim().toUpperCase();
+
+    const duplicateCodeInLoc = (racks || []).some(
+      (r) =>
+        String(r.storage_location_id) === targetStorageLocId &&
+        r.rack_code?.trim().toUpperCase() === trimmedCode &&
+        (!isEdit || String(r.id) !== String(editingEntityId))
+    );
+    if (duplicateCodeInLoc) {
+      setFlash({
+        type: "error",
+        text: "A rack with this code already exists in the selected storage location.",
+      });
+      return false;
+    }
+
+    setWorking(isEdit ? "update-rack" : "create-rack");
+    setFlash(null);
+
+    try {
+      if (isEdit) {
+        await updateRack(editingEntityId, rackForm);
+      } else {
+        await createRack(rackForm);
+      }
+      setRackForm(EMPTY_RACK_FORM);
+      await refreshMasterData();
+      toast.success(isEdit ? "Rack updated." : "Rack created.");
+      setFlash(null);
+      return true;
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, isEdit ? "Unable to update the rack." : "Unable to create the rack."),
+      });
+      return false;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleDeleteRack(id) {
+    if (!window.confirm("Are you sure you want to delete this rack?")) return;
+    setWorking("delete-rack");
+    setFlash(null);
+    try {
+      await deleteRack(id);
+      await refreshMasterData();
+      toast.success("Rack deleted.");
+      setFlash(null);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to delete the rack."),
       });
     } finally {
       setWorking(null);
@@ -1218,36 +1336,46 @@ export function AdminPortalPage({
           plants={plants}
           warehouses={warehouses}
           storageLocations={storageLocations}
+          racks={racks}
           bins={bins}
           sortedPlants={sortedPlants}
           sortedWarehouses={sortedWarehouses}
           sortedStorageLocations={sortedStorageLocations}
+          sortedRacks={sortedRacks}
           sortedBins={sortedBins}
           plantsById={plantsById}
           warehousesById={warehousesById}
           storageLocationsById={storageLocationsById}
+          racksById={racksById}
           storageLocationWarehouses={storageLocationWarehouses}
           binWarehouses={binWarehouses}
+          storageLocationsForRack={storageLocationsForRack}
           storageLocationsForBin={storageLocationsForBin}
+          racksForBin={racksForBin}
           plantForm={plantForm}
           warehouseForm={warehouseForm}
           storageLocationForm={storageLocationForm}
+          rackForm={rackForm}
           binForm={binForm}
           emptyPlantForm={EMPTY_PLANT_FORM}
           emptyWarehouseForm={EMPTY_WAREHOUSE_FORM}
           emptyStorageLocationForm={EMPTY_STORAGE_LOCATION_FORM}
+          emptyRackForm={EMPTY_RACK_FORM}
           emptyBinForm={EMPTY_BIN_FORM}
           setPlantForm={setPlantForm}
           setWarehouseForm={setWarehouseForm}
           setStorageLocationForm={setStorageLocationForm}
+          setRackForm={setRackForm}
           setBinForm={setBinForm}
           onCreatePlant={() => handleSavePlant()}
           onCreateWarehouse={() => handleSaveWarehouse()}
           onCreateStorageLocation={() => handleSaveStorageLocation()}
+          onCreateRack={() => handleSaveRack()}
           onCreateBin={() => handleSaveBin()}
           onDeletePlant={handleDeletePlant}
           onDeleteWarehouse={handleDeleteWarehouse}
           onDeleteStorageLocation={handleDeleteStorageLocation}
+          onDeleteRack={handleDeleteRack}
           onDeleteBin={handleDeleteBin}
           masterFormMode={masterFormMode}
           setMasterFormMode={setMasterFormMode}

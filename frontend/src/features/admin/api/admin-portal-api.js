@@ -27,6 +27,7 @@ export async function loadAdminPortalData() {
     plants,
     warehouses,
     storageLocations,
+    racks,
     bins,
     passwordPolicy,
     authPolicy,
@@ -40,6 +41,7 @@ export async function loadAdminPortalData() {
     safeGet("/admin/org-units?type=PLANT", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
+    safeGet("/admin/racks?limit=200", { items: [] }),
     safeGet("/admin/bins?limit=200", { items: [] }),
     safeGet("/admin/settings/password-policy", { min_length: 8, require_uppercase: true, require_numbers: true, require_special_chars: true }),
     safeGet("/admin/settings/auth-policy", { password_enabled: true, mfa_enabled: false, captcha_enabled: false }),
@@ -55,6 +57,7 @@ export async function loadAdminPortalData() {
     plants: Array.isArray(plants) ? plants : [],
     warehouses: Array.isArray(warehouses?.items) ? warehouses.items : [],
     storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
+    racks: Array.isArray(racks?.items) ? racks.items : [],
     bins: Array.isArray(bins?.items) ? bins.items : [],
     passwordPolicy: passwordPolicy ?? {},
     authPolicy: authPolicy ?? {},
@@ -207,9 +210,21 @@ export function createStorageLocation(storageLocationForm) {
   return api.post("/admin/storage-locations", payload, { auth: true });
 }
 
+export function createRack(rackForm) {
+  const payload = {
+    storage_location_id: rackForm.storage_location_id,
+    rack_code: (rackForm.rack_code || "").trim(),
+    rack_name: (rackForm.rack_name || "").trim(),
+    description: rackForm.description?.trim() || null,
+  };
+
+  return api.post("/admin/racks", payload, { auth: true });
+}
+
 export function createBin(binForm) {
   const payload = {
     storage_location_id: binForm.storage_location_id,
+    rack_id: binForm.rack_id || null,
     bin_code: (binForm.bin_code || "").trim(),
     bin_name: (binForm.bin_name || "").trim(),
     description: binForm.description?.trim() || null,
@@ -290,9 +305,24 @@ export function deleteStorageLocation(id) {
   return api.delete(`/admin/storage-locations/${id}`, { auth: true });
 }
 
+export function updateRack(id, rackForm) {
+  const payload = {
+    storage_location_id: rackForm.storage_location_id,
+    rack_code: (rackForm.rack_code || "").trim(),
+    rack_name: (rackForm.rack_name || "").trim(),
+    description: rackForm.description?.trim() || null,
+  };
+  return api.patch(`/admin/racks/${id}`, payload, { auth: true });
+}
+
+export function deleteRack(id) {
+  return api.delete(`/admin/racks/${id}`, { auth: true });
+}
+
 export function updateBin(id, binForm) {
   const payload = {
     storage_location_id: binForm.storage_location_id,
+    rack_id: binForm.rack_id || null,
     bin_code: (binForm.bin_code || "").trim(),
     bin_name: (binForm.bin_name || "").trim(),
     description: binForm.description?.trim() || null,

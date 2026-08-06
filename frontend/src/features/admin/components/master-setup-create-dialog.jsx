@@ -34,10 +34,17 @@ const CREATE_DIALOG_META = {
     workingKey: "create-storage-location",
     size: "md",
   },
+  racks: {
+    title: "Create rack",
+    description: "Add a storage rack inside a storage location.",
+    submitLabel: "Create rack",
+    workingKey: "create-rack",
+    size: "md",
+  },
   "destination-bins": {
     title: "Create bin",
     description:
-      "Add a bin directly under a storage location. The internal hierarchy is created automatically.",
+      "Add a bin under a storage location and optional rack.",
     submitLabel: "Create bin",
     workingKey: "create-bin",
     size: "lg",
@@ -74,6 +81,16 @@ function storageLocationSelectOptions(locations) {
   ];
 }
 
+function rackSelectOptions(racks) {
+  return [
+    { value: "", label: "Select a rack (optional)" },
+    ...racks.map((rack) => ({
+      value: rack.id,
+      label: `${rack.rack_code} · ${rack.rack_name}`,
+    })),
+  ];
+}
+
 const EDIT_DIALOG_META = {
   plants: {
     title: "Edit plant",
@@ -96,6 +113,13 @@ const EDIT_DIALOG_META = {
     workingKey: "update-storage-location",
     size: "md",
   },
+  racks: {
+    title: "Edit rack",
+    description: "Update the rack details.",
+    submitLabel: "Save changes",
+    workingKey: "update-rack",
+    size: "md",
+  },
   "destination-bins": {
     title: "Edit bin",
     description: "Update the bin details.",
@@ -114,11 +138,15 @@ export function MasterSetupCreateDialog({
   plantForm,
   warehouseForm,
   storageLocationForm,
+  rackForm,
   binForm,
   storageLocationsForBin,
+  storageLocationsForRack,
+  racksForBin,
   setPlantForm,
   setWarehouseForm,
   setStorageLocationForm,
+  setRackForm,
   setBinForm,
   onOpenChange,
   onSubmit,
@@ -140,7 +168,7 @@ export function MasterSetupCreateDialog({
       title={meta.title}
       description={meta.description}
       submitLabel={meta.submitLabel}
-      submitting={working === meta.workingKey || working === "update-plant" || working === "update-warehouse" || working === "update-storage-location" || working === "update-bin"}
+      submitting={working === meta.workingKey || working === "update-plant" || working === "update-warehouse" || working === "update-storage-location" || working === "update-rack" || working === "update-bin"}
       size={meta.size}
       error={error || (flash?.type === "error" ? flash : null)}
       onSubmit={() => onSubmit(activeDialog)}
@@ -207,7 +235,7 @@ export function MasterSetupCreateDialog({
                       warehouse_code: event.target.value,
                     }))
                   }
-                  placeholder="e.g. WMSD-WH1"
+                  placeholder="e.g. WMS-01"
                 />
               </MasterField>
               <MasterField label="Warehouse name">
@@ -219,7 +247,7 @@ export function MasterSetupCreateDialog({
                       warehouse_name: event.target.value,
                     }))
                   }
-                  placeholder="e.g. Main warehouse"
+                  placeholder="e.g. Central Distribution Hub"
                 />
               </MasterField>
               <MasterField label="Description" className="md:col-span-2">
@@ -243,9 +271,9 @@ export function MasterSetupCreateDialog({
         <MasterDialogForm>
           <MasterDialogSection
             title="Hierarchy"
-            description="Select the plant and warehouse that own this storage location."
+            description="Storage locations are assigned directly to a warehouse."
           >
-            <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <MasterField label="Plant">
                 <MasterFieldSelect
                   showLabelOnly
@@ -319,13 +347,109 @@ export function MasterSetupCreateDialog({
         </MasterDialogForm>
       ) : null}
 
+      {activeDialog === "racks" ? (
+        <MasterDialogForm>
+          <MasterDialogSection
+            title="Hierarchy"
+            description="Racks are assigned directly to a storage location."
+          >
+            <div className="grid gap-4 sm:grid-cols-3">
+              <MasterField label="Plant">
+                <MasterFieldSelect
+                  showLabelOnly
+                  value={rackForm.plant_id}
+                  onValueChange={(value) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      plant_id: value,
+                      warehouse_id: "",
+                      storage_location_id: "",
+                    }))
+                  }
+                  options={plantSelectOptions(sortedPlants)}
+                />
+              </MasterField>
+              <MasterField label="Warehouse">
+                <MasterFieldSelect
+                  showLabelOnly
+                  value={rackForm.warehouse_id}
+                  onValueChange={(value) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      warehouse_id: value,
+                      storage_location_id: "",
+                    }))
+                  }
+                  options={warehouseSelectOptions(storageLocationWarehouses)}
+                  disabled={!rackForm.plant_id}
+                />
+              </MasterField>
+              <MasterField label="Storage location">
+                <MasterFieldSelect
+                  showLabelOnly
+                  value={rackForm.storage_location_id}
+                  onValueChange={(value) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      storage_location_id: value,
+                    }))
+                  }
+                  options={storageLocationSelectOptions(storageLocationsForRack)}
+                  disabled={!rackForm.warehouse_id}
+                />
+              </MasterField>
+            </div>
+          </MasterDialogSection>
+          <MasterDialogSection title="Rack details">
+            <MasterFormGrid>
+              <MasterField label="Rack code">
+                <Input
+                  value={rackForm.rack_code}
+                  onChange={(event) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      rack_code: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. RACK-A01"
+                />
+              </MasterField>
+              <MasterField label="Rack name">
+                <Input
+                  value={rackForm.rack_name}
+                  onChange={(event) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      rack_name: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Heavy Duty Pallet Rack A"
+                />
+              </MasterField>
+              <MasterField label="Description" className="md:col-span-2">
+                <Input
+                  value={rackForm.description}
+                  onChange={(event) =>
+                    setRackForm((current) => ({
+                      ...current,
+                      description: event.target.value,
+                    }))
+                  }
+                  placeholder="Optional notes"
+                />
+              </MasterField>
+            </MasterFormGrid>
+          </MasterDialogSection>
+        </MasterDialogForm>
+      ) : null}
+
       {activeDialog === "destination-bins" ? (
         <MasterDialogForm>
           <MasterDialogSection
             title="Hierarchy"
-            description="Bins are assigned directly to a storage location."
+            description="Bins are assigned to a storage location and optional rack."
           >
-            <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-4">
               <MasterField label="Plant">
                 <MasterFieldSelect
                   showLabelOnly
@@ -336,6 +460,7 @@ export function MasterSetupCreateDialog({
                       plant_id: value,
                       warehouse_id: "",
                       storage_location_id: "",
+                      rack_id: "",
                     }))
                   }
                   options={plantSelectOptions(sortedPlants)}
@@ -350,6 +475,7 @@ export function MasterSetupCreateDialog({
                       ...current,
                       warehouse_id: value,
                       storage_location_id: "",
+                      rack_id: "",
                     }))
                   }
                   options={warehouseSelectOptions(binWarehouses)}
@@ -364,10 +490,25 @@ export function MasterSetupCreateDialog({
                     setBinForm((current) => ({
                       ...current,
                       storage_location_id: value,
+                      rack_id: "",
                     }))
                   }
                   options={storageLocationSelectOptions(storageLocationsForBin)}
                   disabled={!binForm.warehouse_id}
+                />
+              </MasterField>
+              <MasterField label="Rack (Optional)">
+                <MasterFieldSelect
+                  showLabelOnly
+                  value={binForm.rack_id || ""}
+                  onValueChange={(value) =>
+                    setBinForm((current) => ({
+                      ...current,
+                      rack_id: value,
+                    }))
+                  }
+                  options={rackSelectOptions(racksForBin || [])}
+                  disabled={!binForm.storage_location_id}
                 />
               </MasterField>
             </div>

@@ -1,0 +1,1 @@
+"""Rack platform module."""
