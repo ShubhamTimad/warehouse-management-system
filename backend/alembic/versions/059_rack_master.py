@@ -20,11 +20,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # 1. Create racks table
+    # 1. Create racks table if it does not exist
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS racks (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            id UUID PRIMARY KEY,
             rack_code VARCHAR(64) NOT NULL,
             rack_name VARCHAR(255) NOT NULL,
             description TEXT NULL,
@@ -39,7 +39,7 @@ def upgrade() -> None:
     op.execute("CREATE INDEX IF NOT EXISTS ix_racks_rack_code ON racks (rack_code);")
     op.execute("CREATE INDEX IF NOT EXISTS ix_racks_storage_location_id ON racks (storage_location_id);")
 
-    # 2. Add rack_id column to bins table
+    # 2. Add rack_id column to bins table if it does not exist
     op.execute(
         """
         DO $$
@@ -49,7 +49,7 @@ def upgrade() -> None:
                 WHERE table_name = 'bins' AND column_name = 'rack_id'
             ) THEN
                 ALTER TABLE bins ADD COLUMN rack_id UUID NULL REFERENCES racks(id) ON DELETE SET NULL;
-                CREATE INDEX ix_bins_rack_id ON bins (rack_id);
+                CREATE INDEX IF NOT EXISTS ix_bins_rack_id ON bins (rack_id);
             END IF;
         END
         $$;
@@ -58,5 +58,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE bins DROP COLUMN IF EXISTS rack_id;")
-    op.execute("DROP TABLE IF EXISTS racks CASCADE;")
+    op.drop_index(op.f("ix_bins_rack_id"), table_name="bins")
+    op.drop_constraint("bins_rack_id_fkey", "bins", type_="foreignkey")
+    op.drop_column("bins", "rack_id")
+    op.drop_index(op.f("ix_racks_storage_location_id"), table_name="racks")
+    op.drop_index(op.f("ix_racks_rack_code"), table_name="racks")
+    op.drop_table("racks")

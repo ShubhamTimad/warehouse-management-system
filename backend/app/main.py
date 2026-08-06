@@ -40,42 +40,12 @@ async def lifespan(_: FastAPI):
     if _env_flag("SYNC_MODULES_ON_STARTUP", True):
         from db.session import SessionLocal, engine
         from db.base import Base
-        from sqlalchemy import text
         import db.models  # noqa: F401
 
         try:
             Base.metadata.create_all(bind=engine)
-            with engine.begin() as conn:
-                conn.execute(text("""
-                    CREATE TABLE IF NOT EXISTS racks (
-                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                        rack_code VARCHAR(64) NOT NULL,
-                        rack_name VARCHAR(255) NOT NULL,
-                        description TEXT NULL,
-                        storage_location_id UUID NOT NULL REFERENCES storage_locations(id) ON DELETE RESTRICT,
-                        is_active BOOLEAN NOT NULL DEFAULT true,
-                        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                        CONSTRAINT uq_rack_sl_code UNIQUE (storage_location_id, rack_code)
-                    );
-                """))
-                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_racks_rack_code ON racks (rack_code);"))
-                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_racks_storage_location_id ON racks (storage_location_id);"))
-                conn.execute(text("""
-                    DO $$
-                    BEGIN
-                        IF NOT EXISTS (
-                            SELECT 1 FROM information_schema.columns 
-                            WHERE table_name = 'bins' AND column_name = 'rack_id'
-                        ) THEN
-                            ALTER TABLE bins ADD COLUMN rack_id UUID NULL REFERENCES racks(id) ON DELETE SET NULL;
-                            CREATE INDEX IF NOT EXISTS ix_bins_rack_id ON bins (rack_id);
-                        END IF;
-                    END
-                    $$;
-                """))
         except Exception as exc:
-            print(f"[Lifespan] DB Schema auto-creation warning: {exc}")
+            print(f"[Lifespan] DB Base.metadata.create_all warning: {exc}")
 
         db = SessionLocal()
         try:
