@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { inventoryService } from "@/services/inventoryService";
 import { labelService } from "@/services/labelService";
+import { api } from "@/lib/api";
 import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 
 export function BinInventoryInfoModal({ binCode, open, onClose }) {
@@ -17,11 +18,13 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
   const [error, setError] = useState(null);
   const [quants, setQuants] = useState([]);
   const [labels, setLabels] = useState([]);
+  const [masterHierarchy, setMasterHierarchy] = useState(null);
 
   useEffect(() => {
     if (!open || !binCode) {
       setQuants([]);
       setLabels([]);
+      setMasterHierarchy(null);
       setError(null);
       return;
     }
@@ -33,11 +36,19 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
     Promise.all([
       inventoryService.getInventoryQuants(500),
       labelService.getLabels(500).catch(() => []),
+      api.get("/admin/destination-bins").catch(() => []),
+      api.get("/admin/racks").catch(() => []),
+      api.get("/admin/storage-locations").catch(() => []),
+      api.get("/admin/warehouses").catch(() => []),
+      api.get("/admin/plants").catch(() => []),
     ])
-      .then(([resQuants, resLabels]) => {
+      .then(([resQuants, resLabels, binsRes, racksRes, slocsRes, whRes, plantsRes]) => {
         if (cancelled) return;
-        const allQuants = Array.isArray(resQuants) ? resQuants : resQuants?.items || [];
+
         const normalizedBin = binCode.trim().toUpperCase();
+
+        // 1. Quants matching bin
+        const allQuants = Array.isArray(resQuants) ? resQuants : resQuants?.items || [];
         const matched = allQuants.filter(
           (q) =>
             q.bin_code?.trim().toUpperCase() === normalizedBin ||
@@ -45,6 +56,41 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
         );
         setQuants(matched);
         setLabels(Array.isArray(resLabels) ? resLabels : resLabels?.items || []);
+
+        // 2. Resolve Master Hierarchy: Bin -> Rack -> SLoc -> WH -> Plant
+        const binsList = Array.isArray(binsRes) ? binsRes : binsRes?.items || [];
+        const racksList = Array.isArray(racksRes) ? racksRes : racksRes?.items || [];
+        const slocsList = Array.isArray(slocsRes) ? slocsRes : slocsRes?.items || [];
+        const whList = Array.isArray(whRes) ? whRes : whRes?.items || [];
+        const plantsList = Array.isArray(plantsRes) ? plantsRes : plantsRes?.items || [];
+
+        const targetBinObj = binsList.find((b) => b.bin_code?.trim().toUpperCase() === normalizedBin);
+        const targetRack = targetBinObj?.rack_id
+          ? racksList.find((r) => String(r.id) === String(targetBinObj.rack_id))
+          : undefined;
+        const targetSLoc = (targetBinObj?.storage_location_id || targetRack?.storage_location_id)
+          ? slocsList.find(
+              (s) => String(s.id) === String(targetBinObj?.storage_location_id || targetRack?.storage_location_id)
+            )
+          : undefined;
+        const targetWH = targetSLoc?.warehouse_id
+          ? whList.find((w) => String(w.id) === String(targetSLoc.warehouse_id))
+          : undefined;
+        const targetPlant = targetWH?.plant_id
+          ? plantsList.find((p) => String(p.id) === String(targetWH.plant_id))
+          : undefined;
+
+        setMasterHierarchy({
+          binName: targetBinObj?.bin_name || binCode,
+          rackCode: targetRack?.rack_code || "-",
+          rackName: targetRack?.rack_name || "",
+          storageLocationCode: targetSLoc?.storage_location_code || "-",
+          storageLocationName: targetSLoc?.storage_location_name || "",
+          warehouseCode: targetWH?.warehouse_code || "-",
+          warehouseName: targetWH?.warehouse_name || "",
+          plantCode: targetPlant?.code || "-",
+          plantName: targetPlant?.name || "",
+        });
       })
       .catch((err) => {
         if (!cancelled) {
@@ -70,10 +116,10 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
   );
 
   const binInfo = quants[0] || {};
-  const warehouseCode = binInfo.warehouse_code || binInfo.warehouse?.warehouse_code || "-";
-  const storageLocationCode =
-    binInfo.storage_location_code || binInfo.storage_location?.storage_location_code || "-";
-  const plantCode = binInfo.plant_code || binInfo.plant?.code || "-";
+  const warehouseCode = masterHierarchy?.warehouseCode !== "-" ? masterHierarchy?.warehouseCode : (binInfo.warehouse_code || binInfo.warehouse?.warehouse_code || "-");
+  const storageLocationCode = masterHierarchy?.storageLocationCode !== "-" ? masterHierarchy?.storageLocationCode : (binInfo.storage_location_code || binInfo.storage_location?.storage_location_code || "-");
+  const plantCode = masterHierarchy?.plantCode !== "-" ? masterHierarchy?.plantCode : (binInfo.plant_code || binInfo.plant?.code || "-");
+  const rackCode = masterHierarchy?.rackCode || "-";
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
@@ -85,31 +131,45 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
             </div>
             <div>
               <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
-                Bin Inventory Details · {binCode}
+                Bin Details & Material Info · {binCode}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Live stored materials, serial numbers, and stock status inside this bin.
+                Full hierarchy (Rack, Storage Location, Warehouse, Plant) and live stored materials.
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="space-y-5 p-6">
-          {/* Bin Hierarchy Cards */}
-          <div className="grid grid-cols-3 gap-3 rounded-lg border border-border/60 bg-muted/20 p-3.5 text-center">
-            <div>
+          {/* Bin Full Location Hierarchy Cards (Plant, Warehouse, SLoc, Rack) */}
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/60 bg-muted/20 p-4 sm:grid-cols-4">
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Plant</p>
+              <p className="font-mono text-xs font-bold text-foreground">{plantCode}</p>
+              {masterHierarchy?.plantName ? (
+                <p className="truncate text-[10px] text-muted-foreground">{masterHierarchy.plantName}</p>
+              ) : null}
+            </div>
+            <div className="space-y-0.5">
               <p className="text-[11px] font-medium text-muted-foreground">Warehouse</p>
-              <p className="font-mono text-xs font-semibold text-foreground">{warehouseCode}</p>
+              <p className="font-mono text-xs font-bold text-foreground">{warehouseCode}</p>
+              {masterHierarchy?.warehouseName ? (
+                <p className="truncate text-[10px] text-muted-foreground">{masterHierarchy.warehouseName}</p>
+              ) : null}
             </div>
-            <div>
+            <div className="space-y-0.5">
               <p className="text-[11px] font-medium text-muted-foreground">Storage Location</p>
-              <p className="font-mono text-xs font-semibold text-foreground">{storageLocationCode}</p>
+              <p className="font-mono text-xs font-bold text-foreground">{storageLocationCode}</p>
+              {masterHierarchy?.storageLocationName ? (
+                <p className="truncate text-[10px] text-muted-foreground">{masterHierarchy.storageLocationName}</p>
+              ) : null}
             </div>
-            <div>
-              <p className="text-[11px] font-medium text-muted-foreground">Total Stored Qty</p>
-              <p className="font-mono text-xs font-bold text-primary">
-                {totalQty.toLocaleString()} Units
-              </p>
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Rack</p>
+              <p className="font-mono text-xs font-bold text-foreground">{rackCode}</p>
+              {masterHierarchy?.rackName ? (
+                <p className="truncate text-[10px] text-muted-foreground">{masterHierarchy.rackName}</p>
+              ) : null}
             </div>
           </div>
 

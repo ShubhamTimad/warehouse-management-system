@@ -703,7 +703,13 @@ export function MasterSetupSection({
                               targetType: "STORAGE_LOCATION",
                               code: location.storage_location_code,
                               title: location.storage_location_name,
-                              subtitle: warehouse?.warehouse_code,
+                              subtitle: `WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
+                              storageLocationCode: location.storage_location_code,
+                              storageLocationName: location.storage_location_name,
+                              warehouseCode: warehouse?.warehouse_code,
+                              warehouseName: warehouse?.warehouse_name,
+                              plantCode: plant?.code,
+                              plantName: plant?.name,
                             }}
                             onOpen={setQrTarget}
                           />
@@ -821,7 +827,15 @@ export function MasterSetupSection({
                               targetType: "RACK",
                               code: rack.rack_code,
                               title: rack.rack_name,
-                              subtitle: storageLocation?.storage_location_code,
+                              subtitle: `SLoc: ${storageLocation?.storage_location_code ?? "-"} · WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
+                              rackCode: rack.rack_code,
+                              rackName: rack.rack_name,
+                              storageLocationCode: storageLocation?.storage_location_code,
+                              storageLocationName: storageLocation?.storage_location_name,
+                              warehouseCode: warehouse?.warehouse_code,
+                              warehouseName: warehouse?.warehouse_name,
+                              plantCode: plant?.code,
+                              plantName: plant?.name,
                             }}
                             onOpen={setQrTarget}
                           />
@@ -944,7 +958,17 @@ export function MasterSetupSection({
                               targetType: "BIN",
                               code: bin.bin_code,
                               title: bin.bin_name,
-                              subtitle: storageLocation?.storage_location_code,
+                              subtitle: `Rack: ${rack?.rack_code ?? "—"} · SLoc: ${storageLocation?.storage_location_code ?? "-"} · WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
+                              binCode: bin.bin_code,
+                              binName: bin.bin_name,
+                              rackCode: rack?.rack_code,
+                              rackName: rack?.rack_name,
+                              storageLocationCode: storageLocation?.storage_location_code,
+                              storageLocationName: storageLocation?.storage_location_name,
+                              warehouseCode: warehouse?.warehouse_code,
+                              warehouseName: warehouse?.warehouse_name,
+                              plantCode: plant?.code,
+                              plantName: plant?.name,
                             }}
                             onOpen={setQrTarget}
                           />
