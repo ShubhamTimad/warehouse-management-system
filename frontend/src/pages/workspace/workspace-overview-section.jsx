@@ -155,7 +155,7 @@ export function WorkspaceOverviewSection({
               {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
             </span>
             <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
-              {availabilityPercentage}% Free
+              {canViewInventory ? `${formatMetricValue(emptyBinTotal)} Available` : "-"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500 font-medium truncate">
@@ -178,7 +178,7 @@ export function WorkspaceOverviewSection({
               {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
             </span>
             <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
-              {occupancyPercentage}% Occupied
+              {canViewInventory ? `${formatMetricValue(occupiedBinTotal)} Occupied` : "-"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500 font-medium truncate">

@@ -94,17 +94,13 @@ export function StorageCapacityDonutChart({
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
             <span className="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
               {hoveredSegment === "free"
-                ? `${freePct}%`
-                : hoveredSegment === "occupied"
-                  ? `${occupiedPct}%`
-                  : `${occupiedPct}%`}
+                ? emptyCount.toLocaleString()
+                : occupiedCount.toLocaleString()}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               {hoveredSegment === "free"
-                ? "Free Bins"
-                : hoveredSegment === "occupied"
-                  ? "Occupied"
-                  : "Occupied"}
+                ? "Available Bins"
+                : "Occupied Bins"}
             </span>
           </div>
         </div>
@@ -131,7 +127,7 @@ export function StorageCapacityDonutChart({
               </div>
             </div>
             <span className="text-xs font-extrabold text-indigo-700 tabular-nums">
-              {occupiedPct}%
+              {occupiedCount.toLocaleString()} Bins
             </span>
           </div>
 
@@ -153,7 +149,7 @@ export function StorageCapacityDonutChart({
               </div>
             </div>
             <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
-              {freePct}%
+              {emptyCount.toLocaleString()} Bins
             </span>
           </div>
         </div>
