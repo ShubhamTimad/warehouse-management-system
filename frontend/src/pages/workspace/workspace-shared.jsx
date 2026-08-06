@@ -94,8 +94,8 @@ export function formatUomDisplay(uom) {
   if (!normalized) {
     return "—";
   }
-  if (normalized === "EA" || normalized === "UNIT") {
-    return "Per unit";
+  if (normalized === "EA" || normalized === "UNIT" || normalized === "NOS" || normalized === "NO") {
+    return "NOS";
   }
   return (uom ?? "").trim();
 }
