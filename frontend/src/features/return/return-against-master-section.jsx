@@ -42,9 +42,15 @@ export function ReturnAgainstMasterSection({
   onCloseSource,
   onConfirmReturn,
   onViewChange,
+  navResetKey,
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+
+  useEffect(() => {
+    setView("list");
+    onCloseSource?.();
+  }, [navResetKey]);
 
   const selectedSource =
     sourceType === "order" ? selectedOrder : selectedReservation;

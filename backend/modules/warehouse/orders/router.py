@@ -43,7 +43,7 @@ def _translate_order_error(exc: Exception) -> HTTPException:
 @router.get("/orders/form-options", response_model=WarehouseOrderFormOptionsPublic)
 def load_warehouse_order_form_options(
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseOrderFormOptionsPublic:
     return svc.build_form_options()
 
@@ -52,7 +52,7 @@ def load_warehouse_order_form_options(
 def create_warehouse_order(
     payload: WarehouseOrderCreate,
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseOrderPublic:
     try:
         return svc.create_warehouse_order(payload)
@@ -63,7 +63,7 @@ def create_warehouse_order(
 @router.get("/orders", response_model=WarehouseOrderListResponse)
 def list_warehouse_orders(
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
@@ -86,7 +86,7 @@ def list_warehouse_orders(
 def get_warehouse_order(
     order_id: uuid.UUID,
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseOrderPublic:
     try:
         warehouse_order = svc.get_warehouse_order(order_id)
@@ -105,7 +105,7 @@ def create_issue_from_warehouse_order(
     payload: WarehouseOrderIssueCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_issue_from_order(
@@ -127,7 +127,7 @@ def create_return_from_warehouse_order(
     payload: WarehouseOrderReturnCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_return_from_order(
@@ -149,7 +149,7 @@ def confirm_return_from_warehouse_order(
     payload: WarehouseOrderReturnConfirm,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.confirm_return_from_order(

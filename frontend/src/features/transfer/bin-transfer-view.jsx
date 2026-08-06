@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -288,40 +289,68 @@ export function BinTransferInboundView({
                 </p>
               )}
 
-              <div className="max-h-48 space-y-1 overflow-y-auto">
+              <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
                 {sourceQuants.length ? (
-                  sourceQuants.map((quant) => (
-                    <button
-                      key={quant.id}
-                      type="button"
-                      className={cn(
-                        "flex w-full flex-col gap-0.5 rounded-md border border-transparent px-2 py-2 text-left transition-colors hover:bg-muted/40",
-                        selectedQuantId === quant.id &&
-                          "border-primary/30 bg-muted/50",
-                      )}
-                      onClick={() => onSelectQuant(quant)}
-                      disabled={!canViewInventory || step < 2}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-sm font-semibold">
-                          {quant.material_code}
-                        </span>
-                        <span className="text-xs tabular-nums font-semibold">
-                          {quant.available_qty} {quant.uom}
-                        </span>
-                      </div>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {quant.material_name}
-                      </span>
-                      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                        <span>{quant.storage_location_code ?? "—"}</span>
-                        <span>{quant.warehouse_code ?? "—"}</span>
-                        {(quant.batch_code || quant.su_no) && (
-                          <span>{quant.batch_code ?? quant.su_no}</span>
+                  sourceQuants.map((quant) => {
+                    const isSelected = selectedQuantId === quant.id;
+                    return (
+                      <button
+                        key={quant.id}
+                        type="button"
+                        className={cn(
+                          "flex w-full flex-col gap-1 rounded-md border p-2.5 text-left transition-all",
+                          isSelected
+                            ? "border-primary bg-primary/10 ring-1 ring-primary/30 dark:bg-primary/20 shadow-sm"
+                            : "border-border/60 bg-background hover:border-border hover:bg-muted/40",
                         )}
-                      </div>
-                    </button>
-                  ))
+                        onClick={() => onSelectQuant(quant)}
+                        disabled={!canViewInventory || step < 2}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                "flex h-4 w-4 items-center justify-center rounded-full border text-[10px]",
+                                isSelected
+                                  ? "border-primary bg-primary text-primary-foreground font-bold"
+                                  : "border-muted-foreground/40",
+                              )}
+                            >
+                              {isSelected ? (
+                                <Check className="h-3 w-3 stroke-[3]" />
+                              ) : null}
+                            </span>
+                            <span className="font-mono text-sm font-semibold">
+                              {quant.material_code}
+                            </span>
+                          </div>
+                          <span className="text-xs tabular-nums font-semibold">
+                            {quant.available_qty} {quant.uom}
+                          </span>
+                        </div>
+                        <span className="truncate text-xs text-muted-foreground pl-6">
+                          {quant.material_name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground pl-6">
+                          {quant.storage_location_code ? (
+                            <span>{quant.storage_location_code}</span>
+                          ) : null}
+                          {quant.warehouse_code ? (
+                            <span>{quant.warehouse_code}</span>
+                          ) : null}
+                          {quant.stock_status ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                              {quant.stock_status}
+                            </span>
+                          ) : null}
+                          {quant.batch_code ? (
+                            <span>Batch: {quant.batch_code}</span>
+                          ) : null}
+                          {quant.su_no ? <span>SU: {quant.su_no}</span> : null}
+                        </div>
+                      </button>
+                    );
+                  })
                 ) : sourceBinCode.trim() && !sourceQuantsLoading ? (
                   <p className="text-xs text-muted-foreground">
                     No available stock in this bin.

@@ -48,9 +48,15 @@ export function IssueAgainstMasterSection({
   onConfirmPick,
   onRefreshSource,
   onViewChange,
+  navResetKey,
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+
+  useEffect(() => {
+    setView("list");
+    onCloseSource?.();
+  }, [navResetKey]);
 
   const auth = useAuth();
   const operatorName = auth?.user?.full_name || auth?.user?.username || "System User";

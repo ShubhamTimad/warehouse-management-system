@@ -16,7 +16,7 @@ router = APIRouter(tags=["inventory"])
 @router.get("/inventory/quants", response_model=list[InventoryQuantPublic])
 def list_inventory_quants(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
@@ -47,7 +47,7 @@ def list_inventory_quants(
 @router.get("/inventory/empty-bins", response_model=list[EmptyBinPublic])
 def list_empty_bins(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),

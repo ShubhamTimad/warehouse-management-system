@@ -38,7 +38,7 @@ def _translate_purchase_order_error(exc: Exception) -> HTTPException:
 @router.get("/form-options", response_model=PurchaseOrderFormOptionsPublic)
 def load_purchase_order_form_options(
     svc: Annotated[PurchaseOrderService, Depends(get_purchase_order_service)],
-    _: Annotated[object, Depends(require_permission("purchase_order.view"))],
+    _: Annotated[None, Depends(require_permission("purchase_order.view"))],
 ) -> PurchaseOrderFormOptionsPublic:
     return svc.build_form_options()
 
@@ -47,7 +47,7 @@ def load_purchase_order_form_options(
 def create_purchase_order(
     payload: PurchaseOrderCreate,
     svc: Annotated[PurchaseOrderService, Depends(get_purchase_order_service)],
-    _: Annotated[object, Depends(require_permission("purchase_order.create"))],
+    _: Annotated[None, Depends(require_permission("purchase_order.create"))],
 ) -> PurchaseOrderPublic:
     try:
         return svc.create_purchase_order(payload)
@@ -58,7 +58,7 @@ def create_purchase_order(
 @router.get("", response_model=PurchaseOrderListResponse)
 def list_purchase_orders(
     svc: Annotated[PurchaseOrderService, Depends(get_purchase_order_service)],
-    _: Annotated[object, Depends(require_permission("purchase_order.view"))],
+    _: Annotated[None, Depends(require_permission("purchase_order.view"))],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
@@ -81,7 +81,7 @@ def list_purchase_orders(
 def get_purchase_order(
     purchase_order_id: uuid.UUID,
     svc: Annotated[PurchaseOrderService, Depends(get_purchase_order_service)],
-    _: Annotated[object, Depends(require_permission("purchase_order.view"))],
+    _: Annotated[None, Depends(require_permission("purchase_order.view"))],
 ) -> PurchaseOrderPublic:
     try:
         purchase_order = svc.get_purchase_order(purchase_order_id)

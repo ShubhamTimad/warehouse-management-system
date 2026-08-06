@@ -46,7 +46,7 @@ class AuthPolicyPatch(BaseModel):
 @router.get("", response_model=AuthPolicyPublic)
 def get_auth_policy(
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[object, Depends(require_permission("auth_policy.view"))],
+    _: Annotated[None, Depends(require_permission("auth_policy.view"))],
     company_id: int = Query(..., ge=1),
 ) -> AuthPolicyPublic:
     org = db.get(OrgUnit, int(company_id))
@@ -68,7 +68,7 @@ def get_auth_policy(
 def patch_auth_policy(
     body: AuthPolicyPatch,
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[object, Depends(require_permission("auth_policy.update"))],
+    _: Annotated[None, Depends(require_permission("auth_policy.update"))],
     company_id: int = Query(..., ge=1),
 ) -> AuthPolicyPublic:
     org = db.get(OrgUnit, int(company_id))

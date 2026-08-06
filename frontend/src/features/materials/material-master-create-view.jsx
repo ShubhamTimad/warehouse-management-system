@@ -111,7 +111,7 @@ export function MaterialMasterCreateView({
         <div className="space-y-4 p-5">
           <MasterStepCard step="1" title="Identification">
             <MasterFormGrid>
-              <MasterField label="Material number" className="md:col-span-1">
+              <MasterField label="Material code" className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_code}
@@ -127,13 +127,13 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
               <MasterField
-                label="Material description"
+                label="Material name"
                 className="md:col-span-1"
               >
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_name}
-                  placeholder="e.g. Paracetamol 500mg Tablet"
+                  placeholder="e.g. Standard Gear Assembly"
                   onChange={(event) =>
                     setMaterialForm((current) => ({
                       ...current,
@@ -143,7 +143,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
               <MasterField
-                label="Extended description"
+                label="Description"
                 className="md:col-span-2"
               >
                 <textarea

@@ -24,7 +24,7 @@ router = APIRouter(tags=["returns"])
 @router.get("/returns/orders", response_model=list[WarehouseDocumentPublic])
 def list_return_orders(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -49,7 +49,7 @@ def list_return_orders(
 def get_return_order(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.get_document_public(document_id, allowed_types=RETURN_ORDER_DOCUMENT_TYPES)
@@ -61,7 +61,7 @@ def get_return_order(
 def list_return_order_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> list[WarehouseDocumentItemPublic]:
     try:
         return svc.list_document_items(document_id, allowed_types=RETURN_ORDER_DOCUMENT_TYPES)
@@ -74,7 +74,7 @@ def create_return_order(
     payload: ReturnDocumentCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_return_document(
@@ -89,7 +89,7 @@ def create_return_order(
 @router.get("/returns/reservations", response_model=list[WarehouseDocumentPublic])
 def list_return_reservations(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -114,7 +114,7 @@ def list_return_reservations(
 def get_return_reservation(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.get_document_public(document_id, allowed_types=RETURN_RESERVATION_DOCUMENT_TYPES)
@@ -126,7 +126,7 @@ def get_return_reservation(
 def list_return_reservation_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> list[WarehouseDocumentItemPublic]:
     try:
         return svc.list_document_items(document_id, allowed_types=RETURN_RESERVATION_DOCUMENT_TYPES)
@@ -139,7 +139,7 @@ def create_return_reservation(
     payload: ReturnDocumentCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_return_document(
@@ -157,7 +157,7 @@ def confirm_return_document(
     payload: ReturnConfirmRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.confirm_return_document(

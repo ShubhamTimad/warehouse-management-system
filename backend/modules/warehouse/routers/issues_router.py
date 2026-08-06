@@ -22,7 +22,7 @@ router = APIRouter(tags=["issues"])
 @router.get("/issues/orders", response_model=list[WarehouseDocumentPublic])
 def list_issue_orders(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -46,7 +46,7 @@ def list_issue_orders(
 @router.get("/issues/reservations", response_model=list[WarehouseDocumentPublic])
 def list_issue_reservations(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -71,7 +71,7 @@ def list_issue_reservations(
 def list_issue_candidates(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     limit: int = Query(default=500, ge=1, le=1000),
 ) -> list[WarehouseStockCandidatePublic]:
     try:
@@ -85,7 +85,7 @@ def create_issue_tasks(
     document_id: uuid.UUID,
     payload: WarehouseTaskCreateRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> list[WarehouseTaskPublic]:
     try:
         return svc.create_issue_tasks(

@@ -34,7 +34,7 @@ def _svg_response(result: GeneratedCodePublic, *, filename: str) -> Response:
 @router.post("/utils/barcode/generate", response_model=GeneratedCodePublic)
 def generate_barcode(
     payload: BarcodeGenerateRequest,
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GeneratedCodePublic:
     try:
         return code_generation.generate_barcode(payload)
@@ -45,7 +45,7 @@ def generate_barcode(
 @router.post("/utils/qrcode/generate", response_model=GeneratedCodePublic)
 def generate_qr_code(
     payload: QrCodeGenerateRequest,
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GeneratedCodePublic:
     try:
         return code_generation.generate_qr_code(payload)
@@ -59,7 +59,7 @@ def render_barcode_svg(
     bar_width: float = Query(default=1.2, gt=0, le=10),
     bar_height: float = Query(default=42, gt=0, le=200),
     include_human_readable: bool = Query(default=True),
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
 ) -> Response:
     try:
         result = code_generation.generate_barcode(
@@ -81,7 +81,7 @@ def render_qrcode_svg(
     box_size: int = Query(default=8, ge=1, le=30),
     border: int = Query(default=4, ge=0, le=10),
     error_correction: str = Query(default="M", min_length=1, max_length=1),
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))] = None,
 ) -> Response:
     try:
         result = code_generation.generate_qr_code(
@@ -101,7 +101,7 @@ def render_qrcode_svg(
 def generate_entity_barcode(
     payload: WarehouseCodeEntityRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GeneratedCodePublic:
     try:
         return code_generation.generate_entity_barcode(svc, payload)
@@ -113,7 +113,7 @@ def generate_entity_barcode(
 def generate_entity_qrcode(
     payload: WarehouseCodeEntityRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GeneratedCodePublic:
     try:
         return code_generation.generate_entity_qr_code(svc, payload)
@@ -124,7 +124,7 @@ def generate_entity_qrcode(
 @router.get("/utils/entities/barcode.svg")
 def render_entity_barcode_svg(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
@@ -160,7 +160,7 @@ def render_entity_barcode_svg(
 @router.get("/utils/entities/qrcode.svg")
 def render_entity_qrcode_svg(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
     target_type: str = Query(default="RAW"),
     value: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
@@ -197,7 +197,7 @@ def render_entity_qrcode_svg(
 def render_bin_barcode_svg(
     bin_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_barcode(
@@ -213,7 +213,7 @@ def render_bin_barcode_svg(
 def render_bin_qrcode_svg(
     bin_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_qr_code(
@@ -229,7 +229,7 @@ def render_bin_qrcode_svg(
 def render_storage_location_qrcode_svg(
     storage_location_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_qr_code(
@@ -248,7 +248,7 @@ def render_storage_location_qrcode_svg(
 def get_bin_lookup(
     bin_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
 ) -> WarehouseBinLookupPublic:
     try:
         return svc.get_bin_lookup(bin_code)
@@ -261,7 +261,7 @@ def scan_code(
     payload: WarehouseCodeScanRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.scan"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
 ) -> WarehouseCodeScanResponse:
     try:
         return code_generation.validate_scanned_code(
@@ -278,7 +278,7 @@ def validate_scanned_code(
     payload: WarehouseCodeScanRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.scan"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
 ) -> WarehouseCodeScanResponse:
     try:
         return code_generation.validate_scanned_code(
@@ -293,7 +293,7 @@ def validate_scanned_code(
 @router.get("/utils/scan-history", response_model=list[WarehouseCodeScanHistoryPublic])
 def list_scan_history(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     process_type: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[WarehouseCodeScanHistoryPublic]:

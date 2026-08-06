@@ -297,128 +297,187 @@ export function GoodsReceiptFormView({
                             : "Select material code or description from master."}
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 gap-1.5 text-muted-foreground"
-                        onClick={() => onRemoveLine(item.rowKey)}
-                        disabled={form.items.length === 1}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                        Remove
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        {item.is_custom_material ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/5 font-medium"
+                            onClick={() => {
+                              onUpdateLine(item.rowKey, "is_custom_material", false);
+                              onUpdateLine(item.rowKey, "material_code", "");
+                              onUpdateLine(item.rowKey, "material_name", "");
+                            }}
+                          >
+                            Select Existing Material
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/5 font-medium"
+                            onClick={() => {
+                              onUpdateLine(item.rowKey, "is_custom_material", true);
+                              onUpdateLine(item.rowKey, "material_code", "");
+                              onUpdateLine(item.rowKey, "material_name", "");
+                            }}
+                          >
+                            <Plus className="size-3.5" aria-hidden />
+                            Add New Material
+                          </Button>
+                        )}
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 gap-1.5 text-muted-foreground"
+                          onClick={() => onRemoveLine(item.rowKey)}
+                          disabled={form.items.length === 1}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                          Remove
+                        </Button>
+                      </div>
                     </div>
 
                     <MasterFormGrid>
                       <MasterField label="Material code">
-                        <MasterFieldSelect
-                          value={item.material_code}
-                          onValueChange={(material_code) =>
-                            handleMaterialSelect(item.rowKey, material_code)
-                          }
-                          options={materialOptions}
-                          placeholder="Select material code"
-                          disabled={materialOptions.length === 0}
-                        />
+                        {item.is_custom_material ? (
+                          <Input
+                            className={masterInputClass}
+                            value={item.material_code}
+                            placeholder="Enter new material code (e.g. MAT-NEW-101)"
+                            onChange={(event) =>
+                              onUpdateLine(
+                                item.rowKey,
+                                "material_code",
+                                event.target.value.toUpperCase(),
+                              )
+                            }
+                          />
+                        ) : (
+                          <MasterFieldSelect
+                            value={item.material_code}
+                            onValueChange={(material_code) =>
+                              handleMaterialSelect(item.rowKey, material_code)
+                            }
+                            options={materialOptions}
+                            placeholder="Select material code"
+                            showValueOnly
+                            disabled={materialOptions.length === 0}
+                          />
+                        )}
                       </MasterField>
-                      <MasterField label="Material description">
-                        <MasterFieldSelect
-                          value={item.material_code}
-                          onValueChange={(material_code) =>
-                            handleMaterialSelect(item.rowKey, material_code)
-                          }
-                          options={materialNameOptions}
-                          placeholder="Select material description"
-                          showLabelOnly
-                          disabled={materialNameOptions.length === 0}
-                        />
+
+                      <MasterField
+                        label={
+                          <div className="flex items-center justify-between w-full">
+                            <span>Material name</span>
+                            {matchedMaterial ? (
+                              <span className="text-[11px] text-muted-foreground font-normal">
+                                (Auto-filled from master)
+                              </span>
+                            ) : item.is_custom_material ? (
+                              <span className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                                (New material)
+                              </span>
+                            ) : null}
+                          </div>
+                        }
+                      >
+                        {matchedMaterial ? (
+                          <Input
+                            className={cn(masterInputClass, "bg-muted/50 text-muted-foreground cursor-not-allowed font-medium")}
+                            value={item.material_name}
+                            disabled
+                            readOnly
+                          />
+                        ) : item.is_custom_material ? (
+                          <Input
+                            className={masterInputClass}
+                            value={item.material_name}
+                            placeholder="Enter new material name"
+                            onChange={(event) =>
+                              onUpdateLine(
+                                item.rowKey,
+                                "material_name",
+                                event.target.value,
+                              )
+                            }
+                          />
+                        ) : (
+                          <MasterFieldSelect
+                            value={item.material_code}
+                            onValueChange={(material_code) =>
+                              handleMaterialSelect(item.rowKey, material_code)
+                            }
+                            options={materialNameOptions}
+                            placeholder="Select material name"
+                            showLabelOnly
+                            disabled={materialNameOptions.length === 0}
+                          />
+                        )}
                       </MasterField>
-                      <MasterField label="Quantity">
-                        <Input
-                          type="number"
-                          min={0}
-                          step="0.001"
-                          className={masterInputClass}
-                          value={item.quantity}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "quantity",
-                              event.target.value,
-                            )
-                          }
-                        />
-                      </MasterField>
-                      <MasterField label="Unit of measure">
-                        <MasterFieldSelect
-                          value={normalizeUomForForm(
-                            item.uom || item.base_uom || "UNIT",
-                          )}
-                          onValueChange={(uom) =>
-                            onUpdateLine(item.rowKey, "uom", uom)
-                          }
-                          options={UOM_OPTIONS}
-                          placeholder="Select UOM"
-                        />
-                      </MasterField>
-                      <MasterField label="Movement code">
-                        <Input
-                          className={masterInputClass}
-                          value={item.movement_code}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "movement_code",
-                              event.target.value.toUpperCase(),
-                            )
-                          }
-                        />
-                      </MasterField>
-                      <MasterField label="Batch code">
-                        <Input
-                          className={masterInputClass}
-                          value={item.batch_code}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "batch_code",
-                              event.target.value.toUpperCase(),
-                            )
-                          }
-                        />
-                      </MasterField>
-                      <MasterField label="Storage unit">
-                        <Input
-                          className={masterInputClass}
-                          value={item.su_no}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "su_no",
-                              event.target.value.toUpperCase(),
-                            )
-                          }
-                        />
-                      </MasterField>
-                      <MasterField label="Material group">
-                        <Input
-                          className={masterInputClass}
-                          value={item.material_group}
-                          placeholder="Auto-filled from master"
-                          readOnly={Boolean(matchedMaterial)}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "material_group",
-                              event.target.value.toUpperCase(),
-                            )
-                          }
-                        />
-                      </MasterField>
-                      <MasterField label="Item text" className="md:col-span-2">
+                      <div className="grid gap-4 md:col-span-2 md:grid-cols-3">
+                        <MasterField label="Quantity">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.001"
+                            className={masterInputClass}
+                            value={item.quantity}
+                            onChange={(event) =>
+                              onUpdateLine(
+                                item.rowKey,
+                                "quantity",
+                                event.target.value,
+                              )
+                            }
+                          />
+                        </MasterField>
+                        <MasterField label="Unit of measure">
+                          <MasterFieldSelect
+                            value={normalizeUomForForm(
+                              item.uom || item.base_uom || "UNIT",
+                            )}
+                            onValueChange={(uom) =>
+                              onUpdateLine(item.rowKey, "uom", uom)
+                            }
+                            options={UOM_OPTIONS}
+                            placeholder="Select UOM"
+                          />
+                        </MasterField>
+                        <MasterField label="Batch code">
+                          <Input
+                            className={cn(
+                              masterInputClass,
+                              item.is_serial_managed &&
+                                "bg-muted/50 text-muted-foreground cursor-not-allowed",
+                            )}
+                            value={item.is_serial_managed ? "" : item.batch_code}
+                            disabled={item.is_serial_managed}
+                            placeholder={
+                              item.is_serial_managed
+                                ? "Disabled for serial managed"
+                                : "Enter batch code"
+                            }
+                            onChange={(event) =>
+                              onUpdateLine(
+                                item.rowKey,
+                                "batch_code",
+                                event.target.value.toUpperCase(),
+                              )
+                            }
+                          />
+                        </MasterField>
+                      </div>
+                      <MasterField label="Description" className="md:col-span-2">
                         <textarea
                           className={cn(adminTextareaClass, "min-h-[72px]")}
+                          placeholder="Enter item description..."
                           value={item.item_text}
                           onChange={(event) =>
                             onUpdateLine(

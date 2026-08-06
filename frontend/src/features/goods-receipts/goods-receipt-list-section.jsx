@@ -26,6 +26,7 @@ import {
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
 
+import { parseTimestamp } from "@/features/inbound/inbound-shared";
 import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
 import { GoodsReceiptFormView } from "./goods-receipt-form-view";
 
@@ -247,9 +248,29 @@ export function GoodsReceiptListSection({
       const safeGoodsReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
       return [...safeGoodsReceipts]
         .filter((document) => matchesGoodsReceiptSearch(document, search))
-        .sort((left, right) =>
-          (right?.document_no ?? "").localeCompare(left?.document_no ?? ""),
-        );
+        .sort((left, right) => {
+          const grTimeLeft =
+            parseTimestamp(left?.posting_date) ||
+            parseTimestamp(left?.document_date) ||
+            parseTimestamp(left?.created_at);
+          const grTimeRight =
+            parseTimestamp(right?.posting_date) ||
+            parseTimestamp(right?.document_date) ||
+            parseTimestamp(right?.created_at);
+          const grDiff = grTimeRight - grTimeLeft;
+          if (grDiff !== 0) return grDiff;
+
+          const createdTimeLeft = parseTimestamp(left?.created_at ?? left?.createdAt);
+          const createdTimeRight = parseTimestamp(right?.created_at ?? right?.createdAt);
+          const createdDiff = createdTimeRight - createdTimeLeft;
+          if (createdDiff !== 0) return createdDiff;
+
+          return (right?.document_no ?? "").localeCompare(
+            left?.document_no ?? "",
+            undefined,
+            { numeric: true, sensitivity: "base" },
+          );
+        });
     },
     [goodsReceipts, search],
   );

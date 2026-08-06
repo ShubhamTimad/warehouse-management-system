@@ -134,7 +134,12 @@ export function MasterCreateDialog({
   onSubmit,
   onCancel,
 }) {
-  const errorText = typeof error === "string" ? error : error?.text;
+  const errorText =
+    typeof error === "string"
+      ? error
+      : error?.type === "error" || !error?.type
+        ? error?.text ?? error?.message
+        : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

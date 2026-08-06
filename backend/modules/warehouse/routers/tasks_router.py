@@ -18,7 +18,7 @@ router = APIRouter(tags=["warehouse-tasks"])
 @router.get("/tasks", response_model=list[WarehouseTaskPublic])
 def list_tasks(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     task_type: str | None = Query(default=None),
     assigned_to_user_id: int | None = Query(default=None, ge=1),
@@ -36,7 +36,7 @@ def list_tasks(
 def get_task(
     task_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseTaskPublic:
     try:
         return svc.get_task_public(task_id)
@@ -50,7 +50,7 @@ def confirm_pick_task(
     payload: PickTaskConfirmRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseTaskPublic:
     try:
         return svc.confirm_pick_task(
@@ -70,7 +70,7 @@ def scan_task(
     payload: WarehouseTaskScanRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.scan"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
 ) -> WarehouseTaskScanResponse:
     try:
         valid, matched, message, task = svc.scan_task(

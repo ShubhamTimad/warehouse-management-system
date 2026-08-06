@@ -135,6 +135,12 @@ export function LabelPrintInboundView({
     : false;
 
   useEffect(() => {
+    if (!selectedGoodsReceipt && !openingDocument) {
+      setStage("list");
+    }
+  }, [selectedGoodsReceipt, openingDocument]);
+
+  useEffect(() => {
     if (stage !== "detail" || !activeDocument) {
       return;
     }

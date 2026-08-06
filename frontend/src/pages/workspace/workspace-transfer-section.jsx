@@ -21,6 +21,7 @@ export function WorkspaceTransferSection({
   draftId,
   draftUserId,
   onDraftsChange,
+  navResetKey,
 }) {
   const auth = useAuth();
 
@@ -30,6 +31,15 @@ export function WorkspaceTransferSection({
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(null);
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
+
+  useEffect(() => {
+    setBinTransferSourceBinCode("");
+    setBinTransferToBinCode("");
+    setBinTransferQuantity("");
+    setBinTransferFeedback(null);
+    setLastBinTransferResult(null);
+    onViewChange?.("list", null);
+  }, [activePage, navResetKey]);
 
   const [emptyBins, setEmptyBins] = useState([]);
   const [inventoryQuants, setInventoryQuants] = useState([]);
@@ -447,6 +457,7 @@ export function WorkspaceTransferSection({
         uom: selectedBinTransferQuant.uom,
         batch_code: selectedBinTransferQuant.batch_code ?? undefined,
         su_no: selectedBinTransferQuant.su_no ?? undefined,
+        quant_id: selectedBinTransferQuant.id,
       });
 
       setLastBinTransferResult(result);

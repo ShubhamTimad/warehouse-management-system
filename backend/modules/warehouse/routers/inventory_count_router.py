@@ -29,7 +29,7 @@ router = APIRouter(tags=["inventory-count"])
 )
 def list_inventory_count_documents(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -58,7 +58,7 @@ def create_inventory_count_document(
     payload: PhysicalInventoryDocumentCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
 ) -> PhysicalInventoryDocumentPublic:
     try:
         return svc.create_physical_inventory_document(
@@ -78,7 +78,7 @@ def create_inventory_count_document(
 def get_inventory_count_document(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
 ) -> PhysicalInventoryDocumentPublic:
     try:
         return svc.get_physical_inventory_document_public(document_id)
@@ -95,7 +95,7 @@ def get_inventory_count_document(
 def list_inventory_count_document_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
 ) -> list[PhysicalInventoryItemPublic]:
     try:
         return svc.list_physical_inventory_document_items(document_id)
@@ -117,7 +117,7 @@ def list_inventory_count_document_items(
 def generate_inventory_count_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
 ) -> list[PhysicalInventoryItemPublic]:
     try:
         return svc.generate_physical_inventory_items(document_id)
@@ -136,7 +136,7 @@ def count_inventory_item(
     payload: PhysicalInventoryCountRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
 ) -> PhysicalInventoryItemPublic:
     try:
         return svc.count_physical_inventory_item(
@@ -160,7 +160,7 @@ def verify_inventory_item(
     payload: PhysicalInventoryVerifyRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.physical_inventory.verify"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.verify"))],
 ) -> PhysicalInventoryItemPublic:
     try:
         return svc.verify_physical_inventory_item(

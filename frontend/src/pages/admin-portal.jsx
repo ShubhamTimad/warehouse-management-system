@@ -485,7 +485,8 @@ export function AdminPortalPage({
       }
       setPlantForm(EMPTY_PLANT_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: isEdit ? "Plant updated." : "Plant created." });
+      toast.success(isEdit ? "Plant updated." : "Plant created.");
+      setFlash(null);
       return true;
     } catch (caught) {
       setFlash({
@@ -505,7 +506,8 @@ export function AdminPortalPage({
     try {
       await deletePlant(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Plant deleted." });
+      toast.success("Plant deleted.");
+      setFlash(null);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -558,7 +560,8 @@ export function AdminPortalPage({
       }
       setWarehouseForm(EMPTY_WAREHOUSE_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: isEdit ? "Warehouse updated." : "Warehouse created." });
+      toast.success(isEdit ? "Warehouse updated." : "Warehouse created.");
+      setFlash(null);
       return true;
     } catch (caught) {
       setFlash({
@@ -578,7 +581,8 @@ export function AdminPortalPage({
     try {
       await deleteWarehouse(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Warehouse deleted." });
+      toast.success("Warehouse deleted.");
+      setFlash(null);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -631,7 +635,8 @@ export function AdminPortalPage({
       }
       setStorageLocationForm(EMPTY_STORAGE_LOCATION_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: isEdit ? "Storage location updated." : "Storage location created." });
+      toast.success(isEdit ? "Storage location updated." : "Storage location created.");
+      setFlash(null);
       return true;
     } catch (caught) {
       setFlash({
@@ -651,7 +656,8 @@ export function AdminPortalPage({
     try {
       await deleteStorageLocation(id);
       await refreshMasterData();
-      setFlash({ type: "success", text: "Storage location deleted." });
+      toast.success("Storage location deleted.");
+      setFlash(null);
     } catch (caught) {
       setFlash({
         type: "error",
@@ -704,7 +710,8 @@ export function AdminPortalPage({
       }
       setBinForm(EMPTY_BIN_FORM);
       await refreshMasterData();
-      setFlash({ type: "success", text: isEdit ? "Bin updated." : "Bin created." });
+      toast.success(isEdit ? "Bin updated." : "Bin created.");
+      setFlash(null);
       return true;
     } catch (caught) {
       setFlash({
@@ -1043,11 +1050,13 @@ export function AdminPortalPage({
         setRoleForm(EMPTY_ROLE_FORM);
       }
       await refreshRoles();
+      return true;
     } catch (caught) {
       setFlash({
         type: "error",
         text: renderAdminError(caught, "Unable to save the role."),
       });
+      return false;
     } finally {
       setWorking(null);
     }
@@ -1295,8 +1304,8 @@ export function AdminPortalPage({
           roleForm={roleForm}
           emptyRoleForm={EMPTY_ROLE_FORM}
           setRoleForm={setRoleForm}
-          onPickRole={(roleId) => void pickRole(roleId)}
-          onSaveRole={() => void handleSaveRole()}
+          onPickRole={(roleId) => pickRole(roleId)}
+          onSaveRole={() => handleSaveRole()}
         />
       ) : null}
 

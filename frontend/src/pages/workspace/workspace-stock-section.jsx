@@ -81,10 +81,16 @@ export function WorkspaceStockSection({
   activePage,
   embedded = true,
   onViewChange,
+  navResetKey,
 }) {
   const [search, setSearch] = useState("");
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setSelectedBin(null);
+    onViewChange?.("list", null);
+  }, [activePage, navResetKey]);
 
   // Internal API state
   const [inventoryQuants, setInventoryQuants] = useState([]);
@@ -200,7 +206,6 @@ export function WorkspaceStockSection({
         "Bin name",
         "Warehouse",
         "Plant",
-        "Storage type",
         "Storage location",
       ],
       filteredEmptyBins.map((bin) => [
@@ -208,7 +213,6 @@ export function WorkspaceStockSection({
         bin.bin_name,
         bin.warehouse_code,
         bin.plant_code,
-        bin.storage_type_code,
         bin.storage_location_code,
       ]),
     );
@@ -345,11 +349,10 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>Bin</AdminTableHeadCell>
-              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Storage type</AdminTableHeadCell>
-              <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-[32%]">Bin</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-[22%]">Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-[22%]">Plant</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-[24%]">Storage location</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -363,34 +366,29 @@ export function WorkspaceStockSection({
                     )}
                   >
                     {bin.bin_code}
-                    <div className="truncate text-xs font-medium text-foreground/80">
+                    <div className="truncate text-xs font-medium text-slate-500">
                       {bin.bin_name}
                     </div>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium")}
+                    className={cn(compactCellClass, "font-medium text-slate-800")}
                   >
                     {bin.warehouse_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-foreground")}
+                    className={cn(compactCellClass, "font-medium text-slate-800")}
                   >
                     {bin.plant_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-foreground")}
-                  >
-                    {bin.storage_type_code}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-foreground")}
+                    className={cn(compactCellClass, "font-medium text-slate-800")}
                   >
                     {bin.storage_location_code}
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={4}>
                 {Array.isArray(emptyBins) && emptyBins.length
                   ? "No matching empty bins."
                   : "No empty bins available."}

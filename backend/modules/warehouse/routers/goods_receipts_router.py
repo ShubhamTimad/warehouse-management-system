@@ -34,7 +34,7 @@ router = APIRouter(tags=["goods-receipts"])
 @router.get("/goods-receipts", response_model=list[WarehouseDocumentPublic])
 def list_goods_receipts(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -58,7 +58,7 @@ def list_goods_receipts(
 @router.get("/goods-receipts/form-options", response_model=GoodsReceiptFormOptionsPublic)
 def goods_receipt_form_options(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GoodsReceiptFormOptionsPublic:
     return svc.build_goods_receipt_form_options()
 
@@ -68,7 +68,7 @@ def create_goods_receipt(
     payload: GoodsReceiptCreateRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_goods_receipt(payload, actor_user_id=get_actor_user_id(current))
@@ -82,7 +82,7 @@ def update_goods_receipt(
     payload: GoodsReceiptCreateRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.update_goods_receipt(
@@ -97,7 +97,7 @@ def update_goods_receipt(
 @router.get("/goods-receipts/import-template")
 def download_goods_receipt_import_template(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ):
     content = svc.build_goods_receipt_import_template()
     return StreamingResponse(
@@ -112,7 +112,7 @@ def import_goods_receipts(
     file: UploadFile = File(...),
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
     current: Annotated[CurrentUser, Depends(get_current_user)] = None,
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))] = None,
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))] = None,
 ) -> ImportResult:
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise translate_warehouse_error(
@@ -141,7 +141,7 @@ def import_goods_receipts(
 def get_goods_receipt(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.get_document_public(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
@@ -153,7 +153,7 @@ def get_goods_receipt(
 def list_goods_receipt_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> list[WarehouseDocumentItemPublic]:
     try:
         return svc.list_document_items(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)

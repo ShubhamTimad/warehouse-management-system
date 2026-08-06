@@ -22,10 +22,17 @@ import { renderError } from "./workspace-helpers";
 export function WorkspaceReturnSection({
   activePage,
   onViewChange,
+  navResetKey,
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
   const canConfirmTasks = permissions.includes("warehouse_ops.tasks.confirm");
+
+  useEffect(() => {
+    setSelectedOrder(null);
+    setSelectedReservation(null);
+    onViewChange?.("list", null);
+  }, [activePage, navResetKey]);
 
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(null);
@@ -168,6 +175,7 @@ export function WorkspaceReturnSection({
     return (
       <ReturnAgainstMasterSection
         sourceType="order"
+        navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
         emptyBins={emptyBins}
@@ -189,6 +197,7 @@ export function WorkspaceReturnSection({
     return (
       <ReturnAgainstMasterSection
         sourceType="reservation"
+        navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
         emptyBins={emptyBins}

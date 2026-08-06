@@ -625,7 +625,10 @@ export function WarehouseWorkspacePage() {
     if (!selectedMaterial) return;
     setWorking("material-update");
     try {
-      const saved = await updateMaterial(selectedMaterial.id, materialForm);
+      const saved = await updateMaterial(
+        selectedMaterial.material_code || selectedMaterial.id,
+        materialForm,
+      );
       toast.success(`${saved.material_code} updated successfully.`);
       await loadMaterialData();
       handleCloseMaterial();
@@ -739,7 +742,19 @@ export function WarehouseWorkspacePage() {
               matchedMaterial.tracking_type === "SERIAL_MANAGED"
             );
             nextItem.uom = matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT" ? "UNIT" : matchedMaterial.base_uom;
+            if (nextItem.is_serial_managed) {
+              nextItem.batch_code = "";
+              nextItem.is_batch_managed = false;
+            }
           }
+        }
+        if (field === "is_serial_managed" && value) {
+          nextItem.is_serial_managed = true;
+          nextItem.is_batch_managed = false;
+          nextItem.batch_code = "";
+        } else if (field === "is_batch_managed" && value) {
+          nextItem.is_batch_managed = true;
+          nextItem.is_serial_managed = false;
         }
         return nextItem;
       }),
@@ -1113,8 +1128,23 @@ export function WarehouseWorkspacePage() {
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
 
+  const [navResetKey, setNavResetKey] = useState(0);
+
   function openWorkspacePage(pageKey) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
+
+    setNavResetKey((prev) => prev + 1);
+    setSelectedGoodsReceipt(null);
+    setSelectedGoodsReceiptItem(null);
+    setSelectedMaterial(null);
+    setSelectedWarehouseOrder(null);
+    setSelectedWarehouseReservation(null);
+    setGoodsReceiptView("list");
+    setInboundSectionView("list");
+    setTransferSectionView("list");
+    setStockSectionView("list");
+    setWarehouseOrderView("list");
+    setWarehouseReservationView("list");
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("draft");
@@ -1216,6 +1246,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "inbound" ? (
           <WorkspaceInboundSection
             activePage={activePage}
+            navResetKey={navResetKey}
             onViewChange={(view, title) => {
               setInboundSectionView(view);
               setInboundDetailTitle(title ?? null);
@@ -1229,6 +1260,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "stock" ? (
           <WorkspaceStockSection
             activePage={activePage}
+            navResetKey={navResetKey}
             onViewChange={(view, selectedBin) => {
               setStockSectionView(view);
               setSelectedStockBinCode(selectedBin?.binCode ?? null);
@@ -1239,6 +1271,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "transfer" ? (
           <WorkspaceTransferSection
             activePage={activePage}
+            navResetKey={navResetKey}
             onViewChange={(view, title) => {
               setTransferSectionView(view);
               setTransferDetailTitle(title ?? null);
@@ -1252,6 +1285,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "orders" ? (
           <WarehouseOrderSection
             embedded
+            navResetKey={navResetKey}
             orders={warehouseOrders}
             formOptions={warehouseOrderFormOptions}
             form={warehouseOrderForm}
@@ -1274,6 +1308,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "reservations" ? (
           <WarehouseReservationSection
             embedded
+            navResetKey={navResetKey}
             reservations={warehouseReservations}
             formOptions={warehouseReservationFormOptions}
             form={warehouseReservationForm}
@@ -1296,6 +1331,7 @@ export function WarehouseWorkspacePage() {
         {activePage === "issue-documents" || activePage === "issue-order" || activePage === "issue-reservation" ? (
           <WorkspaceIssueDocumentsSection
             activePage={activePage}
+            navResetKey={navResetKey}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -1311,12 +1347,14 @@ export function WarehouseWorkspacePage() {
         {activePage === "return-order" || activePage === "return-reservation" || activePage === "supplier-return" ? (
           <WorkspaceReturnSection
             activePage={activePage}
+            navResetKey={navResetKey}
           />
         ) : null}
 
         {activePage === "physical-documents" || activePage === "physical-counts" ? (
           <WorkspacePhysicalSection
             activePage={activePage}
+            navResetKey={navResetKey}
           />
         ) : null}
 

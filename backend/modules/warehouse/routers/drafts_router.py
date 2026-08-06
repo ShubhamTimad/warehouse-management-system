@@ -19,7 +19,7 @@ def save_draft(
     payload: WarehouseDraftCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.scan"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
 ) -> WarehouseDraftPublic:
     return svc.save_draft(payload=payload, actor_user_id=get_actor_user_id(current))
 
@@ -28,7 +28,7 @@ def save_draft(
 def list_drafts(
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     transaction_type: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[WarehouseDraftPublic]:
@@ -44,7 +44,7 @@ def delete_draft(
     draft_id: uuid.UUID,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.scan"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
 ) -> Response:
     svc.delete_draft(draft_id, actor_user_id=get_actor_user_id(current))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

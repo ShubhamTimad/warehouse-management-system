@@ -2,14 +2,29 @@ import { Fragment, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   ArrowRight,
+  ArrowUpRight,
   Boxes,
   ClipboardList,
   Package,
   Printer,
   Truck,
   Warehouse,
+  Activity,
+  Sparkles,
+  CheckCircle2,
+  Clock,
+  Search,
+  TrendingUp,
+  BoxSelect,
+  PackageCheck,
+  Building2,
+  ChevronRight,
+  ShieldCheck,
+  Layers,
 } from "lucide-react";
-import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -18,133 +33,54 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
-import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-
 import { formatDate } from "./workspace-shared";
 
-const FLOW_STEPS = [
-  { step: "1", label: "Goods Receipt", detail: "Receive items", icon: Package },
-  { step: "2", label: "Label Print", detail: "Print labels", icon: Printer },
-  { step: "3", label: "Putaway", detail: "Put items in bin", icon: Warehouse },
-  {
-    step: "4",
-    label: "Stock Available",
-    detail: "Available in bin",
-    icon: Boxes,
-  },
-  {
-    step: "5",
-    label: "Transfer / Issue / Return",
-    detail: "Move or issue stock",
-    icon: Truck,
-  },
-];
+import {
+  StorageCapacityDonutChart,
+  GoodsReceiptTrendChart,
+  TopMaterialsStockChart,
+  OperationsTaskBacklogChart,
+} from "@/components/dashboard/dashboard-charts";
+
+
 
 function formatMetricValue(value) {
   if (typeof value === "number") {
     return value.toLocaleString();
   }
-
   const parsed = Number.parseFloat(value);
   if (Number.isFinite(parsed)) {
     return Number.isInteger(parsed)
       ? parsed.toLocaleString()
       : parsed.toLocaleString(undefined, { maximumFractionDigits: 3 });
   }
-
-  return value;
+  return value ?? "0";
 }
 
 function sortRecentGoodsReceipts(rows) {
   if (!Array.isArray(rows)) return [];
   return [...rows]
     .sort((left, right) => {
-      const leftDate = Date.parse(left.posting_date ?? left.created_at);
-      const rightDate = Date.parse(right.posting_date ?? right.created_at);
+      const leftDate = Date.parse(left.posting_date ?? left.created_at ?? 0);
+      const rightDate = Date.parse(right.posting_date ?? right.created_at ?? 0);
       return rightDate - leftDate;
     })
-    .slice(0, 4);
-}
-
-function GridCell({ cell }) {
-  return (
-    <div
-      className={cn(
-        "relative group size-5 sm:size-6 rounded border transition-all duration-150 cursor-pointer shadow-sm hover:scale-105",
-        cell.status === "empty" &&
-          "bg-muted/30 border-border/75 hover:bg-muted/50",
-        cell.status === "occupied" &&
-          "bg-emerald-500/10 border-emerald-500/60 hover:bg-emerald-500/25",
-        cell.status === "attention" &&
-          "bg-brand/15 border-brand hover:bg-brand/35 animate-pulse",
-      )}
-    >
-      {/* Tooltip on hover */}
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-52 hidden group-hover:block z-50 p-3 rounded-xl bg-card text-foreground text-xs shadow-lg border border-border/80 pointer-events-none animate-in fade-in-50 slide-in-from-bottom-2 duration-150 text-left">
-        <div className="font-bold mb-1.5 border-b border-border/50 pb-1 text-sm text-foreground flex justify-between">
-          <span>Bin {cell.code}</span>
-          <span
-            className={cn(
-              "text-[10px] px-1.5 rounded-full font-bold uppercase",
-              cell.status === "empty" && "bg-muted text-muted-foreground",
-              cell.status === "occupied" &&
-                "bg-emerald-500/10 text-emerald-500",
-              cell.status === "attention" && "bg-brand/10 text-brand",
-            )}
-          >
-            {cell.status === "attention" ? "LOW STOCK" : cell.status}
-          </span>
-        </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Warehouse:</span>{" "}
-            <span className="font-medium">{cell.warehouse}</span>
-          </div>
-          {cell.rack && (
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Rack:</span>{" "}
-              <span className="font-medium">{cell.rack}</span>
-            </div>
-          )}
-          {cell.station && (
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Station:</span>{" "}
-              <span className="font-medium">{cell.station}</span>
-            </div>
-          )}
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Type:</span>{" "}
-            <span className="font-medium">{cell.storageType}</span>
-          </div>
-          {cell.status !== "empty" && (
-            <>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">SKUs:</span>{" "}
-                <span className="font-medium">{cell.materialCount}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Positions:</span>{" "}
-                <span className="font-medium">{cell.positions}</span>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+    .slice(0, 5);
 }
 
 export function WorkspaceOverviewSection({
   canViewInventory = true,
   dashboardSummary,
-  emptyBins,
-  goodsReceipts,
+  emptyBins = [],
+  goodsReceipts = [],
   occupiedBinCount = 0,
   occupiedBinSummaries = [],
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
 }) {
+  const [emptyBinSearch, setEmptyBinSearch] = useState("");
+  const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
+
   const emptyBinTotal =
     dashboardSummary?.hierarchy.empty_bins_total ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
   const occupiedBinTotal =
@@ -156,378 +92,375 @@ export function WorkspaceOverviewSection({
   }, [occupiedBinSummaries]);
 
   const storageUnitStockTotal = canViewInventory
-    ? (dashboardSummary?.stock.storage_units_in_stock_total ?? (totalStockQty > 0 ? totalStockQty.toLocaleString() : occupiedBinCount ? String(occupiedBinCount) : "0"))
-    : (dashboardSummary?.master_data.storage_units_total ?? "-");
+    ? (dashboardSummary?.stock.storage_units_in_stock_total ?? (totalStockQty > 0 ? totalStockQty : occupiedBinCount ? occupiedBinCount : 0))
+    : 0;
+
   const pendingPutawayTotal =
     dashboardSummary?.operations.putaway_tasks_open ?? putawayTasksCount;
-  const recentGoodsReceiptRows = sortRecentGoodsReceipts(goodsReceipts);
 
-  const [activeHoverRack, setActiveHoverRack] = useState(null);
-
-  const racksData = useMemo(
-    () => [
-      { name: "Rack 1", red: 3924, gray: 2100 },
-      { name: "Rack 2", red: 3677, gray: 1800 },
-      { name: "Rack 3", red: 5985, gray: 2800 },
-      { name: "Rack 4", red: 4966, gray: 2400 },
-      { name: "Rack 5", red: 5289, gray: 2600 },
-      { name: "Rack 6", red: 4377, gray: 2000 },
-      { name: "Rack 7", red: 6211, gray: 3000 },
-      { name: "Rack 8", red: 4034, gray: 1900 },
-      { name: "Rack 9", red: 5199, gray: 2500 },
-      { name: "Rack 10", red: 4311, gray: 2100 },
-      { name: "Rack 11", red: 9338, gray: 4500 },
-      { name: "Rack 12", red: 4139, gray: 2000 },
-    ],
-    [],
+  const recentGoodsReceiptRows = useMemo(
+    () => sortRecentGoodsReceipts(goodsReceipts),
+    [goodsReceipts],
   );
 
-  const gridCells = useMemo(() => {
-    const rows = ["A", "B", "C", "D", "E"];
-    const leftCols = 6;
-    const centerCols = 2;
-    const rightCols = 6;
-
-    const safeOccupied = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
+  const filteredEmptyBins = useMemo(() => {
     const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
-    const dbBins = [
-      ...safeOccupied.map((b) => ({
-        code: b.binCode,
-        warehouse: b.warehouseCode,
-        storageType: b.storageTypeCode,
-        status: b.stockPositions > 3 ? "attention" : "occupied",
-        materialCount: b.materialCount,
-        positions: b.stockPositions,
-        rack: b.rack,
-        station: b.station,
-      })),
-      ...safeEmpty.map((b) => ({
-        code: b.bin_code,
-        warehouse: b.warehouse_code,
-        storageType: b.storage_type_code,
-        status: "empty",
-        materialCount: 0,
-        positions: 0,
-        rack: b.rack,
-        station: b.station,
-      })),
-    ];
+    const query = emptyBinSearch.trim().toLowerCase();
+    if (!query) return safeEmpty.slice(0, 6);
+    return safeEmpty
+      .filter((b) =>
+        [b.bin_code, b.bin_name, b.warehouse_code, b.storage_type_code]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+      )
+      .slice(0, 6);
+  }, [emptyBins, emptyBinSearch]);
 
-    let dbIndex = 0;
+  const filteredOccupiedBins = useMemo(() => {
+    const safeOccupied = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
+    const query = occupiedBinSearch.trim().toLowerCase();
+    if (!query) return safeOccupied.slice(0, 6);
+    return safeOccupied
+      .filter((b) =>
+        [b.binCode, b.warehouseCode, b.materialCodeDisplay]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+      )
+      .slice(0, 6);
+  }, [occupiedBinSummaries, occupiedBinSearch]);
 
-    const buildSubBlock = (row, blockName, colsCount, subRow) => {
-      const list = [];
-      for (let col = 1; col <= colsCount; col++) {
-        let status = "empty";
-        let code = `${row}-${blockName.toUpperCase()[0]}${subRow}-${col}`;
-        let warehouse = "WH001";
-        let storageType =
-          blockName === "left" || blockName === "right"
-            ? "WMSD-RACK"
-            : "WMSD-PICK";
-        let materialCount = 0;
-        let positions = 0;
-        let rack_val = null;
-        let station_val = null;
-
-        if (dbIndex < dbBins.length) {
-          const dbBin = dbBins[dbIndex++];
-          status = dbBin.status;
-          code = dbBin.code;
-          warehouse = dbBin.warehouse;
-          storageType = dbBin.storageType;
-          materialCount = dbBin.materialCount || 0;
-          positions = dbBin.positions || 0;
-          rack_val = dbBin.rack || null;
-          station_val = dbBin.station || null;
-        } else {
-          const rand =
-            (row.charCodeAt(0) +
-              col * 3 +
-              subRow * 7 +
-              (blockName === "left" ? 1 : blockName === "center" ? 2 : 3)) %
-            10;
-          if (rand < 5) {
-            status = "occupied";
-            materialCount = 2;
-            positions = 3;
-          } else if (rand === 5) {
-            status = "attention";
-            materialCount = 1;
-            positions = 1;
-          } else {
-            status = "empty";
-          }
-          if (blockName === "left") {
-            rack_val = "Rack 1";
-            station_val = "Station 1";
-          } else if (blockName === "right") {
-            rack_val = "Rack 2";
-            station_val = "Station 1";
-          } else {
-            station_val = "Station 2";
-          }
-        }
-
-        list.push({
-          id: `${row}-${blockName}-${subRow}-${col}`,
-          code,
-          warehouse,
-          storageType,
-          status,
-          materialCount,
-          positions,
-          rack: rack_val,
-          station: station_val,
-        });
-      }
-      return list;
-    };
-
-    const finalGrid = [];
-
-    rows.forEach((row, i) => {
-      finalGrid.push({
-        rowLabel: row,
-        aisleLabel: `Aisle ${i + 1}`,
-        leftSubRows: [
-          buildSubBlock(row, "left", leftCols, 1),
-          buildSubBlock(row, "left", leftCols, 2),
-        ],
-
-        centerSubRows: [
-          buildSubBlock(row, "center", centerCols, 1),
-          buildSubBlock(row, "center", centerCols, 2),
-        ],
-
-        rightSubRows: [
-          buildSubBlock(row, "right", rightCols, 1),
-          buildSubBlock(row, "right", rightCols, 2),
-        ],
-      });
-    });
-
-    return finalGrid;
-  }, [emptyBins, occupiedBinSummaries]);
+  const totalBinsCount = emptyBinTotal + occupiedBinTotal;
+  const occupancyPercentage = totalBinsCount > 0 ? Math.round((occupiedBinTotal / totalBinsCount) * 100) : 0;
+  const availabilityPercentage = 100 - occupancyPercentage;
 
   return (
-    <div className="flex flex-col gap-[var(--app-section-gap)]">
+    <div className="flex flex-col gap-6 pb-6">
 
-      {!canViewInventory ? (
-        <p className="rounded-lg border border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-          Inventory visibility is hidden for this role. Stock and bin cards show
-          only the values allowed by current permissions.
-        </p>
-      ) : null}
-
-      <AdminPanel
-        title="Warehouse process flow"
-        description="Standard receiving path from goods receipt through stock availability."
-        contentClassName="p-4"
-      >
-        <div className="flex flex-wrap items-stretch gap-3">
-          {FLOW_STEPS.map((step, index) => (
-            <Fragment key={step.step}>
-              <article className="flex min-w-[9.5rem] flex-1 items-start gap-3 rounded-lg border border-border/70 bg-muted/15 p-3">
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                  {step.step}
-                </span>
-                <div className="min-w-0">
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <step.icon className="size-4 text-primary" aria-hidden />
-                    <strong className="text-sm font-semibold text-foreground">
-                      {step.label}
-                    </strong>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{step.detail}</p>
-                </div>
-              </article>
-              {index < FLOW_STEPS.length - 1 ? (
-                <div
-                  className="hidden items-center text-muted-foreground/50 xl:flex"
-                  aria-hidden
-                >
-                  <ArrowRight className="size-4" />
-                </div>
-              ) : null}
-            </Fragment>
-          ))}
-        </div>
-      </AdminPanel>
-
-      <KpiGrid>
-        <KpiCard
-          label="Empty bins"
-          value={canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
-          icon={Warehouse}
-          accent
-        />
-
-        <KpiCard
-          label="Bins in use"
-          value={canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
-          icon={Boxes}
-        />
-
-        <KpiCard
-          label="Total stock (SU)"
-          value={formatMetricValue(storageUnitStockTotal)}
-          icon={Package}
-        />
-        <KpiCard
-          label="Pending putaway"
-          value={formatMetricValue(pendingPutawayTotal)}
-          icon={ClipboardList}
-        />
-      </KpiGrid>
-
-
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-4">
-          <AdminPanel
-            title="Empty bin preview"
-            headerActions={
-              <span className="text-xs font-medium text-muted-foreground">
-                {canViewInventory ? `${emptyBinTotal} available` : "Hidden"}
-              </span>
-            }
-          >
-            {canViewInventory ? (
-              <Table>
-                <TableHeader>
-                  <AdminTableHeaderRow>
-                    <AdminTableHeadCell>Bin</AdminTableHeadCell>
-                    {/* <AdminTableHeadCell>Storage type</AdminTableHeadCell> */}
-                    <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                    {/* <AdminTableHeadCell>Status</AdminTableHeadCell> */}
-                  </AdminTableHeaderRow>
-                </TableHeader>
-                <TableBody>
-                  {Array.isArray(emptyBins) && emptyBins.length > 0 ? (
-                    emptyBins.slice(0, 5).map((bin) => (
-                      <TableRow key={bin.bin_id}>
-                        <AdminTableCell>
-                          <div className="font-medium">{bin.bin_code}</div>
-                          <div className="text-xs text-foreground/80 font-medium">
-                            {bin.bin_name}
-                          </div>
-                        </AdminTableCell>
-                        {/* <AdminTableCell>{bin.storage_type_code}</AdminTableCell> */}
-                        <AdminTableCell>{bin.warehouse_code}</AdminTableCell>
-                        <AdminTableCell>
-                          {/* <AdminPillBadge tone="success">Empty</AdminPillBadge> */}
-                        </AdminTableCell>
-                      </TableRow>
-                    ))
-                  ) : (
-                    <AdminTableEmptyRow colSpan={4}>
-                      No empty bins are currently visible.
-                    </AdminTableEmptyRow>
-                  )}
-                </TableBody>
-              </Table>
-            ) : (
-              <p className="px-5 py-4 text-sm text-muted-foreground">
-                Inventory visibility is hidden for this role.
-              </p>
-            )}
-          </AdminPanel>
-
-          <AdminPanel title="Recent goods receipts">
-            <Table>
-              <TableHeader>
-                <AdminTableHeaderRow>
-                  <AdminTableHeadCell>GR no.</AdminTableHeadCell>
-                  <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-                  <AdminTableHeadCell>Receipt date</AdminTableHeadCell>
-                  <AdminTableHeadCell>Items (SU)</AdminTableHeadCell>
-                </AdminTableHeaderRow>
-              </TableHeader>
-              <TableBody>
-                {recentGoodsReceiptRows.length > 0 ? (
-                  recentGoodsReceiptRows.map((document) => (
-                    <TableRow key={document.id}>
-                      <AdminTableCell className="font-medium">
-                        {document.document_no}
-                      </AdminTableCell>
-                      <AdminTableCell>
-                        {document.supplier_name ??
-                          document.supplier_code ??
-                          "-"}
-                      </AdminTableCell>
-                      <AdminTableCell>
-                        {formatDate(document.posting_date)}
-                      </AdminTableCell>
-                      <AdminTableCell>
-                        {formatMetricValue(
-                          document.total_quantity ||
-                            String(document.item_count),
-                        )}
-                      </AdminTableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <AdminTableEmptyRow colSpan={4}>
-                    No goods receipt documents are loaded yet.
-                  </AdminTableEmptyRow>
-                )}
-              </TableBody>
-            </Table>
-          </AdminPanel>
-        </div>
-
-        <AdminPanel
-          title="Bins currently in use"
-          headerActions={
-            <span className="text-xs font-medium text-muted-foreground">
-              {canViewInventory ? `${occupiedBinTotal} stocked` : "Hidden"}
+      {/* KPI Stats Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* KPI 1: Empty Bins */}
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Empty Bins
             </span>
-          }
-        >
+            <div className="flex size-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
+              <Warehouse className="size-5" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-blue-600">
+              {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
+            </span>
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+              {availabilityPercentage}% Free
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
+            Ready for inbound putaway allocation
+          </p>
+        </div>
+
+        {/* KPI 2: Bins in Use */}
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Bins in Use
+            </span>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
+              <Boxes className="size-5" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+              {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
+            </span>
+            <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
+              {occupancyPercentage}% Occupied
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
+            Bins with active physical quant stock
+          </p>
+        </div>
+
+        {/* KPI 3: Total Stock (SU) */}
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Total Stock (SU)
+            </span>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
+              <Package className="size-5" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+              {formatMetricValue(storageUnitStockTotal)}
+            </span>
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+              Available
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
+            Total active storage units in warehouse
+          </p>
+        </div>
+
+        {/* KPI 4: Pending Putaway */}
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Pending Putaway
+            </span>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
+              <ClipboardList className="size-5" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+              {formatMetricValue(pendingPutawayTotal)}
+            </span>
+            {pendingPutawayTotal > 0 ? (
+              <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                Action Required
+              </span>
+            ) : (
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
+                Clear
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
+            Unconfirmed putaway tasks in queue
+          </p>
+        </div>
+      </div>
+
+      {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <StorageCapacityDonutChart
+          occupiedCount={occupiedBinTotal}
+          emptyCount={emptyBinTotal}
+        />
+        <GoodsReceiptTrendChart
+          goodsReceipts={goodsReceipts}
+        />
+        <TopMaterialsStockChart
+          occupiedBinSummaries={occupiedBinSummaries}
+        />
+        <OperationsTaskBacklogChart
+          putawayTasksCount={pendingPutawayTotal}
+        />
+      </div>
+
+
+
+      {/* 
+      ========================================================================
+      DATA TABLES LISTS SECTION (COMMENTED OUT PER USER REQUEST)
+      ========================================================================
+      <div className="grid gap-6 xl:grid-cols-2">
+        <div className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 bg-slate-50/50">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Empty Bin Preview
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Free bins ready for receiving allocation
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-bold text-blue-700">
+                {emptyBinTotal} available
+              </span>
+            </div>
+          </div>
+
+          <div className="p-3 border-b border-slate-100">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                type="text"
+                placeholder="Search empty bins by code or warehouse..."
+                className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
+                value={emptyBinSearch}
+                onChange={(e) => setEmptyBinSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
           {canViewInventory ? (
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Bin</AdminTableHeadCell>
-                  <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material(s)</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[50%]">BIN</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[50%]">WAREHOUSE</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {occupiedBinSummaries.length > 0 ? (
-                  occupiedBinSummaries.slice(0, 6).map((bin) => (
-                    <TableRow key={bin.binId || bin.binCode}>
+                {filteredEmptyBins.length > 0 ? (
+                  filteredEmptyBins.map((bin) => (
+                    <TableRow key={bin.bin_id || bin.bin_code} className="hover:bg-slate-50/80">
                       <AdminTableCell>
-                        <div className="font-medium font-mono text-sm">{bin.binCode}</div>
+                        <div className="font-mono text-sm font-bold text-slate-900">
+                          {bin.bin_code}
+                        </div>
+                        {bin.bin_name ? (
+                          <div className="text-xs text-slate-500 font-medium">
+                            {bin.bin_name}
+                          </div>
+                        ) : null}
                       </AdminTableCell>
-                      <AdminTableCell className="font-medium text-foreground">{bin.warehouseCode}</AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs font-semibold text-foreground/90">
-                        {bin.materialCodeDisplay ?? "—"}
+                      <AdminTableCell>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                          <Building2 className="size-3 text-slate-400" />
+                          {bin.warehouse_code || "WH-MAIN"}
+                        </span>
                       </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={3}>
-                    No occupied bins are currently visible.
+                  <AdminTableEmptyRow colSpan={2}>
+                    No matching empty bins found.
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>
           ) : (
-            <p className="px-5 py-4 text-sm text-muted-foreground">
+            <p className="px-5 py-4 text-sm text-slate-500">
               Inventory visibility is hidden for this role.
             </p>
           )}
-        </AdminPanel>
+        </div>
+
+        <div className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 bg-slate-50/50">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Bins Currently in Use
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Bins holding active inventory quants
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+                {occupiedBinTotal} stocked
+              </span>
+            </div>
+          </div>
+
+          <div className="p-3 border-b border-slate-100">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                type="text"
+                placeholder="Search occupied bins by code or material..."
+                className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
+                value={occupiedBinSearch}
+                onChange={(e) => setOccupiedBinSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {canViewInventory ? (
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[40%]">MATERIAL(S)</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {filteredOccupiedBins.length > 0 ? (
+                  filteredOccupiedBins.map((bin) => (
+                    <TableRow key={bin.binId || bin.binCode} className="hover:bg-slate-50/80">
+                      <AdminTableCell>
+                        <div className="font-mono text-sm font-bold text-slate-900">
+                          {bin.binCode}
+                        </div>
+                      </AdminTableCell>
+                      <AdminTableCell>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                          <Building2 className="size-3 text-slate-400" />
+                          {bin.warehouseCode || "WH-MAIN"}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700">
+                          <Package className="size-3 text-blue-500" />
+                          {bin.materialCodeDisplay ?? "—"}
+                        </span>
+                      </AdminTableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={3}>
+                    No matching stocked bins found.
+                  </AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="px-5 py-4 text-sm text-slate-500">
+              Inventory visibility is hidden for this role.
+            </p>
+          )}
+        </div>
       </div>
 
-      {pendingPrintItemsCount > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          {pendingPrintItemsCount.toLocaleString()} label print item(s) are
-          waiting in the inbound queue.
-        </p>
-      ) : null}
+      <AdminPanel
+        title="Recent Goods Receipts Log"
+        description="Latest inbound receiving document transactions"
+      >
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>GR NO.</AdminTableHeadCell>
+              <AdminTableHeadCell>SUPPLIER</AdminTableHeadCell>
+              <AdminTableHeadCell>RECEIPT DATE</AdminTableHeadCell>
+              <AdminTableHeadCell>ITEMS (SU)</AdminTableHeadCell>
+              <AdminTableHeadCell>STATUS</AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {recentGoodsReceiptRows.length > 0 ? (
+              recentGoodsReceiptRows.map((document) => (
+                <TableRow key={document.id} className="hover:bg-slate-50/80">
+                  <AdminTableCell className="font-mono text-sm font-bold text-slate-900">
+                    {document.document_no}
+                  </AdminTableCell>
+                  <AdminTableCell className="font-medium text-slate-700">
+                    {document.supplier_name ?? document.supplier_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-slate-600 text-xs font-medium">
+                    {formatDate(document.posting_date)}
+                  </AdminTableCell>
+                  <AdminTableCell className="font-mono text-xs font-bold text-slate-900">
+                    {formatMetricValue(document.total_quantity || String(document.item_count))} SU
+                  </AdminTableCell>
+                  <AdminTableCell>
+                    <AdminPillBadge tone="success" className="gap-1">
+                      <CheckCircle2 className="size-3" />
+                      Received
+                    </AdminPillBadge>
+                  </AdminTableCell>
+                </TableRow>
+              ))
+            ) : (
+              <AdminTableEmptyRow colSpan={5}>
+                No recent goods receipt records loaded yet.
+              </AdminTableEmptyRow>
+            )}
+          </TableBody>
+        </Table>
+      </AdminPanel>
+      */}
     </div>
   );
 }

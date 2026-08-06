@@ -201,10 +201,15 @@ class UserService:
         user = self._db.get(User, user_id)
         if user is None:
             raise NotFoundError("User", user_id)
-        if user.is_superuser:
-            raise ValueError("Cannot modify superuser via admin user management")
 
         updates = data.model_dump(exclude_unset=True)
+
+        if user.is_superuser:
+            actor = self._db.get(User, actor_user_id) if actor_user_id else None
+            if actor is not None and not actor.is_superuser:
+                raise ValueError("Cannot modify superuser via admin user management unless logged in as superuser")
+            if updates.get("is_active") is False and count_superusers(self._db) <= 1:
+                raise ValueError("Cannot deactivate the only remaining superuser account")
 
         before_snapshot = {
             "full_name": user.full_name,

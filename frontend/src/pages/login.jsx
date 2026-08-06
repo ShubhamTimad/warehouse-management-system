@@ -13,18 +13,14 @@ import { getLoginRoute, resolveAppRouteForUser } from "@/lib/login-target";
 
 const LOGIN_COPY = {
   admin: {
-    panelTitle: "Administrator Sign In",
-    // panelDescription: "Sign in to access the administration console.",
+    panelTitle: "Welcome Back!",
+    panelDescription: "Please sign in to your account",
     submitLabel: "Sign In",
-    // helperLabel: "Warehouse User Sign-In",
-    // helperHref: getLoginRoute("workspace"),
   },
   workspace: {
-    panelTitle: "Warehouse Sign In",
-    // panelDescription: "Sign in to access the warehouse workspace.",
+    panelTitle: "Welcome Back!",
+    panelDescription: "Please sign in to your account",
     submitLabel: "Sign In",
-    // helperLabel: "Administrator Sign-In",
-    // helperHref: getLoginRoute("admin"),
   },
 };
 
@@ -114,41 +110,59 @@ function LoginFormPage({ target }) {
           </Alert>
         ) : null}
         <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="identifier">Email or Username</Label>
+          <div className="space-y-1">
+            <Label htmlFor="identifier" className="text-xs font-semibold text-slate-600">
+              Email or Username
+            </Label>
             <Input
               id="identifier"
               value={identifier}
               onChange={(event) => setIdentifier(event.target.value)}
-              placeholder="Email or Username"
+              placeholder="Enter email or username"
               autoComplete="username"
-              className="h-11"
+              className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               required
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+
+          <div className="space-y-1">
+            <Label htmlFor="password" className="text-xs font-semibold text-slate-600">
+              Password
+            </Label>
             <PasswordInput
               id="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
               autoComplete="current-password"
-              className="h-11"
+              className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               required
             />
           </div>
-          <Button type="submit" className="h-11 w-full" disabled={submitting}>
-            {submitting ? "Signing in..." : copy.submitLabel}
-          </Button>
-          <div className="flex justify-end pt-0.5">
+
+          <div className="flex items-center justify-between pt-1">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="size-4 rounded border-slate-300 text-[#1d6bf3] focus:ring-[#1d6bf3]"
+              />
+              Remember me
+            </label>
             <Link
               to={`/forgot-password?target=${target}`}
-              className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+              className="text-xs font-semibold text-[#1d6bf3] hover:underline"
             >
               Forgot password?
             </Link>
           </div>
+
+          <Button
+            type="submit"
+            className="h-11 w-full rounded-xl bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-xs text-sm"
+            disabled={submitting}
+          >
+            {submitting ? "Signing in..." : copy.submitLabel}
+          </Button>
         </form>
       </AuthFormShell>
     </AppAuthMarketingLayout>

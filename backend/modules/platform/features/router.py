@@ -21,7 +21,7 @@ def get_feature_service(db: Session = Depends(get_db)) -> FeatureService:
 def create_feature(
     payload: FeatureCreate,
     svc: Annotated[FeatureService, Depends(get_feature_service)],
-    _: Annotated[object, Depends(require_permission("features.create"))],
+    _: Annotated[None, Depends(require_permission("features.create"))],
 ) -> Feature:
     try:
         return svc.create_feature(payload)

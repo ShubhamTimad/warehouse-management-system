@@ -23,7 +23,7 @@ def create_role(
     payload: RoleCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[RoleService, Depends(get_role_service)],
-    _: Annotated[object, Depends(require_permission("roles.create"))],
+    _: Annotated[None, Depends(require_permission("roles.create"))],
 ) -> Role:
     try:
         return svc.create_role(payload, actor_user_id=int(current.subject))
@@ -71,7 +71,7 @@ def update_role(
     payload: RoleUpdate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[RoleService, Depends(get_role_service)],
-    _: Annotated[object, Depends(require_permission("roles.update"))],
+    _: Annotated[None, Depends(require_permission("roles.update"))],
 ) -> Role:
     try:
         return svc.update_role(role_id, payload, actor_user_id=int(current.subject))
@@ -88,7 +88,7 @@ def delete_role(
     role_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[RoleService, Depends(get_role_service)],
-    _: Annotated[object, Depends(require_permission("roles.delete"))],
+    _: Annotated[None, Depends(require_permission("roles.delete"))],
 ) -> None:
     try:
         svc.delete_role(role_id, actor_user_id=int(current.subject))

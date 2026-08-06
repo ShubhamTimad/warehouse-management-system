@@ -1,5 +1,5 @@
-import { CheckCircle2, CheckSquare, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from "lucide-react";
-import { useMemo } from "react";
+import { ArrowLeft, CheckCircle2, CheckSquare, Pencil, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -46,11 +46,11 @@ export function RolesSection({
   permissionCatalog,
   roleForm,
   emptyRoleForm,
-  setUserForm,
   setRoleForm,
   onPickRole,
   onSaveRole,
 }) {
+  const [viewMode, setViewMode] = useState("list"); // 'list' | 'form'
   const isEditing = roleForm.id !== null;
   const selectedPermissionCount = roleForm.permission_ids.length;
 
@@ -74,6 +74,29 @@ export function RolesSection({
     if (!allPermissionIds.length) return false;
     return allPermissionIds.every((id) => roleForm.permission_ids.includes(id));
   }, [allPermissionIds, roleForm.permission_ids]);
+
+  function handleOpenCreate() {
+    setRoleForm(emptyRoleForm);
+    setViewMode("form");
+  }
+
+  function handleOpenEdit(roleId) {
+    onPickRole(roleId);
+    setViewMode("form");
+  }
+
+  function handleBackToList() {
+    setViewMode("list");
+    setRoleForm(emptyRoleForm);
+  }
+
+  async function handleSave() {
+    const success = await onSaveRole();
+    if (success !== false) {
+      setViewMode("list");
+      setRoleForm(emptyRoleForm);
+    }
+  }
 
   function handleToggleSelectAll() {
     if (isAllSelected) {
@@ -119,162 +142,116 @@ export function RolesSection({
     });
   }
 
-  return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <AdminPanel
-        title="Role library"
-        description="Select a role to edit its scope and permissions."
-        headerActions={
+  // 1. Render Full-Page Create / Edit Role Form View
+  if (viewMode === "form") {
+    return (
+      <div className="space-y-6">
+        {/* Navigation & Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-medium text-muted-foreground">
-              {roles.length} {roles.length === 1 ? "role" : "roles"}
-            </span>
             <Button
               type="button"
-              size="sm"
               variant="outline"
-              onClick={() => setRoleForm(emptyRoleForm)}
+              size="sm"
+              onClick={handleBackToList}
+              className="gap-1.5"
             >
-              <Plus className="size-4" aria-hidden />
-              New role
+              <ArrowLeft className="size-4" aria-hidden />
+              Back to roles
             </Button>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {isEditing ? "Edit role" : "Create role"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {isEditing
+                  ? "Update the role's name, description, plant scope, and permission bundle."
+                  : "Define a new role, description, plant scope, and assign permissions."}
+              </p>
+            </div>
           </div>
-        }
-      >
-        <Table>
-          <TableHeader>
-            <AdminTableHeaderRow>
-              <AdminTableHeadCell>Name</AdminTableHeadCell>
-              <AdminTableHeadCell>Description</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Plant scope
-              </AdminTableHeadCell>
-            </AdminTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {roles.length ? (
-              roles.map((role) => (
-                <tr
-                  key={role.id}
-                  data-state={roleForm.id === role.id ? "selected" : undefined}
-                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
-                  onClick={() => onPickRole(role.id)}
-                >
-                  <AdminTableCell>
-                    <AdminTablePrimaryCell primary={role.name} />
-                  </AdminTableCell>
-                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-muted-foreground">
-                    {role.description ?? "—"}
-                  </AdminTableCell>
-                  <AdminTableCell className="text-right">
-                    {role.org_unit_ids.length ? (
-                      <AdminPillBadge tone="neutral">
-                        {role.org_unit_ids.length}{" "}
-                        {role.org_unit_ids.length === 1 ? "plant" : "plants"}
-                      </AdminPillBadge>
-                    ) : (
-                      <AdminPillBadge tone="success">All plants</AdminPillBadge>
-                    )}
-                  </AdminTableCell>
-                </tr>
-              ))
-            ) : (
-              <AdminTableEmptyRow colSpan={3}>
-                No roles created yet.
-              </AdminTableEmptyRow>
-            )}
-          </TableBody>
-        </Table>
-      </AdminPanel>
 
-      <AdminPanel
-        title={isEditing ? "Edit role" : "Create role"}
-        description={
-          isEditing
-            ? "Update the role's name, description, plant scope, and permission bundle."
-            : "Bundle permissions and plant scope into a new reusable role."
-        }
-        headerActions={
-          selectedPermissionCount ? (
+          {selectedPermissionCount ? (
             <AdminPillBadge tone="primary">
               {selectedPermissionCount} / {allPermissionIds.length} permissions selected
             </AdminPillBadge>
-          ) : null
-        }
-        contentClassName="space-y-5 p-5"
-      >
-        <div className="grid gap-4">
-          <MasterField label="Role Name">
-            <Input
-              value={roleForm.name || ""}
-              placeholder="e.g. Warehouse Supervisor, Inventory Clerk"
-              onChange={(event) =>
-                setRoleForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Role Description">
-            <textarea
-              className={adminTextareaClass}
-              rows={3}
-              value={roleForm.description || ""}
-              placeholder="Describe what this role can do (e.g. Manage inbound putaways, issue materials against reservations)."
-              onChange={(event) =>
-                setRoleForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-            />
-          </MasterField>
+          ) : null}
         </div>
 
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-foreground">
-              Plant scope
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {roleForm.org_unit_ids.length
-                ? `${roleForm.org_unit_ids.length} selected`
-                : "All plants"}
-            </span>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {plants.map((plant) => (
-              <CheckPill
-                key={plant.id}
-                label={plant.code}
-                checked={roleForm.org_unit_ids.includes(plant.id)}
-                onChange={(checked) =>
+        {/* Role Details Form Panel */}
+        <AdminPanel contentClassName="space-y-6 p-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <MasterField label="Role Name">
+              <Input
+                value={roleForm.name || ""}
+                placeholder="e.g. Warehouse Supervisor, Inventory Clerk"
+                onChange={(event) =>
                   setRoleForm((current) => ({
                     ...current,
-                    org_unit_ids: checked
-                      ? [...current.org_unit_ids, plant.id]
-                      : current.org_unit_ids.filter(
-                          (orgUnitId) => orgUnitId !== plant.id,
-                        ),
+                    name: event.target.value,
+                  }))
+                }
+                autoFocus
+              />
+            </MasterField>
+            <MasterField label="Role Description">
+              <textarea
+                className={adminTextareaClass}
+                rows={3}
+                value={roleForm.description || ""}
+                placeholder="Describe what this role can do (e.g. Manage inbound putaways, issue materials against reservations)."
+                onChange={(event) =>
+                  setRoleForm((current) => ({
+                    ...current,
+                    description: event.target.value,
                   }))
                 }
               />
-            ))}
+            </MasterField>
           </div>
-        </div>
 
-        <div className="space-y-3 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
-            <div className="flex items-center gap-2">
+          <div className="space-y-2.5 pt-2">
+            <div className="flex items-center justify-between border-b border-border/60 pb-2">
               <span className="text-sm font-semibold text-foreground">
-                Permissions
+                Plant scope
               </span>
               <span className="text-xs text-muted-foreground">
-                ({selectedPermissionCount} of {allPermissionIds.length})
+                {roleForm.org_unit_ids.length
+                  ? `${roleForm.org_unit_ids.length} plant(s) selected`
+                  : "All plants (unrestricted)"}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+              {plants.map((plant) => (
+                <CheckPill
+                  key={plant.id}
+                  label={plant.code}
+                  checked={roleForm.org_unit_ids.includes(plant.id)}
+                  onChange={(checked) =>
+                    setRoleForm((current) => ({
+                      ...current,
+                      org_unit_ids: checked
+                        ? [...current.org_unit_ids, plant.id]
+                        : current.org_unit_ids.filter(
+                            (orgUnitId) => orgUnitId !== plant.id,
+                          ),
+                    }))
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  Permissions Matrix
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  ({selectedPermissionCount} of {allPermissionIds.length} assigned)
+                </span>
+              </div>
               <Button
                 type="button"
                 variant="outline"
@@ -295,106 +272,191 @@ export function RolesSection({
                 )}
               </Button>
             </div>
+
+            <div className="space-y-4">
+              {permissionCatalog.modules.map((module) => {
+                const moduleIds = getModulePermissionIds(module);
+                const allModuleSelected =
+                  moduleIds.length > 0 &&
+                  moduleIds.every((id) => roleForm.permission_ids.includes(id));
+
+                return (
+                  <section
+                    key={module.key}
+                    className="rounded-[var(--app-radius-surface)] border border-border/70 bg-muted/15 p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <ShieldCheck className="size-4 text-primary" aria-hidden />
+                        {module.title}
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs font-medium px-2"
+                        onClick={() => handleToggleModuleSelectAll(module)}
+                      >
+                        {allModuleSelected ? (
+                          <span className="text-muted-foreground">Deselect Module</span>
+                        ) : (
+                          <span className="text-primary font-medium">Select Module</span>
+                        )}
+                      </Button>
+                    </div>
+                    <div className="space-y-3">
+                      {module.tabs.map((tab) => (
+                        <div key={`${module.key}-${tab.key}`} className="space-y-2">
+                          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {tab.title}
+                          </span>
+                          <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                            {tab.permissions
+                              .filter((permission) => permission.id !== null)
+                              .map((permission) => (
+                                <CheckPill
+                                  key={permission.code}
+                                  label={permission.code}
+                                  checked={roleForm.permission_ids.includes(
+                                    permission.id,
+                                  )}
+                                  onChange={(checked) =>
+                                    setRoleForm((current) => ({
+                                      ...current,
+                                      permission_ids: checked
+                                        ? [...current.permission_ids, permission.id]
+                                        : current.permission_ids.filter(
+                                            (permissionId) =>
+                                              permissionId !== permission.id,
+                                          ),
+                                    }))
+                                  }
+                                />
+                              ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {permissionCatalog.modules.map((module) => {
-              const moduleIds = getModulePermissionIds(module);
-              const allModuleSelected =
-                moduleIds.length > 0 &&
-                moduleIds.every((id) => roleForm.permission_ids.includes(id));
-              const someModuleSelected =
-                moduleIds.some((id) => roleForm.permission_ids.includes(id));
+          <MasterFormActions className="pt-4 border-t border-border/60">
+            <Button
+              type="button"
+              onClick={handleSave}
+              disabled={working === "save-role"}
+            >
+              {isEditing ? (
+                <Save className="size-4" aria-hidden />
+              ) : (
+                <Plus className="size-4" aria-hidden />
+              )}
+              {working === "save-role"
+                ? "Saving..."
+                : isEditing
+                  ? "Save role"
+                  : "Create role"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleBackToList}
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              Cancel
+            </Button>
+          </MasterFormActions>
+        </AdminPanel>
+      </div>
+    );
+  }
 
-              return (
-                <section
-                  key={module.key}
-                  className="rounded-[var(--app-radius-surface)] border border-border/70 bg-muted/15 p-4 space-y-3"
+  // 2. Render Full-Page Role Library List View
+  return (
+    <div className="space-y-4">
+      <AdminPanel
+        title="Role library"
+        description="Select a role to edit its scope and permissions, or click 'New role' to create one."
+        headerActions={
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-muted-foreground">
+              {roles.length} {roles.length === 1 ? "role" : "roles"}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleOpenCreate}
+              className="gap-1.5"
+            >
+              <Plus className="size-4" aria-hidden />
+              New role
+            </Button>
+          </div>
+        }
+      >
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell>Name</AdminTableHeadCell>
+              <AdminTableHeadCell>Description</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">
+                Plant scope
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {roles.length ? (
+              roles.map((role) => (
+                <tr
+                  key={role.id}
+                  data-state={roleForm.id === role.id ? "selected" : undefined}
+                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
+                  onClick={() => handleOpenEdit(role.id)}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <ShieldCheck className="size-4 text-primary" aria-hidden />
-                      {module.title}
-                    </h3>
+                  <AdminTableCell>
+                    <AdminTablePrimaryCell primary={role.name} />
+                  </AdminTableCell>
+                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-muted-foreground">
+                    {role.description ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-right">
+                    {role.org_unit_ids.length ? (
+                      <AdminPillBadge tone="neutral">
+                        {role.org_unit_ids.length}{" "}
+                        {role.org_unit_ids.length === 1 ? "plant" : "plants"}
+                      </AdminPillBadge>
+                    ) : (
+                      <AdminPillBadge tone="success">All plants</AdminPillBadge>
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-right">
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      className="h-7 text-xs font-medium px-2"
-                      onClick={() => handleToggleModuleSelectAll(module)}
+                      className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEdit(role.id);
+                      }}
                     >
-                      {allModuleSelected ? (
-                        <span className="text-muted-foreground">Deselect Module</span>
-                      ) : (
-                        <span className="text-primary font-medium">Select Module</span>
-                      )}
+                      <Pencil className="size-3.5" aria-hidden />
+                      Edit
                     </Button>
-                  </div>
-                  <div className="space-y-3">
-                    {module.tabs.map((tab) => (
-                      <div key={`${module.key}-${tab.key}`} className="space-y-2">
-                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                          {tab.title}
-                        </span>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {tab.permissions
-                            .filter((permission) => permission.id !== null)
-                            .map((permission) => (
-                              <CheckPill
-                                key={permission.code}
-                                label={permission.code}
-                                checked={roleForm.permission_ids.includes(
-                                  permission.id,
-                                )}
-                                onChange={(checked) =>
-                                  setRoleForm((current) => ({
-                                    ...current,
-                                    permission_ids: checked
-                                      ? [...current.permission_ids, permission.id]
-                                      : current.permission_ids.filter(
-                                          (permissionId) =>
-                                            permissionId !== permission.id,
-                                        ),
-                                  }))
-                                }
-                              />
-                            ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        </div>
-
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveRole}
-            disabled={working === "save-role"}
-          >
-            {isEditing ? (
-              <Save className="size-4" aria-hidden />
+                  </AdminTableCell>
+                </tr>
+              ))
             ) : (
-              <Plus className="size-4" aria-hidden />
+              <AdminTableEmptyRow colSpan={4}>
+                No roles created yet.
+              </AdminTableEmptyRow>
             )}
-            {working === "save-role"
-              ? "Saving..."
-              : isEditing
-                ? "Save role"
-                : "Create role"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setRoleForm(emptyRoleForm)}
-          >
-            <RotateCcw className="size-4" aria-hidden />
-            Reset
-          </Button>
-        </MasterFormActions>
+          </TableBody>
+        </Table>
       </AdminPanel>
     </div>
   );

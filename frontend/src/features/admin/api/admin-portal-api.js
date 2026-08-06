@@ -10,6 +10,15 @@ export {
   updateMaterial,
 } from "../../materials/material-api";
 
+async function safeGet(url, fallback) {
+  try {
+    return await api.get(url, { auth: true });
+  } catch (err) {
+    console.warn(`[AdminPortal] API ${url} failed, using fallback:`, err);
+    return fallback;
+  }
+}
+
 export async function loadAdminPortalData() {
   const [
     users,
@@ -25,33 +34,33 @@ export async function loadAdminPortalData() {
     financialYear,
     warehouseCodeSettings,
   ] = await Promise.all([
-    api.get("/admin/users", { auth: true }),
-    api.get("/admin/roles", { auth: true }),
-    api.get("/admin/permissions/catalog", { auth: true }),
-    api.get("/admin/org-units?type=PLANT", { auth: true }),
-    api.get("/admin/warehouses?limit=200", { auth: true }),
-    api.get("/admin/storage-locations?limit=200", { auth: true }),
-    api.get("/admin/bins?limit=200", { auth: true }),
-    api.get("/admin/settings/password-policy", { auth: true }),
-    api.get("/admin/settings/auth-policy", { auth: true }),
-    api.get("/admin/settings/session-idle", { auth: true }),
-    api.get("/admin/settings/financial-year", { auth: true }),
-    api.get("/admin/settings/warehouse-codes", { auth: true }),
+    safeGet("/admin/users", []),
+    safeGet("/admin/roles", []),
+    safeGet("/admin/permissions/catalog", { modules: [] }),
+    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/warehouses?limit=200", { items: [] }),
+    safeGet("/admin/storage-locations?limit=200", { items: [] }),
+    safeGet("/admin/bins?limit=200", { items: [] }),
+    safeGet("/admin/settings/password-policy", { min_length: 8, require_uppercase: true, require_numbers: true, require_special_chars: true }),
+    safeGet("/admin/settings/auth-policy", { password_enabled: true, mfa_enabled: false, captcha_enabled: false }),
+    safeGet("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
+    safeGet("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
+    safeGet("/admin/settings/warehouse-codes", { auto_generate: true }),
   ]);
 
   return {
-    users,
-    roles,
-    permissionCatalog,
-    plants,
-    warehouses: warehouses.items,
-    storageLocations: storageLocations.items,
-    bins: bins.items,
-    passwordPolicy,
-    authPolicy,
-    sessionIdle,
-    financialYear,
-    warehouseCodeSettings,
+    users: Array.isArray(users) ? users : [],
+    roles: Array.isArray(roles) ? roles : [],
+    permissionCatalog: permissionCatalog ?? { modules: [] },
+    plants: Array.isArray(plants) ? plants : [],
+    warehouses: Array.isArray(warehouses?.items) ? warehouses.items : [],
+    storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
+    bins: Array.isArray(bins?.items) ? bins.items : [],
+    passwordPolicy: passwordPolicy ?? {},
+    authPolicy: authPolicy ?? {},
+    sessionIdle: sessionIdle ?? {},
+    financialYear: financialYear ?? {},
+    warehouseCodeSettings: warehouseCodeSettings ?? {},
   };
 }
 

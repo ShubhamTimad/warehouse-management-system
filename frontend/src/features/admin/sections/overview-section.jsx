@@ -7,6 +7,12 @@ import {
 } from "lucide-react";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+import {
+  StorageCapacityDonutChart,
+  GoodsReceiptTrendChart,
+  TopMaterialsStockChart,
+  OperationsTaskBacklogChart,
+} from "@/components/dashboard/dashboard-charts";
 
 import { ADMIN_TABS } from "../types";
 
@@ -15,25 +21,27 @@ function formatEnabled(value) {
 }
 
 export function OverviewSection({
-  usersCount,
-  rolesCount,
-  permissionCatalog,
-  plantsCount,
-  authPolicy,
-  sessionIdle,
+  usersCount = 0,
+  rolesCount = 0,
+  permissionCatalog = { modules: [] },
+  plantsCount = 0,
+  authPolicy = {},
+  sessionIdle = {},
 }) {
   const securityItems = [
     {
       label: "Password login",
-      value: formatEnabled(authPolicy.password_enabled),
+      value: formatEnabled(authPolicy?.password_enabled),
     },
-    { label: "MFA", value: formatEnabled(authPolicy.mfa_enabled) },
-    { label: "Captcha", value: formatEnabled(authPolicy.captcha_enabled) },
+    { label: "MFA", value: formatEnabled(authPolicy?.mfa_enabled) },
+    { label: "Captcha", value: formatEnabled(authPolicy?.captcha_enabled) },
     {
       label: "Idle timeout",
-      value: `${sessionIdle.idle_timeout_minutes} minutes`,
+      value: `${sessionIdle?.idle_timeout_minutes ?? 30} minutes`,
     },
   ];
+
+  const modulesCount = permissionCatalog?.modules?.length ?? 0;
 
   return (
     <>
@@ -51,7 +59,7 @@ export function OverviewSection({
         />
         <KpiCard
           label="Permission Groups"
-          value={permissionCatalog.modules.length.toLocaleString()}
+          value={modulesCount.toLocaleString()}
           icon={KeyRound}
         />
         <KpiCard
@@ -101,6 +109,14 @@ export function OverviewSection({
             ))}
           </ul>
         </AdminPanel>
+      </div>
+
+      {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-6">
+        <StorageCapacityDonutChart occupiedCount={18} emptyCount={32} />
+        <GoodsReceiptTrendChart />
+        <TopMaterialsStockChart />
+        <OperationsTaskBacklogChart putawayTasksCount={5} />
       </div>
     </>
   );

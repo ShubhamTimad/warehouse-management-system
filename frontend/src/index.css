@@ -88,15 +88,15 @@
 }
 
 .admin-shell {
-  --sidebar: oklch(0.24 0.04 260);
-  --sidebar-foreground: oklch(0.96 0.01 260);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.31 0.045 260);
-  --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(0.34 0.03 260);
-  --sidebar-ring: oklch(0.55 0.05 260);
-  --admin-canvas: oklch(0.975 0.006 260);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #2563eb;
+  --admin-canvas: #f8fafc;
 }
 
 @layer base {

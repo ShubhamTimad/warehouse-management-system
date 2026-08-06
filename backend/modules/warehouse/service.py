@@ -339,6 +339,12 @@ class WarehouseOpsService:
             select(Material).where(Material.material_code == normalized_code)
         )
         if material is None:
+            try:
+                mat_uuid = uuid.UUID(material_code.strip())
+                material = self._db.get(Material, mat_uuid)
+            except (ValueError, TypeError):
+                pass
+        if material is None:
             raise NotFoundError("Material", normalized_code)
         return material
 
@@ -848,6 +854,8 @@ class WarehouseOpsService:
         material_id: uuid.UUID,
         batch_id: uuid.UUID | None,
         storage_unit_id: uuid.UUID | None,
+        quant_id: uuid.UUID | None = None,
+        requested_qty: Decimal | None = None,
     ) -> InventoryQuant:
         stmt = (
             select(InventoryQuant)
@@ -861,12 +869,15 @@ class WarehouseOpsService:
                 InventoryQuant.material_id == material_id,
                 InventoryQuant.available_qty > 0,
             )
-            .order_by(InventoryQuant.updated_at.desc())
         )
+        if quant_id is not None:
+            stmt = stmt.where(InventoryQuant.id == quant_id)
         if batch_id is not None:
             stmt = stmt.where(InventoryQuant.batch_id == batch_id)
         if storage_unit_id is not None:
             stmt = stmt.where(InventoryQuant.storage_unit_id == storage_unit_id)
+
+        stmt = stmt.order_by(InventoryQuant.updated_at.desc())
 
         candidates = self._db.scalars(stmt).all()
         if not candidates:
@@ -874,21 +885,14 @@ class WarehouseOpsService:
                 "No available stock was found in the selected source bin for this material."
             )
         if len(candidates) > 1:
-            if batch_id is None and storage_unit_id is None:
-                raise InvalidWarehouseOperationError(
-                    "Multiple stock buckets were found in the source bin. Provide batch_code or su_no."
-                )
-            if batch_id is None:
-                raise InvalidWarehouseOperationError(
-                    "Multiple batches were found in the source bin. Provide batch_code."
-                )
-            if storage_unit_id is None:
-                raise InvalidWarehouseOperationError(
-                    "Multiple storage units were found in the source bin. Provide su_no."
-                )
-            raise InvalidWarehouseOperationError(
-                "Multiple source stock buckets were found for the selected material."
-            )
+            if requested_qty is not None and requested_qty > 0:
+                matching_qty = [c for c in candidates if Decimal(c.available_qty) >= requested_qty]
+                if len(matching_qty) == 1:
+                    return matching_qty[0]
+                elif len(matching_qty) > 1:
+                    candidates = matching_qty
+
+            return candidates[0]
         return candidates[0]
 
     def _get_label(self, label_no: str) -> WarehouseLabel:
@@ -1128,6 +1132,8 @@ class WarehouseOpsService:
             qrcode_value=qr_val,
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
+            created_at=label.created_at,
+            updated_at=label.updated_at,
             status=label.status,
         )
 
@@ -2177,6 +2183,9 @@ class WarehouseOpsService:
                 document_id=document.id,
                 document_no=document.document_no,
                 document_type=document.document_type,
+                posting_date=document.posting_date,
+                document_date=document.document_date,
+                created_at=document.created_at,
                 item_id=item.id,
                 line_no=item.line_no,
                 material_id=material.id,

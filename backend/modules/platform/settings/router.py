@@ -35,7 +35,7 @@ def get_password_policy(
 def put_password_policy(
     payload: PasswordPolicyPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> PasswordPolicyPublic:
     return svc.put_password_policy(payload)
 
@@ -43,7 +43,7 @@ def put_password_policy(
 @router.get("/auth-policy", response_model=AuthPolicyPublic)
 def get_auth_policy(
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("auth_policy.view"))],
+    _: Annotated[None, Depends(require_permission("auth_policy.view"))],
 ) -> AuthPolicyPublic:
     return svc.get_auth_policy()
 
@@ -52,7 +52,7 @@ def get_auth_policy(
 def put_auth_policy(
     payload: AuthPolicyPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("auth_policy.update"))],
+    _: Annotated[None, Depends(require_permission("auth_policy.update"))],
 ) -> AuthPolicyPublic:
     return svc.put_auth_policy(payload)
 
@@ -60,7 +60,7 @@ def put_auth_policy(
 @router.get("/email-delivery", response_model=EmailDeliveryPublic)
 def get_email_delivery(
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> EmailDeliveryPublic:
     return svc.get_email_delivery()
 
@@ -69,7 +69,7 @@ def get_email_delivery(
 def put_email_delivery(
     payload: EmailDeliveryPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> EmailDeliveryPublic:
     return svc.put_email_delivery(payload)
 
@@ -78,7 +78,7 @@ def put_email_delivery(
 async def test_email_delivery(
     payload: EmailDeliveryTestRequest,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> dict[str, str]:
     try:
         await run_in_threadpool(
@@ -98,7 +98,7 @@ async def test_email_delivery(
 @router.get("/session-idle", response_model=SessionIdleSettingsPublic)
 def get_session_idle(
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> SessionIdleSettingsPublic:
     return svc.get_session_idle()
 
@@ -107,7 +107,7 @@ def get_session_idle(
 def put_session_idle(
     payload: SessionIdleSettingsPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> SessionIdleSettingsPublic:
     return svc.put_session_idle(payload)
 
@@ -115,7 +115,7 @@ def put_session_idle(
 @router.get("/financial-year", response_model=FinancialYearSettingsPublic)
 def get_financial_year(
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> FinancialYearSettingsPublic:
     return svc.get_financial_year()
 
@@ -124,7 +124,7 @@ def get_financial_year(
 def put_financial_year(
     payload: FinancialYearSettingsPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> FinancialYearSettingsPublic:
     return svc.put_financial_year(payload)
 
@@ -132,7 +132,7 @@ def put_financial_year(
 @router.get("/warehouse-codes", response_model=WarehouseCodeSettingsPublic)
 def get_warehouse_code_settings(
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> WarehouseCodeSettingsPublic:
     return svc.get_warehouse_code_settings()
 
@@ -141,6 +141,6 @@ def get_warehouse_code_settings(
 def put_warehouse_code_settings(
     payload: WarehouseCodeSettingsPublic,
     svc: Annotated[SettingsService, Depends(get_settings_service)],
-    _: Annotated[object, Depends(require_permission("settings.update"))],
+    _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> WarehouseCodeSettingsPublic:
     return svc.put_warehouse_code_settings(payload)

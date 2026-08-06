@@ -231,6 +231,9 @@ class PendingLabelItemPublic(BaseModel):
     document_id: uuid.UUID
     document_no: str
     document_type: str
+    posting_date: date | datetime | None = None
+    document_date: date | datetime | None = None
+    created_at: datetime | None = None
     item_id: uuid.UUID
     line_no: int
     material_id: uuid.UUID
@@ -274,6 +277,8 @@ class WarehouseLabelPublic(BaseModel):
     qrcode_value: str | None = None
     barcode_image_url: str | None = None
     qrcode_image_url: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
     status: str
 
 
@@ -745,6 +750,7 @@ class BinTransferItemCreateRequest(BaseModel):
     to_bin_code: str = Field(min_length=1, max_length=64)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
+    quant_id: uuid.UUID | None = Field(default=None)
     item_text: str | None = Field(default=None, max_length=2_000)
 
     @field_validator("material_code", "from_bin_code", "to_bin_code", "batch_code", "su_no")
@@ -815,6 +821,7 @@ class BinTransferExecuteRequest(BaseModel):
     uom: str | None = Field(default=None, min_length=1, max_length=32)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
+    quant_id: uuid.UUID | None = Field(default=None)
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
     remarks: str | None = Field(default=None, max_length=2_000)
 

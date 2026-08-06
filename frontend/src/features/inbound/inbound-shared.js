@@ -150,6 +150,35 @@ export function getPrintablePendingItems(pendingPrintItems, labels) {
   );
 }
 
+export function parseTimestamp(value) {
+  if (!value) return 0;
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+
+  const str = String(value).trim();
+  if (!str) return 0;
+
+  // 1. If ISO format YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss
+  if (/^\d{4}[\/\-\.]/.test(str)) {
+    const time = new Date(str).getTime();
+    if (!Number.isNaN(time)) return time;
+  }
+
+  // 2. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (e.g. 3/8/2026 -> 2026-08-03)
+  const dmyMatch = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/);
+  if (dmyMatch) {
+    const [, day, month, year] = dmyMatch;
+    const time = new Date(
+      `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+    ).getTime();
+    if (!Number.isNaN(time)) return time;
+  }
+
+  // 3. Fallback standard Date parsing
+  const fallback = new Date(str).getTime();
+  return Number.isNaN(fallback) ? 0 : fallback;
+}
+
 export function buildLabelPrintReceiptSummaries(
   printablePendingItems,
   goodsReceipts,
@@ -159,34 +188,51 @@ export function buildLabelPrintReceiptSummaries(
   }
 
   const receiptLookup = new Map(
-    goodsReceipts.map((document) => [document.id, document]),
+    (goodsReceipts ?? []).map((document) => [String(document.id), document]),
   );
   const grouped = new Map();
 
   for (const item of printablePendingItems) {
-    const bucket = grouped.get(item.document_id) ?? [];
+    const key = String(item.document_id);
+    const bucket = grouped.get(key) ?? [];
     bucket.push(item);
-    grouped.set(item.document_id, bucket);
+    grouped.set(key, bucket);
   }
 
   return Array.from(grouped.entries())
-    .map(([documentId, items]) => {
-      const document = receiptLookup.get(documentId);
+    .map(([documentIdKey, items]) => {
+      const firstItem = items[0];
+      const document = receiptLookup.get(documentIdKey);
+      const documentId = document?.id ?? firstItem?.document_id ?? documentIdKey;
       const pendingQuantity = items.reduce(
         (total, item) =>
           total + parseQuantityValue(item.open_quantity ?? item.quantity),
         0,
       );
-      const uom = items[0]?.uom ?? document?.quantity_uom ?? null;
+      const uom = firstItem?.uom ?? document?.quantity_uom ?? null;
       const supplierName = document?.supplier_name ?? "";
       const supplierCode = document?.supplier_code ?? "";
       const documentNo =
-        document?.document_no ?? items[0]?.document_no ?? documentId;
+        document?.document_no ?? firstItem?.document_no ?? documentIdKey;
+
+      const postingDate =
+        document?.posting_date ??
+        document?.document_date ??
+        firstItem?.posting_date ??
+        firstItem?.document_date ??
+        null;
+      const createdAt =
+        document?.created_at ??
+        document?.createdAt ??
+        firstItem?.created_at ??
+        firstItem?.createdAt ??
+        null;
 
       return {
         documentId,
         documentNo,
-        postingDate: document?.posting_date ?? document?.document_date ?? null,
+        postingDate,
+        createdAt,
         supplierLabel: supplierName || supplierCode || "—",
         pendingItemCount: items.length,
         pendingQuantityDisplay: formatQuantityWithUom(
@@ -207,7 +253,25 @@ export function buildLabelPrintReceiptSummaries(
           .toLowerCase(),
       };
     })
-    .sort((left, right) => left.documentNo.localeCompare(right.documentNo));
+    .sort((left, right) => {
+      const grTimeLeft =
+        parseTimestamp(left.postingDate) || parseTimestamp(left.createdAt);
+      const grTimeRight =
+        parseTimestamp(right.postingDate) || parseTimestamp(right.createdAt);
+      const grDiff = grTimeRight - grTimeLeft;
+      if (grDiff !== 0) return grDiff;
+
+      const createdTimeLeft = parseTimestamp(left.createdAt);
+      const createdTimeRight = parseTimestamp(right.createdAt);
+      const createdDiff = createdTimeRight - createdTimeLeft;
+      if (createdDiff !== 0) return createdDiff;
+
+      return (right.documentNo ?? "").localeCompare(
+        left.documentNo ?? "",
+        undefined,
+        { numeric: true, sensitivity: "base" },
+      );
+    });
 }
 
 export function pendingLabelItemToDocumentItem(pending, loaded) {

@@ -28,7 +28,7 @@ import {
   renderError,
 } from "./workspace-helpers";
 
-export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocument, draftId, onDraftsChange }) {
+export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocument, draftId, onDraftsChange, navResetKey }) {
   const auth = useAuth();
   const permissions = auth.permissions;
   const draftUserId = auth.user?.id ?? auth.user?.username ?? auth.user?.email ?? "anonymous";
@@ -225,6 +225,20 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       setLoading(false);
     });
   }, []);
+
+  useEffect(() => {
+    setSelectedGoodsReceipt(null);
+    setSelectedGoodsReceiptItem(null);
+    setSelectedTask(null);
+    setSelectedLabel(null);
+    setPutawayFeedback(null);
+    setPutawayMaterialScanInput("");
+    setPutawayDestinationBinInput("");
+    setPutawayDestinationBinCode("");
+    setPutawayDestinationBinId("");
+    setPutawayConfirmQty("");
+    onViewChange?.("list", null);
+  }, [activePage, navResetKey]);
 
   useEffect(() => {
     if (activePage !== "putaway" || !draftId || !tasks.length) return;

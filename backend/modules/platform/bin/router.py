@@ -72,7 +72,7 @@ def create_bin(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.create")),
     ],
 ) -> Bin:
@@ -92,7 +92,7 @@ def list_bins(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.view")),
     ],
     skip: int = Query(default=0, ge=0),
@@ -126,7 +126,7 @@ def get_bins_by_storage_location(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.view")),
     ],
 ):
@@ -140,7 +140,7 @@ def get_bins_by_storage_location(
 @router.get("/import-template")
 def download_import_template(
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "bin.create"
@@ -184,7 +184,7 @@ def import_bins(
         Depends(get_bin_service),
     ] = None,
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "bin.create"
@@ -226,7 +226,7 @@ def export_bins(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "bin.view"
@@ -287,7 +287,7 @@ def get_bin(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.view")),
     ],
 ) -> Bin:
@@ -309,7 +309,7 @@ def update_bin(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.update")),
     ],
 ) -> Bin:
@@ -333,7 +333,7 @@ def activate_bin(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.activate")),
     ],
 ) -> Bin:
@@ -354,7 +354,7 @@ def deactivate_bin(
         Depends(get_bin_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("bin.deactivate")),
     ],
 ) -> Bin:
@@ -368,7 +368,7 @@ def deactivate_bin(
 def delete_bin(
     bin_id: uuid.UUID,
     svc: Annotated[BinService, Depends(get_bin_service)],
-    _: Annotated[object, Depends(require_permission("bin.delete"))],
+    _: Annotated[None, Depends(require_permission("bin.delete"))],
 ) -> None:
     try:
         svc.delete_bin(bin_id)

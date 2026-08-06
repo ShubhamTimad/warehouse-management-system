@@ -160,10 +160,16 @@ export function WarehouseOrderSection({
   onCreateReturnFromOrder,
   onConfirmReturnFromOrder,
   onViewChange,
+  navResetKey,
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
+
+  useEffect(() => {
+    setView("list");
+    onCloseOrder?.();
+  }, [navResetKey]);
 
   const filteredOrders = useMemo(
     () => {

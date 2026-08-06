@@ -70,7 +70,7 @@ def create_storage_location(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.create")),
     ],
 ) -> StorageLocation:
@@ -87,7 +87,7 @@ def list_storage_locations(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.view")),
     ],
     skip: int = Query(default=0, ge=0),
@@ -112,7 +112,7 @@ def list_storage_locations(
 @router.get("/import-template")
 def download_import_template(
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "storage_location.create"
@@ -155,7 +155,7 @@ def import_storage_locations(
         Depends(get_storage_location_service),
     ] = None,
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "storage_location.create"
@@ -197,7 +197,7 @@ def export_storage_locations(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_permission(
                 "storage_location.view"
@@ -254,7 +254,7 @@ def get_storage_location(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.view")),
     ],
 ) -> StorageLocation:
@@ -275,7 +275,7 @@ def get_storage_locations_by_warehouse(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.view")),
     ],
 ):
@@ -299,7 +299,7 @@ def update_storage_location(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.update")),
     ],
 ) -> StorageLocation:
@@ -323,7 +323,7 @@ def activate_storage_location(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.activate")),
     ],
 ) -> StorageLocation:
@@ -344,7 +344,7 @@ def deactivate_storage_location(
         Depends(get_storage_location_service),
     ],
     _: Annotated[
-        object,
+        None,
         Depends(require_permission("storage_location.deactivate")),
     ],
 ) -> StorageLocation:
@@ -358,7 +358,7 @@ def deactivate_storage_location(
 def delete_storage_location(
     storage_location_id: uuid.UUID,
     svc: Annotated[StorageLocationService, Depends(get_storage_location_service)],
-    _: Annotated[object, Depends(require_permission("storage_location.delete"))],
+    _: Annotated[None, Depends(require_permission("storage_location.delete"))],
 ) -> None:
     try:
         svc.delete_storage_location(storage_location_id)

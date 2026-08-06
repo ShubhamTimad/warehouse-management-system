@@ -3,9 +3,9 @@ import { cn } from "@/lib/utils";
 const TIMAD_LOGO_SRC = "/timad-logo.png";
 
 const logoHeights = {
-  sm: "h-8",
-  md: "h-10",
-  lg: "h-14",
+  sm: "h-7 w-auto shrink-0",
+  md: "h-9.5 w-auto shrink-0",
+  lg: "h-12 w-auto shrink-0",
 };
 
 export function AppBrandMark({
@@ -20,9 +20,9 @@ export function AppBrandMark({
       src={TIMAD_LOGO_SRC}
       alt="TIMAD — Lets Make IT Simple"
       className={cn(
-        "w-auto max-w-full object-contain object-left",
+        "w-auto shrink-0 object-contain object-left pointer-events-none select-none",
         logoHeights[size],
-        collapsed && "max-w-9",
+        collapsed && "h-8 max-w-9",
       )}
     />
   );
@@ -42,7 +42,7 @@ export function AppBrandMark({
   return (
   <div
     className={cn(
-      "flex min-w-0 items-center justify-center gap-3",
+      "flex w-full min-w-0 items-center justify-start gap-3",
       className
     )}
   >

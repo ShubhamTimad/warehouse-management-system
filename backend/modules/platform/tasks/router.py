@@ -30,7 +30,7 @@ def get_task_service(db: Session = Depends(get_db)) -> TaskService:
 def my_tasks(
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.view"))],
+    _: Annotated[None, Depends(require_permission("task.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     priority: str | None = Query(default=None),
     task_type: str | None = Query(default=None),
@@ -93,7 +93,7 @@ def get_task(
     task_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.view"))],
+    _: Annotated[None, Depends(require_permission("task.view"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     try:
@@ -111,7 +111,7 @@ def create_task(
     payload: TaskCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.create"))],
+    _: Annotated[None, Depends(require_permission("task.create"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     t = svc.create_manual_task(
@@ -135,7 +135,7 @@ def assign_task(
     payload: TaskAssignRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.assign"))],
+    _: Annotated[None, Depends(require_permission("task.assign"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     t = svc.assign(task_id=task_id, actor_user_id=int(current.subject), assigned_to_user_id=payload.assigned_to)
@@ -147,7 +147,7 @@ def start_task(
     task_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.act"))],
+    _: Annotated[None, Depends(require_permission("task.act"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     t = svc.start(task_id=task_id, actor_user_id=int(current.subject))
@@ -159,7 +159,7 @@ def complete_task(
     task_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.act"))],
+    _: Annotated[None, Depends(require_permission("task.act"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     t = svc.complete(task_id=task_id, actor_user_id=int(current.subject))
@@ -171,7 +171,7 @@ def close_task(
     task_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.close"))],
+    _: Annotated[None, Depends(require_permission("task.close"))],
     db: Session = Depends(get_db),
 ) -> TaskDetailPublic:
     t = svc.close(task_id=task_id, actor_user_id=int(current.subject))
@@ -184,7 +184,7 @@ def add_comment(
     payload: TaskCommentCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
-    _: Annotated[object, Depends(require_permission("task.view"))],
+    _: Annotated[None, Depends(require_permission("task.view"))],
 ) -> dict:
     try:
         t = svc.get_task(task_id=task_id)

@@ -43,7 +43,7 @@ def _translate_reservation_error(exc: Exception) -> HTTPException:
 @router.get("/reservations/form-options", response_model=WarehouseReservationFormOptionsPublic)
 def load_warehouse_reservation_form_options(
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseReservationFormOptionsPublic:
     return svc.build_form_options()
 
@@ -52,7 +52,7 @@ def load_warehouse_reservation_form_options(
 def create_warehouse_reservation(
     payload: WarehouseReservationCreate,
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseReservationPublic:
     try:
         return svc.create_warehouse_reservation(payload)
@@ -63,7 +63,7 @@ def create_warehouse_reservation(
 @router.get("/reservations", response_model=WarehouseReservationListResponse)
 def list_warehouse_reservations(
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
@@ -86,7 +86,7 @@ def list_warehouse_reservations(
 def get_warehouse_reservation(
     reservation_id: uuid.UUID,
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
 ) -> WarehouseReservationPublic:
     try:
         warehouse_reservation = svc.get_warehouse_reservation(reservation_id)
@@ -105,7 +105,7 @@ def create_issue_from_warehouse_reservation(
     payload: WarehouseReservationIssueCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_issue_from_reservation(
@@ -127,7 +127,7 @@ def create_return_from_warehouse_reservation(
     payload: WarehouseReservationReturnCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.create_return_from_reservation(
@@ -149,7 +149,7 @@ def confirm_return_from_warehouse_reservation(
     payload: WarehouseReservationReturnConfirm,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseDocumentPublic:
     try:
         return svc.confirm_return_from_reservation(

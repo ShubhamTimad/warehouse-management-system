@@ -46,7 +46,7 @@ def create_permission(
     payload: PermissionCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[PermissionService, Depends(get_permission_service)],
-    _: Annotated[object, Depends(require_permission("permissions.create"))],
+    _: Annotated[None, Depends(require_permission("permissions.create"))],
 ) -> Permission:
     try:
         return svc.create_permission(payload, actor_user_id=int(current.subject))
@@ -82,7 +82,7 @@ def update_permission(
     permission_id: int,
     payload: PermissionUpdate,
     svc: Annotated[PermissionService, Depends(get_permission_service)],
-    _: Annotated[object, Depends(require_permission("permissions.update"))],
+    _: Annotated[None, Depends(require_permission("permissions.update"))],
 ) -> Permission:
     try:
         return svc.update_permission(permission_id, payload)
@@ -95,7 +95,7 @@ def delete_permission(
     permission_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[PermissionService, Depends(get_permission_service)],
-    _: Annotated[object, Depends(require_permission("permissions.delete"))],
+    _: Annotated[None, Depends(require_permission("permissions.delete"))],
 ) -> None:
     try:
         svc.delete_permission(permission_id, actor_user_id=int(current.subject))

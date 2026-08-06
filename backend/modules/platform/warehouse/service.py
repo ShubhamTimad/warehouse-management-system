@@ -7,6 +7,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
+from fastapi import Depends
+from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
@@ -318,3 +320,7 @@ class WarehouseService:
         except IntegrityError as exc:
             self._db.rollback()
             raise ConflictError("Could not delete warehouse because other records still reference it.") from exc
+
+
+def get_warehouse_service(db: Session = Depends(get_db)) -> WarehouseService:
+    return WarehouseService(db)

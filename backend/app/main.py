@@ -28,6 +28,13 @@ def _normalized_forwarded_prefix(raw: str | None) -> str:
     return path.rstrip("/")
 
 
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if _env_flag("SYNC_MODULES_ON_STARTUP", True):
@@ -42,13 +49,21 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    title="Warehouse Management System API",
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+    lifespan=lifespan,
+)
 app.add_middleware(AdminAuditMiddleware)
 app.add_middleware(SessionIdleMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        os.getenv("FRONTEND_ORIGIN", "http://localhost:5173"),
+        os.getenv("FRONTEND_ORIGIN", "http://localhost:3111"),
+        os.getenv("FRONTEND_APP_URL", "http://localhost:3111"),
+        "http://127.0.0.1:3111",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -65,73 +80,6 @@ async def apply_forwarded_prefix(request: Request, call_next):
     return await call_next(request)
 
 
-def _env_flag(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _frontend_dist_available() -> bool:
-    return FRONTEND_INDEX_FILE.is_file()
-
-
-def _frontend_fallback_enabled() -> bool:
-    if not _frontend_dist_available():
-        return False
-    return _env_flag("SERVE_FRONTEND_DIST", True)
-
-
-def _request_accepts_html(request: Request) -> bool:
-    accept = (request.headers.get("accept") or "").lower()
-    if "text/html" in accept:
-        return True
-    return (request.headers.get("sec-fetch-dest") or "").lower() == "document"
-
-
-def _frontend_app_base() -> str:
-    return (os.getenv("FRONTEND_APP_URL") or os.getenv("FRONTEND_ORIGIN") or "http://localhost:5173").rstrip("/")
-
-
-def _resolve_frontend_asset(path: str) -> Path | None:
-    normalized = path.lstrip("/")
-    if not normalized:
-        return None
-
-    dist_root = FRONTEND_DIST_DIR.resolve()
-    candidate = (dist_root / normalized).resolve()
-    try:
-        candidate.relative_to(dist_root)
-    except ValueError:
-        return None
-    if candidate.is_file():
-        return candidate
-    return None
-
-
-def _frontend_response(request: Request, path: str = "") -> Response | None:
-    if not _frontend_fallback_enabled():
-        return None
-
-    asset = _resolve_frontend_asset(path)
-    if asset is not None:
-        return FileResponse(asset)
-
-    if _request_accepts_html(request):
-        return FileResponse(FRONTEND_INDEX_FILE)
-
-    return None
-
-
-def _frontend_redirect_response(request: Request, path: str = "") -> RedirectResponse:
-    base = _frontend_app_base()
-    normalized_path = path if path.startswith("/") else f"/{path.lstrip('/')}"
-    target = f"{base}{normalized_path}"
-    if request.url.query:
-        target = f"{target}?{request.url.query}"
-    return RedirectResponse(url=target, status_code=307)
-
-
 def _build_prefixed_api_app() -> FastAPI:
     prefixed_api = FastAPI(
         title="Warehouse Management API",
@@ -145,37 +93,13 @@ def _build_prefixed_api_app() -> FastAPI:
 
 
 @app.get("/", include_in_schema=False)
-def frontend_root(request: Request) -> Response:
-    frontend = _frontend_response(request)
-    if frontend is not None:
-        return frontend
-    target = os.getenv("FRONTEND_APP_URL", "http://localhost:5173")
-    return RedirectResponse(url=target, status_code=307)
-
-
-@app.get("/admin", include_in_schema=False)
-@app.get("/admin/", include_in_schema=False)
-def admin_root_redirect(request: Request) -> Response:
-    """
-    Convenience redirect for humans in a browser.
-
-    The admin UI is served by the frontend app; the backend mounts JSON APIs at /admin/*.
-    """
-    frontend = _frontend_response(request)
-    if frontend is not None:
-        return frontend
-    target = os.getenv("FRONTEND_ADMIN_URL", "http://localhost:5173/admin")
-    return RedirectResponse(url=target, status_code=307)
-
-
-@app.get("/admin/login", include_in_schema=False)
-@app.get("/admin/login/", include_in_schema=False)
-def admin_login_redirect(request: Request) -> Response:
-    frontend = _frontend_response(request)
-    if frontend is not None:
-        return frontend
-    target = os.getenv("FRONTEND_ADMIN_URL", "http://localhost:5173/admin")
-    return RedirectResponse(url=f"{target.rstrip('/')}/login", status_code=307)
+def backend_root() -> dict:
+    return {
+        "status": "online",
+        "service": "Warehouse Management System Backend API",
+        "docs": "/docs",
+        "version": "1.0.0",
+    }
 
 
 app.include_router(app_api_router)
@@ -184,13 +108,3 @@ app.mount("/api", _build_prefixed_api_app())
 
 from modules.warehouse.routers.sap_router import issue_oauth_token
 app.post("/oauth/token", tags=["oauth"])(issue_oauth_token)
-
-
-@app.get("/{full_path:path}", include_in_schema=False)
-def frontend_fallback(request: Request, full_path: str) -> Response:
-    frontend = _frontend_response(request, full_path)
-    if frontend is not None:
-        return frontend
-    if _request_accepts_html(request):
-        return _frontend_redirect_response(request, full_path)
-    raise HTTPException(status_code=404, detail="Not Found")

@@ -28,7 +28,7 @@ def get_org_unit_service(db: Session = Depends(get_db)) -> OrgUnitService:
 def list_org_units(
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_any_permission(
                 "org_units.view",
@@ -53,7 +53,7 @@ def get_org_unit(
     org_unit_id: int,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_any_permission(
                 "org_units.view",
@@ -73,7 +73,7 @@ def create_org_unit(
     payload: OrgUnitCreate,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_any_permission(
                 "org_units.create",
@@ -105,7 +105,7 @@ def update_org_unit(
     payload: OrgUnitUpdate,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_any_permission(
                 "org_units.update",
@@ -137,7 +137,7 @@ def delete_org_unit(
     org_unit_id: int,
     svc: Annotated[OrgUnitService, Depends(get_org_unit_service)],
     _: Annotated[
-        object,
+        None,
         Depends(
             require_any_permission(
                 "org_units.delete",

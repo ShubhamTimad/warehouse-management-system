@@ -35,7 +35,7 @@ def get_inbox(db: Session = Depends(get_db)) -> ApprovalInboxService:
 def my_tasks(
     current: Annotated[CurrentUser, Depends(get_current_user)],
     inbox: Annotated[ApprovalInboxService, Depends(get_inbox)],
-    _: Annotated[object, Depends(require_permission("approval.view"))],
+    _: Annotated[None, Depends(require_permission("approval.view"))],
 ) -> list[MyApprovalTaskItem]:
     rows = inbox.get_my_tasks_enriched(user_id=int(current.subject))
     return [MyApprovalTaskItem.model_validate(r) for r in rows]
@@ -46,7 +46,7 @@ def get_request(
     request_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[ApprovalEngineService, Depends(get_engine)],
-    _: Annotated[object, Depends(require_permission("approval.view"))],
+    _: Annotated[None, Depends(require_permission("approval.view"))],
 ) -> ApprovalRequestPublic:
     try:
         req = svc.get_request(request_id)
@@ -91,7 +91,7 @@ def get_request_status(
     request_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     inbox: Annotated[ApprovalInboxService, Depends(get_inbox)],
-    _: Annotated[object, Depends(require_permission("approval.view"))],
+    _: Annotated[None, Depends(require_permission("approval.view"))],
 ) -> ApprovalRequestStatusDetailPublic:
     try:
         data = inbox.get_request_status(request_id=request_id, viewer_id=int(current.subject))
@@ -108,7 +108,7 @@ def act_on_task(
     payload: ApprovalTaskActionRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[ApprovalEngineService, Depends(get_engine)],
-    _: Annotated[object, Depends(require_permission("approval.act"))],
+    _: Annotated[None, Depends(require_permission("approval.act"))],
 ) -> ApprovalRequestPublic:
     try:
         return svc.act_on_task(
@@ -130,7 +130,7 @@ def add_task_comment(
     task_id: int,
     payload: ApprovalTaskCommentRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
-    _: Annotated[object, Depends(require_permission("approval.view"))],
+    _: Annotated[None, Depends(require_permission("approval.view"))],
     db: Session = Depends(get_db),
 ) -> dict:
     task = db.get(ApprovalTask, task_id)

@@ -17,7 +17,7 @@ router = APIRouter(tags=["storage-units"])
 def get_storage_unit_by_su(
     su_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.storage_units.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.storage_units.view"))],
 ) -> StorageUnitPublic:
     try:
         return svc.get_storage_unit_public(su_no)

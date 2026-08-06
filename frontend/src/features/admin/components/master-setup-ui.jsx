@@ -1,4 +1,5 @@
-import { ChevronDown } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,19 +23,40 @@ export function MasterFieldSelect({
   placeholder = "Select option",
   disabled = false,
   showLabelOnly = false,
+  showValueOnly = false,
+  searchPlaceholder = "Type code or name to filter...",
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
   const selected = options.find((option) => option.value === value);
 
   const triggerLabel = selected
-    ? showLabelOnly
-      ? selected.label
-      : selected.value
-        ? `${selected.value} · ${selected.label}`
-        : selected.label
+    ? showValueOnly
+      ? selected.value
+      : showLabelOnly
+        ? selected.label
+        : selected.value && selected.label && selected.value !== selected.label
+          ? `${selected.value} · ${selected.label}`
+          : selected.label
     : placeholder;
 
+  const filteredOptions = useMemo(() => {
+    if (!searchQuery.trim()) return options;
+    const q = searchQuery.toLowerCase().trim();
+    return options.filter(
+      (opt) =>
+        String(opt.value || "").toLowerCase().includes(q) ||
+        String(opt.label || "").toLowerCase().includes(q),
+    );
+  }, [options, searchQuery]);
+
+  const showSearch = options.length >= 3;
+
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) setSearchQuery("");
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -46,7 +68,9 @@ export function MasterFieldSelect({
             !selected && "text-muted-foreground",
           )}
         >
-          <span className="truncate text-left min-w-0 mr-2 flex-1">{triggerLabel}</span>
+          <span className="truncate text-left min-w-0 mr-2 flex-1">
+            {triggerLabel}
+          </span>
           <ChevronDown
             className="size-4 shrink-0 text-muted-foreground/70"
             aria-hidden
@@ -55,39 +79,81 @@ export function MasterFieldSelect({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] min-w-[14rem] p-1.5"
+        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] min-w-[14rem] p-1.5 overflow-hidden flex flex-col"
       >
-        <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
-          {options.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.value || "__empty__"}
-              value={option.value}
-              className="cursor-pointer rounded-md py-2 pl-2 pr-8"
+        {showSearch ? (
+          <div className="flex items-center border-b border-border/60 px-2 pb-2 pt-1 mb-1 shrink-0">
+            <Search className="size-3.5 shrink-0 text-muted-foreground mr-2" aria-hidden />
+            <input
+              type="text"
+              className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+              placeholder={searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              autoFocus
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-foreground text-xs ml-1 shrink-0 p-0.5"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSearchQuery("");
+                }}
+              >
+                <X className="size-3" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="overflow-y-auto max-h-56">
+          {filteredOptions.length === 0 ? (
+            <p className="p-3 text-center text-xs text-muted-foreground">
+              No matching options
+            </p>
+          ) : (
+            <DropdownMenuRadioGroup
+              value={value}
+              onValueChange={(val) => {
+                onValueChange(val);
+                setSearchQuery("");
+              }}
             >
-              <div className="min-w-0">
-                {showLabelOnly ? (
-                  <>
-                    <span className="font-medium text-foreground">
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 block font-mono text-xs text-muted-foreground">
-                      {option.value}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-medium text-foreground">
-                      {option.value || "—"}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {option.label}
-                    </span>
-                  </>
-                )}
-              </div>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+              {filteredOptions.map((option) => (
+                <DropdownMenuRadioItem
+                  key={option.value || "__empty__"}
+                  value={option.value}
+                  className="cursor-pointer rounded-md py-2 pl-2 pr-8"
+                >
+                  <div className="min-w-0">
+                    {showLabelOnly ? (
+                      <>
+                        <span className="font-medium text-foreground">
+                          {option.label}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-xs text-muted-foreground">
+                          {option.value}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-medium text-foreground">
+                          {option.value || "—"}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {option.label}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          )}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

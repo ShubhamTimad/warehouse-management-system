@@ -32,10 +32,18 @@ import {
 export function WorkspaceIssueDocumentsSection({
   activePage,
   onViewChange,
+  navResetKey,
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
   const canConfirmTasks = permissions.includes("warehouse_ops.tasks.confirm");
+
+  useEffect(() => {
+    setSelectedIssueOrder(null);
+    setSelectedIssueReservation(null);
+    setSelectedIssueDocument(null);
+    onViewChange?.("list", null);
+  }, [activePage, navResetKey]);
 
   // Loading
   const [loading, setLoading] = useState(true);
@@ -296,6 +304,7 @@ export function WorkspaceIssueDocumentsSection({
     return (
       <IssueAgainstMasterSection
         sourceType="order"
+        navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
         issueDocumentId={activeIssueDocumentId}
@@ -322,6 +331,7 @@ export function WorkspaceIssueDocumentsSection({
     return (
       <IssueAgainstMasterSection
         sourceType="reservation"
+        navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
         issueDocumentId={activeIssueDocumentId}

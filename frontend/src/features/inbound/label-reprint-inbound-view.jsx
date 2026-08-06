@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
 } from "@/features/inbound/inbound-list-toolbar";
-import { downloadCsv } from "@/features/inbound/inbound-shared";
+import { downloadCsv, parseTimestamp } from "@/features/inbound/inbound-shared";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -60,6 +60,12 @@ export function LabelReprintInboundView({
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("list");
 
+  useEffect(() => {
+    if (!selectedLabel) {
+      setStage("list");
+    }
+  }, [selectedLabel]);
+
   const activeLabel = useMemo(() => {
     if (!selectedLabel) return null;
     return (
@@ -71,7 +77,19 @@ export function LabelReprintInboundView({
     () =>
       [...labels]
         .filter((label) => matchesLabelSearch(label, search))
-        .sort((left, right) => right.label_no.localeCompare(left.label_no)),
+        .sort((left, right) => {
+          const timeLeft =
+            parseTimestamp(left.created_at) ||
+            parseTimestamp(left.createdAt) ||
+            parseTimestamp(left.last_printed_at);
+          const timeRight =
+            parseTimestamp(right.created_at) ||
+            parseTimestamp(right.createdAt) ||
+            parseTimestamp(right.last_printed_at);
+          const diff = timeRight - timeLeft;
+          if (diff !== 0) return diff;
+          return (right.label_no ?? "").localeCompare(left.label_no ?? "");
+        }),
     [labels, search],
   );
 

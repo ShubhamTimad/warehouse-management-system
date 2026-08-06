@@ -22,7 +22,7 @@ router = APIRouter(tags=["materials"])
 @router.get("/materials", response_model=list[MaterialPublic])
 def list_materials(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
     search: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[MaterialPublic]:
@@ -33,7 +33,7 @@ def list_materials(
 def create_material(
     payload: MaterialCreateRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.create"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> MaterialPublic:
     try:
         return svc.create_material(payload)
@@ -45,7 +45,7 @@ def create_material(
 def create_material_list(
     payload: list[MaterialCreateRequest],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.create"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> list[MaterialPublic]:
     try:
         return svc.create_materials(payload)
@@ -60,7 +60,7 @@ def create_material_list(
 def list_material_goods_receipt_history(
     material_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[MaterialGoodsReceiptHistoryPublic]:
     try:
@@ -76,7 +76,7 @@ def list_material_goods_receipt_history(
 def list_material_movement_history(
     material_code: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
     limit: int = Query(default=200, ge=1, le=500),
 ) -> MaterialMovementHistoryPublic:
     try:
@@ -90,9 +90,9 @@ def update_material(
     material_code: str,
     payload: MaterialUpdateRequest,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.materials.create"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> MaterialPublic:
     try:
         return svc.update_material(material_code, payload)
-    except (ConflictError, ValueError) as exc:
+    except (ConflictError, ValueError, NotFoundError) as exc:
         raise translate_warehouse_error(exc) from exc

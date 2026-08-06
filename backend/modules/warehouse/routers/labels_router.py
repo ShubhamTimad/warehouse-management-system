@@ -35,7 +35,7 @@ def _svg_response(label_no: str, svg: str) -> Response:
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
 def list_pending_print_items(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[PendingLabelItemPublic]:
     return svc.list_pending_print_items(limit=limit)
@@ -44,7 +44,7 @@ def list_pending_print_items(
 @router.get("/labels", response_model=list[WarehouseLabelPublic])
 def list_labels(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     label_no: str | None = Query(default=None),
     document_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
@@ -64,7 +64,7 @@ def list_labels(
 def get_label(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> WarehouseLabelPublic:
     try:
         return svc.get_label_public(label_no)
@@ -76,7 +76,7 @@ def get_label(
 def get_label_barcode_svg(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_barcode(
@@ -92,7 +92,7 @@ def get_label_barcode_svg(
 def get_label_qrcode_svg(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission_for_image("warehouse_ops.labels.view"))],
 ) -> Response:
     try:
         result = code_generation.generate_entity_qr_code(
@@ -108,7 +108,7 @@ def get_label_qrcode_svg(
 def list_label_events(
     label_no: str,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[WarehouseLabelEventPublic]:
     return svc.list_label_events(label_no=label_no, limit=limit)
@@ -119,7 +119,7 @@ def print_labels(
     payload: LabelPrintRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.print"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> LabelBatchResponse:
     try:
         items = svc.print_labels(
@@ -140,7 +140,7 @@ def reprint_label(
     payload: LabelReprintRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.reprint"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.reprint"))],
 ) -> LabelBatchResponse:
     try:
         items = svc.reprint_label(
@@ -160,7 +160,7 @@ def cancel_label(
     payload: LabelCancelRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[object, Depends(require_permission("warehouse_ops.labels.reprint"))],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.reprint"))],
 ) -> WarehouseLabelPublic:
     try:
         return svc.cancel_label(

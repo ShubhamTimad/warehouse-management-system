@@ -108,6 +108,8 @@ def execute_bin_transfer(
         material_id=material.id,
         batch_id=resolved_batch_id,
         storage_unit_id=resolved_storage_unit_id,
+        quant_id=getattr(payload, "quant_id", None),
+        requested_qty=payload.quantity,
     )
     if Decimal(source_quant.available_qty) < payload.quantity:
         raise ConflictError(

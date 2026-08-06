@@ -160,10 +160,16 @@ export function WarehouseReservationSection({
   onCreateReturnFromReservation,
   onConfirmReturnFromReservation,
   onViewChange,
+  navResetKey,
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
+
+  useEffect(() => {
+    setView("list");
+    onCloseReservation?.();
+  }, [navResetKey]);
 
   const filteredReservations = useMemo(
     () => {

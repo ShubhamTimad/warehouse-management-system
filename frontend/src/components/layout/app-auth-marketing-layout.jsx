@@ -1,67 +1,103 @@
-import { AuthBrandMark } from "@/components/auth/auth-brand-mark";
+import { Boxes, ClipboardCheck, BarChart3 } from "lucide-react";
+import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { cn } from "@/lib/utils";
 
-export function AppAuthMarketingLayout({ children, variant = "workspace" }) {
-  const isAdmin = variant === "admin";
-
+export function AppAuthMarketingLayout({ children }) {
   return (
-    <div className="relative min-h-svh overflow-hidden bg-[#f8fafc]">
-      {/* Background Radial Glow on Right */}
+    <div className="relative flex min-h-svh w-full overflow-x-hidden bg-[#f4f7fa] font-sans">
+      {/* Background Warehouse Photo Across Full Right Screen */}
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_85%_20%,color-mix(in_srgb,var(--primary)_10%,transparent),transparent_60%)]"
-        aria-hidden
-      />
+        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-40 lg:opacity-100"
+        style={{ backgroundImage: "url('/warehouse-bg.jpg')" }}
+      >
+        <div className="absolute inset-0 bg-white/20" />
+      </div>
 
-      <div className="relative flex min-h-svh flex-col lg:flex-row">
-        {/* Left Side Blue Brand Panel */}
-        <aside
-          className={cn(
-            "relative flex shrink-0 flex-col items-center justify-between overflow-hidden px-8 py-10 text-white lg:w-[42%] lg:px-12 lg:py-12 xl:w-[47%] xl:px-14",
-            isAdmin
-              ? "bg-[linear-gradient(155deg,#081a3d_0%,#0f2f6e_42%,#1255d3_100%)]"
-              : "bg-[linear-gradient(155deg,#0b1f4a_0%,#123a8c_45%,#1768ff_100%)]",
-          )}
-        >
-          {/* Subtle Grid Pattern Overlay */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-[0.25]"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)",
-              backgroundSize: "36px 36px",
-            }}
-            aria-hidden
-          />
+      {/* Main Split Layout Container */}
+      <div className="relative z-10 flex min-h-svh w-full flex-col lg:flex-row">
+        {/* Left Side: Soft Light Blue Section with Curved Wave Edge (Desktop >= 1024px) */}
+        <div className="relative hidden lg:flex flex-col justify-between p-8 text-slate-900 lg:w-[55%] xl:w-[58%] lg:p-14 min-h-svh">
+          {/* Soft Light Blue SVG Curved Wave Partition Cut */}
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+            <svg
+              className="h-full w-full fill-[#edf4ff]"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+            >
+              {/* Organic Curved Wave Partition Cut from Top-Right to Bottom-Right */}
+              <path d="M 0,0 L 78,0 C 96,26 62,62 86,100 L 0,100 Z" />
+            </svg>
 
-          {/* Ambient Blur Glows */}
-          <div
-            className="pointer-events-none absolute -top-24 -right-24 size-80 rounded-full bg-primary/30 blur-3xl"
-            aria-hidden
-          />
-          <div
-            className="pointer-events-none absolute -bottom-24 -left-24 size-80 rounded-full bg-blue-400/20 blur-3xl"
-            aria-hidden
-          />
-
-          {/* Vertically & Horizontally Centered Logo & Heading */}
-          <div className="relative z-10 flex flex-1 flex-col items-center justify-center w-full py-12 text-center">
-            <AuthBrandMark size="lg" onDark className="hidden lg:flex justify-center" />
-            <AuthBrandMark size="md" onDark className="lg:hidden flex justify-center" />
-            
-            <h1 className="mt-6 text-3xl font-bold tracking-tight text-white xl:text-3xl">
-              Warehouse Management System
-            </h1>
+            <div className="pointer-events-none absolute -top-32 -left-32 size-96 rounded-full bg-blue-200/30 blur-3xl" />
           </div>
 
-          {/* Footer Text */}
-          <p className="relative z-10 text-center text-xs text-white/60 font-medium">
-            © {new Date().getFullYear()} TIMAD · All rights reserved.
-          </p>
-        </aside>
+          {/* Top Brand Logo: Original TIMAD Logo on Light */}
+          <div className="relative z-10">
+            <AppBrandMark size="lg" />
+          </div>
 
-        {/* Right Side Main Form Area */}
-        <main className="flex flex-1 items-center justify-center px-6 py-12 sm:px-10 lg:px-14 lg:py-16">
-          <div className="w-full max-w-md space-y-6">{children}</div>
+          {/* Center Hero Heading & Features */}
+          <div className="relative z-10 my-auto py-10">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl leading-tight">
+              Warehouse{" "}
+              <span className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 bg-clip-text text-transparent">
+                Management
+              </span>{" "}
+              System
+            </h1>
+
+            <p className="mt-4 max-w-md text-sm text-slate-600 font-medium leading-relaxed">
+              Sign in to access your warehouse dashboard and manage operations.
+            </p>
+
+            {/* Horizontal Accent Divider */}
+            <div className="my-8 h-px w-full max-w-md bg-gradient-to-r from-blue-400/40 via-blue-300/20 to-transparent" />
+
+            {/* 3 Feature Pillars */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-xl">
+              <div className="space-y-1.5">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-white text-blue-600 border border-blue-200/80 shadow-2xs">
+                  <Boxes className="size-5" />
+                </div>
+                <h2 className="text-xs font-bold text-slate-900">Inventory Control</h2>
+                <p className="text-[11px] text-slate-500 font-normal leading-relaxed">
+                  Track and manage stock in real time
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-white text-blue-600 border border-blue-200/80 shadow-2xs">
+                  <ClipboardCheck className="size-5" />
+                </div>
+                <h2 className="text-xs font-bold text-slate-900">Order Management</h2>
+                <p className="text-[11px] text-slate-500 font-normal leading-relaxed">
+                  Process and fulfill orders efficiently
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-white text-blue-600 border border-blue-200/80 shadow-2xs">
+                  <BarChart3 className="size-5" />
+                </div>
+                <h2 className="text-xs font-bold text-slate-900">Reports & Analytics</h2>
+                <p className="text-[11px] text-slate-500 font-normal leading-relaxed">
+                  Get insights with detailed reports
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Copyright */}
+          <div className="relative z-10">
+            <p className="text-xs text-slate-400 font-medium">
+              © {new Date().getFullYear()} TIMAD. All rights reserved.
+            </p>
+          </div>
+        </div>
+
+        {/* Right Side: Sign-In Card Container - Fully Centered & Responsive */}
+        <main className="relative flex flex-1 flex-col items-center justify-center p-4 sm:p-6 lg:p-12 xl:p-16 min-h-svh w-full">
+          <div className="w-full max-w-[420px]">{children}</div>
         </main>
       </div>
     </div>

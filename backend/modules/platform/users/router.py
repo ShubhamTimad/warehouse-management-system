@@ -29,7 +29,7 @@ def create_user(
     payload: UserCreate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.create"))],
+    _: Annotated[None, Depends(require_permission("users.create"))],
 ) -> User | JSONResponse:
     try:
         return svc.create_user(payload, actor_user_id=int(current.subject))
@@ -62,7 +62,7 @@ def create_user(
 @router.get("", response_model=list[UserPublic])
 def list_users(
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.view"))],
+    _: Annotated[None, Depends(require_permission("users.view"))],
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ) -> list[User]:
@@ -75,7 +75,7 @@ def update_user(
     payload: UserUpdate,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.update"))],
+    _: Annotated[None, Depends(require_permission("users.update"))],
 ) -> User | JSONResponse:
     try:
         return svc.update_user(user_id, payload, actor_user_id=int(current.subject))
@@ -114,7 +114,7 @@ def update_user(
 def resend_mfa_setup(
     user_id: int,
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("mfa.manage"))],
+    _: Annotated[None, Depends(require_permission("mfa.manage"))],
 ) -> None:
     try:
         svc.resend_mfa_setup_email(user_id)
@@ -131,7 +131,7 @@ def resend_mfa_setup(
 def resend_welcome_email(
     user_id: int,
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.update"))],
+    _: Annotated[None, Depends(require_permission("users.update"))],
 ) -> None:
     try:
         svc.resend_welcome_email(user_id)
@@ -150,7 +150,7 @@ def assign_role_to_user(
     role_id: int,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.update"))],
+    _: Annotated[None, Depends(require_permission("users.update"))],
 ) -> None:
     try:
         svc.assign_role(user_id, role_id, actor_user_id=int(current.subject))
@@ -190,7 +190,7 @@ def delete_user(
 def get_user_audit_logs(
     user_id: int,
     svc: Annotated[UserService, Depends(get_user_service)],
-    _: Annotated[object, Depends(require_permission("users.view"))],
+    _: Annotated[None, Depends(require_permission("users.view"))],
 ) -> dict[str, Any]:
     try:
         return svc.get_user_audit_summary(user_id)
