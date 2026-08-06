@@ -72,19 +72,22 @@ export async function loadAdminMasterData() {
     plants,
     warehouses,
     storageLocations,
+    racks,
     bins,
   ] = await Promise.all([
-    api.get("/admin/org-units?type=PLANT", { auth: true }),
-    api.get("/admin/warehouses?limit=200", { auth: true }),
-    api.get("/admin/storage-locations?limit=200", { auth: true }),
-    api.get("/admin/bins?limit=200", { auth: true }),
+    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/warehouses?limit=200", { items: [] }),
+    safeGet("/admin/storage-locations?limit=200", { items: [] }),
+    safeGet("/admin/racks?limit=200", { items: [] }),
+    safeGet("/admin/bins?limit=200", { items: [] }),
   ]);
 
   return {
-    plants,
-    warehouses: warehouses.items,
-    storageLocations: storageLocations.items,
-    bins: bins.items,
+    plants: Array.isArray(plants) ? plants : [],
+    warehouses: Array.isArray(warehouses?.items) ? warehouses.items : [],
+    storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
+    racks: Array.isArray(racks?.items) ? racks.items : [],
+    bins: Array.isArray(bins?.items) ? bins.items : [],
   };
 }
 

@@ -274,7 +274,7 @@ export function AdminPortalPage({
 
   const sortedPlants = useMemo(
     () =>
-      [...plants].sort((left, right) => {
+      [...(plants || [])].sort((left, right) => {
         const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
         const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
         if (timeLeft !== timeRight) {
@@ -286,7 +286,7 @@ export function AdminPortalPage({
   );
   const sortedWarehouses = useMemo(
     () =>
-      [...warehouses].sort((left, right) => {
+      [...(warehouses || [])].sort((left, right) => {
         const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
         const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
         if (timeLeft !== timeRight) return timeRight - timeLeft;
@@ -296,7 +296,7 @@ export function AdminPortalPage({
   );
   const sortedStorageLocations = useMemo(
     () =>
-      [...storageLocations].sort((left, right) => {
+      [...(storageLocations || [])].sort((left, right) => {
         const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
         const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
         if (timeLeft !== timeRight) return timeRight - timeLeft;
@@ -306,7 +306,7 @@ export function AdminPortalPage({
   );
   const sortedRacks = useMemo(
     () =>
-      [...racks].sort((left, right) => {
+      [...(racks || [])].sort((left, right) => {
         const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
         const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
         if (timeLeft !== timeRight) return timeRight - timeLeft;
@@ -316,7 +316,7 @@ export function AdminPortalPage({
   );
   const sortedBins = useMemo(
     () =>
-      [...bins].sort((left, right) => {
+      [...(bins || [])].sort((left, right) => {
         const timeLeft = left.created_at ? new Date(left.created_at).getTime() : 0;
         const timeRight = right.created_at ? new Date(right.created_at).getTime() : 0;
         if (timeLeft !== timeRight) return timeRight - timeLeft;
@@ -326,17 +326,17 @@ export function AdminPortalPage({
   );
 
   const plantsById = useMemo(
-    () => new Map(plants.map((plant) => [plant.id, plant])),
+    () => new Map((plants || []).map((plant) => [plant.id, plant])),
     [plants],
   );
   const warehousesById = useMemo(
-    () => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse])),
+    () => new Map((warehouses || []).map((warehouse) => [warehouse.id, warehouse])),
     [warehouses],
   );
   const storageLocationsById = useMemo(
     () =>
       new Map(
-        storageLocations.map((storageLocation) => [
+        (storageLocations || []).map((storageLocation) => [
           storageLocation.id,
           storageLocation,
         ]),
@@ -344,7 +344,7 @@ export function AdminPortalPage({
     [storageLocations],
   );
   const racksById = useMemo(
-    () => new Map(racks.map((rack) => [rack.id, rack])),
+    () => new Map((racks || []).map((rack) => [rack.id, rack])),
     [racks],
   );
 

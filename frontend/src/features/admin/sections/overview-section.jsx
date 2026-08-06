@@ -7,12 +7,6 @@ import {
 } from "lucide-react";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
-import {
-  StorageCapacityDonutChart,
-  GoodsReceiptTrendChart,
-  TopMaterialsStockChart,
-  OperationsTaskBacklogChart,
-} from "@/components/dashboard/dashboard-charts";
 
 import { ADMIN_TABS } from "../types";
 
@@ -109,14 +103,6 @@ export function OverviewSection({
             ))}
           </ul>
         </AdminPanel>
-      </div>
-
-      {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-6">
-        <StorageCapacityDonutChart occupiedCount={18} emptyCount={32} />
-        <GoodsReceiptTrendChart />
-        <TopMaterialsStockChart />
-        <OperationsTaskBacklogChart putawayTasksCount={5} />
       </div>
     </>
   );

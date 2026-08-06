@@ -175,7 +175,7 @@ export function MasterSetupSection({
 
   const filteredRacks = useMemo(
     () =>
-      sortedRacks.filter((rack) => {
+      (sortedRacks || []).filter((rack) => {
         if (!normalizedSearch) return true;
         const storageLocation = storageLocationsById.get(rack.storage_location_id);
         const warehouse = storageLocation
