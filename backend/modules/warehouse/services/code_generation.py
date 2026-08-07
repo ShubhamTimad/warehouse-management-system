@@ -188,12 +188,6 @@ def _build_label_qr_value(label: WarehouseLabel) -> str:
         or ""
     ).strip()
 
-    mat_desc = (
-        (getattr(label.material, "description", None) if label.material else None)
-        or payload.get("description")
-        or ""
-    ).strip()
-
     serial_no = (
         payload.get("serial_no")
         or payload.get("serial_number")
@@ -216,24 +210,47 @@ def _build_label_qr_value(label: WarehouseLabel) -> str:
         or ""
     )
 
+    supplier_name = (
+        (label.document.supplier.supplier_name if label.document and label.document.supplier else None)
+        or payload.get("supplier_name")
+        or payload.get("supplier")
+        or ""
+    )
+
+    gr_date = (
+        (label.document.document_date.strftime("%d/%m/%Y") if label.document and getattr(label.document, "document_date", None) else None)
+        or payload.get("gr_date")
+        or ""
+    )
+
+    label_date = (
+        label.created_at.strftime("%d/%m/%Y") if getattr(label, "created_at", None) else (payload.get("date") or payload.get("label_date") or "")
+    )
+
+    label_time = (
+        label.created_at.strftime("%H:%M") if getattr(label, "created_at", None) else (payload.get("time") or payload.get("label_time") or "")
+    )
+
     qty = str(label.quantity) if label.quantity else (payload.get("quantity") or "")
     uom = label.uom or payload.get("uom") or ""
 
-    lines = [f"LABEL: {label.label_no.strip().upper()}"]
-    if mat_code:
-        lines.append(f"Material Code: {mat_code}")
-    if mat_name:
-        lines.append(f"Material Name: {mat_name}")
-    if mat_desc and mat_desc != mat_name:
-        lines.append(f"Description: {mat_desc}")
+    lines = [
+        f"MATERIAL CODE: {mat_code or '-'}",
+        f"MATERIAL DESCRIPTION: {mat_name or '-'}",
+        f"QUANTITY: {f'{qty} {uom}'.strip() if qty else '-'}",
+        f"SUPPLIER: {supplier_name or '-'}",
+        f"GR DATE: {gr_date or '-'}",
+        f"GR NO: {doc_no or '-'}",
+    ]
     if serial_no:
-        lines.append(f"Serial No: {serial_no}")
-    if batch_code:
-        lines.append(f"Batch No: {batch_code}")
-    if qty:
-        lines.append(f"Quantity: {qty} {uom}".strip())
-    if doc_no:
-        lines.append(f"GR Document: {doc_no}")
+        lines.append(f"SERIAL NO: {serial_no}")
+    elif batch_code:
+        lines.append(f"BATCH: {batch_code}")
+
+    if label_date:
+        lines.append(f"DATE: {label_date}")
+    if label_time:
+        lines.append(f"TIME: {label_time}")
 
     return "\n".join(lines)
 
@@ -468,19 +485,22 @@ def _parse_scan_value(scan_value: str) -> tuple[str | None, str | None]:
     # Handle multi-line QR payloads with headers
     lines = [line.strip() for line in raw.splitlines() if line.strip()]
     if lines:
-        first_line = lines[0]
-        if first_line.upper().startswith("BIN:"):
-            code = first_line.split(":", 1)[1].strip().upper()
-            return "BIN", code
-        if first_line.upper().startswith("STORAGE LOCATION:") or first_line.upper().startswith("SLOC:"):
-            code = first_line.split(":", 1)[1].strip().upper()
-            return "STORAGE_LOCATION", code
-        if first_line.upper().startswith("RACK:"):
-            code = first_line.split(":", 1)[1].strip().upper()
-            return "RACK", code
-        if first_line.upper().startswith("MATERIAL:"):
-            code = first_line.split(":", 1)[1].strip().upper()
-            return "MATERIAL", code
+        for line in lines:
+            line_upper = line.upper()
+            if line_upper.startswith("BIN:"):
+                return "BIN", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("STORAGE LOCATION:") or line_upper.startswith("SLOC:"):
+                return "STORAGE_LOCATION", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("RACK:"):
+                return "RACK", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("LABEL:"):
+                return "LABEL", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("SERIAL NO:") or line_upper.startswith("SERIAL:"):
+                return "SERIAL", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("BATCH:"):
+                return "BATCH", line.split(":", 1)[1].strip().upper()
+            if line_upper.startswith("MATERIAL CODE:") or line_upper.startswith("MATERIAL:"):
+                return "MATERIAL", line.split(":", 1)[1].strip().upper()
 
     if "|SER|" in raw:
         return "SERIAL_QR", raw

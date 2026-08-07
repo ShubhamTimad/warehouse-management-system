@@ -69,8 +69,28 @@ export function buildLabelPrintTarget(item, document, options) {
     ),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload: item.qrcode_value || item.qrcodeValue || (serialNumber ? `${item.material_code}|${serialNumber}` : item.material_code),
   };
+
+  const buildRichQr = (t) => {
+    const lines = [
+      `MATERIAL CODE: ${t.materialCode || "-"}`,
+      `MATERIAL DESCRIPTION: ${t.materialName || "-"}`,
+      `QUANTITY: ${t.quantity ? `${formatQuantityWithUom(t.quantity, t.uom)}` : "-"}`,
+      `SUPPLIER: ${t.supplierName !== "-" ? t.supplierName : t.supplierCode || "-"}`,
+      `GR DATE: ${t.grDate || "-"}`,
+      `GR NO: ${t.documentNo || "-"}`,
+    ];
+    if (t.serialNumber) {
+      lines.push(`SERIAL NO: ${t.serialNumber}`);
+    } else if (t.batchCode) {
+      lines.push(`BATCH: ${t.batchCode}`);
+    }
+    lines.push(`DATE: ${t.labelDate || "-"}`);
+    lines.push(`TIME: ${t.labelTime || "-"}`);
+    return lines.join("\n");
+  };
+
+  baseTarget.qrPayload = buildRichQr(baseTarget);
 
   if (isSerialManaged && numQty > 1 && !serialNumber) {
     const totalUnits = Math.round(numQty);
@@ -78,14 +98,15 @@ export function buildLabelPrintTarget(item, document, options) {
     const serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
       const unitIdx = idx + 1;
       const unitSerialNo = `SN-${documentNo}-${lineNum}-${String(unitIdx).padStart(3, "0")}`;
-      return {
+      const unitTarget = {
         ...baseTarget,
         unitIndex: unitIdx,
         totalUnits,
         quantity: 1,
         serialNumber: unitSerialNo,
-        qrPayload: `${item.material_code}|${unitSerialNo}`,
       };
+      unitTarget.qrPayload = buildRichQr(unitTarget);
+      return unitTarget;
     });
 
     return {
@@ -103,9 +124,8 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
   const documentNo = label.document_no ?? document?.document_no ?? "-";
   const quantity = label.quantity;
   const serialNumber = label.serial_number ?? label.serialNumber ?? null;
-  const qrVal = label.qrcode_value || label.qrcodeValue || (serialNumber ? `${label.material_code}|${serialNumber}` : label.material_code);
 
-  return {
+  const target = {
     documentNo,
     itemId: label.document_item_id ?? label.id,
     lineNo: label.line_no != null ? String(label.line_no) : "-",
@@ -126,8 +146,26 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     ),
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
-    qrPayload: qrVal,
   };
+
+  const lines = [
+    `MATERIAL CODE: ${target.materialCode || "-"}`,
+    `MATERIAL DESCRIPTION: ${target.materialName || "-"}`,
+    `QUANTITY: ${target.quantity ? `${formatQuantityWithUom(target.quantity, target.uom)}` : "-"}`,
+    `SUPPLIER: ${target.supplierName !== "-" ? target.supplierName : target.supplierCode || "-"}`,
+    `GR DATE: ${target.grDate || "-"}`,
+    `GR NO: ${target.documentNo || "-"}`,
+  ];
+  if (target.serialNumber) {
+    lines.push(`SERIAL NO: ${target.serialNumber}`);
+  } else if (target.batchCode) {
+    lines.push(`BATCH: ${target.batchCode}`);
+  }
+  lines.push(`DATE: ${target.labelDate || "-"}`);
+  lines.push(`TIME: ${target.labelTime || "-"}`);
+
+  target.qrPayload = lines.join("\n");
+  return target;
 }
 
 export function getActiveLabelItemIds(labels) {
