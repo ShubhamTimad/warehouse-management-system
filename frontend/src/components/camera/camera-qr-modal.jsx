@@ -114,15 +114,26 @@ export function CameraQrModal({ title, onResult, onClose }) {
         const scanner = new Html5Qrcode(readerId, { verbose: false });
         scannerRef.current = scanner;
 
-        // Use selected camera ID if available, else fallback to facingMode: environment
-        const cameraConfig = selectedCameraId ? selectedCameraId : { facingMode: "environment" };
+        // Use selected camera ID string if available, else fallback to facingMode object
+        const cameraConfig = selectedCameraId
+          ? selectedCameraId
+          : { facingMode: "environment" };
+
+        const qrboxFunction = (viewfinderWidth, viewfinderHeight) => {
+          const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+          const size = Math.floor(minEdge * 0.8);
+          return {
+            width: Math.max(size, 200),
+            height: Math.max(size, 200),
+          };
+        };
 
         await scanner.start(
           cameraConfig,
           {
-            fps: 15,
-            qrbox: { width: 240, height: 240 },
-            aspectRatio: 1.3333,
+            fps: 20,
+            qrbox: qrboxFunction,
+            disableFlip: false,
           },
           async (decodedText) => {
             if (resolvedRef.current) return;
@@ -141,8 +152,8 @@ export function CameraQrModal({ title, onResult, onClose }) {
               // Ignore clear errors
             }
             stopAllMediaTracks(readerId);
-            if (!isDisposed) {
-              onResult(decodedText);
+            if (!isDisposed && decodedText && decodedText.trim()) {
+              onResult(decodedText.trim());
             }
           },
           () => {}
