@@ -6,6 +6,7 @@ import { BinTransferInboundView } from "@/features/transfer/bin-transfer-view";
 import { StorageLocationTransferView } from "@/features/transfer/storage-location-transfer-view";
 import { PlantTransferInboundView } from "@/features/transfer/plant-transfer-view";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import { draftService, inventoryService, transferService } from "@/services";
 import { useRef } from "react";
 import {
@@ -792,34 +793,36 @@ export function WorkspaceTransferSection({
         />
       ) : null}
 
-      <CameraQrModal
-        open={Boolean(cameraScanTarget)}
-        title={
-          cameraScanTarget === "bin-transfer-source-bin"
-            ? "Scan Source Bin"
-            : cameraScanTarget === "bin-transfer-dest-bin"
-              ? "Scan Destination Bin"
-              : cameraScanTarget === "storage-location-transfer-source-bin"
-                ? "Scan Source Bin"
-                : "Scan Destination Bin"
-        }
-        description="Use your device camera to scan the QR code."
-        onClose={() => setCameraScanTarget(null)}
-        onDetected={(value) => {
-          const target = cameraScanTarget;
-          setCameraScanTarget(null);
-          if (!value || !target) return;
-          if (target === "bin-transfer-source-bin") {
-            handleBinTransferSourceBinScan(value);
-          } else if (target === "bin-transfer-dest-bin") {
-            handleBinTransferDestinationBinScan(value);
-          } else if (target === "storage-location-transfer-source-bin") {
-            handleStorageLocationTransferSourceBinScan(value);
-          } else if (target === "storage-location-transfer-dest-bin") {
-            void handleStorageLocationTransferDestinationScan(value);
+      {cameraScanTarget ? (
+        <CameraQrModal
+          key={cameraScanTarget}
+          title={
+            cameraScanTarget === "bin-transfer-source-bin"
+              ? "Scan Source Bin"
+              : cameraScanTarget === "bin-transfer-dest-bin"
+                ? "Scan Destination Bin"
+                : cameraScanTarget === "storage-location-transfer-source-bin"
+                  ? "Scan Source Bin"
+                  : "Scan Destination Bin"
           }
-        }}
-      />
+          onClose={() => setCameraScanTarget(null)}
+          onResult={(value) => {
+            const target = cameraScanTarget;
+            setCameraScanTarget(null);
+            if (!value || !target) return;
+            const cleanCode = parseScannedQrText(value, "BIN");
+            if (target === "bin-transfer-source-bin") {
+              handleBinTransferSourceBinScan(cleanCode);
+            } else if (target === "bin-transfer-dest-bin") {
+              handleBinTransferDestinationBinScan(cleanCode);
+            } else if (target === "storage-location-transfer-source-bin") {
+              handleStorageLocationTransferSourceBinScan(cleanCode);
+            } else if (target === "storage-location-transfer-dest-bin") {
+              void handleStorageLocationTransferDestinationScan(cleanCode);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }

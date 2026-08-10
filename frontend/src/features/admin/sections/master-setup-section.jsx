@@ -703,13 +703,7 @@ export function MasterSetupSection({
                               targetType: "STORAGE_LOCATION",
                               code: location.storage_location_code,
                               title: location.storage_location_name,
-                              subtitle: `WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
-                              storageLocationCode: location.storage_location_code,
-                              storageLocationName: location.storage_location_name,
-                              warehouseCode: warehouse?.warehouse_code,
-                              warehouseName: warehouse?.warehouse_name,
-                              plantCode: plant?.code,
-                              plantName: plant?.name,
+                              subtitle: warehouse?.warehouse_code,
                             }}
                             onOpen={setQrTarget}
                           />

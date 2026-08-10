@@ -83,3 +83,22 @@ def scan_task(
     except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 
+
+@router.post("/tasks/{task_id}/unscan", response_model=WarehouseTaskScanResponse)
+def unscan_task(
+    task_id: uuid.UUID,
+    payload: WarehouseTaskScanRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.scan"))],
+) -> WarehouseTaskScanResponse:
+    try:
+        valid, message, task = svc.unscan_task(
+            task_id=task_id,
+            serial_code=payload.scan_value,
+            actor_user_id=get_actor_user_id(current),
+        )
+        return WarehouseTaskScanResponse(valid=valid, matched_entity=None, message=message, task=task)
+    except NotFoundError as exc:
+        raise translate_warehouse_error(exc) from exc
+

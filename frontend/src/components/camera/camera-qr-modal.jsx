@@ -2,23 +2,50 @@ import { useEffect, useId, useRef, useState } from "react";
 import { X, Camera, RefreshCw, ChevronDown } from "lucide-react";
 import { renderError } from "@/pages/workspace/workspace-helpers";
 
-function stopAllMediaTracks(readerElementId) {
+function killContainerCameraTracks(readerElementId, scannerInstance) {
   try {
-    const readerEl = document.getElementById(readerElementId);
-    if (readerEl) {
-      const videos = readerEl.getElementsByTagName("video");
-      for (const video of videos) {
-        if (video.srcObject && typeof video.srcObject.getTracks === "function") {
-          video.srcObject.getTracks().forEach((track) => {
-            track.stop();
-          });
-          video.srcObject = null;
-        }
-        video.pause();
+    if (scannerInstance) {
+      const stream =
+        scannerInstance.localMediaStream ||
+        scannerInstance.mediaStream ||
+        scannerInstance._localMediaStream;
+      if (stream && typeof stream.getTracks === "function") {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.enabled = false;
+            t.stop();
+          } catch {}
+        });
       }
     }
+
+    const container = readerElementId ? document.getElementById(readerElementId) : null;
+    const videos = container
+      ? container.querySelectorAll("video")
+      : document.querySelectorAll("video");
+
+    videos.forEach((video) => {
+      try {
+        if (video.srcObject) {
+          const stream = video.srcObject;
+          if (typeof stream.getTracks === "function") {
+            stream.getTracks().forEach((track) => {
+              try {
+                track.enabled = false;
+                track.stop();
+              } catch {}
+            });
+          }
+          video.srcObject = null;
+        }
+      } catch {}
+
+      try {
+        video.pause();
+      } catch {}
+    });
   } catch (err) {
-    console.warn("Error stopping video tracks:", err);
+    console.warn("Error stopping camera tracks:", err);
   }
 }
 
@@ -31,13 +58,15 @@ export function CameraQrModal({ title, onResult, onClose }) {
   const [selectedCameraId, setSelectedCameraId] = useState("");
   const [cameraError, setCameraError] = useState(null);
   const [isStarting, setIsStarting] = useState(true);
+  const [isClosed, setIsClosed] = useState(false);
 
   const handleClose = () => {
     resolvedRef.current = true;
+    setIsClosed(true);
     const activeScanner = scannerRef.current;
     scannerRef.current = null;
 
-    stopAllMediaTracks(readerId);
+    killContainerCameraTracks(readerId, activeScanner);
 
     if (activeScanner) {
       void (async () => {
@@ -49,7 +78,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
         } catch {
           // Ignore stop errors
         }
-        stopAllMediaTracks(readerId);
+        killContainerCameraTracks(readerId, activeScanner);
       })();
     }
     onClose();
@@ -90,6 +119,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
     let isDisposed = false;
 
     async function startScanner() {
+      resolvedRef.current = false;
       setIsStarting(true);
       setCameraError(null);
 
@@ -103,7 +133,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
         } catch {
           // Ignore cleanup errors on re-init
         }
-        stopAllMediaTracks(readerId);
+        killContainerCameraTracks(readerId, scannerRef.current);
         scannerRef.current = null;
       }
 
@@ -121,17 +151,17 @@ export function CameraQrModal({ title, onResult, onClose }) {
 
         const qrboxFunction = (viewfinderWidth, viewfinderHeight) => {
           const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-          const size = Math.floor(minEdge * 0.8);
+          const size = Math.floor(minEdge * 0.85);
           return {
-            width: Math.max(size, 200),
-            height: Math.max(size, 200),
+            width: Math.max(size, 180),
+            height: Math.max(size, 180),
           };
         };
 
         await scanner.start(
           cameraConfig,
           {
-            fps: 20,
+            fps: 15,
             qrbox: qrboxFunction,
             disableFlip: false,
           },
@@ -139,22 +169,11 @@ export function CameraQrModal({ title, onResult, onClose }) {
             if (resolvedRef.current) return;
             resolvedRef.current = true;
 
-            try {
-              if (scanner.isScanning) {
-                await scanner.stop();
-              }
-            } catch {
-              // Ignore stop errors
-            }
-            try {
-              await scanner.clear();
-            } catch {
-              // Ignore clear errors
-            }
-            stopAllMediaTracks(readerId);
+            killContainerCameraTracks(readerId, scanner);
             if (!isDisposed && decodedText && decodedText.trim()) {
               onResult(decodedText.trim());
             }
+            handleClose();
           },
           () => {}
         );
@@ -183,7 +202,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
 
       const activeScanner = scannerRef.current;
       scannerRef.current = null;
-      stopAllMediaTracks(readerId);
+      killContainerCameraTracks(readerId, activeScanner);
 
       if (activeScanner) {
         void (async () => {
@@ -195,11 +214,13 @@ export function CameraQrModal({ title, onResult, onClose }) {
           } catch {
             // Ignore unmount stop errors
           }
-          stopAllMediaTracks(readerId);
+          killContainerCameraTracks(readerId, activeScanner);
         })();
       }
     };
   }, [selectedCameraId, readerId, onResult]);
+
+  if (isClosed) return null;
 
   return (
     <div
@@ -255,7 +276,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
             {/* Html5Qrcode Reader Element */}
             <div
               id={readerId}
-              className="w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover"
+              className="w-full h-full [&_video]:max-w-full [&_video]:max-h-full [&_video]:mx-auto"
             />
 
             {/* Loading / Starting overlay */}

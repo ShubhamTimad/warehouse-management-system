@@ -177,9 +177,22 @@ def scan_task(
     scan_value: str,
     actor_user_id: int,
 ) -> tuple[bool, MatchedEntityPublic | None, str, WarehouseTaskPublic]:
+    from modules.warehouse.services.code_generation import _parse_scan_value
+
     task = service._get_task(task_id)
     normalized_type = scan_type.strip().upper()
-    normalized_value = scan_value.strip()
+    
+    parsed_type, parsed_code = _parse_scan_value(scan_value)
+    if parsed_code is not None:
+        normalized_value = parsed_code.strip()
+        if parsed_type == "SERIAL" and normalized_type in {"MATERIAL_QR", "SERIAL_QR"}:
+            normalized_type = "SERIAL_QR"
+        elif parsed_type == "MATERIAL" and normalized_type == "MATERIAL_QR":
+            normalized_type = "MATERIAL_QR"
+        elif parsed_type == "BIN" and normalized_type == "BIN":
+            normalized_type = "BIN"
+    else:
+        normalized_value = scan_value.strip()
 
     is_valid = False
     matched: MatchedEntityPublic | None = None
@@ -255,6 +268,39 @@ def scan_task(
     service._db.add(scan)
     service._db.commit()
     return is_valid, matched, message, service._serialize_task(service._get_task(task.id))
+
+
+def unscan_task_serial(
+    service: WarehouseOpsService,
+    *,
+    task_id: uuid.UUID,
+    serial_code: str,
+    actor_user_id: int,
+) -> tuple[bool, str, WarehouseTaskPublic]:
+    from modules.warehouse.services.code_generation import _parse_scan_value
+
+    task = service._get_task(task_id)
+    target_code = serial_code.strip().upper()
+
+    scans_to_delete = []
+    for scan in task.scans:
+        if not scan.is_valid:
+            continue
+        raw_upper = scan.scan_value.strip().upper()
+        parsed_type, parsed_code = _parse_scan_value(scan.scan_value)
+        clean_code = (parsed_code or scan.scan_value).strip().upper()
+        if clean_code == target_code or raw_upper == target_code or target_code in raw_upper:
+            scans_to_delete.append(scan)
+
+    if not scans_to_delete:
+        return False, f"Serial '{serial_code}' was not found in task scan history.", service._serialize_task(task)
+
+    for scan in scans_to_delete:
+        service._db.delete(scan)
+
+    service._db.commit()
+    updated_task = service._get_task(task_id)
+    return True, f"Serial '{target_code}' removed.", service._serialize_task(updated_task)
 
 
 def confirm_putaway_task(

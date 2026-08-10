@@ -482,25 +482,40 @@ def _parse_scan_value(scan_value: str) -> tuple[str | None, str | None]:
     if not raw:
         return None, None
 
-    # Handle multi-line QR payloads with headers
-    lines = [line.strip() for line in raw.splitlines() if line.strip()]
-    if lines:
-        for line in lines:
-            line_upper = line.upper()
-            if line_upper.startswith("BIN:"):
-                return "BIN", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("STORAGE LOCATION:") or line_upper.startswith("SLOC:"):
-                return "STORAGE_LOCATION", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("RACK:"):
-                return "RACK", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("LABEL:"):
-                return "LABEL", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("SERIAL NO:") or line_upper.startswith("SERIAL:"):
-                return "SERIAL", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("BATCH:"):
-                return "BATCH", line.split(":", 1)[1].strip().upper()
-            if line_upper.startswith("MATERIAL CODE:") or line_upper.startswith("MATERIAL:"):
-                return "MATERIAL", line.split(":", 1)[1].strip().upper()
+    import re
+
+    # 1. Regex search for key fields inside raw string (whether multi-line or space-separated)
+    ser_match = re.search(r'SERIAL\s*NO?\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE) or re.search(r'SERIAL\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if ser_match:
+        return "SERIAL", ser_match.group(1).strip().upper()
+
+    bin_match = re.search(r'BIN\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if bin_match:
+        return "BIN", bin_match.group(1).strip().upper()
+
+    mat_match = re.search(r'MATERIAL\s*CODE\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE) or re.search(r'MATERIAL\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if mat_match:
+        return "MATERIAL", mat_match.group(1).strip().upper()
+
+    sloc_match = re.search(r'STORAGE\s*LOCATION\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE) or re.search(r'SLOC\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if sloc_match:
+        return "STORAGE_LOCATION", sloc_match.group(1).strip().upper()
+
+    rack_match = re.search(r'RACK\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if rack_match:
+        return "RACK", rack_match.group(1).strip().upper()
+
+    lbl_match = re.search(r'LABEL\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if lbl_match:
+        return "LABEL", lbl_match.group(1).strip().upper()
+
+    batch_match = re.search(r'BATCH\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if batch_match:
+        return "BATCH", batch_match.group(1).strip().upper()
+
+    gr_match = re.search(r'GR\s*NO?\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE) or re.search(r'GR\s*DOCUMENT\s*:\s*([^\s\n\r|]+)', raw, re.IGNORECASE)
+    if gr_match:
+        return "DOCUMENT", gr_match.group(1).strip().upper()
 
     if "|SER|" in raw:
         return "SERIAL_QR", raw

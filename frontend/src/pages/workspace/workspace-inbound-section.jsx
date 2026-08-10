@@ -9,6 +9,7 @@ import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inboun
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { LabelPreviewModal } from "@/components/labels/label-preview-modal";
+import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import {
   goodsReceiptService,
   labelService,
@@ -533,7 +534,21 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   async function handleValidatePutawayMaterialScan(candidateValue) {
     if (!activePutawayTask) return;
 
-    const normalizedValue = (candidateValue ?? putawayMaterialScanInput).trim();
+    const validatedBin = putawayDestinationBinCode || activePutawayTask.to_bin_code || activePutawayTask.last_valid_bin_code;
+    if (!validatedBin) {
+      setPutawayFeedback({
+        type: "error",
+        text: "Please scan and validate the destination bin first.",
+      });
+      return;
+    }
+
+    const rawInput = candidateValue ?? putawayMaterialScanInput;
+    const normalizedValue = parseScannedQrText(
+      rawInput,
+      activePutawayTask.is_serial_managed ? "SERIAL" : "MATERIAL"
+    );
+    setPutawayMaterialScanInput(normalizedValue);
     if (!normalizedValue) {
       setPutawayFeedback({
         type: "error",
@@ -570,7 +585,8 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       }
 
       applyTaskUpdate(response.task);
-      void savePutawayDraft(response.task, { currentStep: "Material scanned", putawayMaterialScanInput: normalizedValue });
+      setPutawayMaterialScanInput("");
+      void savePutawayDraft(response.task, { currentStep: "Material scanned", putawayMaterialScanInput: "" });
       setPutawayFeedback({
         type: "success",
         text: response.task.is_serial_managed
@@ -688,6 +704,37 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       setPutawayFeedback({
         type: "error",
         text: renderError(caught, "Unable to validate the destination bin."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleRemovePutawaySerialScan(serialCode) {
+    if (!activePutawayTask || !serialCode) return;
+
+    setWorking("unscan-putaway-serial");
+    setPutawayFeedback(null);
+
+    try {
+      const response = await api.post(
+        `/warehouse/tasks/${activePutawayTask.id}/unscan`,
+        {
+          scan_type: "SERIAL_QR",
+          scan_value: serialCode,
+        },
+        { auth: true }
+      );
+
+      applyTaskUpdate(response.task);
+      setPutawayFeedback({
+        type: "success",
+        text: `Serial '${serialCode}' removed. Serial scans: ${response.task.valid_serial_scan_count}/${response.task.required_scan_count ?? 0}.`,
+      });
+    } catch (caught) {
+      setPutawayFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to remove scanned serial."),
       });
     } finally {
       setWorking(null);
@@ -856,6 +903,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
           onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
           onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
+          onRemoveScannedSerial={(sn) => void handleRemovePutawaySerialScan(sn)}
           onValidatePutawayBin={() => void handleValidatePutawayBin()}
           onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
           onSavePutawayDraft={handleManualSaveDraft}
@@ -888,10 +936,18 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           onResult={(value) => {
             const target = cameraScanTarget;
             setCameraScanTarget(null);
+            const cleanCode = parseScannedQrText(
+              value,
+              target === "putaway-material"
+                ? activePutawayTask?.is_serial_managed
+                  ? "SERIAL"
+                  : "MATERIAL"
+                : "BIN"
+            );
             if (target === "putaway-material") {
-              void handleValidatePutawayMaterialScan(value);
+              void handleValidatePutawayMaterialScan(cleanCode);
             } else if (target === "putaway-bin") {
-              void handleValidatePutawayBin(value);
+              void handleValidatePutawayBin(cleanCode);
             }
           }}
         />

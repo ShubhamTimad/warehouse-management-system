@@ -717,19 +717,32 @@ class WarehouseOpsService:
         valid_serial_scans: set[str] = set()
         valid_bin_scans: list[str] = []
 
-        for scan in task.scans:
-            if not scan.is_valid:
-                continue
+        from modules.warehouse.services.code_generation import _parse_scan_value
 
+        _, material, _, _ = self._get_task_material_context(task)
+        is_serial = bool(material.is_serial_managed) if material is not None else False
+
+        # Query database directly to avoid stale relationship cache on task.scans
+        stmt = select(WarehouseTaskScan).where(
+            WarehouseTaskScan.task_id == task.id,
+            WarehouseTaskScan.is_valid == True,
+        ).order_by(WarehouseTaskScan.scanned_at.asc())
+        scans = list(self._db.scalars(stmt))
+
+        for scan in scans:
             normalized_type = scan.scan_type.strip().upper()
-            normalized_value = scan.scan_value.strip()
+            raw_value = scan.scan_value.strip()
+            parsed_type, parsed_code = _parse_scan_value(raw_value)
+            normalized_value = (parsed_code or raw_value).strip()
 
-            if normalized_type in {"MATERIAL_QR", "MATERIAL", "SU", "LABEL"}:
-                valid_material_scans.add(normalized_value)
-            elif normalized_type == "SERIAL_QR":
-                valid_serial_scans.add(normalized_value)
-            elif normalized_type == "BIN":
+            if normalized_type == "BIN":
                 valid_bin_scans.append(normalized_value.upper())
+            elif is_serial:
+                if parsed_type == "SERIAL" or normalized_type in {"SERIAL_QR", "SERIAL", "MATERIAL_QR", "MATERIAL"}:
+                    valid_serial_scans.add(normalized_value)
+            else:
+                if normalized_type in {"MATERIAL_QR", "MATERIAL", "SU", "LABEL"}:
+                    valid_material_scans.add(normalized_value)
 
         return valid_material_scans, valid_serial_scans, valid_bin_scans
 
@@ -741,15 +754,22 @@ class WarehouseOpsService:
         if task.task_type != "PUTAWAY":
             return False, None, "Material QR scans are supported only for PutAway tasks."
 
+        _, _, valid_bin_scans = self._get_task_scan_summary(task)
+        if not valid_bin_scans and task.to_bin_id is None:
+            return False, None, "Please scan and validate the destination bin first."
+
         _, material, _, storage_unit = self._get_task_material_context(task)
         if material is None:
             return False, None, "Task is missing material context."
 
-        normalized_value = scan_value.strip()
+        from modules.warehouse.services.code_generation import _parse_scan_value
+
+        parsed_type, parsed_code = _parse_scan_value(scan_value)
+        normalized_value = (parsed_code or scan_value).strip()
         normalized_upper = normalized_value.upper()
         expected_payload = self._build_putaway_material_qr_payload(task)
 
-        matches_payload = expected_payload is not None and normalized_value == expected_payload
+        matches_payload = expected_payload is not None and (normalized_value == expected_payload or scan_value == expected_payload)
         matches_material_code = normalized_upper == material.material_code
         matches_storage_unit = storage_unit is not None and normalized_upper == storage_unit.su_no
         matches_label = False
@@ -789,6 +809,10 @@ class WarehouseOpsService:
         if task.task_type != "PUTAWAY":
             return False, None, "Serial QR scans are supported only for PutAway tasks."
 
+        _, _, valid_bin_scans = self._get_task_scan_summary(task)
+        if not valid_bin_scans and task.to_bin_id is None:
+            return False, None, "Please scan and validate the destination bin first."
+
         _, material, _, _ = self._get_task_material_context(task)
         if material is None or not material.is_serial_managed:
             return False, None, "The selected GR line is not serial-managed."
@@ -797,7 +821,9 @@ class WarehouseOpsService:
         if expected_total is None:
             return False, None, "Serial-managed PutAway requires a whole-number GR quantity."
 
-        normalized_value = scan_value.strip()
+        from modules.warehouse.services.code_generation import _parse_scan_value
+        parsed_type, parsed_code = _parse_scan_value(scan_value)
+        normalized_value = (parsed_code or scan_value).strip()
         if not normalized_value:
             return False, None, "Please enter or scan a serial number."
 
@@ -809,6 +835,45 @@ class WarehouseOpsService:
             serial_code = parts[-1] if parts else normalized_value
 
         serial_code = serial_code.strip()
+
+        # Validate that the serial belongs to this GR document line
+        if task.document_item_id is not None:
+            stmt = select(WarehouseLabel).where(
+                WarehouseLabel.document_item_id == task.document_item_id,
+                WarehouseLabel.status == "ACTIVE"
+            )
+            item_labels = list(self._db.scalars(stmt))
+            if item_labels:
+                valid_expected_serials = set()
+                for lbl in item_labels:
+                    valid_expected_serials.add(lbl.label_no.upper())
+                    payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
+                    sn = payload.get("serial_no") or payload.get("serial_number")
+                    if sn:
+                        valid_expected_serials.add(str(sn).strip().upper())
+                
+                target_upper = serial_code.upper()
+                norm_upper = normalized_value.upper()
+                if target_upper not in valid_expected_serials and norm_upper not in valid_expected_serials:
+                    return (
+                        False,
+                        None,
+                        f"Serial '{serial_code}' is invalid for GR line '{task.document.document_no if task.document else task.document_no}'. Valid serials must match printed GR labels.",
+                    )
+
+        if task.document and task.document.document_no:
+            doc_no = task.document.document_no.strip()
+            if serial_code.upper().startswith("SN-"):
+                sn_parts = serial_code.split("-")
+                if len(sn_parts) >= 2:
+                    scanned_doc_part = sn_parts[1]
+                    doc_no_clean = doc_no.replace("GRN-", "").replace("GR-", "")
+                    if scanned_doc_part.upper() != doc_no.upper() and scanned_doc_part.upper() != doc_no_clean.upper() and doc_no.upper() not in serial_code.upper():
+                        return (
+                            False,
+                            None,
+                            f"Serial '{serial_code}' does not match GR document number '{doc_no}'.",
+                        )
 
         _, valid_serial_scans, _ = self._get_task_scan_summary(task)
         if serial_code in valid_serial_scans or normalized_value in valid_serial_scans:
@@ -1208,6 +1273,21 @@ class WarehouseOpsService:
         )
         self._db.add(event)
         return event
+
+    def unscan_task(
+        self,
+        task_id: uuid.UUID,
+        serial_code: str,
+        actor_user_id: int,
+    ) -> tuple[bool, str, WarehouseTaskPublic]:
+        from modules.warehouse.services.tasks import unscan_task_serial
+
+        return unscan_task_serial(
+            self,
+            task_id=task_id,
+            serial_code=serial_code,
+            actor_user_id=actor_user_id,
+        )
 
     def _record_code_scan_history(
         self,

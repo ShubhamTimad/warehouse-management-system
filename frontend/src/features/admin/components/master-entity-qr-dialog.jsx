@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,13 +11,11 @@ import {
   generateMasterEntityQrCode,
   masterEntityQrLabel,
 } from "@/utils/master-entity-qr";
-import { BinInventoryInfoModal } from "@/components/inventory/bin-inventory-info-modal";
 
 export function MasterEntityQrDialog({ target, onOpenChange }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [qrResult, setQrResult] = useState(null);
-  const [viewBinModalOpen, setViewBinModalOpen] = useState(false);
 
   useEffect(() => {
     if (!target) {
@@ -77,26 +74,17 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
   <head>
     <title>${target.title} QR</title>
     <style>
-      body { font-family: sans-serif; padding: 24px; text-align: center; color: #0f172a; }
-      h1 { font-size: 20px; margin: 0 0 4px; font-weight: 700; }
-      .code { font-family: monospace; font-size: 14px; font-weight: 700; color: #2563eb; margin-bottom: 12px; }
-      .hierarchy { display: inline-block; text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px 16px; border-radius: 8px; font-size: 12px; margin-bottom: 16px; width: 80%; }
-      .hierarchy p { margin: 3px 0; }
-      .qr { margin: 16px auto; width: 220px; }
-      .value { font-family: monospace; font-size: 11px; color: #64748b; word-break: break-all; }
+      body { font-family: sans-serif; padding: 24px; text-align: center; }
+      h1 { font-size: 18px; margin: 0 0 8px; }
+      p { margin: 4px 0; color: #475569; }
+      .qr { margin: 20px auto; width: 240px; }
+      .value { font-family: monospace; font-size: 12px; word-break: break-all; }
     </style>
   </head>
   <body>
     <h1>${target.title}</h1>
-    <p class="code">${masterEntityQrLabel(target.targetType)}: ${target.code}</p>
-    
-    <div class="hierarchy">
-      ${target.plantCode ? `<p><strong>Plant:</strong> ${target.plantCode} ${target.plantName ? `(${target.plantName})` : ''}</p>` : ''}
-      ${target.warehouseCode ? `<p><strong>Warehouse:</strong> ${target.warehouseCode} ${target.warehouseName ? `(${target.warehouseName})` : ''}</p>` : ''}
-      ${target.storageLocationCode ? `<p><strong>Storage Location:</strong> ${target.storageLocationCode} ${target.storageLocationName ? `(${target.storageLocationName})` : ''}</p>` : ''}
-      ${target.rackCode ? `<p><strong>Rack:</strong> ${target.rackCode} ${target.rackName ? `(${target.rackName})` : ''}</p>` : ''}
-    </div>
-
+    <p>${masterEntityQrLabel(target.targetType)} · ${target.code}</p>
+    ${target.subtitle ? `<p>${target.subtitle}</p>` : ""}
     <div class="qr">${qrResult.svg}</div>
     <p class="value">${qrResult.value}</p>
   </body>
@@ -138,48 +126,18 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
 
         <div className="space-y-4 px-6 py-6">
           {target ? (
-            <div className="space-y-3 text-center">
-              <div>
-                <p className="font-mono text-base font-bold text-primary">{target.code}</p>
-                <p className="text-sm font-semibold text-foreground">{target.title}</p>
-              </div>
-
-              {/* Belongs To Location Hierarchy Box */}
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 text-left text-xs space-y-1.5">
-                <p className="font-semibold uppercase tracking-wider text-[10px] text-muted-foreground">
-                  Location & Belonging Hierarchy
+            <div className="space-y-1 text-center">
+              <p className="font-mono text-sm font-semibold">{target.code}</p>
+              <p className="text-sm text-muted-foreground">{target.title}</p>
+              {target.subtitle ? (
+                <p className="text-xs text-muted-foreground">
+                  {target.subtitle}
                 </p>
-                <div className="grid grid-cols-2 gap-2 text-foreground">
-                  {target.plantCode && (
-                    <div>
-                      <span className="text-muted-foreground text-[11px]">Plant: </span>
-                      <strong className="font-mono">{target.plantCode}</strong>
-                    </div>
-                  )}
-                  {target.warehouseCode && (
-                    <div>
-                      <span className="text-muted-foreground text-[11px]">Warehouse: </span>
-                      <strong className="font-mono">{target.warehouseCode}</strong>
-                    </div>
-                  )}
-                  {target.storageLocationCode && (
-                    <div>
-                      <span className="text-muted-foreground text-[11px]">Storage Loc: </span>
-                      <strong className="font-mono">{target.storageLocationCode}</strong>
-                    </div>
-                  )}
-                  {target.rackCode && (
-                    <div>
-                      <span className="text-muted-foreground text-[11px]">Rack: </span>
-                      <strong className="font-mono">{target.rackCode}</strong>
-                    </div>
-                  )}
-                </div>
-              </div>
+              ) : null}
             </div>
           ) : null}
 
-          <div className="flex min-h-[200px] items-center justify-center rounded-lg border border-border/60 bg-muted/20 p-4">
+          <div className="flex min-h-[220px] items-center justify-center rounded-lg border border-border/60 bg-muted/20 p-4">
             {loading ? (
               <p className="text-sm text-muted-foreground">
                 Generating QR code...
@@ -188,7 +146,7 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
               <p className="text-sm text-destructive">{error}</p>
             ) : qrResult ? (
               <div
-                className="mx-auto w-full max-w-[200px] [&_svg]:h-auto [&_svg]:w-full"
+                className="mx-auto w-full max-w-[220px] [&_svg]:h-auto [&_svg]:w-full"
                 dangerouslySetInnerHTML={{ __html: qrResult.svg }}
               />
             ) : (
@@ -213,17 +171,6 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
           >
             Close
           </Button>
-          {target?.targetType === "BIN" && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="gap-1.5 font-semibold text-primary"
-              onClick={() => setViewBinModalOpen(true)}
-            >
-              <Boxes className="size-4" />
-              View Bin Materials
-            </Button>
-          )}
           <Button
             type="button"
             variant="outline"
@@ -241,14 +188,6 @@ export function MasterEntityQrDialog({ target, onOpenChange }) {
           </Button>
         </div>
       </DialogContent>
-
-      {target?.targetType === "BIN" && (
-        <BinInventoryInfoModal
-          binCode={target.code}
-          open={viewBinModalOpen}
-          onClose={() => setViewBinModalOpen(false)}
-        />
-      )}
     </Dialog>
   );
 }
