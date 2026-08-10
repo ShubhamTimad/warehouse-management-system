@@ -38,7 +38,7 @@ services:
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3111}
       FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:3111/admin}
     ports:
-      - ${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
+      - ${BACKEND_HOST_BIND:-0.0.0.0}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
     healthcheck:
       test:
         [

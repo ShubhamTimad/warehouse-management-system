@@ -113,7 +113,7 @@ Use `docker-rebuild.sh` after code changes or `git pull`.
 | `APP_HOST_BIND` | Host bind address for the frontend container |
 | `APP_PORT` | Public web port, default `3111` |
 | `BACKEND_PORT` | Internal backend port, default `9006` |
-| `BACKEND_HOST_BIND` | Host bind address for direct backend access, default `127.0.0.1` |
+| `BACKEND_HOST_BIND` | Host bind address for direct backend access, default `0.0.0.0` |
 | `BACKEND_PUBLIC_PORT` | Host port for direct backend access, default `9006` |
 | `VITE_API_URL` | Frontend API prefix, use `/api` |
 | `POSTGRES_DB` | Database name |
