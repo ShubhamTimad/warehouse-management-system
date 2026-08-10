@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
 from modules.warehouse.label_settings import (
@@ -147,9 +147,10 @@ def print_labels(
         if is_item_serial:
             # Generate 1 label per serial unit (quantity = 1 each) matching item quantity count
             unit_count = max(1, int(item.quantity))
+            base_seq = service._db.scalar(select(func.count(WarehouseLabel.id))) or 0
             for unit_idx in range(1, unit_count + 1):
                 label_no = service._generate_number("LBL")
-                serial_no = f"SN-{document.document_no}-{item.line_no:02d}-{unit_idx:03d}"
+                serial_no = f"SN-{(base_seq + unit_idx):06d}"
                 payload = _build_label_payload(
                     label_no=label_no,
                     document_no=document.document_no,

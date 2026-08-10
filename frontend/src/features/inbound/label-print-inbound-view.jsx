@@ -404,7 +404,7 @@ export function LabelPrintInboundView({
                       </div>
                       <div className="flex items-center justify-between text-xs font-mono text-[11px] text-muted-foreground">
                         <span>Serial Pattern:</span>
-                        <span>SN-{activePrintTarget.documentNo}-{String(activePrintTarget.lineNo).padStart(2, "0")}-001...</span>
+                        <span>SN-000001...</span>
                       </div>
                     </div>
                   ) : (

@@ -97,7 +97,7 @@ export function buildLabelPrintTarget(item, document, options) {
     const lineNum = String(item.line_no ?? 1).padStart(2, "0");
     const serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
       const unitIdx = idx + 1;
-      const unitSerialNo = `SN-${documentNo}-${lineNum}-${String(unitIdx).padStart(3, "0")}`;
+      const unitSerialNo = `SN-${String(unitIdx).padStart(6, "0")}`;
       const unitTarget = {
         ...baseTarget,
         unitIndex: unitIdx,

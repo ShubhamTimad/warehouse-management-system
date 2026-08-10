@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -413,12 +413,30 @@ def confirm_putaway_task(
     )
     service._db.add(transaction)
 
-    task.to_bin_id = destination.bin.id
-    task.storage_unit_id = target_storage_unit_id
     task.confirmed_qty = Decimal(task.confirmed_qty) + confirmed_qty
-    task.status = "COMPLETED" if Decimal(task.confirmed_qty) >= Decimal(task.planned_qty) else "IN_PROGRESS"
+    is_fully_completed = Decimal(task.confirmed_qty) >= Decimal(task.planned_qty)
+    task.to_bin_id = destination.bin.id if is_fully_completed else None
+    task.storage_unit_id = target_storage_unit_id
+    task.status = "COMPLETED" if is_fully_completed else "IN_PROGRESS"
     task.confirmed_at = _utcnow()
     task.confirmed_by_user_id = actor_user_id
+
+    # Mark confirmed serial labels as STORED so they cannot be re-scanned for another bin
+    if is_serial_managed and valid_serial_scans and task.document_item_id is not None:
+        lbl_stmt = select(WarehouseLabel).where(
+            WarehouseLabel.document_item_id == task.document_item_id,
+            WarehouseLabel.status == "ACTIVE",
+        )
+        item_labels = list(service._db.scalars(lbl_stmt))
+        for lbl in item_labels:
+            lbl_sn = (lbl.label_no or "").strip().upper()
+            payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
+            sn_val = str(payload.get("serial_no") or payload.get("serial_number") or "").strip().upper()
+            if any(s.upper() in (lbl_sn, sn_val) for s in valid_serial_scans):
+                lbl.status = "STORED"
+
+    if not is_fully_completed:
+        service._db.execute(delete(WarehouseTaskScan).where(WarehouseTaskScan.task_id == task.id))
 
     if storage_unit is not None:
         storage_unit.current_bin_id = destination.bin.id

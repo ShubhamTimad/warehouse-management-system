@@ -541,7 +541,7 @@ export function PutawayInboundView({
                           !isBinValidated
                             ? "Disabled — Validate destination bin first"
                             : activePutawayTask?.is_serial_managed
-                              ? "Enter or scan serial no. (e.g. SN-G002-10-001)"
+                              ? "Enter or scan serial no. (e.g. SN-000001)"
                               : "Scan or enter material code"
                         }
                         onKeyDown={(event) => {

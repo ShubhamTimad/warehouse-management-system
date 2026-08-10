@@ -145,11 +145,8 @@ export function getSuggestedPutawayConfirmQty(task) {
   }
 
   if (task.is_serial_managed) {
-    const availableSerialScans = Math.max(
-      0,
-      task.valid_serial_scan_count - parseQuantityValue(task.confirmed_qty),
-    );
-    return availableSerialScans > 0 ? String(availableSerialScans) : "";
+    const validCount = Math.max(0, task.valid_serial_scan_count || 0);
+    return validCount > 0 ? String(validCount) : "";
   }
 
   const remaining = getTaskRemainingQuantity(task);

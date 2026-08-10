@@ -352,7 +352,9 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
     }
 
     // 3. Confirm Quantity
-    if (backendMatch?.quantity) {
+    if (activePutawayTask?.is_serial_managed) {
+      setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
+    } else if (backendMatch?.quantity) {
       setPutawayConfirmQty(String(backendMatch.quantity));
     } else if (getSuggestedPutawayConfirmQty(activePutawayTask)) {
       setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
@@ -586,7 +588,15 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
       applyTaskUpdate(response.task);
       setPutawayMaterialScanInput("");
-      void savePutawayDraft(response.task, { currentStep: "Material scanned", putawayMaterialScanInput: "" });
+      const suggestedQty = getSuggestedPutawayConfirmQty(response.task);
+      if (suggestedQty) {
+        setPutawayConfirmQty(suggestedQty);
+      }
+      void savePutawayDraft(response.task, {
+        currentStep: "Material scanned",
+        putawayMaterialScanInput: "",
+        putawayConfirmQty: suggestedQty || putawayConfirmQty,
+      });
       setPutawayFeedback({
         type: "success",
         text: response.task.is_serial_managed
@@ -727,6 +737,12 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       );
 
       applyTaskUpdate(response.task);
+      const suggestedQty = getSuggestedPutawayConfirmQty(response.task);
+      setPutawayConfirmQty(suggestedQty);
+      void savePutawayDraft(response.task, {
+        currentStep: "Serial removed",
+        putawayConfirmQty: suggestedQty,
+      });
       setPutawayFeedback({
         type: "success",
         text: `Serial '${serialCode}' removed. Serial scans: ${response.task.valid_serial_scan_count}/${response.task.required_scan_count ?? 0}.`,
@@ -761,7 +777,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
         throw new Error("Select or scan the destination bin before confirming PutAway.");
       }
 
-      await api.post(
+      const response = await api.post(
         `/warehouse/putaway/tasks/${activePutawayTask.id}/confirm`,
         {
           destination_bin_id: putawayDestinationBinId,
@@ -771,14 +787,30 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
         { auth: true },
       );
 
-      toast.success("PutAway confirmed.");
-      await Promise.all([loadTaskData(), loadInventoryData()]);
       await clearPutawayDraft(activePutawayTask);
+      const updatedTasks = await loadTaskData();
+      await loadInventoryData();
+
+      const updatedTask = Array.isArray(updatedTasks)
+        ? updatedTasks.find((t) => t.id === activePutawayTask.id)
+        : null;
+
       setPutawayDestinationBinId("");
       setPutawayDestinationBinCode("");
       setPutawayDestinationBinInput("");
+      setPutawayMaterialScanInput("");
       setPutawayConfirmQty("");
-      setSelectedTask(null);
+
+      if (updatedTask && updatedTask.status === "IN_PROGRESS") {
+        setSelectedTask(updatedTask);
+        const remaining = Number(updatedTask.planned_qty) - Number(updatedTask.confirmed_qty);
+        toast.success(
+          `Partial PutAway confirmed for ${normalizedQty} unit(s). Scan another destination bin to put away the remaining ${remaining} unit(s).`,
+        );
+      } else {
+        setSelectedTask(null);
+        toast.success("PutAway completed for all units.");
+      }
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm PutAway."));
     } finally {

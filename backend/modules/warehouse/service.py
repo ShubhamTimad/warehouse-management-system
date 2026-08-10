@@ -738,8 +738,11 @@ class WarehouseOpsService:
             if normalized_type == "BIN":
                 valid_bin_scans.append(normalized_value.upper())
             elif is_serial:
-                if parsed_type == "SERIAL" or normalized_type in {"SERIAL_QR", "SERIAL", "MATERIAL_QR", "MATERIAL"}:
-                    valid_serial_scans.add(normalized_value)
+                if parsed_type == "SERIAL" or normalized_type in {"SERIAL_QR", "SERIAL"}:
+                    if material is None or normalized_value != material.material_code:
+                        valid_serial_scans.add(normalized_value)
+                elif normalized_type in {"MATERIAL_QR", "MATERIAL"}:
+                    valid_material_scans.add(normalized_value)
             else:
                 if normalized_type in {"MATERIAL_QR", "MATERIAL", "SU", "LABEL"}:
                     valid_material_scans.add(normalized_value)
@@ -860,6 +863,25 @@ class WarehouseOpsService:
                         None,
                         f"Serial '{serial_code}' is invalid for GR line '{task.document.document_no if task.document else task.document_no}'. Valid serials must match printed GR labels.",
                     )
+
+        # Check if this serial was already confirmed & put away in a previous partial split
+        if task.document_item_id is not None:
+            confirmed_lbl_stmt = select(WarehouseLabel).where(
+                WarehouseLabel.document_item_id == task.document_item_id,
+                WarehouseLabel.status.in_(["STORED", "PUTAWAY", "CONFIRMED"]),
+            )
+            confirmed_labels = list(self._db.scalars(confirmed_lbl_stmt))
+            if confirmed_labels:
+                for lbl in confirmed_labels:
+                    lbl_sn = (lbl.label_no or "").strip().upper()
+                    payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
+                    sn_val = str(payload.get("serial_no") or payload.get("serial_number") or "").strip().upper()
+                    if serial_code.upper() in (lbl_sn, sn_val) or normalized_value.upper() in (lbl_sn, sn_val):
+                        return (
+                            False,
+                            None,
+                            f"Serial '{serial_code}' has already been put away and confirmed.",
+                        )
 
         if task.document and task.document.document_no:
             doc_no = task.document.document_no.strip()
