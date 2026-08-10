@@ -14,6 +14,7 @@ from modules.warehouse.routers.putaway_router import router as putaway_router
 from modules.warehouse.routers.returns_router import router as returns_router
 from modules.warehouse.routers.storage_units_router import router as storage_units_router
 from modules.warehouse.routers.supplier_returns_router import router as supplier_returns_router
+from modules.warehouse.routers.suppliers_router import router as suppliers_router
 from modules.warehouse.routers.tasks_router import router as tasks_router
 from modules.warehouse.routers.transfers_router import router as transfers_router
 from modules.warehouse.routers.utils_router import router as utils_router
@@ -23,6 +24,7 @@ from modules.warehouse.routers.drafts_router import router as drafts_router
 router = APIRouter(prefix="/warehouse")
 router.include_router(inventory_router)
 router.include_router(materials_router)
+router.include_router(suppliers_router)
 router.include_router(storage_units_router)
 router.include_router(goods_receipts_router)
 router.include_router(sap_router)

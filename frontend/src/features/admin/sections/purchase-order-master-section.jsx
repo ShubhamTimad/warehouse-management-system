@@ -66,12 +66,12 @@ export function PurchaseOrderMasterSection({
   const supplierMap = useMemo(
     () =>
       new Map(
-        purchaseOrderFormOptions.suppliers.map((supplier) => [
+        (purchaseOrderFormOptions?.suppliers || []).map((supplier) => [
           supplier.supplier_code,
           supplier,
         ]),
       ),
-    [purchaseOrderFormOptions.suppliers],
+    [purchaseOrderFormOptions?.suppliers],
   );
   const materialMap = useMemo(
     () =>
@@ -206,14 +206,14 @@ export function PurchaseOrderMasterSection({
         contentClassName="space-y-6 p-4"
       >
         <datalist id="admin-po-supplier-codes">
-          {purchaseOrderFormOptions.suppliers.map((supplier) => (
+          {(purchaseOrderFormOptions?.suppliers || []).map((supplier) => (
             <option key={supplier.id} value={supplier.supplier_code}>
               {supplier.supplier_name}
             </option>
           ))}
         </datalist>
         <datalist id="admin-po-material-codes">
-          {purchaseOrderFormOptions.materials.map((material) => (
+          {(purchaseOrderFormOptions?.materials || []).map((material) => (
             <option key={material.id} value={material.material_code}>
               {material.material_name}
             </option>

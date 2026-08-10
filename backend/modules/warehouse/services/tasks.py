@@ -19,6 +19,8 @@ from modules.warehouse.model import (
     WarehouseDocumentItem,
     WarehouseTask,
     WarehouseTaskScan,
+    WarehouseLabel,
+    MaterialSerial,
 )
 from modules.warehouse.orders.sync import apply_issue_pick_to_order
 from modules.warehouse.reservations.sync import apply_issue_pick_to_reservation
@@ -342,8 +344,7 @@ def confirm_putaway_task(
             raise InvalidWarehouseOperationError(
                 "Serial-managed PutAway requires a whole-number GR quantity."
             )
-        confirmed_total = int(Decimal(task.confirmed_qty) + confirmed_qty)
-        if len(valid_serial_scans) < confirmed_total:
+        if len(valid_serial_scans) < int(confirmed_qty):
             raise InvalidWarehouseOperationError(
                 "Scan each serial QR one by one before confirming the selected PutAway quantity."
             )
@@ -434,6 +435,28 @@ def confirm_putaway_task(
             sn_val = str(payload.get("serial_no") or payload.get("serial_number") or "").strip().upper()
             if any(s.upper() in (lbl_sn, sn_val) for s in valid_serial_scans):
                 lbl.status = "STORED"
+                lbl.current_bin_id = destination.bin.id
+
+        for s_code in valid_serial_scans:
+            clean_sn = s_code.strip()
+            ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == clean_sn)
+            mat_serial = service._db.scalar(ms_stmt)
+            if mat_serial is None:
+                mat_serial = MaterialSerial(
+                    material_id=task.material_id,
+                    serial_number=clean_sn,
+                    batch_id=task.batch_id,
+                    warehouse_id=destination.warehouse.id,
+                    storage_location_id=destination.storage_location.id,
+                    bin_id=destination.bin.id,
+                    status="STORED",
+                )
+                service._db.add(mat_serial)
+            else:
+                mat_serial.warehouse_id = destination.warehouse.id
+                mat_serial.storage_location_id = destination.storage_location.id
+                mat_serial.bin_id = destination.bin.id
+                mat_serial.status = "STORED"
 
     if not is_fully_completed:
         service._db.execute(delete(WarehouseTaskScan).where(WarehouseTaskScan.task_id == task.id))
@@ -490,6 +513,26 @@ def confirm_pick_task(
     remaining_qty = service._remaining_task_quantity(task)
     if confirmed_qty > remaining_qty:
         raise ConflictError("Confirmed quantity exceeds remaining planned quantity.")
+
+    is_serial_managed = bool(
+        (task.material and task.material.is_serial_managed)
+        or (item.material and item.material.is_serial_managed)
+    )
+
+    valid_material_scans, valid_serial_scans, valid_bin_scans = service._get_task_scan_summary(task)
+
+    if is_serial_managed:
+        if len(valid_serial_scans) < int(confirmed_qty):
+            raise InvalidWarehouseOperationError(
+                "Scan each serial QR one by one before confirming the selected Issue quantity."
+            )
+        for s_code in valid_serial_scans:
+            clean_sn = s_code.strip()
+            ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == clean_sn)
+            mat_serial = service._db.scalar(ms_stmt)
+            if mat_serial is not None:
+                mat_serial.bin_id = None
+                mat_serial.status = "ISSUED"
 
     source_context = service._get_bin_context(source_bin_id)
     actual_source_bin_id = source_context.bin.id

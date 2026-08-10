@@ -23,6 +23,7 @@ from modules.warehouse.model import (
     InventoryTransaction,
     Material,
     MaterialBatch,
+    MaterialSerial,
     MovementType,
     PhysicalInventoryDocument,
     PhysicalInventoryItem,
@@ -50,12 +51,16 @@ from modules.warehouse.schema import (
     GoodsReceiptFormOptionsPublic,
     GoodsReceiptFormPlantPublic,
     GoodsReceiptFormSupplierPublic,
+    SupplierPublic,
+    SupplierCreateRequest,
+    SupplierUpdateRequest,
     GoodsReceiptFormWarehousePublic,
     InventoryQuantPublic,
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
     MaterialMovementHistoryPublic,
     MaterialPublic,
+    MaterialSerialPublic,
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
@@ -733,19 +738,26 @@ class WarehouseOpsService:
             normalized_type = scan.scan_type.strip().upper()
             raw_value = scan.scan_value.strip()
             parsed_type, parsed_code = _parse_scan_value(raw_value)
-            normalized_value = (parsed_code or raw_value).strip()
+
+            serial_code = raw_value
+            if "|SER|" in raw_value:
+                _, serial_code = raw_value.rsplit("|SER|", 1)
+            elif "|" in raw_value:
+                parts = [p.strip() for p in raw_value.split("|") if p.strip()]
+                serial_code = parts[-1] if parts else raw_value
+            serial_code = serial_code.strip()
 
             if normalized_type == "BIN":
-                valid_bin_scans.append(normalized_value.upper())
+                valid_bin_scans.append(serial_code.upper())
             elif is_serial:
-                if parsed_type == "SERIAL" or normalized_type in {"SERIAL_QR", "SERIAL"}:
-                    if material is None or normalized_value != material.material_code:
-                        valid_serial_scans.add(normalized_value)
+                if normalized_type in {"SERIAL_QR", "SERIAL"} or parsed_type in {"SERIAL_QR", "SERIAL"} or serial_code.upper().startswith("SN-"):
+                    if material is None or serial_code.upper() != material.material_code.upper():
+                        valid_serial_scans.add(serial_code)
                 elif normalized_type in {"MATERIAL_QR", "MATERIAL"}:
-                    valid_material_scans.add(normalized_value)
+                    valid_material_scans.add(serial_code)
             else:
                 if normalized_type in {"MATERIAL_QR", "MATERIAL", "SU", "LABEL"}:
-                    valid_material_scans.add(normalized_value)
+                    valid_material_scans.add(serial_code)
 
         return valid_material_scans, valid_serial_scans, valid_bin_scans
 
@@ -848,20 +860,32 @@ class WarehouseOpsService:
             item_labels = list(self._db.scalars(stmt))
             if item_labels:
                 valid_expected_serials = set()
+                sample_valid_serials = []
                 for lbl in item_labels:
                     valid_expected_serials.add(lbl.label_no.upper())
                     payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
                     sn = payload.get("serial_no") or payload.get("serial_number")
                     if sn:
-                        valid_expected_serials.add(str(sn).strip().upper())
+                        sn_str = str(sn).strip()
+                        valid_expected_serials.add(sn_str.upper())
+                        if sn_str not in sample_valid_serials:
+                            sample_valid_serials.append(sn_str)
+                    qr_val = payload.get("qr_value") or ""
+                    if "|" in qr_val:
+                        parts = [p.strip() for p in qr_val.split("|") if p.strip()]
+                        if parts:
+                            valid_expected_serials.add(parts[-1].upper())
+                            if parts[-1] not in sample_valid_serials:
+                                sample_valid_serials.append(parts[-1])
                 
                 target_upper = serial_code.upper()
                 norm_upper = normalized_value.upper()
                 if target_upper not in valid_expected_serials and norm_upper not in valid_expected_serials:
+                    sample_hint = ", ".join(sample_valid_serials[:5]) if sample_valid_serials else "printed GR labels"
                     return (
                         False,
                         None,
-                        f"Serial '{serial_code}' is invalid for GR line '{task.document.document_no if task.document else task.document_no}'. Valid serials must match printed GR labels.",
+                        f"Serial '{serial_code}' is invalid for GR line '{task.document.document_no if task.document else task.document_no}'. Valid serials for this line are: {sample_hint}...",
                     )
 
         # Check if this serial was already confirmed & put away in a previous partial split
@@ -883,19 +907,6 @@ class WarehouseOpsService:
                             f"Serial '{serial_code}' has already been put away and confirmed.",
                         )
 
-        if task.document and task.document.document_no:
-            doc_no = task.document.document_no.strip()
-            if serial_code.upper().startswith("SN-"):
-                sn_parts = serial_code.split("-")
-                if len(sn_parts) >= 2:
-                    scanned_doc_part = sn_parts[1]
-                    doc_no_clean = doc_no.replace("GRN-", "").replace("GR-", "")
-                    if scanned_doc_part.upper() != doc_no.upper() and scanned_doc_part.upper() != doc_no_clean.upper() and doc_no.upper() not in serial_code.upper():
-                        return (
-                            False,
-                            None,
-                            f"Serial '{serial_code}' does not match GR document number '{doc_no}'.",
-                        )
 
         _, valid_serial_scans, _ = self._get_task_scan_summary(task)
         if serial_code in valid_serial_scans or normalized_value in valid_serial_scans:
@@ -1569,6 +1580,182 @@ class WarehouseOpsService:
             supplier_code=supplier.supplier_code,
             supplier_name=supplier.supplier_name,
         )
+
+    def _serialize_supplier(self, supplier: Supplier) -> SupplierPublic:
+        return SupplierPublic(
+            id=supplier.id,
+            supplier_code=supplier.supplier_code,
+            supplier_name=supplier.supplier_name,
+            supplier_display=supplier.supplier_display or f"{supplier.supplier_code} - {supplier.supplier_name}",
+            is_active=bool(supplier.is_active),
+            created_at=supplier.created_at,
+            updated_at=supplier.updated_at,
+        )
+
+    def list_suppliers(self, search: str | None = None, limit: int = 200) -> list[SupplierPublic]:
+        stmt = select(Supplier).order_by(Supplier.supplier_code.asc())
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(
+                (Supplier.supplier_code.ilike(term)) | (Supplier.supplier_name.ilike(term))
+            )
+        stmt = stmt.limit(limit)
+        suppliers = list(self._db.scalars(stmt))
+        return [self._serialize_supplier(s) for s in suppliers]
+
+    def create_supplier(self, payload: SupplierCreateRequest) -> SupplierPublic:
+        normalized_code = normalize_code(payload.supplier_code)
+        existing = self._db.scalar(select(Supplier).where(Supplier.supplier_code == normalized_code))
+        if existing is not None:
+            raise ConflictError(f"Supplier with code '{normalized_code}' already exists.")
+
+        display_name = payload.supplier_display or f"{normalized_code} - {payload.supplier_name.strip()}"
+        supplier = Supplier(
+            supplier_code=normalized_code,
+            supplier_name=payload.supplier_name.strip(),
+            supplier_display=display_name,
+            is_active=payload.is_active,
+        )
+        self._db.add(supplier)
+        self._db.commit()
+        self._db.refresh(supplier)
+        return self._serialize_supplier(supplier)
+
+    def update_supplier(self, supplier_id: uuid.UUID | str, payload: SupplierUpdateRequest) -> SupplierPublic:
+        supplier_uuid = uuid.UUID(str(supplier_id)) if not isinstance(supplier_id, uuid.UUID) else supplier_id
+        supplier = self._db.get(Supplier, supplier_uuid)
+        if supplier is None:
+            raise NotFoundError("Supplier", str(supplier_id))
+
+        if payload.supplier_code is not None:
+            normalized_code = normalize_code(payload.supplier_code)
+            if normalized_code != supplier.supplier_code:
+                existing = self._db.scalar(select(Supplier).where(Supplier.supplier_code == normalized_code))
+                if existing is not None:
+                    raise ConflictError(f"Supplier with code '{normalized_code}' already exists.")
+                supplier.supplier_code = normalized_code
+
+        if payload.supplier_name is not None:
+            supplier.supplier_name = payload.supplier_name.strip()
+
+        if payload.supplier_display is not None:
+            supplier.supplier_display = payload.supplier_display.strip()
+        elif payload.supplier_name is not None or payload.supplier_code is not None:
+            supplier.supplier_display = f"{supplier.supplier_code} - {supplier.supplier_name}"
+
+        if payload.is_active is not None:
+            supplier.is_active = payload.is_active
+
+        self._db.commit()
+        self._db.refresh(supplier)
+        return self._serialize_supplier(supplier)
+
+    def delete_supplier(self, supplier_id: uuid.UUID | str) -> None:
+        supplier_uuid = uuid.UUID(str(supplier_id)) if not isinstance(supplier_id, uuid.UUID) else supplier_id
+        supplier = self._db.get(Supplier, supplier_uuid)
+        if supplier is None:
+            raise NotFoundError("Supplier", str(supplier_id))
+        self._db.delete(supplier)
+        self._db.commit()
+
+    def list_material_serials(
+        self,
+        search: str | None = None,
+        material_code: str | None = None,
+        bin_code: str | None = None,
+        limit: int = 200,
+    ) -> list[MaterialSerialPublic]:
+        stmt = (
+            select(MaterialSerial)
+            .options(
+                joinedload(MaterialSerial.material),
+                joinedload(MaterialSerial.bin),
+                joinedload(MaterialSerial.warehouse),
+                joinedload(MaterialSerial.storage_location),
+            )
+            .order_by(MaterialSerial.created_at.desc())
+        )
+
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(MaterialSerial.serial_number.ilike(term))
+
+        stmt = stmt.limit(limit)
+        mat_serials = list(self._db.scalars(stmt))
+
+        results: list[MaterialSerialPublic] = []
+        if mat_serials:
+            for ms in mat_serials:
+                mat_code = ms.material.material_code if ms.material else "UNKNOWN"
+                mat_name = ms.material.material_name if ms.material else mat_code
+
+                if material_code and material_code.strip().upper() not in mat_code.upper():
+                    continue
+
+                bin_code_val = ms.bin.bin_code if ms.bin else None
+                if bin_code and bin_code.strip().upper() not in (bin_code_val or "").upper():
+                    continue
+
+                results.append(
+                    MaterialSerialPublic(
+                        id=ms.id,
+                        serial_no=ms.serial_number,
+                        material_id=ms.material_id,
+                        material_code=mat_code,
+                        material_name=mat_name,
+                        current_bin_id=ms.bin_id,
+                        current_bin_code=bin_code_val,
+                        current_bin_name=ms.bin.bin_name if ms.bin else None,
+                        document_no=None,
+                        status=ms.status,
+                        created_at=ms.created_at,
+                    )
+                )
+
+        if not results:
+            lbl_stmt = (
+                select(WarehouseLabel)
+                .options(
+                    joinedload(WarehouseLabel.material),
+                    joinedload(WarehouseLabel.current_bin),
+                    joinedload(WarehouseLabel.document),
+                )
+                .order_by(WarehouseLabel.created_at.desc())
+                .limit(limit)
+            )
+            labels = list(self._db.scalars(lbl_stmt))
+            for lbl in labels:
+                payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
+                sn = payload.get("serial_no") or payload.get("serial_number") or lbl.label_no
+                mat_code = lbl.material.material_code if lbl.material else (payload.get("material_code") or "UNKNOWN")
+                mat_name = lbl.material.material_name if lbl.material else mat_code
+                sn_str = str(sn).strip()
+
+                if material_code and material_code.strip().upper() not in mat_code.upper():
+                    continue
+
+                bin_code_val = lbl.current_bin.bin_code if lbl.current_bin else None
+                if bin_code and bin_code.strip().upper() not in (bin_code_val or "").upper():
+                    continue
+
+                if sn_str.upper().startswith("SN-") or "|SER|" in lbl.label_no or (lbl.material and lbl.material.is_serial_managed):
+                    results.append(
+                        MaterialSerialPublic(
+                            id=lbl.id,
+                            serial_no=sn_str,
+                            material_id=lbl.material_id,
+                            material_code=mat_code,
+                            material_name=mat_name,
+                            current_bin_id=lbl.current_bin_id,
+                            current_bin_code=bin_code_val,
+                            current_bin_name=lbl.current_bin.bin_name if lbl.current_bin else None,
+                            document_no=lbl.document.document_no if lbl.document else None,
+                            status=lbl.status,
+                            created_at=lbl.created_at,
+                        )
+                    )
+
+        return results
 
     def _serialize_material(
         self,

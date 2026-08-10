@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { Camera, CheckCircle2, QrCode, Tag } from "lucide-react";
+import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import {
   normalizeStatus,
+  parseScannedQrText,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
 
@@ -19,6 +22,13 @@ export function IssuePickConfirmPanel({
   const [sourceBinId, setSourceBinId] = useState("");
   const [candidates, setCandidates] = useState([]);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [manualScanInput, setManualScanInput] = useState("");
+  const [scanMessage, setScanMessage] = useState(null);
+  const [scanLoading, setScanLoading] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [scannedSerials, setScannedSerials] = useState([]);
+
+  const isSerialManaged = Boolean(task?.is_serial_managed || task?.material?.is_serial_managed);
 
   useEffect(() => {
     setConfirmedQty(
@@ -26,6 +36,17 @@ export function IssuePickConfirmPanel({
     );
     setStorageUnitId(task.storage_unit_id ?? "");
     setSourceBinId(task.from_bin_id ?? "");
+    setScanMessage(null);
+
+    // Extract already scanned serials if present
+    if (Array.isArray(task.scans)) {
+      const serials = task.scans
+        .filter((s) => s.is_valid && (s.scan_type === "SERIAL_QR" || s.scan_type === "SERIAL"))
+        .map((s) => s.scan_value);
+      setScannedSerials(serials);
+    } else {
+      setScannedSerials([]);
+    }
 
     if (!task.document_id) {
       setCandidates([]);
@@ -56,6 +77,43 @@ export function IssuePickConfirmPanel({
       cancelled = true;
     };
   }, [task]);
+
+  async function handleScanSubmit(rawValue) {
+    if (!rawValue.trim() || !task.id) return;
+    setScanLoading(true);
+    setScanMessage(null);
+    try {
+      const cleanValue = parseScannedQrText(
+        rawValue,
+        isSerialManaged ? "SERIAL" : "MATERIAL",
+      );
+      const scanType = isSerialManaged ? "SERIAL_QR" : "MATERIAL_QR";
+
+      const res = await api.post(
+        `/warehouse/tasks/${task.id}/scan`,
+        { scan_type: scanType, scan_value: cleanValue },
+        { auth: true },
+      );
+
+      if (res.valid) {
+        setScanMessage({ type: "success", text: res.message || "Scan valid!" });
+        if (isSerialManaged) {
+          setScannedSerials((prev) => Array.from(new Set([...prev, cleanValue])));
+          setConfirmedQty((prev) => String(Math.min(Number(task.planned_qty), (Number(prev) || 0) + 1)));
+        }
+      } else {
+        setScanMessage({ type: "error", text: res.message || "Invalid QR scan" });
+      }
+    } catch (err) {
+      setScanMessage({
+        type: "error",
+        text: err?.message || "Failed to submit scan",
+      });
+    } finally {
+      setScanLoading(false);
+      setManualScanInput("");
+    }
+  }
 
   function applyCandidate(candidate) {
     if (candidate.bin_id) {
@@ -104,10 +162,77 @@ export function IssuePickConfirmPanel({
       </AdminPanel>
 
       <AdminPanel
-        title="Confirm pick"
-        description="Select stock source and confirm picked quantity."
+        title="Confirm pick & scan material"
+        description="Scan material / serial QR code, select stock source, and confirm picked quantity."
       >
         <div className="space-y-4 p-4">
+          {/* Material & Serial QR Scan Box */}
+          <div className="rounded-lg border border-border p-3.5 bg-muted/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <QrCode className="size-4 text-primary" />
+                {isSerialManaged ? "Serial QR Scan" : "Material QR Scan"}
+              </span>
+              {isSerialManaged ? (
+                <span className="text-xs font-mono font-medium px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                  Scanned: {scannedSerials.length} / {task.planned_qty}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Input
+                value={manualScanInput}
+                onChange={(e) => setManualScanInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleScanSubmit(manualScanInput);
+                  }
+                }}
+                placeholder={isSerialManaged ? "Scan serial QR (e.g. SN-000001)..." : "Scan material QR code..."}
+                className="h-9 bg-background font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9 gap-1.5 shrink-0"
+                onClick={() => void handleScanSubmit(manualScanInput)}
+                disabled={scanLoading || !manualScanInput.trim()}
+              >
+                Scan
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 shrink-0"
+                onClick={() => setIsCameraOpen(true)}
+              >
+                <Camera className="size-3.5" />
+                Camera
+              </Button>
+            </div>
+
+            {scanMessage ? (
+              <p className={`text-xs font-medium ${scanMessage.type === "error" ? "text-destructive" : "text-emerald-600"}`}>
+                {scanMessage.text}
+              </p>
+            ) : null}
+
+            {isSerialManaged && scannedSerials.length ? (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {scannedSerials.map((sn) => (
+                  <span key={sn} className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded">
+                    <CheckCircle2 className="size-3" />
+                    {sn}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           {candidatesLoading ? (
             <p className="text-sm text-muted-foreground">
               Loading stock candidates...
@@ -195,6 +320,17 @@ export function IssuePickConfirmPanel({
           ) : null}
         </div>
       </AdminPanel>
+
+      {isCameraOpen ? (
+        <CameraQrModal
+          title={isSerialManaged ? "Scan Serial QR Code" : "Scan Material QR Code"}
+          onClose={() => setIsCameraOpen(false)}
+          onResult={(value) => {
+            setIsCameraOpen(false);
+            void handleScanSubmit(value);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

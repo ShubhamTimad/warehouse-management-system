@@ -7,6 +7,7 @@ import {
   Pencil,
   Trash2,
   Warehouse,
+  Truck,
 } from "lucide-react";
 import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
 import {
@@ -71,6 +72,7 @@ export function MasterSetupSection({
   sortedStorageLocations,
   sortedRacks = [],
   sortedBins,
+  suppliers = [],
   plantsById,
   warehousesById,
   storageLocationsById,
@@ -85,26 +87,31 @@ export function MasterSetupSection({
   storageLocationForm,
   rackForm,
   binForm,
+  supplierForm,
   emptyPlantForm,
   emptyWarehouseForm,
   emptyStorageLocationForm,
   emptyRackForm,
   emptyBinForm,
+  emptySupplierForm,
   setPlantForm,
   setWarehouseForm,
   setStorageLocationForm,
   setRackForm,
   setBinForm,
+  setSupplierForm,
   onCreatePlant,
   onCreateWarehouse,
   onCreateStorageLocation,
   onCreateRack,
   onCreateBin,
+  onCreateSupplier,
   onDeletePlant,
   onDeleteWarehouse,
   onDeleteStorageLocation,
   onDeleteRack,
   onDeleteBin,
+  onDeleteSupplier,
   masterFormMode,
   setMasterFormMode,
   setEditingEntityId,
@@ -248,6 +255,27 @@ export function MasterSetupSection({
     ],
   );
 
+  const sortedSuppliers = useMemo(
+    () =>
+      [...(suppliers || [])].sort((left, right) =>
+        (left.supplier_code || "").localeCompare(right.supplier_code || "")
+      ),
+    [suppliers],
+  );
+
+  const filteredSuppliers = useMemo(
+    () =>
+      sortedSuppliers.filter((s) => {
+        if (!normalizedSearch) return true;
+        return (
+          (s.supplier_code || "").toLowerCase().includes(normalizedSearch) ||
+          (s.supplier_name || "").toLowerCase().includes(normalizedSearch) ||
+          (s.supplier_display || "").toLowerCase().includes(normalizedSearch)
+        );
+      }),
+    [normalizedSearch, sortedSuppliers],
+  );
+
   function openCreateDialog(entity) {
     setMasterFormMode("create");
     setEditingEntityId(null);
@@ -302,6 +330,14 @@ export function MasterSetupSection({
         bin_name: value.bin_name,
         description: value.description ?? "",
       });
+    } else if (entity === "suppliers") {
+      setSupplierForm({
+        id: value.id,
+        supplier_code: value.supplier_code,
+        supplier_name: value.supplier_name,
+        supplier_display: value.supplier_display ?? "",
+        is_active: value.is_active ?? true,
+      });
     }
     setCreateDialog(entity);
   }
@@ -330,6 +366,9 @@ export function MasterSetupSection({
         success = await onCreateBin();
         break;
       }
+      case "suppliers":
+        success = await onCreateSupplier();
+        break;
     }
 
     if (success) {
@@ -353,6 +392,9 @@ export function MasterSetupSection({
         break;
       case "destination-bins":
         setBinForm(emptyBinForm);
+        break;
+      case "suppliers":
+        setSupplierForm(emptySupplierForm);
         break;
     }
   }
@@ -400,11 +442,19 @@ export function MasterSetupSection({
       total: sortedBins.length,
       filtered: filteredBins.length,
     },
+    suppliers: {
+      title: "Suppliers",
+      description: "Master list of registered suppliers for inbound goods receipts and POs.",
+      searchPlaceholder: "Search supplier code, name, or display",
+      createLabel: "Create supplier",
+      total: sortedSuppliers.length,
+      filtered: filteredSuppliers.length,
+    },
   };
 
   return (
     <>
-      <KpiGrid className="grid-cols-2 lg:grid-cols-5">
+      <KpiGrid className="grid-cols-2 lg:grid-cols-6">
         <KpiCard
           label="Plants"
           value={plants.length.toLocaleString()}
@@ -444,6 +494,14 @@ export function MasterSetupSection({
           accent={activeTab === "destination-bins"}
           onClick={() => setActiveTab("destination-bins")}
         />
+
+        <KpiCard
+          label="Suppliers"
+          value={(suppliers || []).length.toLocaleString()}
+          icon={Truck}
+          accent={activeTab === "suppliers"}
+          onClick={() => setActiveTab("suppliers")}
+        />
       </KpiGrid>
 
       <WorkspaceTabs
@@ -467,6 +525,9 @@ export function MasterSetupSection({
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="destination-bins">
             Bins
+          </WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="suppliers">
+            Suppliers
           </WorkspaceTabsTrigger>
         </WorkspaceTabsList>
 
@@ -1009,6 +1070,104 @@ export function MasterSetupSection({
             </Table>
           </AdminDataTable>
         </WorkspaceTabsContent>
+
+        <WorkspaceTabsContent value="suppliers" className="pt-4">
+          <AdminDataTable
+            title={entityMeta.suppliers.title}
+            description={entityMeta.suppliers.description}
+          >
+            <MasterEntityToolbar
+              search={search}
+              onSearchChange={setSearch}
+              searchPlaceholder={entityMeta.suppliers.searchPlaceholder}
+              filteredCount={entityMeta.suppliers.filtered}
+              totalCount={entityMeta.suppliers.total}
+              createLabel={entityMeta.suppliers.createLabel}
+              onCreate={() => openCreateDialog("suppliers")}
+            />
+
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell>Supplier Code</AdminTableHeadCell>
+                  <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
+                  <AdminTableHeadCell>Display Name</AdminTableHeadCell>
+                  <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right w-[110px]">QR Code</AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {filteredSuppliers.length ? (
+                  filteredSuppliers.map((supplier) => (
+                    <AdminTableBodyRow key={supplier.id} interactive={false}>
+                      <AdminTableCell className={compactCellClass}>
+                        <span className="font-mono font-medium text-foreground">
+                          {supplier.supplier_code}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        {supplier.supplier_name}
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        {supplier.supplier_display || `${supplier.supplier_code} - ${supplier.supplier_name}`}
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        <AdminStatusBadge active={supplier.is_active} />
+                      </AdminTableCell>
+                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                        <MasterEntityQrAction
+                          type="SUPPLIER"
+                          code={supplier.supplier_code}
+                          payload={{
+                            entityType: "SUPPLIER",
+                            supplierCode: supplier.supplier_code,
+                            supplierName: supplier.supplier_name,
+                          }}
+                          onOpen={setQrTarget}
+                        />
+                      </AdminTableCell>
+                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                            onClick={() => openEditDialog("suppliers", supplier)}
+                            disabled={!!working}
+                          >
+                            <Pencil className="size-4" />
+                            <span className="sr-only">Edit</span>
+                          </Button>
+                          {isSuperAdmin && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              onClick={() => onDeleteSupplier(supplier.id)}
+                              disabled={!!working}
+                            >
+                              <Trash2 className="size-4" />
+                              <span className="sr-only">Delete</span>
+                            </Button>
+                          )}
+                        </div>
+                      </AdminTableCell>
+                    </AdminTableBodyRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={6}>
+                    {sortedSuppliers.length
+                      ? "No suppliers match your search."
+                      : "No suppliers registered yet."}
+                  </AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          </AdminDataTable>
+        </WorkspaceTabsContent>
       </WorkspaceTabs>
 
       <MasterSetupCreateDialog
@@ -1025,11 +1184,13 @@ export function MasterSetupSection({
         storageLocationForm={storageLocationForm}
         rackForm={rackForm}
         binForm={binForm}
+        supplierForm={supplierForm}
         setPlantForm={setPlantForm}
         setWarehouseForm={setWarehouseForm}
         setStorageLocationForm={setStorageLocationForm}
         setRackForm={setRackForm}
         setBinForm={setBinForm}
+        setSupplierForm={setSupplierForm}
         onOpenChange={(open) => {
           if (!open) {
             closeCreateDialog();

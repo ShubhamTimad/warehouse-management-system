@@ -317,9 +317,23 @@ class WarehouseDocumentItemPublic(BaseModel):
     external_item_ref: str | None = None
     item_text: str | None = None
     status: str
-    meta_json: dict | None = None
+    qr_payload: dict | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class MaterialSerialPublic(BaseModel):
+    id: uuid.UUID
+    serial_no: str
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    current_bin_id: uuid.UUID | None = None
+    current_bin_code: str | None = None
+    current_bin_name: str | None = None
+    document_no: str | None = None
+    status: str
+    created_at: datetime
 
 
 class WarehouseDocumentPublic(BaseModel):
@@ -437,6 +451,30 @@ class GoodsReceiptFormSupplierPublic(BaseModel):
     id: uuid.UUID
     supplier_code: str
     supplier_name: str
+
+
+class SupplierPublic(BaseModel):
+    id: uuid.UUID
+    supplier_code: str
+    supplier_name: str
+    supplier_display: str | None = None
+    is_active: bool = True
+    created_at: datetime
+    updated_at: datetime
+
+
+class SupplierCreateRequest(BaseModel):
+    supplier_code: str = Field(min_length=1, max_length=64)
+    supplier_name: str = Field(min_length=1, max_length=255)
+    supplier_display: str | None = Field(default=None, max_length=320)
+    is_active: bool = True
+
+
+class SupplierUpdateRequest(BaseModel):
+    supplier_code: str | None = Field(default=None, min_length=1, max_length=64)
+    supplier_name: str | None = Field(default=None, min_length=1, max_length=255)
+    supplier_display: str | None = Field(default=None, max_length=320)
+    is_active: bool | None = None
 
 
 class GoodsReceiptFormMaterialPublic(MaterialPublic):

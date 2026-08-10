@@ -49,6 +49,58 @@ const CREATE_DIALOG_META = {
     workingKey: "create-bin",
     size: "lg",
   },
+  suppliers: {
+    title: "Create supplier",
+    description: "Add a supplier master record for purchase orders and goods receipt.",
+    submitLabel: "Create supplier",
+    workingKey: "create-supplier",
+    size: "sm",
+  },
+};
+
+const EDIT_DIALOG_META = {
+  plants: {
+    title: "Edit plant",
+    description: "Update plant master details.",
+    submitLabel: "Save changes",
+    workingKey: "update-plant",
+    size: "sm",
+  },
+  warehouses: {
+    title: "Edit warehouse",
+    description: "Update warehouse details.",
+    submitLabel: "Save changes",
+    workingKey: "update-warehouse",
+    size: "md",
+  },
+  "storage-locations": {
+    title: "Edit storage location",
+    description: "Update storage location details.",
+    submitLabel: "Save changes",
+    workingKey: "update-storage-location",
+    size: "md",
+  },
+  racks: {
+    title: "Edit rack",
+    description: "Update rack details.",
+    submitLabel: "Save changes",
+    workingKey: "update-rack",
+    size: "md",
+  },
+  "destination-bins": {
+    title: "Edit bin",
+    description: "Update bin details.",
+    submitLabel: "Save changes",
+    workingKey: "update-bin",
+    size: "lg",
+  },
+  suppliers: {
+    title: "Edit supplier",
+    description: "Update supplier details.",
+    submitLabel: "Save changes",
+    workingKey: "update-supplier",
+    size: "sm",
+  },
 };
 
 function plantSelectOptions(plants) {
@@ -91,43 +143,6 @@ function rackSelectOptions(racks) {
   ];
 }
 
-const EDIT_DIALOG_META = {
-  plants: {
-    title: "Edit plant",
-    description: "Update the details for this manufacturing or distribution plant.",
-    submitLabel: "Save changes",
-    workingKey: "update-plant",
-    size: "sm",
-  },
-  warehouses: {
-    title: "Edit warehouse",
-    description: "Update the warehouse details.",
-    submitLabel: "Save changes",
-    workingKey: "update-warehouse",
-    size: "md",
-  },
-  "storage-locations": {
-    title: "Edit storage location",
-    description: "Update the storage location details.",
-    submitLabel: "Save changes",
-    workingKey: "update-storage-location",
-    size: "md",
-  },
-  racks: {
-    title: "Edit rack",
-    description: "Update the rack details.",
-    submitLabel: "Save changes",
-    workingKey: "update-rack",
-    size: "md",
-  },
-  "destination-bins": {
-    title: "Edit bin",
-    description: "Update the bin details.",
-    submitLabel: "Save changes",
-    workingKey: "update-bin",
-    size: "lg",
-  },
-};
 
 export function MasterSetupCreateDialog({
   activeDialog,
@@ -140,6 +155,7 @@ export function MasterSetupCreateDialog({
   storageLocationForm,
   rackForm,
   binForm,
+  supplierForm,
   storageLocationsForBin,
   storageLocationsForRack,
   racksForBin,
@@ -148,6 +164,7 @@ export function MasterSetupCreateDialog({
   setStorageLocationForm,
   setRackForm,
   setBinForm,
+  setSupplierForm,
   onOpenChange,
   onSubmit,
   onCancel,
@@ -549,6 +566,49 @@ export function MasterSetupCreateDialog({
                     }))
                   }
                   placeholder="Optional notes"
+                />
+              </MasterField>
+            </MasterFormGrid>
+          </MasterDialogSection>
+        </MasterDialogForm>
+      ) : activeDialog === "suppliers" && supplierForm ? (
+        <MasterDialogForm>
+          <MasterDialogSection title="Supplier details">
+            <MasterFormGrid>
+              <MasterField label="Supplier code">
+                <Input
+                  value={supplierForm.supplier_code || ""}
+                  onChange={(event) =>
+                    setSupplierForm((current) => ({
+                      ...current,
+                      supplier_code: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. SUP-101"
+                />
+              </MasterField>
+              <MasterField label="Supplier name">
+                <Input
+                  value={supplierForm.supplier_name || ""}
+                  onChange={(event) =>
+                    setSupplierForm((current) => ({
+                      ...current,
+                      supplier_name: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Chemical Solutions Ltd."
+                />
+              </MasterField>
+              <MasterField label="Display name (Optional)" className="md:col-span-2">
+                <Input
+                  value={supplierForm.supplier_display || ""}
+                  onChange={(event) =>
+                    setSupplierForm((current) => ({
+                      ...current,
+                      supplier_display: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. SUP-101 - Chemical Solutions Ltd."
                 />
               </MasterField>
             </MasterFormGrid>

@@ -494,6 +494,11 @@ class WarehouseLabel(Base):
         nullable=True,
         index=True,
     )
+    current_bin_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("bins.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     material_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("materials.id", ondelete="RESTRICT"),
         nullable=False,
@@ -526,10 +531,57 @@ class WarehouseLabel(Base):
     document = relationship("WarehouseDocument")
     document_item = relationship("WarehouseDocumentItem")
     storage_unit = relationship("StorageUnit")
+    current_bin = relationship("Bin", foreign_keys=[current_bin_id])
     material = relationship("Material")
     batch = relationship("MaterialBatch")
     last_printed_by = relationship("User")
     events = relationship("WarehouseLabelEvent", back_populates="label", cascade="all, delete-orphan")
+
+
+class MaterialSerial(Base):
+    __tablename__ = "material_serials"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    material_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("materials.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    serial_number: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("material_batches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("warehouses.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    storage_location_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("storage_locations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    bin_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("bins.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="ACTIVE")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    material = relationship("Material")
+    batch = relationship("MaterialBatch")
+    warehouse = relationship("Warehouse")
+    storage_location = relationship("StorageLocation")
+    bin = relationship("Bin")
 
 
 class WarehouseLabelEvent(Base):

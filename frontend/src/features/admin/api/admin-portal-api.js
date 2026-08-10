@@ -34,6 +34,7 @@ export async function loadAdminPortalData() {
     sessionIdle,
     financialYear,
     warehouseCodeSettings,
+    suppliers,
   ] = await Promise.all([
     safeGet("/admin/users", []),
     safeGet("/admin/roles", []),
@@ -48,6 +49,7 @@ export async function loadAdminPortalData() {
     safeGet("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
     safeGet("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
     safeGet("/admin/settings/warehouse-codes", { auto_generate: true }),
+    safeGet("/warehouse/suppliers", []),
   ]);
 
   return {
@@ -59,6 +61,7 @@ export async function loadAdminPortalData() {
     storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
     racks: Array.isArray(racks?.items) ? racks.items : [],
     bins: Array.isArray(bins?.items) ? bins.items : [],
+    suppliers: Array.isArray(suppliers) ? suppliers : [],
     passwordPolicy: passwordPolicy ?? {},
     authPolicy: authPolicy ?? {},
     sessionIdle: sessionIdle ?? {},
@@ -74,12 +77,14 @@ export async function loadAdminMasterData() {
     storageLocations,
     racks,
     bins,
+    suppliers,
   ] = await Promise.all([
     safeGet("/admin/org-units?type=PLANT", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
     safeGet("/admin/racks?limit=200", { items: [] }),
     safeGet("/admin/bins?limit=200", { items: [] }),
+    safeGet("/warehouse/suppliers?limit=500", []),
   ]);
 
   return {
@@ -88,7 +93,35 @@ export async function loadAdminMasterData() {
     storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
     racks: Array.isArray(racks?.items) ? racks.items : [],
     bins: Array.isArray(bins?.items) ? bins.items : [],
+    suppliers: Array.isArray(suppliers) ? suppliers : [],
   };
+}
+
+export function saveSupplier(form) {
+  const payload = {
+    supplier_code: form.supplier_code.trim(),
+    supplier_name: form.supplier_name.trim(),
+    supplier_display: form.supplier_display ? form.supplier_display.trim() : undefined,
+    is_active: Boolean(form.is_active),
+  };
+  if (form.id) {
+    return api.put(`/warehouse/suppliers/${form.id}`, payload, { auth: true });
+  }
+  return api.post("/warehouse/suppliers", payload, { auth: true });
+}
+
+export function deleteSupplier(supplierId) {
+  return api.delete(`/warehouse/suppliers/${supplierId}`, { auth: true });
+}
+
+export function loadMaterialSerials({ search, material_code, bin_code, limit = 200 } = {}) {
+  const params = new URLSearchParams();
+  if (search) params.append("search", search);
+  if (material_code) params.append("material_code", material_code);
+  if (bin_code) params.append("bin_code", bin_code);
+  if (limit) params.append("limit", limit);
+  const queryStr = params.toString();
+  return api.get(`/warehouse/serials${queryStr ? `?${queryStr}` : ""}`, { auth: true });
 }
 
 export function loadAdminUsers() {

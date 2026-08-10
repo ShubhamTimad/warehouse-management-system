@@ -138,10 +138,24 @@ export function CameraQrModal({ title, onResult, onClose }) {
       }
 
       try {
-        const { Html5Qrcode } = await import("html5-qrcode");
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import("html5-qrcode");
         if (isDisposed) return;
 
-        const scanner = new Html5Qrcode(readerId, { verbose: false });
+        const formatsToSupport = [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.DATA_MATRIX,
+        ];
+
+        const scanner = new Html5Qrcode(readerId, {
+          formatsToSupport,
+          verbose: false,
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
+        });
         scannerRef.current = scanner;
 
         // Use selected camera ID string if available, else fallback to facingMode object
@@ -151,17 +165,17 @@ export function CameraQrModal({ title, onResult, onClose }) {
 
         const qrboxFunction = (viewfinderWidth, viewfinderHeight) => {
           const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-          const size = Math.floor(minEdge * 0.85);
+          const size = Math.floor(minEdge * 0.9);
           return {
-            width: Math.max(size, 180),
-            height: Math.max(size, 180),
+            width: Math.max(size, 200),
+            height: Math.max(size, 200),
           };
         };
 
         await scanner.start(
           cameraConfig,
           {
-            fps: 15,
+            fps: 25,
             qrbox: qrboxFunction,
             disableFlip: false,
           },

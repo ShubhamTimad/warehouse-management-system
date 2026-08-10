@@ -15,6 +15,7 @@ from modules.warehouse.model import (
     StorageUnit,
     WarehouseDocument,
     WarehouseDocumentItem,
+    MaterialSerial,
 )
 from modules.warehouse.schema import (
     BinTransferConfirmRequest,
@@ -187,6 +188,16 @@ def execute_bin_transfer(
             storage_unit_row.warehouse_id = destination_context.warehouse.id
             storage_unit_row.status = "STORED"
             storage_unit_row.last_inventory_date = date.today()
+
+    if getattr(payload, "serial_number", None):
+        sn_clean = str(payload.serial_number).strip()
+        ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == sn_clean)
+        mat_serial = service._db.scalar(ms_stmt)
+        if mat_serial is not None:
+            mat_serial.bin_id = destination_context.bin.id
+            mat_serial.storage_location_id = destination_context.storage_location.id
+            mat_serial.warehouse_id = destination_context.warehouse.id
+            mat_serial.status = "STORED"
 
     service._db.commit()
 

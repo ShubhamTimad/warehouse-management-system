@@ -5,7 +5,7 @@ from decimal import Decimal
 from io import BytesIO
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -64,9 +64,13 @@ def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
 def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsReceiptFormOptionsPublic:
     plants = service._db.scalars(
         select(OrgUnit)
-        .where(OrgUnit.type == "PLANT")
+        .where(func.upper(OrgUnit.type) == "PLANT")
         .order_by(OrgUnit.code.asc())
     ).all()
+    if not plants:
+        plants = service._db.scalars(
+            select(OrgUnit).order_by(OrgUnit.code.asc())
+        ).all()
     warehouses = service._db.scalars(
         select(Warehouse)
         .options(joinedload(Warehouse.plant))

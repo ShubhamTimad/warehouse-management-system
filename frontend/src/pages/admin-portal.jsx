@@ -41,10 +41,13 @@ import {
   saveSessionIdle,
   saveWarehouseCodeSettings,
   saveUser,
+  saveSupplier,
+  deleteSupplier,
   syncPermissionCatalog,
 } from "../features/admin/api/admin-portal-api";
 import { MasterSetupSection } from "../features/admin/sections/master-setup-section";
 import { MaterialMasterSection } from "../features/admin/sections/material-master-section";
+import { MaterialSerialsSection } from "../features/admin/sections/material-serials-section";
 import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
 import { RolesSection } from "../features/admin/sections/roles-section";
@@ -57,6 +60,7 @@ import {
   EMPTY_RACK_FORM,
   EMPTY_ROLE_FORM,
   EMPTY_STORAGE_LOCATION_FORM,
+  EMPTY_SUPPLIER_FORM,
   EMPTY_USER_FORM,
   EMPTY_WAREHOUSE_FORM,
 } from "../features/admin/types";
@@ -99,6 +103,7 @@ export function AdminPortalPage({
   const [storageLocations, setStorageLocations] = useState([]);
   const [racks, setRacks] = useState([]);
   const [bins, setBins] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [inventoryQuants, setInventoryQuants] = useState([]);
   const [selectedMaterial, setSelectedMaterial] = useState(null);
@@ -120,6 +125,7 @@ export function AdminPortalPage({
   );
   const [rackForm, setRackForm] = useState(EMPTY_RACK_FORM);
   const [binForm, setBinForm] = useState(EMPTY_BIN_FORM);
+  const [supplierForm, setSupplierForm] = useState(EMPTY_SUPPLIER_FORM);
   const [materialForm, setMaterialForm] = useState(EMPTY_MATERIAL_FORM);
   const [tabResetKeys, setTabResetKeys] = useState({});
   const [masterFormMode, setMasterFormMode] = useState("create");
@@ -171,6 +177,7 @@ export function AdminPortalPage({
         "overview",
         "masters",
         "materials",
+        "material-serials",
         "users",
         "roles",
         "permissions",
@@ -421,6 +428,7 @@ export function AdminPortalPage({
     setStorageLocations(data.storageLocations);
     setRacks(data.racks);
     setBins(data.bins);
+    setSuppliers(data.suppliers || []);
   }
 
   async function refreshMaterialsData() {
@@ -446,6 +454,7 @@ export function AdminPortalPage({
       setStorageLocations(data.storageLocations);
       setRacks(data.racks);
       setBins(data.bins);
+      setSuppliers(data.suppliers || []);
       try {
         await refreshMaterialsData();
       } catch (caught) {
@@ -836,6 +845,55 @@ export function AdminPortalPage({
       toast.success("Bin deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the bin."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleSaveSupplier() {
+    if (!supplierForm.supplier_code.trim() || !supplierForm.supplier_name.trim()) {
+      setFlash({
+        type: "error",
+        text: "Supplier code and supplier name are required.",
+      });
+      return false;
+    }
+
+    const isEdit = masterFormMode === "edit";
+    setWorking(isEdit ? "update-supplier" : "create-supplier");
+    setFlash(null);
+
+    try {
+      await saveSupplier({
+        ...supplierForm,
+        id: isEdit ? editingEntityId : undefined,
+      });
+      setSupplierForm(EMPTY_SUPPLIER_FORM);
+      await refreshMasterData();
+      toast.success(isEdit ? "Supplier updated." : "Supplier created.");
+      setFlash(null);
+      return true;
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, isEdit ? "Unable to update the supplier." : "Unable to create the supplier."),
+      });
+      return false;
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleDeleteSupplier(id) {
+    if (!window.confirm("Are you sure you want to delete this supplier?")) return;
+    setWorking("delete-supplier");
+    setFlash(null);
+    try {
+      await deleteSupplier(id);
+      await refreshMasterData();
+      toast.success("Supplier deleted.");
+    } catch (caught) {
+      toast.error(renderAdminError(caught, "Unable to delete the supplier."));
     } finally {
       setWorking(null);
     }
@@ -1319,6 +1377,7 @@ export function AdminPortalPage({
           storageLocations={storageLocations}
           racks={racks}
           bins={bins}
+          suppliers={suppliers}
           sortedPlants={sortedPlants}
           sortedWarehouses={sortedWarehouses}
           sortedStorageLocations={sortedStorageLocations}
@@ -1338,26 +1397,31 @@ export function AdminPortalPage({
           storageLocationForm={storageLocationForm}
           rackForm={rackForm}
           binForm={binForm}
+          supplierForm={supplierForm}
           emptyPlantForm={EMPTY_PLANT_FORM}
           emptyWarehouseForm={EMPTY_WAREHOUSE_FORM}
           emptyStorageLocationForm={EMPTY_STORAGE_LOCATION_FORM}
           emptyRackForm={EMPTY_RACK_FORM}
           emptyBinForm={EMPTY_BIN_FORM}
+          emptySupplierForm={EMPTY_SUPPLIER_FORM}
           setPlantForm={setPlantForm}
           setWarehouseForm={setWarehouseForm}
           setStorageLocationForm={setStorageLocationForm}
           setRackForm={setRackForm}
           setBinForm={setBinForm}
+          setSupplierForm={setSupplierForm}
           onCreatePlant={() => handleSavePlant()}
           onCreateWarehouse={() => handleSaveWarehouse()}
           onCreateStorageLocation={() => handleSaveStorageLocation()}
           onCreateRack={() => handleSaveRack()}
           onCreateBin={() => handleSaveBin()}
+          onCreateSupplier={() => handleSaveSupplier()}
           onDeletePlant={handleDeletePlant}
           onDeleteWarehouse={handleDeleteWarehouse}
           onDeleteStorageLocation={handleDeleteStorageLocation}
           onDeleteRack={handleDeleteRack}
           onDeleteBin={handleDeleteBin}
+          onDeleteSupplier={handleDeleteSupplier}
           masterFormMode={masterFormMode}
           setMasterFormMode={setMasterFormMode}
           setEditingEntityId={setEditingEntityId}
@@ -1387,6 +1451,10 @@ export function AdminPortalPage({
           onUpdateMaterial={() => void handleUpdateMaterial()}
           onExportMaterials={handleExportMaterials}
         />
+      ) : null}
+
+      {activeTab === "material-serials" ? (
+        <MaterialSerialsSection key={`serials-${tabResetKeys["material-serials"] ?? 0}`} />
       ) : null}
 
       {activeTab === "users" ? (

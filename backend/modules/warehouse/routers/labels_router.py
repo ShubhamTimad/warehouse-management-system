@@ -17,11 +17,29 @@ from modules.warehouse.schema import (
     WarehouseCodeEntityRequest,
     WarehouseLabelPublic,
     WarehouseLabelEventPublic,
+    MaterialSerialPublic,
 )
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 from modules.warehouse.services import code_generation
 
 router = APIRouter(tags=["labels"])
+
+
+@router.get("/serials", response_model=list[MaterialSerialPublic])
+def list_material_serials(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    search: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    bin_code: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[MaterialSerialPublic]:
+    return svc.list_material_serials(
+        search=search,
+        material_code=material_code,
+        bin_code=bin_code,
+        limit=limit,
+    )
 
 
 def _svg_response(label_no: str, svg: str) -> Response:

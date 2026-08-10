@@ -30,6 +30,7 @@ from modules.warehouse.model import (
     InventoryTransaction,
     Material,
     MaterialBatch,
+    MaterialSerial,
     MovementType,
     PhysicalInventoryDocument,
     PhysicalInventoryItem,

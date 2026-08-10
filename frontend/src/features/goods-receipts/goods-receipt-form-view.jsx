@@ -71,22 +71,22 @@ export function GoodsReceiptFormView({
       ? "Save changes"
       : "Create GR";
 
-  const plantOptions = plants.map((plant) => ({
+  const plantOptions = (plants || []).map((plant) => ({
     value: plant.code,
     label: `${plant.code} — ${plant.name}`,
   }));
-  const warehouseOptions = warehouses.map((warehouse) => ({
+  const warehouseOptions = (warehouses || []).map((warehouse) => ({
     value: warehouse.warehouse_code,
     label: `${warehouse.warehouse_code} — ${warehouse.warehouse_name}`,
   }));
-  const supplierOptions = suppliers.map((supplier) => ({
+  const supplierOptions = (suppliers || []).map((supplier) => ({
     value: supplier.supplier_code,
     label: `${supplier.supplier_code} — ${supplier.supplier_name}`,
   }));
 
   const materialOptions = useMemo(
     () =>
-      [...materials]
+      [...(materials || [])]
         .sort((left, right) =>
           left.material_code.localeCompare(right.material_code),
         )

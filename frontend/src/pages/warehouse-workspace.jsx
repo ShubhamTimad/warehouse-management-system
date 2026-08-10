@@ -470,9 +470,18 @@ export function WarehouseWorkspacePage() {
   );
 
   // Load Sidebar Badge Counts & Goods Receipts
+  async function fetchGoodsReceiptFormOptions() {
+    try {
+      const options = await api.get("/warehouse/goods-receipts/form-options", { auth: true });
+      if (options) setGoodsReceiptFormOptions(options);
+    } catch (e) {
+      console.error("Failed to fetch GR form options", e);
+    }
+  }
+
   async function loadInitialData() {
     try {
-      const [grs, options, empty, quants, lbls, pending, taskRows, ordersRes, reservationsRes, orderIssues, reservationIssues, ordersReturns, reservationsReturns, supplier] = await Promise.all([
+      const results = await Promise.allSettled([
         api.get("/warehouse/goods-receipts?limit=100", { auth: true }),
         api.get("/warehouse/goods-receipts/form-options", { auth: true }),
         api.get("/warehouse/inventory/empty-bins?limit=10", { auth: true }),
@@ -488,20 +497,21 @@ export function WarehouseWorkspacePage() {
         api.get("/warehouse/returns/reservations?limit=10", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=10", { auth: true }),
       ]);
-      setGoodsReceipts(grs);
-      setGoodsReceiptFormOptions(options);
-      setEmptyBins(empty);
-      setInventoryQuants(quants);
-      setLabels(lbls);
-      setPendingPrintItems(pending);
-      setTasks(taskRows);
-      setWarehouseOrders(ordersRes);
-      setWarehouseReservations(reservationsRes);
-      setIssueOrders(orderIssues);
-      setIssueReservations(reservationIssues);
-      setReturnOrders(ordersReturns);
-      setReturnReservations(reservationsReturns);
-      setSupplierReturns(supplier);
+      const val = (index) => (results[index].status === "fulfilled" ? results[index].value : null);
+      if (val(0)) setGoodsReceipts(val(0));
+      if (val(1)) setGoodsReceiptFormOptions(val(1));
+      if (val(2)) setEmptyBins(val(2));
+      if (val(3)) setInventoryQuants(val(3));
+      if (val(4)) setLabels(val(4));
+      if (val(5)) setPendingPrintItems(val(5));
+      if (val(6)) setTasks(val(6));
+      if (val(7)) setWarehouseOrders(val(7));
+      if (val(8)) setWarehouseReservations(val(8));
+      if (val(9)) setIssueOrders(val(9));
+      if (val(10)) setIssueReservations(val(10));
+      if (val(11)) setReturnOrders(val(11));
+      if (val(12)) setReturnReservations(val(12));
+      if (val(13)) setSupplierReturns(val(13));
     } catch (e) {
       console.error("Failed to load initial data", e);
     }
@@ -672,6 +682,7 @@ export function WarehouseWorkspacePage() {
   function openGoodsReceiptCreateModal() {
     setGoodsReceiptFormMode("create");
     setGoodsReceiptForm(createGoodsReceiptFormState());
+    void fetchGoodsReceiptFormOptions();
   }
 
   function openGoodsReceiptEditModal(document) {

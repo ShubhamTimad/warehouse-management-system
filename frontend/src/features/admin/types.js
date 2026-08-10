@@ -16,6 +16,12 @@ export const ADMIN_TABS = [
     subtitle:
       "Maintain material master data for goods receipt and warehouse operations",
   },
+  {
+    key: "material-serials",
+    title: "Material Serials",
+    subtitle:
+      "Track unit serial numbers, material codes, and current bin locations",
+  },
   { key: "users", title: "Users", subtitle: "Create and Maintain Web Users" },
   {
     key: "roles",
@@ -66,6 +72,14 @@ export const EMPTY_MATERIAL_FORM = {
 export const EMPTY_PLANT_FORM = {
   name: "",
   code: "",
+};
+
+export const EMPTY_SUPPLIER_FORM = {
+  id: null,
+  supplier_code: "",
+  supplier_name: "",
+  supplier_display: "",
+  is_active: true,
 };
 
 export const EMPTY_WAREHOUSE_FORM = {
