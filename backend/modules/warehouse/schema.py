@@ -163,6 +163,8 @@ class InventoryQuantPublic(BaseModel):
     material_id: uuid.UUID
     material_code: str
     material_name: str
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
     storage_unit_id: uuid.UUID | None = None
@@ -861,6 +863,8 @@ class BinTransferExecuteRequest(BaseModel):
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
+    serial_number: str | None = Field(default=None, max_length=128)
+    serial_numbers: list[str] | None = Field(default=None)
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
     remarks: str | None = Field(default=None, max_length=2_000)
 
@@ -900,6 +904,33 @@ class BinTransferExecuteResult(BaseModel):
     warehouse_code: str | None = None
     plant_code: str | None = None
     posted_at: datetime
+
+
+class BinTransferBatchItemRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str | None = Field(default=None, min_length=1, max_length=32)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    quant_id: uuid.UUID | None = Field(default=None)
+    serial_number: str | None = Field(default=None, max_length=128)
+    serial_numbers: list[str] | None = Field(default=None)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+
+class BinTransferBatchExecuteRequest(BaseModel):
+    from_bin_code: str = Field(min_length=1, max_length=64)
+    to_bin_code: str = Field(min_length=1, max_length=64)
+    movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
+    remarks: str | None = Field(default=None, max_length=2_000)
+    items: list[BinTransferBatchItemRequest] = Field(min_length=1)
+
+
+class BinTransferBatchExecuteResult(BaseModel):
+    total_transferred_items: int
+    from_bin_code: str
+    to_bin_code: str
+    transactions: list[BinTransferExecuteResult]
 
 
 class PlantTransferItemCreateRequest(BinTransferItemCreateRequest):

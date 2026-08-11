@@ -12,7 +12,12 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+const DEFAULT_API_BASE =
+  typeof window !== "undefined" && window.location.hostname
+    ? `http://${window.location.hostname}:9006`
+    : "http://127.0.0.1:9006";
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, "");
 
 let refreshPromise = null;
 

@@ -52,6 +52,8 @@ export function WorkspaceTransferSection({
   const [selectedBinTransferQuantId, setSelectedBinTransferQuantId] = useState("");
   const [binTransferQuantity, setBinTransferQuantity] = useState("");
   const [binTransferToBinCode, setBinTransferToBinCode] = useState("");
+  const [binTransferLockedSerials, setBinTransferLockedSerials] = useState([]);
+  const [binTransferAvailableSerials, setBinTransferAvailableSerials] = useState([]);
   const [binTransferFeedback, setBinTransferFeedback] = useState(null);
   const [lastBinTransferResult, setLastBinTransferResult] = useState(null);
   const [binTransferBackendDrafts, setBackendDrafts] = useState([]);
@@ -244,6 +246,7 @@ export function WorkspaceTransferSection({
     setSelectedBinTransferQuantId("");
     setBinTransferQuantity("");
     setBinTransferToBinCode("");
+    setBinTransferLockedSerials([]);
     setBinTransferFeedback(null);
     setLastBinTransferResult(null);
   }
@@ -257,12 +260,16 @@ export function WorkspaceTransferSection({
     setBinTransferSourceQuantsLoading(true);
     setBinTransferFeedback(null);
     try {
-      const quants = await api.get(
-        `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
-        { auth: true }
-      );
+      const [quants, serials] = await Promise.all([
+        api.get(
+          `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
+          { auth: true }
+        ),
+        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}`, { auth: true }).catch(() => []),
+      ]);
       setBinTransferSourceBinCode(normalizedBinCode);
       setBinTransferSourceQuants(quants);
+      setBinTransferAvailableSerials(serials || []);
       if (!quants.length) {
         setBinTransferFeedback({ type: "error", text: `No available stock found in bin ${normalizedBinCode}.` });
       }
@@ -284,6 +291,31 @@ export function WorkspaceTransferSection({
     setSelectedBinTransferQuantId(quant.id);
     setBinTransferQuantity(String(quant.available_qty ?? ""));
     setBinTransferToBinCode("");
+    setBinTransferLockedSerials([]);
+    setBinTransferAvailableSerials([]);
+
+    if (quant.material_code) {
+      api.get(`/warehouse/labels?material_code=${encodeURIComponent(quant.material_code)}`, { auth: true })
+        .then((labels) => {
+          const serials = new Set();
+          (labels || []).forEach((lbl) => {
+            if (lbl.label_no) serials.add(lbl.label_no.trim().toUpperCase());
+            const payload = lbl.qr_payload || {};
+            const sn = payload.serial_no || payload.serial_number;
+            if (sn) serials.add(String(sn).trim().toUpperCase());
+            const qrVal = payload.qr_value || "";
+            if (qrVal.includes("|")) {
+              qrVal.split("|").forEach((p) => {
+                const cleanPart = p.trim().toUpperCase();
+                if (cleanPart) serials.add(cleanPart);
+              });
+            }
+          });
+          setBinTransferAvailableSerials(Array.from(serials));
+        })
+        .catch(() => setBinTransferAvailableSerials([]));
+    }
+
     persistTransferDraft({
       transactionType: "Bin-to-Bin Transfer",
       referenceNumber: binTransferSourceBinCode || quant.bin_code || String(quant.id),
@@ -296,6 +328,63 @@ export function WorkspaceTransferSection({
         quantity: String(quant.available_qty ?? ""),
         destinationBinCode: "",
       },
+    });
+  }
+
+  function handleAddBinTransferLockedSerial(serialCode) {
+    let clean = (serialCode || "").trim().toUpperCase();
+    if (!clean) return;
+    if (clean.includes("|SER|")) clean = clean.split("|SER|").pop().trim();
+    else if (clean.includes("|")) clean = clean.split("|").pop().trim();
+
+    if (!clean) return;
+
+    // Validation 1: Prevent locking the material code itself
+    if (selectedBinTransferQuant && clean === selectedBinTransferQuant.material_code.trim().toUpperCase()) {
+      setBinTransferFeedback({
+        type: "error",
+        text: `Material code '${clean}' cannot be locked as a unit serial. Please enter a valid serial number (e.g. SN-000201).`,
+      });
+      return;
+    }
+
+    // Validation 2: Validate against registered serial labels if present
+    if (binTransferAvailableSerials.length > 0) {
+      if (!binTransferAvailableSerials.includes(clean)) {
+        const sampleHint = binTransferAvailableSerials.slice(0, 5).join(", ");
+        setBinTransferFeedback({
+          type: "error",
+          text: `Serial '${clean}' is invalid for material ${selectedBinTransferQuant?.material_code}. Valid serial labels: ${sampleHint}...`,
+        });
+        return;
+      }
+    } else {
+      // Basic check for arbitrary strings if no labels pre-fetched
+      if (clean.length < 3 || (!clean.startsWith("SN") && !clean.startsWith("LBL") && !clean.includes("-"))) {
+        setBinTransferFeedback({
+          type: "error",
+          text: `Serial '${clean}' is not a valid serial format. Please scan a printed serial label (e.g. SN-000201 or LBL-...).`,
+        });
+        return;
+      }
+    }
+
+    setBinTransferFeedback(null);
+    setBinTransferLockedSerials((prev) => {
+      if (prev.includes(clean)) return prev;
+      const next = [...prev, clean];
+      setBinTransferQuantity(String(next.length));
+      return next;
+    });
+  }
+
+  function handleRemoveBinTransferLockedSerial(serialCode) {
+    setBinTransferLockedSerials((prev) => {
+      const next = prev.filter((s) => s !== serialCode);
+      if (next.length > 0) {
+        setBinTransferQuantity(String(next.length));
+      }
+      return next;
     });
   }
 
@@ -459,9 +548,11 @@ export function WorkspaceTransferSection({
         batch_code: selectedBinTransferQuant.batch_code ?? undefined,
         su_no: selectedBinTransferQuant.su_no ?? undefined,
         quant_id: selectedBinTransferQuant.id,
+        serial_numbers: binTransferLockedSerials.length ? binTransferLockedSerials : undefined,
       });
 
       setLastBinTransferResult(result);
+      setBinTransferLockedSerials([]);
       setInventoryQuants((current) =>
         applyTransferredQuantityToQuants(current, selectedBinTransferQuant.id, Number(normalizedQuantity))
       );
@@ -471,6 +562,25 @@ export function WorkspaceTransferSection({
       setBinTransferFeedback({
         type: "error",
         text: renderError(caught, "Unable to complete bin-to-bin transfer."),
+      });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleExecuteBatchBinTransfer(batchPayload) {
+    setWorking("submit-bin-transfer");
+    setBinTransferFeedback(null);
+    try {
+      const result = await api.post("/warehouse/transfers/bin-to-bin/batch-execute", batchPayload, { auth: true });
+      setLastBinTransferResult(result);
+      await loadReferenceData();
+      await clearBinTransferDraft();
+      toast.success(`Successfully transferred ${result.total_transferred_items || 1} item(s) to bin ${batchPayload.to_bin_code}`);
+    } catch (caught) {
+      setBinTransferFeedback({
+        type: "error",
+        text: renderError(caught, "Unable to complete bin-to-bin batch transfer."),
       });
     } finally {
       setWorking(null);
@@ -763,9 +873,11 @@ export function WorkspaceTransferSection({
           sourceBinOptions={binTransferSourceBinOptions}
           sourceQuants={binTransferSourceQuants}
           sourceQuantsLoading={binTransferSourceQuantsLoading}
+          availableSerials={binTransferAvailableSerials}
           selectedQuant={selectedBinTransferQuant}
           selectedQuantId={selectedBinTransferQuantId}
           transferQuantity={binTransferQuantity}
+          lockedSerials={binTransferLockedSerials}
           destinationStorageLocationCode={selectedBinTransferDestination?.storage_location_code || ""}
           destinationBinCode={binTransferToBinCode}
           destinationBinOptions={binTransferDestinationBinOptions}
@@ -783,11 +895,15 @@ export function WorkspaceTransferSection({
           onOpenSourceBinScanner={() => setCameraScanTarget("bin-transfer-source-bin")}
           onSelectQuant={selectBinTransferSource}
           onTransferQuantityChange={setBinTransferQuantity}
+          onAddLockedSerial={handleAddBinTransferLockedSerial}
+          onRemoveLockedSerial={handleRemoveBinTransferLockedSerial}
+          onOpenSerialScanner={() => setCameraScanTarget("bin-transfer-serial")}
           onDestinationBinCodeChange={setBinTransferToBinCode}
           onSelectDestinationBin={setBinTransferToBinCode}
           onOpenDestinationBinScanner={() => setCameraScanTarget("bin-transfer-dest-bin")}
           onSaveDraft={() => void handleManualSaveBinTransferDraft()}
           onExecuteTransfer={() => void onSubmitBinTransfer()}
+          onExecuteBatchTransfer={(batchPayload) => void handleExecuteBatchBinTransfer(batchPayload)}
           onReset={resetBinTransfer}
           onViewChange={handleTransferViewChange}
         />
@@ -801,20 +917,24 @@ export function WorkspaceTransferSection({
               ? "Scan Source Bin"
               : cameraScanTarget === "bin-transfer-dest-bin"
                 ? "Scan Destination Bin"
-                : cameraScanTarget === "storage-location-transfer-source-bin"
-                  ? "Scan Source Bin"
-                  : "Scan Destination Bin"
+                : cameraScanTarget === "bin-transfer-serial"
+                  ? "Scan Serial Label QR"
+                  : cameraScanTarget === "storage-location-transfer-source-bin"
+                    ? "Scan Source Bin"
+                    : "Scan Destination Bin"
           }
           onClose={() => setCameraScanTarget(null)}
           onResult={(value) => {
             const target = cameraScanTarget;
             setCameraScanTarget(null);
             if (!value || !target) return;
-            const cleanCode = parseScannedQrText(value, "BIN");
+            const cleanCode = parseScannedQrText(value, "SERIAL");
             if (target === "bin-transfer-source-bin") {
               handleBinTransferSourceBinScan(cleanCode);
             } else if (target === "bin-transfer-dest-bin") {
               handleBinTransferDestinationBinScan(cleanCode);
+            } else if (target === "bin-transfer-serial") {
+              handleAddBinTransferLockedSerial(cleanCode);
             } else if (target === "storage-location-transfer-source-bin") {
               handleStorageLocationTransferSourceBinScan(cleanCode);
             } else if (target === "storage-location-transfer-dest-bin") {

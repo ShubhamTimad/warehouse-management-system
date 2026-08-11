@@ -5,25 +5,6 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
 const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
-
-function isHtmlNavigation(req) {
-  const accept = req.headers.accept ?? "";
-  return typeof accept === "string" && accept.includes("text/html");
-}
-
-function apiOnlyProxy(target) {
-  return {
-    target,
-    changeOrigin: true,
-    bypass(req) {
-      if (isHtmlNavigation(req)) {
-        return req.url;
-      }
-      return undefined;
-    },
-  };
-}
-
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function normalizeBaseUrl(raw) {
@@ -55,6 +36,7 @@ export default defineConfig(({ mode }) => {
   const backendTarget = resolveBackendTarget(mode);
 
   return {
+    appType: "spa",
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
@@ -62,21 +44,28 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      host: true,
+      host: "0.0.0.0",
       port: 3111,
-      open: true,
+      strictPort: true,
+      open: false,
       proxy: {
-        "/login": apiOnlyProxy(backendTarget),
-        "/refresh": apiOnlyProxy(backendTarget),
-        "/me": apiOnlyProxy(backendTarget),
-        "/auth": apiOnlyProxy(backendTarget),
-        "/dashboard": apiOnlyProxy(backendTarget),
-        "/warehouse": apiOnlyProxy(backendTarget),
-        "/admin": apiOnlyProxy(backendTarget),
-        "/forgot-password": apiOnlyProxy(backendTarget),
-        "/reset-password": apiOnlyProxy(backendTarget),
+        "/api": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+      },
+    },
+    preview: {
+      host: "0.0.0.0",
+      port: 3111,
+      strictPort: true,
+      open: false,
+      proxy: {
+        "/api": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
       },
     },
   };
 });
-

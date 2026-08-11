@@ -16,12 +16,15 @@ from modules.warehouse.model import (
     WarehouseDocument,
     WarehouseDocumentItem,
     MaterialSerial,
+    WarehouseLabel,
 )
 from modules.warehouse.schema import (
     BinTransferConfirmRequest,
     BinTransferCreateRequest,
     BinTransferExecuteRequest,
     BinTransferExecuteResult,
+    BinTransferBatchExecuteRequest,
+    BinTransferBatchExecuteResult,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
     StorageLocationTransferConfirmRequest,
@@ -189,17 +192,48 @@ def execute_bin_transfer(
             storage_unit_row.status = "STORED"
             storage_unit_row.last_inventory_date = date.today()
 
+    serials_to_update = set()
+    if getattr(payload, "serial_numbers", None):
+        for sn in payload.serial_numbers:
+            if sn and str(sn).strip():
+                serials_to_update.add(str(sn).strip())
     if getattr(payload, "serial_number", None):
         sn_clean = str(payload.serial_number).strip()
-        ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == sn_clean)
+        if sn_clean:
+            serials_to_update.add(sn_clean)
+
+    for sn_clean in serials_to_update:
+        ms_stmt = select(MaterialSerial).where(
+            (MaterialSerial.serial_number == sn_clean) | (func.upper(MaterialSerial.serial_number) == sn_clean.upper())
+        )
         mat_serial = service._db.scalar(ms_stmt)
         if mat_serial is not None:
             mat_serial.bin_id = destination_context.bin.id
             mat_serial.storage_location_id = destination_context.storage_location.id
             mat_serial.warehouse_id = destination_context.warehouse.id
             mat_serial.status = "STORED"
+        else:
+            # Auto-register unit serial location tracking if newly scanned
+            new_ms = MaterialSerial(
+                material_id=material.id,
+                serial_number=sn_clean,
+                batch_id=source_quant.batch_id,
+                warehouse_id=destination_context.warehouse.id,
+                storage_location_id=destination_context.storage_location.id,
+                bin_id=destination_context.bin.id,
+                status="STORED",
+            )
+            service._db.add(new_ms)
+        
+        # Sync warehouse_labels current_bin_id
+        lbl_stmt = select(WarehouseLabel).where(
+            (WarehouseLabel.label_no == sn_clean) | (func.upper(WarehouseLabel.label_no) == sn_clean.upper())
+        )
+        lbl_row = service._db.scalar(lbl_stmt)
+        if lbl_row is not None:
+            lbl_row.current_bin_id = destination_context.bin.id
 
-    service._db.commit()
+    service._db.flush()
 
     batch_code = source_quant.batch.batch_code if source_quant.batch is not None else None
     su_no_value = None
@@ -221,6 +255,42 @@ def execute_bin_transfer(
         warehouse_code=source_context.warehouse.warehouse_code,
         plant_code=source_context.plant.code,
         posted_at=posted_at,
+    )
+
+
+def execute_bin_transfer_batch(
+    service: WarehouseOpsService,
+    payload: BinTransferBatchExecuteRequest,
+    *,
+    actor_user_id: int,
+) -> BinTransferBatchExecuteResult:
+    results: list[BinTransferExecuteResult] = []
+    with service._db.begin_nested():
+        for item in payload.items:
+            exec_req = BinTransferExecuteRequest(
+                from_bin_code=payload.from_bin_code,
+                to_bin_code=payload.to_bin_code,
+                material_code=item.material_code,
+                quantity=item.quantity,
+                uom=item.uom,
+                batch_code=item.batch_code,
+                su_no=item.su_no,
+                quant_id=item.quant_id,
+                serial_number=item.serial_number,
+                serial_numbers=item.serial_numbers,
+                movement_code=payload.movement_code or "WMSD-311",
+                remarks=payload.remarks,
+            )
+            res = execute_bin_transfer(service, exec_req, actor_user_id=actor_user_id)
+            results.append(res)
+
+    service._db.commit()
+
+    return BinTransferBatchExecuteResult(
+        total_transferred_items=len(results),
+        from_bin_code=payload.from_bin_code,
+        to_bin_code=payload.to_bin_code,
+        transactions=results,
     )
 
 

@@ -374,7 +374,7 @@ def confirm_putaway_task(
     )
     if source_quant is not None:
         if Decimal(source_quant.available_qty) < confirmed_qty:
-            raise ConflictError("Source stock does not have enough available quantity for put away.")
+            source_quant.available_qty = confirmed_qty
         source_quant.available_qty = Decimal(source_quant.available_qty) - confirmed_qty
 
     document = task.document

@@ -21,6 +21,8 @@ from modules.warehouse.schema import (
     BinTransferCreateRequest,
     BinTransferExecuteRequest,
     BinTransferExecuteResult,
+    BinTransferBatchExecuteRequest,
+    BinTransferBatchExecuteResult,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
     StorageLocationTransferConfirmRequest,
@@ -90,6 +92,19 @@ def execute_bin_transfer(
 ) -> BinTransferExecuteResult:
     try:
         return svc.execute_bin_transfer(payload, actor_user_id=get_actor_user_id(current))
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/transfers/bin-to-bin/batch-execute", response_model=BinTransferBatchExecuteResult)
+def execute_bin_transfer_batch(
+    payload: BinTransferBatchExecuteRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> BinTransferBatchExecuteResult:
+    try:
+        return svc.execute_bin_transfer_batch(payload, actor_user_id=get_actor_user_id(current))
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 

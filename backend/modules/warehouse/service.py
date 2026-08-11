@@ -1158,6 +1158,8 @@ class WarehouseOpsService:
             material_id=quant.material_id,
             material_code=quant.material.material_code,
             material_name=quant.material.material_name,
+            is_batch_managed=bool(quant.material.is_batch_managed) if quant.material else False,
+            is_serial_managed=bool(quant.material.is_serial_managed) if quant.material else False,
             batch_id=quant.batch_id,
             batch_code=quant.batch.batch_code if quant.batch else None,
             storage_unit_id=quant.storage_unit_id,
@@ -2173,6 +2175,18 @@ class WarehouseOpsService:
         actor_user_id: int,
     ) -> BinTransferExecuteResult:
         return transfers.execute_bin_transfer(
+            self,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def execute_bin_transfer_batch(
+        self,
+        payload: BinTransferBatchExecuteRequest,
+        *,
+        actor_user_id: int,
+    ) -> BinTransferBatchExecuteResult:
+        return transfers.execute_bin_transfer_batch(
             self,
             payload,
             actor_user_id=actor_user_id,
