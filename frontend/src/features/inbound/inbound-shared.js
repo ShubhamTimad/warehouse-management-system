@@ -38,6 +38,27 @@ function isSerialManagedEntity(entity, options) {
   );
 }
 
+export function getMaxSystemSerialSeq(labels) {
+  if (!Array.isArray(labels) || labels.length === 0) return 0;
+  let maxSeq = labels.length;
+  for (const label of labels) {
+    const sn =
+      label.serial_number ??
+      label.serial_no ??
+      (label.qr_payload && typeof label.qr_payload === "object"
+        ? label.qr_payload.serial_no
+        : null);
+    if (sn && typeof sn === "string" && sn.startsWith("SN-")) {
+      const numPart = sn.slice(3);
+      if (/^\d{1,6}$/.test(numPart)) {
+        const num = parseInt(numPart, 10);
+        if (num > maxSeq) maxSeq = num;
+      }
+    }
+  }
+  return maxSeq;
+}
+
 export function buildLabelPrintTarget(item, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
   const documentNo = document?.document_no ?? item.document_no ?? "-";
@@ -92,25 +113,42 @@ export function buildLabelPrintTarget(item, document, options) {
 
   baseTarget.qrPayload = buildRichQr(baseTarget);
 
-  if (isSerialManaged && numQty > 1 && !serialNumber) {
-    const totalUnits = Math.round(numQty);
-    const lineNum = String(item.line_no ?? 1).padStart(2, "0");
-    const serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
-      const unitIdx = idx + 1;
-      const unitSerialNo = `SN-${String(unitIdx).padStart(6, "0")}`;
-      const unitTarget = {
-        ...baseTarget,
-        unitIndex: unitIdx,
-        totalUnits,
-        quantity: 1,
-        serialNumber: unitSerialNo,
-      };
-      unitTarget.qrPayload = buildRichQr(unitTarget);
-      return unitTarget;
-    });
+  if (isSerialManaged && !serialNumber) {
+    const totalUnits = Math.max(1, Math.round(numQty));
+    const existingLabels = (options?.labels || []).filter(
+      (l) => l.document_item_id === item.id || (l.document_no === documentNo && l.material_code === item.material_code)
+    );
+
+    let serialLabels = [];
+    if (existingLabels.length >= totalUnits) {
+      serialLabels = existingLabels.map((lbl) =>
+        buildLabelPrintTargetFromLabel(lbl, document, options)
+      );
+    } else {
+      const maxSeq = getMaxSystemSerialSeq(options?.labels);
+      const startSeq = maxSeq + 1;
+
+      serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
+        const unitIdx = idx + 1;
+        const seqNum = startSeq + idx;
+        const unitSerialNo = `SN-${String(seqNum).padStart(6, "0")}`;
+        const unitTarget = {
+          ...baseTarget,
+          unitIndex: unitIdx,
+          totalUnits,
+          quantity: 1,
+          serialNumber: unitSerialNo,
+        };
+        unitTarget.qrPayload = buildRichQr(unitTarget);
+        return unitTarget;
+      });
+    }
+
+    const firstSerial = serialLabels[0]?.serialNumber || `SN-${String(getMaxSystemSerialSeq(options?.labels) + 1).padStart(6, "0")}`;
 
     return {
       ...baseTarget,
+      serialNumber: firstSerial,
       totalUnits,
       serialLabels,
     };
@@ -121,7 +159,13 @@ export function buildLabelPrintTarget(item, document, options) {
 
 export function buildLabelPrintTargetFromLabel(label, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
-  const documentNo = label.document_no ?? document?.document_no ?? "-";
+  const doc =
+    document ??
+    (options?.goodsReceipts || []).find(
+      (g) => g.id === label.document_id || g.document_no === label.document_no,
+    ) ??
+    null;
+  const documentNo = label.document_no ?? doc?.document_no ?? "-";
   const quantity = label.quantity;
   const serialNumber =
     label.serial_number ??
@@ -129,6 +173,20 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     label.serialNumber ??
     (label.qr_payload && typeof label.qr_payload === "object" ? label.qr_payload.serial_no : null) ??
     null;
+
+  const supplierCode = label.supplier_code ?? doc?.supplier_code ?? "-";
+  const supplierName =
+    label.supplier_name ??
+    doc?.supplier_name ??
+    (supplierCode !== "-" ? supplierCode : "-");
+  const rawGrDate =
+    label.gr_date ??
+    label.document_date ??
+    doc?.document_date ??
+    doc?.posting_date ??
+    doc?.created_at ??
+    null;
+  const grDate = formatDate(rawGrDate);
 
   const target = {
     documentNo,
@@ -142,13 +200,11 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     suNo: label.su_no,
     quantity,
     uom: label.uom,
-    poNumber: document?.external_reference_no ?? "-",
+    poNumber: doc?.external_reference_no ?? label.po_number ?? "-",
     requestedBy: options?.requestedBy ?? "-",
-    supplierCode: document?.supplier_code ?? "-",
-    supplierName: document?.supplier_name ?? "-",
-    grDate: formatDate(
-      document?.document_date ?? document?.posting_date ?? null,
-    ),
+    supplierCode,
+    supplierName,
+    grDate,
     labelDate: formatDate(previewMoment),
     labelTime: formatLabelTime(previewMoment),
   };

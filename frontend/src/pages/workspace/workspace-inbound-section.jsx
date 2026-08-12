@@ -397,7 +397,12 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   // Print Preview Payload Builder
   const printTarget = useMemo(() => {
     if (labelPreviewAction === "reprint") {
-      return selectedLabel ? buildLabelPrintTargetFromLabel(selectedLabel, selectedGoodsReceipt, { materialsMap }) : null;
+      return selectedLabel
+        ? buildLabelPrintTargetFromLabel(selectedLabel, selectedGoodsReceipt, {
+            materialsMap,
+            goodsReceipts,
+          })
+        : null;
     }
 
     const item = selectedGoodsReceiptItem ?? pendingPrintItems[0];
@@ -410,8 +415,9 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
     return buildLabelPrintTarget(item, document, {
       requestedBy: auth.user?.full_name ?? auth.user?.username ?? "-",
       materialsMap,
+      labels,
     });
-  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
+  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
 
   // API Print Action
   async function handlePrintLabels(targetItemIds = null) {
