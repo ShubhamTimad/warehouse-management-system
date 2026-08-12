@@ -77,6 +77,8 @@ export function WorkspaceOverviewSection({
   occupiedBinSummaries = [],
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
+  materials = [],
+  tasks = [],
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
@@ -250,9 +252,11 @@ export function WorkspaceOverviewSection({
         />
         <TopMaterialsStockChart
           occupiedBinSummaries={occupiedBinSummaries}
+          materials={materials}
         />
         <OperationsTaskBacklogChart
           putawayTasksCount={pendingPutawayTotal}
+          tasks={tasks}
         />
       </div>
 

@@ -52,7 +52,13 @@ export const WORKSPACE_MODULES = [
     title: "Warehouse Orders",
     description: "Create and manage warehouse orders before issuing stock.",
     status: "active",
-    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
+    permissions: [
+      "warehouse_ops.orders.view",
+      "warehouse_ops.orders.create",
+      "warehouse_ops.orders.issue",
+      "warehouse_ops.tasks.view",
+      "warehouse_ops.tasks.confirm",
+    ],
   },
   {
     key: "reservations",
@@ -60,7 +66,13 @@ export const WORKSPACE_MODULES = [
     description:
       "Create and manage warehouse reservations before issuing stock.",
     status: "active",
-    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
+    permissions: [
+      "warehouse_ops.reservations.view",
+      "warehouse_ops.reservations.create",
+      "warehouse_ops.reservations.issue",
+      "warehouse_ops.tasks.view",
+      "warehouse_ops.tasks.confirm",
+    ],
   },
   {
     key: "issue",
@@ -68,7 +80,12 @@ export const WORKSPACE_MODULES = [
     description:
       "Create and confirm issue tasks for reservations and order-driven warehouse demand.",
     status: "active",
-    permissions: ["warehouse_ops.tasks.view", "warehouse_ops.tasks.confirm"],
+    permissions: [
+      "warehouse_ops.orders.issue",
+      "warehouse_ops.reservations.issue",
+      "warehouse_ops.tasks.view",
+      "warehouse_ops.tasks.confirm",
+    ],
   },
   {
     key: "return",
@@ -76,7 +93,11 @@ export const WORKSPACE_MODULES = [
     description:
       "Review return documents in the workspace while backend APIs support return confirmation and supplier-return dispatch.",
     status: "read-only",
-    permissions: ["warehouse_ops.tasks.view"],
+    permissions: [
+      "warehouse_ops.orders.return",
+      "warehouse_ops.reservations.return",
+      "warehouse_ops.tasks.view",
+    ],
   },
   {
     key: "physical",

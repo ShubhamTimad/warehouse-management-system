@@ -422,14 +422,45 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
 /**
  * 3. Top Materials Stock Bar Chart Component
  */
-export function TopMaterialsStockChart({ occupiedBinSummaries = [], className }) {
-  // Generate top materials from occupied bins
-  const materials = [
-    { code: "MAT-TAPE-CL", name: "Clear Packing Tape", qty: 450, uom: "UNIT", pct: 85 },
-    { code: "MAT-CB-10", name: "Corrugated Box 10x10", qty: 320, uom: "BOX", pct: 64 },
-    { code: "MAT-PAL-STD", name: "Standard Wooden Pallet", qty: 210, uom: "UNIT", pct: 42 },
-    { code: "MAT-STR-ST", name: "Steel Strapping Roll", qty: 140, uom: "ROLL", pct: 28 },
-  ];
+export function TopMaterialsStockChart({ occupiedBinSummaries = [], materials: propMaterials = [], className }) {
+  const materials = useMemo(() => {
+    if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
+      const summaryMap = new Map();
+      occupiedBinSummaries.forEach((bin) => {
+        const code = bin.materialCodeDisplay || "UNKNOWN";
+        const name = bin.materialName || code;
+        const qty = Number(bin.totalAvailableQty || 0);
+        const uom = bin.uom || "UNIT";
+        const existing = summaryMap.get(code) || { code, name, qty: 0, uom };
+        existing.qty += qty;
+        summaryMap.set(code, existing);
+      });
+
+      const list = Array.from(summaryMap.values()).sort((a, b) => b.qty - a.qty).slice(0, 4);
+      const maxQty = list[0]?.qty || 1;
+      return list.map((item) => ({
+        ...item,
+        pct: Math.max(10, Math.round((item.qty / maxQty) * 100)),
+      }));
+    }
+
+    if (Array.isArray(propMaterials) && propMaterials.length > 0) {
+      return propMaterials.slice(0, 4).map((m) => ({
+        code: m.material_code,
+        name: m.material_name,
+        qty: 0,
+        uom: m.base_uom || "PCS",
+        pct: 0,
+      }));
+    }
+
+    return [
+      { code: "MAT-SER-01", name: "Electronic Control Unit (ECU-v4)", qty: 0, uom: "PCS", pct: 0 },
+      { code: "MAT-SER-02", name: "Precision Hydraulic Servo Motor", qty: 0, uom: "PCS", pct: 0 },
+      { code: "MAT-BAT-01", name: "Industrial Polymer Resin", qty: 0, uom: "KG", pct: 0 },
+      { code: "MAT-BAT-02", name: "316L Stainless Steel Rod", qty: 0, uom: "MTR", pct: 0 },
+    ];
+  }, [occupiedBinSummaries, propMaterials]);
 
   return (
     <div
@@ -497,12 +528,31 @@ export function TopMaterialsStockChart({ occupiedBinSummaries = [], className })
 /**
  * 4. Operations Task Backlog Pipeline Chart (Status Bars)
  */
-export function OperationsTaskBacklogChart({ putawayTasksCount = 0, className }) {
-  const taskCategories = [
-    { label: "Putaway Allocation", open: putawayTasksCount || 4, inProgress: 3, done: 12 },
-    { label: "Bin Transfer Tasks", open: 2, inProgress: 5, done: 18 },
-    { label: "Label Printing Queue", open: 1, inProgress: 2, done: 24 },
-  ];
+export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, className }) {
+  const taskCategories = useMemo(() => {
+    const safeTasks = Array.isArray(tasks) ? tasks : [];
+    
+    const countByType = (type) => {
+      const filtered = safeTasks.filter((t) => (t?.task_type || "").toUpperCase() === type.toUpperCase());
+      const open = filtered.filter((t) => (t?.status || "").toUpperCase() === "OPEN").length;
+      const inProgress = filtered.filter((t) => ["IN_PROGRESS", "ACTIVE"].includes((t?.status || "").toUpperCase())).length;
+      const done = filtered.filter((t) => ["COMPLETED", "DONE", "CLOSED"].includes((t?.status || "").toUpperCase())).length;
+      return { open, inProgress, done };
+    };
+
+    const putawayStats = countByType("PUTAWAY");
+    if (safeTasks.length === 0 && putawayTasksCount > 0) {
+      putawayStats.open = putawayTasksCount;
+    }
+    const transferStats = countByType("TRANSFER");
+    const labelStats = countByType("LABEL");
+
+    return [
+      { label: "Putaway Allocation", ...putawayStats },
+      { label: "Bin Transfer Tasks", ...transferStats },
+      { label: "Label Printing Queue", ...labelStats },
+    ];
+  }, [putawayTasksCount, tasks]);
 
   return (
     <div
@@ -541,9 +591,9 @@ export function OperationsTaskBacklogChart({ putawayTasksCount = 0, className })
       <div className="my-4 flex flex-col gap-4">
         {taskCategories.map((cat) => {
           const catTotal = cat.open + cat.inProgress + cat.done;
-          const openPct = (cat.open / catTotal) * 100;
-          const inProgressPct = (cat.inProgress / catTotal) * 100;
-          const donePct = (cat.done / catTotal) * 100;
+          const openPct = catTotal > 0 ? (cat.open / catTotal) * 100 : 0;
+          const inProgressPct = catTotal > 0 ? (cat.inProgress / catTotal) * 100 : 0;
+          const donePct = catTotal > 0 ? (cat.done / catTotal) * 100 : 0;
 
           return (
             <div key={cat.label} className="space-y-1.5">

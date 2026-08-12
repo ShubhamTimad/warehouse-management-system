@@ -32,8 +32,9 @@ async def lifespan(_: FastAPI):
     db = SessionLocal()
     try:
         sync_rbac(db)
+        ensure_default_movement_types(db)
     except Exception as exc:
-        print(f"WARN: Failed to sync RBAC definitions at startup: {exc}")
+        print(f"WARN: Failed to sync RBAC / MovementTypes at startup: {exc}")
         db.rollback()
     finally:
         db.close()

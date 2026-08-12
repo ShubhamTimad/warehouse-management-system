@@ -6,7 +6,7 @@ import secrets
 from urllib.parse import quote
 
 from jose import JWTError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from core.captcha import captcha_is_valid
@@ -104,19 +104,23 @@ class AuthService:
 
     def _load_user_for_login(self, data: LoginRequest) -> User | None:
         if data.email is not None:
-            email = str(data.email).lower().strip()
-            return self._db.scalar(
+            identifier = str(data.email).lower().strip()
+            user = self._db.scalar(
                 select(User)
-                .where(User.email == email)
+                .where((func.lower(User.email) == identifier) | (func.lower(User.username) == identifier))
                 .options(selectinload(User.org_units), selectinload(User.mfa_record))
             )
+            if user:
+                return user
         if data.username is not None:
-            uname = str(data.username).strip()
-            return self._db.scalar(
+            uname = str(data.username).lower().strip()
+            user = self._db.scalar(
                 select(User)
-                .where(User.username == uname)
+                .where(func.lower(User.username) == uname)
                 .options(selectinload(User.org_units), selectinload(User.mfa_record))
             )
+            if user:
+                return user
         if data.phone:
             phone = str(data.phone).strip()
             return self._db.scalar(

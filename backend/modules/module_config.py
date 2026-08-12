@@ -156,6 +156,16 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
                 "actions": ["view", "create", "update"],
             },
             {
+                "key": "orders",
+                "title": "Warehouse Orders (Issue Against Order)",
+                "actions": ["view", "create", "issue", "return"],
+            },
+            {
+                "key": "reservations",
+                "title": "Reservations (Issue Against Reservation)",
+                "actions": ["view", "create", "issue", "return"],
+            },
+            {
                 "key": "storage_units",
                 "title": "Storage Units",
                 "actions": ["view"],

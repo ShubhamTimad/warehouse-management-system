@@ -1214,6 +1214,8 @@ export function WarehouseWorkspacePage() {
             occupiedBinSummaries={overviewOccupiedBinSummaries}
             pendingPrintItemsCount={Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0}
             putawayTasksCount={openPutawayTasksCount}
+            materials={materials}
+            tasks={tasks}
           />
         ) : null}
 
