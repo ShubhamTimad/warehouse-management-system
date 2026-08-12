@@ -123,7 +123,12 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
   const documentNo = label.document_no ?? document?.document_no ?? "-";
   const quantity = label.quantity;
-  const serialNumber = label.serial_number ?? label.serialNumber ?? null;
+  const serialNumber =
+    label.serial_number ??
+    label.serial_no ??
+    label.serialNumber ??
+    (label.qr_payload && typeof label.qr_payload === "object" ? label.qr_payload.serial_no : null) ??
+    null;
 
   const target = {
     documentNo,

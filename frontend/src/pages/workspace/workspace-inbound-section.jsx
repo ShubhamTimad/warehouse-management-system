@@ -328,60 +328,13 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
         ? emptyBins.find((bin) => bin.bin_code === backendMatch.destination_bin_code)
         : null;
 
-    // 1. Material Scan Input
-    if (backendMatch?.material_code) {
-      setPutawayMaterialScanInput(backendMatch.material_code);
-    } else if (activePutawayTask.valid_material_scan_count > 0 && activePutawayTask.material_code) {
-      setPutawayMaterialScanInput(activePutawayTask.material_code);
-    } else {
-      setPutawayMaterialScanInput("");
-    }
-
-    // 2. Destination Bin Input & ID
-    if (backendMatch?.destination_bin_code) {
-      setPutawayDestinationBinCode(backendMatch.destination_bin_code);
-      setPutawayDestinationBinId(backendBin?.bin_id ? String(backendBin.bin_id) : "");
-      setPutawayDestinationBinInput(backendMatch.destination_bin_code);
-    } else if (activePutawayTask.last_valid_bin_code || activePutawayTask.to_bin_code) {
-      const binCode = activePutawayTask.last_valid_bin_code || activePutawayTask.to_bin_code;
-      setPutawayDestinationBinCode(binCode);
-      setPutawayDestinationBinInput(binCode);
-      if (activePutawayTask.to_bin_id) {
-        setPutawayDestinationBinId(String(activePutawayTask.to_bin_id));
-      }
-    } else {
-      setPutawayDestinationBinCode("");
-      setPutawayDestinationBinId("");
-      setPutawayDestinationBinInput("");
-    }
-
-    // 3. Confirm Quantity
-    if (activePutawayTask?.is_serial_managed) {
-      setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
-    } else if (backendMatch?.quantity) {
-      setPutawayConfirmQty(String(backendMatch.quantity));
-    } else if (getSuggestedPutawayConfirmQty(activePutawayTask)) {
-      setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
-    } else {
-      setPutawayConfirmQty("");
-    }
-
-    // 4. Feedback Banner
-    const isMaterialValidated =
-      activePutawayTask.valid_material_scan_count > 0 ||
-      Boolean(backendMatch?.material_code);
-
-    if (isMaterialValidated) {
-      const matCode = backendMatch?.material_code || activePutawayTask.material_code;
-      setPutawayFeedback({
-        type: "success",
-        text: activePutawayTask.is_serial_managed
-          ? `Base material QR validated. Scan each serial QR one by one before PutAway confirmation.`
-          : `Material QR validated for ${matCode}.`,
-      });
-    } else {
-      setPutawayFeedback(null);
-    }
+    // All putaway fields start empty (no auto-fill)
+    setPutawayMaterialScanInput("");
+    setPutawayDestinationBinCode("");
+    setPutawayDestinationBinId("");
+    setPutawayDestinationBinInput("");
+    setPutawayConfirmQty("");
+    setPutawayFeedback(null);
   }, [activePage, activePutawayTask, backendDrafts, draftId, emptyBins]);
 
   const putawayRemainingQty = useMemo(() => {

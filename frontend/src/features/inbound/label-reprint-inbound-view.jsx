@@ -299,7 +299,7 @@ export function LabelReprintInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>Label no.</AdminTableHeadCell>
+              <AdminTableHeadCell>Label / SR no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR no.</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
               <AdminTableHeadCell>Batch / SU</AdminTableHeadCell>
@@ -325,7 +325,12 @@ export function LabelReprintInboundView({
                       "font-mono text-sm font-semibold",
                     )}
                   >
-                    {label.label_no}
+                    {label.serial_number || label.serial_no || label.label_no}
+                    {label.serial_number || label.serial_no ? (
+                      <span className="block text-[10px] text-muted-foreground font-normal">
+                        Label: {label.label_no}
+                      </span>
+                    ) : null}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(inboundCompactCellClass, "font-mono text-sm")}

@@ -148,11 +148,7 @@ export function PutawayInboundView({
   onSavePutawayDraft,
   onViewChange,
 }) {
-  const isBinValidated = !!(
-    putawayDestinationBinCode ||
-    activePutawayTask?.to_bin_code ||
-    activePutawayTask?.last_valid_bin_code
-  );
+  const isBinValidated = Boolean(putawayDestinationBinCode && putawayDestinationBinCode.trim());
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("list");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
@@ -452,7 +448,7 @@ export function PutawayInboundView({
                         <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
                           Step 1 • Destination Bin
                         </span>
-                        {(putawayDestinationBinCode || activePutawayTask?.to_bin_code) ? (
+                        {putawayDestinationBinCode ? (
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                             ✓ Bin Verified
                           </span>
@@ -498,7 +494,7 @@ export function PutawayInboundView({
                         </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Selected bin: <span className="font-semibold text-foreground">{putawayDestinationBinCode || activePutawayTask?.to_bin_code || "—"}</span>
+                        Selected bin: <span className="font-semibold text-foreground">{putawayDestinationBinCode || "—"}</span>
                       </p>
                     </div>
 
