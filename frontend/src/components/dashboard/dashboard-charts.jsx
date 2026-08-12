@@ -165,7 +165,7 @@ export function StorageCapacityDonutChart({
 }
 
 /**
- * 2. Inbound Goods Receipt Receiving Velocity Trend Chart (Curved Area)
+ * 2. Inbound Goods Receipt Receiving Velocity Trend Chart (Bar Chart)
  */
 export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   const [activePoint, setActivePoint] = useState(null);
@@ -280,30 +280,8 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   }, [timeframe, goodsReceipts]);
 
   const { labels, data: trendData, titleSubtitle } = chartConfig;
-  const maxValue = Math.max(...trendData.map((d) => d.value), 10);
-  const chartHeight = 120;
-  const chartWidth = 320;
-  const stepX = chartWidth / (trendData.length - 1);
-
-  // Generate SVG path coordinates
-  const points = trendData.map((d, idx) => {
-    const x = idx * stepX;
-    const y = chartHeight - (d.value / maxValue) * (chartHeight - 20) - 10;
-    return { x, y, ...d };
-  });
-
-  // Construct smooth bezier curve path
-  const lineD = points.reduce((acc, p, idx) => {
-    if (idx === 0) return `M ${p.x},${p.y}`;
-    const prev = points[idx - 1];
-    const cx1 = prev.x + stepX / 2;
-    const cy1 = prev.y;
-    const cx2 = p.x - stepX / 2;
-    const cy2 = p.y;
-    return `${acc} C ${cx1},${cy1} ${cx2},${cy2} ${p.x},${p.y}`;
-  }, "");
-
-  const areaD = `${lineD} L ${chartWidth},${chartHeight} L 0,${chartHeight} Z`;
+  const maxValue = Math.max(...trendData.map((d) => d.value), 5);
+  const chartHeight = 140;
 
   return (
     <div
@@ -315,7 +293,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
-            <TrendingUp className="size-4" />
+            <BarChart3 className="size-4" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
@@ -344,81 +322,85 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         </div>
       </div>
 
-      {/* SVG Area Line Chart */}
+      {/* SVG Bar Chart */}
       <div className="relative my-4 flex justify-center">
         <svg
-          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          viewBox={`0 0 350 ${chartHeight}`}
           className="w-full h-36 overflow-visible"
         >
           <defs>
-            <linearGradient id="grGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2563eb" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
+            <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3b82f6" />
+              <stop offset="100%" stopColor="#1d4ed8" />
+            </linearGradient>
+            <linearGradient id="barGradientHover" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="100%" stopColor="#2563eb" />
             </linearGradient>
           </defs>
 
           {/* Horizontal Grid lines */}
-          <line
-            x1="0"
-            y1="10"
-            x2={chartWidth}
-            y2="10"
-            stroke="#f1f5f9"
-            strokeDasharray="4 4"
-          />
-          <line
-            x1="0"
-            y1={chartHeight / 2}
-            x2={chartWidth}
-            y2={chartHeight / 2}
-            stroke="#f1f5f9"
-            strokeDasharray="4 4"
-          />
-          <line
-            x1="0"
-            y1={chartHeight - 5}
-            x2={chartWidth}
-            y2={chartHeight - 5}
-            stroke="#f1f5f9"
-          />
+          <line x1="0" y1="10" x2="350" y2="10" stroke="#f1f5f9" strokeDasharray="4 4" />
+          <line x1="0" y1={chartHeight / 2} x2="350" y2={chartHeight / 2} stroke="#f1f5f9" strokeDasharray="4 4" />
+          <line x1="0" y1={chartHeight - 5} x2="350" y2={chartHeight - 5} stroke="#e2e8f0" />
 
-          {/* Area Fill */}
-          <path d={areaD} fill="url(#grGradient)" />
+          {/* Vertical Bars */}
+          {trendData.map((d, idx) => {
+            const numBars = trendData.length;
+            const barContainerWidth = 350 / numBars;
+            const barWidth = Math.min(barContainerWidth * 0.45, 24);
+            const x = idx * barContainerWidth + (barContainerWidth - barWidth) / 2;
+            const maxBarHeight = chartHeight - 25;
+            const barHeight = Math.max((d.value / maxValue) * maxBarHeight, d.value > 0 ? 6 : 3);
+            const y = chartHeight - 5 - barHeight;
+            const isHovered = activePoint === idx;
 
-          {/* Line Curve */}
-          <path
-            d={lineD}
-            fill="none"
-            stroke="#2563eb"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-
-          {/* Data Points */}
-          {points.map((p, idx) => (
-            <g key={idx}>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={activePoint === idx ? "6" : "4"}
-                className={cn(
-                  "cursor-pointer transition-all duration-150",
-                  activePoint === idx
-                    ? "fill-blue-700 stroke-white stroke-2"
-                    : "fill-blue-600 stroke-white stroke-2 hover:fill-blue-700",
-                )}
-                onMouseEnter={() => setActivePoint(idx)}
-                onMouseLeave={() => setActivePoint(null)}
-              />
-            </g>
-          ))}
+            return (
+              <g key={idx} className="cursor-pointer">
+                {/* Invisible hover capture zone */}
+                <rect
+                  x={idx * barContainerWidth}
+                  y="0"
+                  width={barContainerWidth}
+                  height={chartHeight}
+                  fill="transparent"
+                  onMouseEnter={() => setActivePoint(idx)}
+                  onMouseLeave={() => setActivePoint(null)}
+                />
+                {/* Bar */}
+                <rect
+                  x={x}
+                  y={y}
+                  width={barWidth}
+                  height={barHeight}
+                  rx="4"
+                  ry="4"
+                  fill={isHovered ? "url(#barGradientHover)" : "url(#barGradient)"}
+                  className="transition-all duration-200"
+                />
+                {/* Value Label above bar if non-zero */}
+                {d.value > 0 ? (
+                  <text
+                    x={x + barWidth / 2}
+                    y={y - 4}
+                    textAnchor="middle"
+                    className="fill-slate-600 text-[10px] font-bold tabular-nums"
+                  >
+                    {d.value}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
         </svg>
 
         {/* Floating Tooltip */}
         {activePoint !== null ? (
           <div
-            className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2"
-            style={{ left: `${(activePoint / (labels.length - 1)) * 100}%` }}
+            className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2 transition-all"
+            style={{
+              left: `${((activePoint + 0.5) / trendData.length) * 100}%`,
+            }}
           >
             {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
           </div>
@@ -428,7 +410,9 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       {/* X-Axis Labels */}
       <div className="flex justify-between border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400">
         {labels.map((d) => (
-          <span key={d}>{d}</span>
+          <span key={d} className="flex-1 text-center truncate">
+            {d}
+          </span>
         ))}
       </div>
     </div>

@@ -54,6 +54,7 @@ export function WorkspaceTransferSection({
   const [binTransferToBinCode, setBinTransferToBinCode] = useState("");
   const [binTransferLockedSerials, setBinTransferLockedSerials] = useState([]);
   const [binTransferAvailableSerials, setBinTransferAvailableSerials] = useState([]);
+  const [binTransferCameraScanCode, setBinTransferCameraScanCode] = useState(null);
   const [binTransferFeedback, setBinTransferFeedback] = useState(null);
   const [lastBinTransferResult, setLastBinTransferResult] = useState(null);
   const [binTransferBackendDrafts, setBackendDrafts] = useState([]);
@@ -897,7 +898,9 @@ export function WorkspaceTransferSection({
           onTransferQuantityChange={setBinTransferQuantity}
           onAddLockedSerial={handleAddBinTransferLockedSerial}
           onRemoveLockedSerial={handleRemoveBinTransferLockedSerial}
-          onOpenSerialScanner={() => setCameraScanTarget("bin-transfer-serial")}
+          onOpenSerialScanner={() => setCameraScanTarget("bin-transfer-serial-source")}
+          onOpenDestinationRescanScanner={() => setCameraScanTarget("bin-transfer-serial-dest")}
+          latestCameraScan={binTransferCameraScanCode}
           onDestinationBinCodeChange={setBinTransferToBinCode}
           onSelectDestinationBin={setBinTransferToBinCode}
           onOpenDestinationBinScanner={() => setCameraScanTarget("bin-transfer-dest-bin")}
@@ -917,11 +920,13 @@ export function WorkspaceTransferSection({
               ? "Scan Source Bin"
               : cameraScanTarget === "bin-transfer-dest-bin"
                 ? "Scan Destination Bin"
-                : cameraScanTarget === "bin-transfer-serial"
-                  ? "Scan Serial Label QR"
-                  : cameraScanTarget === "storage-location-transfer-source-bin"
-                    ? "Scan Source Bin"
-                    : "Scan Destination Bin"
+                : cameraScanTarget === "bin-transfer-serial-source"
+                  ? "Scan Serial Barcode / QR (Camera)"
+                  : cameraScanTarget === "bin-transfer-serial-dest"
+                    ? "Re-scan Destination Barcode (Camera)"
+                    : cameraScanTarget === "storage-location-transfer-source-bin"
+                      ? "Scan Source Bin"
+                      : "Scan Destination Bin"
           }
           onClose={() => setCameraScanTarget(null)}
           onResult={(value) => {
@@ -933,8 +938,10 @@ export function WorkspaceTransferSection({
               handleBinTransferSourceBinScan(cleanCode);
             } else if (target === "bin-transfer-dest-bin") {
               handleBinTransferDestinationBinScan(cleanCode);
-            } else if (target === "bin-transfer-serial") {
-              handleAddBinTransferLockedSerial(cleanCode);
+            } else if (target === "bin-transfer-serial-source") {
+              setBinTransferCameraScanCode({ type: "source-serial", code: cleanCode, timestamp: Date.now() });
+            } else if (target === "bin-transfer-serial-dest") {
+              setBinTransferCameraScanCode({ type: "dest-serial", code: cleanCode, timestamp: Date.now() });
             } else if (target === "storage-location-transfer-source-bin") {
               handleStorageLocationTransferSourceBinScan(cleanCode);
             } else if (target === "storage-location-transfer-dest-bin") {

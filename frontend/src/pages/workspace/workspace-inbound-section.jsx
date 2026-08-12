@@ -301,10 +301,14 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
       });
   }, [labels, tasks, backendDrafts]);
 
+  useEffect(() => {
+    setSelectedTask(null);
+  }, [navResetKey]);
+
   const activePutawayTask = useMemo(() => {
     if (selectedTask?.task_type === "PUTAWAY") return selectedTask;
-    return putawayTasks[0] ?? null;
-  }, [putawayTasks, selectedTask]);
+    return null;
+  }, [selectedTask]);
 
   // Restore draft state and backend task scan state whenever active task changes or on page load/relogin
   useEffect(() => {

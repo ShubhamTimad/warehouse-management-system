@@ -46,6 +46,10 @@ export function BinTransferInboundView({
   canConfirmTasks = true,
   working = null,
 
+  latestCameraScan = null,
+  onOpenSerialScanner,
+  onOpenDestinationRescanScanner,
+
   onSourceBinCodeChange,
   onSelectSourceBin,
   onCommitSourceBin,
@@ -114,6 +118,20 @@ export function BinTransferInboundView({
       destinationRescanInputRef.current?.focus();
     }
   }, [currentStep, isListLocked]);
+
+  // Listen to camera scan events
+  const lastProcessedCameraScanRef = useRef(null);
+  useEffect(() => {
+    if (!latestCameraScan || !latestCameraScan.code) return;
+    if (lastProcessedCameraScanRef.current === latestCameraScan.timestamp) return;
+    lastProcessedCameraScanRef.current = latestCameraScan.timestamp;
+
+    if (latestCameraScan.type === "source-serial") {
+      handleOneByOneSerialScan(latestCameraScan.code);
+    } else if (latestCameraScan.type === "dest-serial") {
+      handleDestinationRescan(latestCameraScan.code);
+    }
+  }, [latestCameraScan]);
 
   const filteredSourceBinOptions = useMemo(
     () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),
@@ -522,6 +540,7 @@ export function BinTransferInboundView({
                   size="sm"
                   onClick={onOpenSourceBinScanner}
                   disabled={!canViewInventory || isListLocked}
+                  title="Scan Source Bin with Camera"
                 >
                   <Scan className="h-4 w-4" />
                 </Button>
@@ -635,13 +654,15 @@ export function BinTransferInboundView({
                 ) : null}
               </div>
 
-              {/* STRICT ONE-BY-ONE SERIAL SCANNER INPUT */}
+              {/* STRICT ONE-BY-ONE SERIAL SCANNER INPUT WITH CAMERA BUTTON */}
               {!isListLocked ? (
                 <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 dark:bg-primary/10">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                    <QrCode className="h-4 w-4" />
-                    Scan Serial Barcode / QR (SR No)
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                      <QrCode className="h-4 w-4" />
+                      Scan Serial Barcode / QR (SR No)
+                    </span>
+                  </div>
 
                   <div className="flex gap-2">
                     <Input
@@ -668,6 +689,17 @@ export function BinTransferInboundView({
                     >
                       <Tag className="h-3.5 w-3.5" />
                       Scan
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 w-9 p-0 border-primary/50 text-primary hover:bg-primary/10 shrink-0"
+                      onClick={onOpenSerialScanner}
+                      disabled={!sourceBinCode.trim() || isListLocked}
+                      title="Scan Serial Barcode with Device Camera"
+                    >
+                      <Scan className="h-4 w-4" />
                     </Button>
                   </div>
                   <p className="text-[10px] text-muted-foreground">
@@ -881,6 +913,7 @@ export function BinTransferInboundView({
                   size="sm"
                   onClick={onOpenDestinationBinScanner}
                   disabled={!isListLocked}
+                  title="Scan Destination Bin with Camera"
                 >
                   <Scan className="h-4 w-4" />
                 </Button>
@@ -941,6 +974,17 @@ export function BinTransferInboundView({
                     disabled={!isListLocked || !destinationBinCode.trim()}
                   >
                     <ShieldCheck className="h-4 w-4" /> Verify
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 w-9 p-0 border-emerald-500/50 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 shrink-0"
+                    onClick={onOpenDestinationRescanScanner}
+                    disabled={!isListLocked || !destinationBinCode.trim()}
+                    title="Re-scan Destination Barcode with Device Camera"
+                  >
+                    <Scan className="h-4 w-4" />
                   </Button>
                 </div>
 
