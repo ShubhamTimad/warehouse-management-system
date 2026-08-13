@@ -22,7 +22,7 @@ from modules.platform.warehouse.model import Warehouse
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.rack.model import Rack
 from modules.platform.bin.model import Bin
-from modules.warehouse.model import Material
+from modules.warehouse.model import Material, InventoryQuant, MaterialSerial
 from modules.warehouse.reference_data import ensure_default_movement_types
 from modules.rbac_association import user_role, user_org_unit, role_permission, role_org_unit
 
@@ -31,17 +31,22 @@ def reset_and_seed_database():
     print("Starting WMS Database Truncate and Fresh Seed")
     print("==================================================")
 
+    # 0. Ensure all model tables exist
+    Base.metadata.create_all(bind=engine)
+
     db = SessionLocal()
     try:
-        # 1. Truncate all tables with CASCADE in PostgreSQL
+        # 1. Truncate existing database tables safely
         print("\n1. Truncating all existing database tables...")
-        tables = list(Base.metadata.tables.keys())
-        if tables:
-            # Disable foreign keys & truncate all tables CASCADE
-            table_names_str = ", ".join([f'"{t}"' for t in tables])
+        # Get list of existing tables in Postgres schema
+        inspector_stmt = text("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")
+        existing_tables = [r[0] for r in db.execute(inspector_stmt).all()]
+        
+        if existing_tables:
+            table_names_str = ", ".join([f'"{t}"' for t in existing_tables])
             db.execute(text(f"TRUNCATE TABLE {table_names_str} RESTART IDENTITY CASCADE;"))
             db.commit()
-            print(f"   ✓ Successfully truncated {len(tables)} tables.")
+            print(f"   ✓ Successfully truncated {len(existing_tables)} tables.")
 
         now = datetime.now(timezone.utc)
 
@@ -276,6 +281,74 @@ def reset_and_seed_database():
         print("\n9. Seeding Standard Movement Types...")
         mv_count = ensure_default_movement_types(db)
         print(f"   ✓ Created/Ensured standard movement types (WMSD-101, WMSD-201, WMSD-311, etc.).")
+
+        # 10. Seed Initial Stock Quants & Material Serials
+        print("\n10. Creating Inventory Stock Quants & Material Serial Tracking Records...")
+        cold_bin_01 = db.query(Bin).filter_by(bin_code="BIN-COLD-01-A01").first()
+        fg_bin_01 = db.query(Bin).filter_by(bin_code="BIN-FG-01-A01").first()
+        raw_bin_01 = db.query(Bin).filter_by(bin_code="BIN-RAW-01-A01").first()
+        pkg_bin_01 = db.query(Bin).filter_by(bin_code="BIN-PKG-01-A01").first()
+
+        target_bins = [b for b in [cold_bin_01, fg_bin_01, raw_bin_01, pkg_bin_01] if b is not None]
+        if not target_bins:
+            target_bins = bins[:4]
+
+        serial_mats = [m for m in materials if m.is_serial_managed]
+        batch_mats = [m for m in materials if m.is_batch_managed]
+
+        # Seed Serial-managed stock quants + MaterialSerial records (SN-000001 ... SN-000050)
+        from decimal import Decimal
+        for idx, mat in enumerate(serial_mats):
+            assigned_bin = target_bins[idx % len(target_bins)]
+            sloc = assigned_bin.storage_location
+            wh = sloc.warehouse if sloc else wh_main
+
+            # Create InventoryQuant (2 units)
+            quant = InventoryQuant(
+                plant_id=plant.id,
+                warehouse_id=wh.id,
+                storage_location_id=sloc.id if sloc else sl_cold.id,
+                bin_id=assigned_bin.id,
+                material_id=mat.id,
+                available_qty=Decimal("2.000"),
+                allocated_qty=Decimal("0.000"),
+                blocked_qty=Decimal("0.000"),
+                uom=mat.base_uom,
+            )
+            db.add(quant)
+            db.flush()
+
+            # Create 2 MaterialSerial records per material (e.g., SN-000031 & SN-000032 for MAT-SER-06 in BIN-COLD-01-A01!)
+            for u_idx in range(1, 3):
+                sn_code = f"SN-{(idx * 5 + u_idx + 5):06d}"
+                ms = MaterialSerial(
+                    material_id=mat.id,
+                    serial_number=sn_code,
+                    warehouse_id=wh.id,
+                    storage_location_id=sloc.id if sloc else sl_cold.id,
+                    bin_id=assigned_bin.id,
+                    status="STORED",
+                )
+                db.add(ms)
+
+        # Seed Batch-managed stock quants
+        for idx, mat in enumerate(batch_mats):
+            assigned_bin = target_bins[idx % len(target_bins)]
+            sloc = assigned_bin.storage_location
+            wh = sloc.warehouse if sloc else wh_raw
+
+            quant = InventoryQuant(
+                plant_id=plant.id,
+                warehouse_id=wh.id,
+                storage_location_id=sloc.id if sloc else sl_raw.id,
+                bin_id=assigned_bin.id,
+                material_id=mat.id,
+                available_qty=Decimal("50.000"),
+                allocated_qty=Decimal("0.000"),
+                blocked_qty=Decimal("0.000"),
+                uom=mat.base_uom,
+            )
+            db.add(quant)
 
         db.commit()
 

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Boxes, CheckCircle2, ClipboardList, Clock, History, MapPin, Package, ShieldCheck, Warehouse } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Barcode, Boxes, CheckCircle2, ClipboardList, Clock, History, MapPin, Package, ShieldCheck, Warehouse } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import {
   HeroStatCard,
@@ -24,6 +24,7 @@ import {
   formatDate,
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
+import { MaterialSerialDetailsModal } from "./material-serial-details-modal";
 
 const compactCellClass = "py-3";
 
@@ -46,6 +47,8 @@ function ProfileRow({ label, value }) {
 }
 
 export function BinStockDetailView({ summary, lines, onBack }) {
+  const [selectedMaterialLine, setSelectedMaterialLine] = useState(null);
+
   const goodsReceiptCount = new Set(
     lines.map((line) => line.goodsReceiptNo).filter(Boolean),
   ).size;
@@ -226,7 +229,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
 
         <AdminDataTable
           title="Stock positions"
-          description="Material, goods receipt, and putaway details for this bin."
+          description="Material, goods receipt, and putaway details for this bin. Click any material to view serial numbers and details."
           className="min-h-[18rem]"
         >
           <Table>
@@ -242,41 +245,72 @@ export function BinStockDetailView({ summary, lines, onBack }) {
             </TableHeader>
             <TableBody>
               {lines.length ? (
-                lines.map((line) => (
-                  <AdminTableBodyRow key={line.id} interactive={false}>
-                    <AdminTableCell
-                      className={cn(compactCellClass, "max-w-[12rem]")}
+                lines.map((line) => {
+                  const isSerialManaged =
+                    Boolean(line.is_serial_managed || line.isSerialManaged) ||
+                    (line.material_code || "").toUpperCase().startsWith("MAT-SER") ||
+                    Boolean(line.serial_no) ||
+                    (Array.isArray(line.serial_numbers) && line.serial_numbers.length > 0);
+
+                  return (
+                    <AdminTableBodyRow
+                      key={line.id}
+                      interactive
+                      className="cursor-pointer hover:bg-muted/50 transition-colors"
+                      onClick={() => setSelectedMaterialLine(line)}
                     >
-                      <div className="font-mono text-sm font-semibold">
-                        {line.material_code}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {line.material_name}
-                      </div>
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass, "font-mono text-sm")}
-                    >
-                      {line.goodsReceiptNo ?? "—"}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(
-                        compactCellClass,
-                        "text-sm text-muted-foreground",
-                      )}
-                    >
-                      {line.putawayDate ? formatDate(line.putawayDate) : "—"}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(
-                        compactCellClass,
-                        "text-right tabular-nums",
-                      )}
-                    >
-                      {formatQuantityWithUom(line.available_qty, line.uom)}
-                    </AdminTableCell>
-                  </AdminTableBodyRow>
-                ))
+                      <AdminTableCell
+                        className={cn(compactCellClass, "max-w-[14rem]")}
+                      >
+                        <div className="font-mono text-sm font-semibold text-foreground">
+                          {line.material_code}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {line.material_name}
+                        </div>
+                        {isSerialManaged ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedMaterialLine(line);
+                            }}
+                            className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 border border-blue-500/20 hover:bg-blue-500/20 transition-colors"
+                          >
+                            <Barcode className="size-3" />
+                            Serial Numbers Available (Click to view)
+                          </button>
+                        ) : (
+                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                            <Package className="size-3" />
+                            Quantity Stock ({formatQuantityWithUom(line.available_qty, line.uom)})
+                          </span>
+                        )}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(compactCellClass, "font-mono text-sm")}
+                      >
+                        {line.goodsReceiptNo ?? "—"}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,
+                          "text-sm text-muted-foreground",
+                        )}
+                      >
+                        {line.putawayDate ? formatDate(line.putawayDate) : "—"}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,
+                          "text-right tabular-nums font-semibold",
+                        )}
+                      >
+                        {formatQuantityWithUom(line.available_qty, line.uom)}
+                      </AdminTableCell>
+                    </AdminTableBodyRow>
+                  );
+                })
               ) : (
                 <AdminTableEmptyRow colSpan={4}>
                   No stock positions in this bin.
@@ -359,6 +393,14 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           ))}
         </div>
       </div>
+
+      {/* Material Serial Details & Info Popup Modal */}
+      <MaterialSerialDetailsModal
+        open={Boolean(selectedMaterialLine)}
+        onClose={() => setSelectedMaterialLine(null)}
+        materialLine={selectedMaterialLine}
+        binSummary={summary}
+      />
     </div>
   );
 }

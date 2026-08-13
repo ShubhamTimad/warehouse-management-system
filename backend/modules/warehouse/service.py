@@ -236,7 +236,18 @@ class WarehouseOpsService:
         self._db = db
 
     def _generate_number(self, prefix: str) -> str:
-        return f"{prefix}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
+        now = datetime.now(UTC)
+        date_str = now.strftime("%Y%m%d")
+        base_prefix = f"{prefix}-{date_str}-"
+        try:
+            count = self._db.scalar(
+                select(func.count(WarehouseDocument.id)).where(
+                    WarehouseDocument.document_no.like(f"{base_prefix}%")
+                )
+            ) or 0
+            return f"{base_prefix}{count + 1:04d}"
+        except Exception:
+            return f"{prefix}-{now.strftime('%Y%m%d%H%M%S')}"
 
     def _get_bin_context(self, bin_id: uuid.UUID | str) -> BinContext:
         is_uuid = False
@@ -2925,4 +2936,55 @@ class WarehouseOpsService:
             current_step=draft.current_step,
             created_at=draft.created_at,
             updated_at=draft.updated_at,
+        )
+
+    def list_material_serials(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        bin_code: str | None = None,
+        limit: int = 200,
+    ) -> list[MaterialSerialPublic]:
+        stmt = (
+            select(MaterialSerial)
+            .options(
+                joinedload(MaterialSerial.material),
+                joinedload(MaterialSerial.batch),
+                joinedload(MaterialSerial.warehouse),
+                joinedload(MaterialSerial.storage_location),
+                joinedload(MaterialSerial.bin),
+            )
+            .order_by(MaterialSerial.created_at.desc())
+            .limit(limit)
+        )
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(MaterialSerial.serial_number.ilike(term))
+        if material_code and material_code.strip():
+            stmt = stmt.join(MaterialSerial.material).where(Material.material_code == material_code.strip().upper())
+        if bin_code and bin_code.strip():
+            stmt = stmt.join(MaterialSerial.bin).where(Bin.bin_code == bin_code.strip().upper())
+
+        rows = self._db.scalars(stmt).all()
+        return [self._serialize_material_serial(row) for row in rows]
+
+    def _serialize_material_serial(self, row: MaterialSerial) -> MaterialSerialPublic:
+        return MaterialSerialPublic(
+            id=row.id,
+            material_id=row.material_id,
+            material_code=row.material.material_code if row.material else None,
+            material_name=row.material.material_name if row.material else None,
+            serial_number=row.serial_number,
+            batch_id=row.batch_id,
+            batch_code=row.batch.batch_code if row.batch else None,
+            warehouse_id=row.warehouse_id,
+            warehouse_code=row.warehouse.warehouse_code if row.warehouse else None,
+            storage_location_id=row.storage_location_id,
+            storage_location_code=row.storage_location.storage_location_code if row.storage_location else None,
+            bin_id=row.bin_id,
+            bin_code=row.bin.bin_code if row.bin else None,
+            status=row.status,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
         )

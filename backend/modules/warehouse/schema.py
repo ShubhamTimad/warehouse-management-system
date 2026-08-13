@@ -1390,3 +1390,22 @@ class WarehouseDraftPublic(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+
+class MaterialSerialPublic(BaseModel):
+    id: uuid.UUID
+    material_id: uuid.UUID
+    material_code: str | None = None
+    material_name: str | None = None
+    serial_number: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    warehouse_id: uuid.UUID | None = None
+    warehouse_code: str | None = None
+    storage_location_id: uuid.UUID | None = None
+    storage_location_code: str | None = None
+    bin_id: uuid.UUID | None = None
+    bin_code: str | None = None
+    status: str
+    created_at: datetime
+    updated_at: datetime
+

@@ -47,49 +47,107 @@ export function buildBinStockSummaries(quants) {
     .sort((left, right) => left.binCode.localeCompare(right.binCode));
 }
 
-export function enrichBinStockLines(quants = [], labels = [], tasks = []) {
+export function enrichBinStockLines(quants = [], labels = [], tasks = [], goodsReceipts = []) {
   if (!Array.isArray(quants)) return [];
   const safeLabels = Array.isArray(labels) ? labels : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const safeGRs = Array.isArray(goodsReceipts) ? goodsReceipts : [];
 
   return quants.map((quant) => {
-    const label =
-      safeLabels.find(
-        (row) =>
-          row.material_code === quant.material_code &&
-          row.su_no &&
-          quant.su_no &&
-          row.su_no === quant.su_no,
-      ) ??
-      safeLabels.find(
-        (row) =>
-          row.material_code === quant.material_code &&
-          row.batch_code &&
-          quant.batch_code &&
-          row.batch_code === quant.batch_code,
-      );
+    // 1. Direct quant property
+    let grNo =
+      quant.goods_receipt_no ??
+      quant.goodsReceiptNo ??
+      quant.document_no ??
+      quant.gr_no ??
+      null;
 
+    // 2. Match in labels by SU, Batch, Serial, or Material Code
+    if (!grNo) {
+      const label =
+        safeLabels.find(
+          (row) =>
+            row.material_code === quant.material_code &&
+            row.su_no &&
+            quant.su_no &&
+            row.su_no === quant.su_no,
+        ) ??
+        safeLabels.find(
+          (row) =>
+            row.material_code === quant.material_code &&
+            row.batch_code &&
+            quant.batch_code &&
+            row.batch_code === quant.batch_code,
+        ) ??
+        safeLabels.find(
+          (row) =>
+            row.material_code === quant.material_code &&
+            row.serial_no &&
+            quant.serial_no &&
+            row.serial_no === quant.serial_no,
+        ) ??
+        safeLabels.find(
+          (row) =>
+            row.material_code === quant.material_code &&
+            row.document_no,
+        );
+
+      if (label?.document_no) {
+        grNo = label.document_no;
+      }
+    }
+
+    // 3. Match putaway task
     const putawayTask = safeTasks
       .filter(
         (task) =>
           task.task_type === "PUTAWAY" &&
-          task.status === "COMPLETED" &&
           task.material_code === quant.material_code &&
           (task.to_bin_code === quant.bin_code ||
-            (task.to_bin_id &&
-              quant.bin_id &&
-              task.to_bin_id === quant.bin_id)) &&
-          (!quant.su_no || !task.su_no || task.su_no === quant.su_no),
+            (task.to_bin_id && quant.bin_id && task.to_bin_id === quant.bin_id)) &&
+          (!quant.su_no || !task.su_no || task.su_no === quant.su_no) &&
+          (!quant.serial_no || !task.serial_no || task.serial_no === quant.serial_no),
       )
       .sort((left, right) => {
-        const leftTime = Date.parse(left.confirmed_at ?? left.updated_at);
-        const rightTime = Date.parse(right.confirmed_at ?? right.updated_at);
+        const leftTime = Date.parse(left.confirmed_at ?? left.updated_at ?? 0);
+        const rightTime = Date.parse(right.confirmed_at ?? right.updated_at ?? 0);
         return rightTime - leftTime;
       })[0];
 
+    if (!grNo && putawayTask) {
+      grNo = putawayTask.document_no ?? putawayTask.reference_doc_no ?? null;
+    }
+
+    // 4. Match Goods Receipts list by line items or material_code
+    if (!grNo && safeGRs.length > 0) {
+      const matchedGR =
+        safeGRs.find((gr) =>
+          (gr.items || []).some((item) => item.material_code === quant.material_code),
+        ) ?? safeGRs.find((gr) => gr.material_code === quant.material_code);
+
+      if (matchedGR) {
+        grNo = matchedGR.document_no ?? null;
+      }
+    }
+
+    // 5. General task fallback
+    if (!grNo) {
+      const matchedTask = safeTasks.find(
+        (t) => t.material_code === quant.material_code && (t.document_no || t.reference_doc_no),
+      );
+      if (matchedTask) {
+        grNo = matchedTask.document_no ?? matchedTask.reference_doc_no ?? null;
+      }
+    }
+
+    let finalGrNo = grNo;
+    if (typeof finalGrNo === "string" && /^GR-\d{20}$/i.test(finalGrNo.trim())) {
+      finalGrNo = finalGrNo.trim().substring(0, 17);
+    }
+
     return {
       ...quant,
-      goodsReceiptNo: label?.document_no ?? putawayTask?.document_no ?? null,
+      goodsReceiptNo: finalGrNo,
       putawayDate: putawayTask?.confirmed_at ?? quant.updated_at ?? null,
     };
   });

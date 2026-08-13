@@ -97,19 +97,22 @@ export function WorkspaceStockSection({
   const [emptyBins, setEmptyBins] = useState([]);
   const [labels, setLabels] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [goodsReceipts, setGoodsReceipts] = useState([]);
 
   async function loadStockData() {
     try {
-      const [quants, empty, labelRows, taskRows] = await Promise.all([
+      const [quants, empty, labelRows, taskRows, grRows] = await Promise.all([
         inventoryService.getInventoryQuants(200),
         inventoryService.getEmptyBins(200),
         labelService.getLabelHistory(500),
         api.get("/warehouse/tasks?limit=500", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=500", { auth: true }).catch(() => []),
       ]);
       setInventoryQuants(quants);
       setEmptyBins(empty);
       setLabels(labelRows);
       setTasks(taskRows);
+      setGoodsReceipts(Array.isArray(grRows) ? grRows : grRows?.items ?? []);
     } catch (err) {
       toast.error(renderError(err, "Failed to load stock data"));
     }
@@ -123,8 +126,8 @@ export function WorkspaceStockSection({
   }, [activePage]);
 
   const enrichedLines = useMemo(
-    () => enrichBinStockLines(inventoryQuants, labels, tasks),
-    [inventoryQuants, labels, tasks],
+    () => enrichBinStockLines(inventoryQuants, labels, tasks, goodsReceipts),
+    [inventoryQuants, labels, tasks, goodsReceipts],
   );
   const binSummaries = useMemo(
     () => buildBinStockSummaries(enrichedLines),

@@ -455,8 +455,8 @@ export function WarehouseWorkspacePage() {
   );
 
   const overviewEnrichedLines = useMemo(
-    () => enrichBinStockLines(inventoryQuants, labels, tasks),
-    [inventoryQuants, labels, tasks],
+    () => enrichBinStockLines(inventoryQuants, labels, tasks, goodsReceipts),
+    [inventoryQuants, labels, tasks, goodsReceipts],
   );
 
   const overviewOccupiedBinSummaries = useMemo(
