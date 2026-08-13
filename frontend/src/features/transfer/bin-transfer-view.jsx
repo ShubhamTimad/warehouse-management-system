@@ -924,7 +924,10 @@ export function BinTransferInboundView({
                 <div className="space-y-1">
                   <p className="text-[11px] text-muted-foreground font-semibold">Suggested empty bins:</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {suggestedDestinationBins.slice(0, 6).map((bin) => (
+                    {suggestedDestinationBins
+                      .filter((b) => (b.bin_code || "").toUpperCase() !== (sourceBinCode || "").trim().toUpperCase())
+                      .slice(0, 6)
+                      .map((bin) => (
                       <Button
                         key={bin.bin_code}
                         type="button"

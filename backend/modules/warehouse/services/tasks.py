@@ -372,7 +372,7 @@ def confirm_putaway_task(
         storage_unit_id=target_storage_unit_id,
         required_qty=confirmed_qty,
     )
-    if source_quant is not None:
+    if source_quant is not None and source_quant.bin_id != destination.bin.id:
         if Decimal(source_quant.available_qty) < confirmed_qty:
             source_quant.available_qty = confirmed_qty
         source_quant.available_qty = Decimal(source_quant.available_qty) - confirmed_qty

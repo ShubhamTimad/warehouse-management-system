@@ -343,16 +343,17 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
   const putawayMaterialScanProgress = useMemo(() => {
     if (!activePutawayTask) return { current: 0, required: 0 };
+    const remQty = Math.max(1, Math.round(Number(putawayRemainingQty || 0)));
     return activePutawayTask.is_serial_managed
       ? {
         current: activePutawayTask.valid_serial_scan_count,
-        required: activePutawayTask.required_scan_count ?? 0,
+        required: remQty || activePutawayTask.required_scan_count || 0,
       }
       : {
         current: Math.min(activePutawayTask.valid_material_scan_count, 1),
-        required: activePutawayTask.required_scan_count ?? 1,
+        required: 1,
       };
-  }, [activePutawayTask]);
+  }, [activePutawayTask, putawayRemainingQty]);
 
   // Methods & Handlers
   async function handleOpenGoodsReceipt(document) {

@@ -136,6 +136,20 @@ def print_labels(
     settings = get_warehouse_code_settings()
     printed_labels: list[WarehouseLabel] = []
     timestamp = _utcnow()
+    today_prefix = f"LBL-{timestamp.strftime('%Y%m%d')}-"
+    existing_count = service._db.scalar(
+        select(func.count(WarehouseLabel.id)).where(
+            WarehouseLabel.label_no.like(f"{today_prefix}%")
+        )
+    ) or 0
+    lbl_seq = existing_count + 1
+
+    def _next_label_no() -> str:
+        nonlocal lbl_seq
+        val = f"{today_prefix}{lbl_seq:04d}"
+        lbl_seq += 1
+        return val
+
     for item in items:
         material = item.material or (service._db.get(Material, item.material_id) if item.material_id else None)
         meta = item.meta_json if isinstance(item.meta_json, dict) else {}
@@ -149,7 +163,7 @@ def print_labels(
             unit_count = max(1, int(item.quantity))
             base_seq = service._db.scalar(select(func.count(WarehouseLabel.id))) or 0
             for unit_idx in range(1, unit_count + 1):
-                label_no = service._generate_number("LBL")
+                label_no = _next_label_no()
                 serial_no = f"SN-{(base_seq + unit_idx):06d}"
                 payload = _build_label_payload(
                     label_no=label_no,
@@ -202,7 +216,7 @@ def print_labels(
                 )
         else:
             for _ in range(copies):
-                label_no = service._generate_number("LBL")
+                label_no = _next_label_no()
                 payload = _build_label_payload(
                     label_no=label_no,
                     document_no=document.document_no,

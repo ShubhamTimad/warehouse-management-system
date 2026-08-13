@@ -240,12 +240,58 @@ class WarehouseOpsService:
         date_str = now.strftime("%Y%m%d")
         base_prefix = f"{prefix}-{date_str}-"
         try:
-            count = self._db.scalar(
-                select(func.count(WarehouseDocument.id)).where(
-                    WarehouseDocument.document_no.like(f"{base_prefix}%")
-                )
-            ) or 0
-            return f"{base_prefix}{count + 1:04d}"
+            prefix_up = prefix.upper()
+            if prefix_up == "LBL":
+                count = self._db.scalar(
+                    select(func.count(WarehouseLabel.id)).where(
+                        WarehouseLabel.label_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while self._db.scalar(select(WarehouseLabel.id).where(WarehouseLabel.label_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
+
+            elif prefix_up in ("TASK", "TO"):
+                count = self._db.scalar(
+                    select(func.count(WarehouseTask.id)).where(
+                        WarehouseTask.task_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while self._db.scalar(select(WarehouseTask.id).where(WarehouseTask.task_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
+
+            elif prefix_up in ("WHTXN", "TXN"):
+                count = self._db.scalar(
+                    select(func.count(InventoryTransaction.id)).where(
+                        InventoryTransaction.transaction_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while self._db.scalar(select(InventoryTransaction.id).where(InventoryTransaction.transaction_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
+
+            else:
+                count = self._db.scalar(
+                    select(func.count(WarehouseDocument.id)).where(
+                        WarehouseDocument.document_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while self._db.scalar(select(WarehouseDocument.id).where(WarehouseDocument.document_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
         except Exception:
             return f"{prefix}-{now.strftime('%Y%m%d%H%M%S')}"
 
@@ -723,10 +769,11 @@ class WarehouseOpsService:
         if material is None or not material.is_serial_managed:
             return 1
 
-        quantity = self._document_target_quantity(item) if item is not None else Decimal(task.planned_qty)
+        raw_qty = item.open_quantity if (item is not None and item.open_quantity is not None) else task.planned_qty
+        quantity = Decimal(raw_qty)
         if quantity != quantity.to_integral_value():
             return None
-        return int(quantity)
+        return max(1, int(quantity))
 
     def _get_task_scan_summary(self, task: WarehouseTask) -> tuple[set[str], set[str], list[str]]:
         valid_material_scans: set[str] = set()
