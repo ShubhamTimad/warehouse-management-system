@@ -2280,7 +2280,8 @@ button {
   }
 
   .panel-head,
-  .modal-actions {
+  .modal-actions,
+  .label-size-toolbar {
     display: none !important;
   }
 

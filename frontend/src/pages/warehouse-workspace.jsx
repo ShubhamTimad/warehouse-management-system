@@ -552,6 +552,12 @@ export function WarehouseWorkspacePage() {
     void refreshWorkspaceDrafts();
   }, [workspaceDraftUserId]);
 
+  function handleNavigateToBinStock(binCode) {
+    if (!binCode) return;
+    const cleanBin = String(binCode).trim().toUpperCase();
+    setSearchParams({ page: "stock-view", bin: cleanBin });
+  }
+
   // Sync menu navigation & page queries
   const pageParam = searchParams.get("page");
   const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
@@ -1267,6 +1273,7 @@ export function WarehouseWorkspacePage() {
             onCloseDocument={handleCloseGoodsReceipt}
             draftId={searchParams.get("draft")}
             onDraftsChange={() => void refreshWorkspaceDrafts()}
+            onNavigateToBinStock={handleNavigateToBinStock}
           />
         ) : null}
 
@@ -1292,6 +1299,7 @@ export function WarehouseWorkspacePage() {
             draftId={searchParams.get("draft")}
             draftUserId={workspaceDraftUserId}
             onDraftsChange={() => void refreshWorkspaceDrafts()}
+            onNavigateToBinStock={handleNavigateToBinStock}
           />
         ) : null}
 

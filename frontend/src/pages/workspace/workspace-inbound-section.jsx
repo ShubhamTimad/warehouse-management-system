@@ -29,7 +29,7 @@ import {
   renderError,
 } from "./workspace-helpers";
 
-export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocument, draftId, onDraftsChange, navResetKey }) {
+export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocument, draftId, onDraftsChange, navResetKey, onNavigateToBinStock }) {
   const auth = useAuth();
   const permissions = auth.permissions;
   const draftUserId = auth.user?.id ?? auth.user?.username ?? auth.user?.email ?? "anonymous";
@@ -56,6 +56,15 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
   const [printCopies, setPrintCopies] = useState(1);
   const [printerName, setPrinterName] = useState("");
+  const [labelSize, setLabelSize] = useState(() => {
+    return localStorage.getItem("wms_label_size") || "large";
+  });
+
+  function handleLabelSizeChange(size) {
+    setLabelSize(size);
+    localStorage.setItem("wms_label_size", size);
+  }
+
   const [isLabelPreviewOpen, setIsLabelPreviewOpen] = useState(false);
   const [labelPreviewAction, setLabelPreviewAction] = useState("print");
 
@@ -725,6 +734,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
     if (!activePutawayTask) return;
 
     const normalizedQty = Number(putawayConfirmQty);
+    const targetBinCode = putawayDestinationBinCode || activePutawayTask.to_bin_code || activePutawayTask.to_bin?.bin_code || "";
     setWorking("confirm-putaway");
     setPutawayFeedback(null);
 
@@ -773,7 +783,10 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
         );
       } else {
         setSelectedTask(null);
-        toast.success("PutAway completed for all units.");
+        toast.success(`PutAway completed! Navigating to bin ${targetBinCode}...`);
+        if (targetBinCode && onNavigateToBinStock) {
+          onNavigateToBinStock(targetBinCode);
+        }
       }
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm PutAway."));
@@ -834,12 +847,14 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           printCopies={printCopies}
           printTarget={printTarget}
           printerName={printerName}
+          labelSize={labelSize}
           canPrintLabels={canPrintLabels}
           working={working}
           onOpenDocument={openLabelPrintForDocument}
           onSelectItem={handleSelectGoodsReceiptItem}
           onSelectPrintCopies={setPrintCopies}
           onSelectPrinterName={setPrinterName}
+          onSelectLabelSize={handleLabelSizeChange}
           onPrintAllDocumentLabels={() => void handlePrintAllDocumentLabels()}
           onOpenLabelPreview={(stamp) => {
             setLabelPreviewAction("print");
@@ -862,12 +877,14 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           reprintCopies={reprintCopies}
           reprintReason={reprintReason}
           printerName={printerName}
+          labelSize={labelSize}
           canReprintLabels={canReprintLabels}
           working={working}
           onSelectLabel={setSelectedLabel}
           onReprintCopiesChange={setReprintCopies}
           onReprintReasonChange={setReprintReason}
           onSelectPrinterName={setPrinterName}
+          onSelectLabelSize={handleLabelSizeChange}
           onOpenReprintPreview={() => {
             setLabelPreviewAction("reprint");
             setIsLabelPreviewOpen(true);
@@ -911,10 +928,12 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
         <LabelPreviewModal
           printTarget={printTarget}
           labelPreviewAction={labelPreviewAction}
+          labelSize={labelSize}
           working={working}
           canPrintLabels={canPrintLabels}
           canReprintLabels={canReprintLabels}
           onClose={() => setIsLabelPreviewOpen(false)}
+          onSelectLabelSize={handleLabelSizeChange}
           onPrintAction={() => void handlePrintPreviewAction()}
           onReprintAction={() => void handleReprintPreviewAction()}
         />

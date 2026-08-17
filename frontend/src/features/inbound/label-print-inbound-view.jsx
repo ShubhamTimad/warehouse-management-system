@@ -51,12 +51,14 @@ export function LabelPrintInboundView({
   printCopies,
   printTarget,
   printerName,
+  labelSize = "large",
   canPrintLabels,
   working,
   onOpenDocument,
   onSelectItem,
   onSelectPrintCopies,
   onSelectPrinterName,
+  onSelectLabelSize,
   onOpenLabelPreview,
   onPrintAllDocumentLabels,
   onCloseDocument,
@@ -334,7 +336,7 @@ export function LabelPrintInboundView({
                   </p>
                 ) : null}
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
                       Copies
@@ -371,6 +373,21 @@ export function LabelPrintInboundView({
                       }
                       placeholder="Optional printer mapping"
                     />
+                  </label>
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-xs font-bold text-black dark:text-white">
+                      Label size
+                    </span>
+                    <select
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
+                      value={labelSize}
+                      onChange={(event) => onSelectLabelSize?.(event.target.value)}
+                    >
+                      <option value="micro">Micro (QR Code Only)</option>
+                      <option value="small">Small (QR + Code + Serial)</option>
+                      <option value="medium">Medium (QR + Code + Desc + Serial + Qty)</option>
+                      <option value="large">Large (Full Label Details)</option>
+                    </select>
                   </label>
                 </div>
 

@@ -23,6 +23,7 @@ export function WorkspaceTransferSection({
   draftUserId,
   onDraftsChange,
   navResetKey,
+  onNavigateToBinStock,
 }) {
   const auth = useAuth();
 
@@ -559,6 +560,9 @@ export function WorkspaceTransferSection({
       );
       await clearBinTransferDraft();
       toast.success(`Moved ${normalizedQuantity} ${selectedBinTransferQuant.uom} of ${selectedBinTransferQuant.material_code} to ${normalizedToBin}`);
+      if (normalizedToBin && onNavigateToBinStock) {
+        onNavigateToBinStock(normalizedToBin);
+      }
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
@@ -578,6 +582,9 @@ export function WorkspaceTransferSection({
       await loadReferenceData();
       await clearBinTransferDraft();
       toast.success(`Successfully transferred ${result.total_transferred_items || 1} item(s) to bin ${batchPayload.to_bin_code}`);
+      if (batchPayload.to_bin_code && onNavigateToBinStock) {
+        onNavigateToBinStock(batchPayload.to_bin_code);
+      }
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
@@ -774,6 +781,9 @@ export function WorkspaceTransferSection({
       setStorageLocationTransferQuantity("");
       setStorageLocationTransferToBinCode("");
       toast.success("Storage location transfer completed.");
+      if (normalizedToBin && onNavigateToBinStock) {
+        onNavigateToBinStock(normalizedToBin);
+      }
     } catch (err) {
       setStorageLocationTransferFeedback({ type: "error", text: renderError(err, "Storage location transfer failed") });
     } finally {
@@ -828,6 +838,7 @@ export function WorkspaceTransferSection({
 
   async function onSubmitPlantTransfer() {
     if (!selectedPlantTransferQuant) return;
+    const destBin = plantTransferToBinCode.trim().toUpperCase();
     setWorking("submit-plant-transfer");
     setPlantTransferFeedback(null);
     try {
@@ -846,6 +857,9 @@ export function WorkspaceTransferSection({
       toast.success("Plant transfer request created.");
       await loadReferenceData();
       handleStartNewPlantTransfer();
+      if (destBin && onNavigateToBinStock) {
+        onNavigateToBinStock(destBin);
+      }
     } catch (err) {
       setPlantTransferFeedback({ type: "error", text: renderError(err, "Failed to submit plant transfer") });
     } finally {

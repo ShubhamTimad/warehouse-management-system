@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronRight, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { BinStockDetailView } from "@/features/inventory/bin-stock-detail-view";
@@ -83,6 +84,8 @@ export function WorkspaceStockSection({
   onViewChange,
   navResetKey,
 }) {
+  const [searchParams] = useSearchParams();
+  const binParam = searchParams.get("bin");
   const [search, setSearch] = useState("");
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -173,9 +176,20 @@ export function WorkspaceStockSection({
   }, [activeView, onViewChange, selectedBin]);
 
   useEffect(() => {
-    setSearch("");
-    setSelectedBin(null);
-  }, [activePage]);
+    if (binParam) {
+      const cleanBin = binParam.trim().toUpperCase();
+      setSearch(cleanBin);
+      const matched = binSummaries.find(
+        (b) => b.binCode.toUpperCase() === cleanBin,
+      );
+      if (matched) {
+        setSelectedBin(matched);
+      }
+    } else {
+      setSearch("");
+      setSelectedBin(null);
+    }
+  }, [activePage, binParam, binSummaries]);
 
   function exportBinStock() {
     downloadCsv(

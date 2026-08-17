@@ -6,15 +6,28 @@ import { formatLabelQuantity } from "@/pages/workspace/workspace-helpers";
 export function LabelPreviewModal({
   printTarget,
   labelPreviewAction,
+  labelSize: propLabelSize,
   working,
   canPrintLabels,
   canReprintLabels,
   onClose,
+  onSelectLabelSize,
   onPrintAction,
   onReprintAction,
 }) {
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
   const [viewMode, setViewMode] = useState("all"); // "all" | "single"
+  const [localLabelSize, setLocalLabelSize] = useState(() => {
+    return localStorage.getItem("wms_label_size") || "large";
+  });
+
+  const labelSize = propLabelSize ?? localLabelSize;
+
+  function handleSizeChange(size) {
+    setLocalLabelSize(size);
+    localStorage.setItem("wms_label_size", size);
+    onSelectLabelSize?.(size);
+  }
 
   const serialLabels = printTarget?.serialLabels;
   const hasMultipleSerials = Boolean(serialLabels && serialLabels.length > 1);
@@ -34,12 +47,113 @@ export function LabelPreviewModal({
         : [];
 
   function renderLabelSheet(target, index) {
+    const key = `${target.serialNumber ?? target.qrPayload ?? index}`;
+
+    if (labelSize === "micro") {
+      return (
+        <article
+          key={key}
+          className="label-preview-sheet-print w-[240px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 p-4 flex flex-col items-center justify-center text-center shadow-sm"
+        >
+          <div className="p-2 border border-black/20 rounded-xl bg-white flex items-center justify-center">
+            <LabelQrPreview value={target.qrPayload} size={160} />
+          </div>
+        </article>
+      );
+    }
+
+    if (labelSize === "small") {
+      return (
+        <article
+          key={key}
+          className="label-preview-sheet-print w-[380px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
+        >
+          <div className="grid grid-cols-[130px_1fr]">
+            <div className="border-r-2 border-black flex items-center justify-center p-3">
+              <LabelQrPreview value={target.qrPayload} size={105} />
+            </div>
+
+            <div className="flex flex-col justify-between p-3.5 bg-slate-50/50">
+              <div>
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  MATERIAL CODE
+                </div>
+                <div className="text-lg font-bold text-black truncate leading-tight">
+                  {target.materialCode}
+                </div>
+              </div>
+
+              <div className="border-t-2 border-black pt-2 mt-2">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  {target.serialNumber ? "SERIAL NO" : "BATCH"}
+                </div>
+                <div className="text-sm font-semibold font-mono text-black truncate">
+                  {target.serialNumber || target.batchCode || "-"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    if (labelSize === "medium") {
+      return (
+        <article
+          key={key}
+          className="label-preview-sheet-print w-[480px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
+        >
+          <div className="grid grid-cols-[140px_1fr] border-b-2 border-black">
+            <div className="border-r-2 border-black flex items-center justify-center p-3.5">
+              <LabelQrPreview value={target.qrPayload} size={110} />
+            </div>
+
+            <div className="p-3.5">
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                MATERIAL CODE
+              </div>
+              <div className="text-xl font-bold text-black truncate mb-1.5">
+                {target.materialCode}
+              </div>
+
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                MATERIAL DESCRIPTION
+              </div>
+              <div className="text-xs font-normal text-black line-clamp-2 leading-snug">
+                {target.materialName}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2">
+            <div className="border-r-2 border-black p-3.5">
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                {target.serialNumber ? "SERIAL NO" : "BATCH"}
+              </div>
+              <div className="text-sm font-bold text-black font-mono truncate">
+                {target.serialNumber || target.batchCode || "-"}
+              </div>
+            </div>
+
+            <div className="p-3.5">
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                QUANTITY
+              </div>
+              <div className="text-sm font-bold text-black truncate">
+                {formatLabelQuantity(target.quantity, target.uom)}
+              </div>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    // Default: "large" (Full Details)
     return (
       <article
-        key={`${target.serialNumber ?? target.qrPayload ?? index}`}
-        className="label-preview-sheet-print w-[640px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8"
+        key={key}
+        className="label-preview-sheet-print w-[640px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
       >
-
         <div className="grid grid-cols-[160px_1fr] border-b-2 border-black">
           <div className="border-r-2 border-black flex items-center justify-center p-4">
             <LabelQrPreview value={target.qrPayload} size={120} />
@@ -212,6 +326,47 @@ export function LabelPreviewModal({
                     ? `Print All ${totalSerialsCount} Labels`
                     : "Print label"}
             </button>
+          </div>
+        </div>
+
+        {/* Label Format / Size Selector Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/30 px-6 py-2.5 text-xs font-medium label-size-toolbar">
+          <div className="flex items-center gap-2">
+            <label htmlFor="preview-modal-label-size-select" className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px] shrink-0">
+              Label Size:
+            </label>
+            <select
+              id="preview-modal-label-size-select"
+              className="flex h-8 rounded-md border border-input bg-background px-2.5 py-1 text-xs font-semibold shadow-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+              value={labelSize}
+              onChange={(e) => handleSizeChange(e.target.value)}
+            >
+              <option value="micro">Micro (QR Code Only)</option>
+              <option value="small">Small (QR + Code + Serial)</option>
+              <option value="medium">Medium (QR + Code + Desc + Serial + Qty)</option>
+              <option value="large">Large (Full Label Details)</option>
+            </select>
+          </div>
+          <div className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
+            {[
+              { key: "micro", label: "Micro" },
+              { key: "small", label: "Small" },
+              { key: "medium", label: "Medium" },
+              { key: "large", label: "Large" },
+            ].map((sizeOpt) => (
+              <button
+                key={sizeOpt.key}
+                type="button"
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
+                  labelSize === sizeOpt.key
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+                onClick={() => handleSizeChange(sizeOpt.key)}
+              >
+                {sizeOpt.label}
+              </button>
+            ))}
           </div>
         </div>
 
