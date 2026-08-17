@@ -1,0 +1,14 @@
+{
+  "appId": "com.timad.wms",
+  "appName": "TIMAD WMS Mobile",
+  "webDir": "dist",
+  "server": {
+    "url": "http://161.97.93.106:3111",
+    "cleartext": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "short_name": "TIMAD WMS",
+  "name": "TIMAD Warehouse Management Mobile App",
+  "description": "Mobile Warehouse Management System with Barcode & QR Code Scanning for Handheld & Mobile Devices",
+  "icons": [
+    {
+      "src": "/timad-logo.png",
+      "type": "image/png",
+      "sizes": "192x192 512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "display": "standalone",
+  "orientation": "any"
+}
