@@ -254,7 +254,7 @@ class WarehouseOpsService:
                     candidate = f"{base_prefix}{seq:04d}"
                 return candidate
 
-            elif prefix_up in ("TASK", "TO"):
+            elif prefix_up in ("WHTASK", "TASK", "TO"):
                 count = self._db.scalar(
                     select(func.count(WarehouseTask.id)).where(
                         WarehouseTask.task_no.like(f"{base_prefix}%")
