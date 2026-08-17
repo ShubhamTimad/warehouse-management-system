@@ -253,7 +253,7 @@
     min-height: 0;
     overflow: auto;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
   }
 
   .app-data-table-card {
