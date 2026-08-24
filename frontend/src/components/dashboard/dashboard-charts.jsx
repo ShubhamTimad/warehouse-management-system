@@ -282,7 +282,26 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   }, [timeframe, goodsReceipts]);
 
   const { labels, data: trendData, titleSubtitle } = chartConfig;
-  const maxValue = Math.max(...trendData.map((d) => d.value), 5);
+
+  // Dynamic Y-axis scale calculation
+  const { yMax, ticks } = useMemo(() => {
+    const rawMax = Math.max(...trendData.map((d) => Number(d.value) || 0), 0);
+    if (rawMax <= 5) {
+      return { yMax: 5, ticks: [5, 4, 3, 2, 1, 0] };
+    }
+
+    const possibleSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000];
+    const roughStep = rawMax / 5;
+    const step = possibleSteps.find((s) => s >= roughStep) || 10000;
+    const count = Math.max(Math.ceil(rawMax / step), 3);
+    const calculatedMax = count * step;
+    const tickList = [];
+    for (let i = count; i >= 0; i--) {
+      tickList.push(i * step);
+    }
+    return { yMax: calculatedMax, ticks: tickList };
+  }, [trendData]);
+
   const chartHeight = 140;
 
   return (
@@ -346,25 +365,25 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             </linearGradient>
           </defs>
 
-          {/* Y-Axis Ticks (0, 1, 2, 3, 4, 5) and Horizontal Grid lines */}
-          {[5, 4, 3, 2, 1, 0].map((v) => {
-            const tickY = 145 - (v / 5) * 125;
+          {/* Dynamic Y-Axis Ticks and Horizontal Grid lines */}
+          {ticks.map((v) => {
+            const tickY = 145 - (v / yMax) * 125;
             const isBaseline = v === 0;
             return (
               <g key={v}>
                 <text
-                  x="14"
+                  x="20"
                   y={tickY + 4}
                   textAnchor="end"
                   fill="#64748b"
-                  fontSize="12"
+                  fontSize="11"
                   fontWeight="400"
                   className="select-none tabular-nums"
                 >
                   {v}
                 </text>
                 <line
-                  x1="22"
+                  x1="26"
                   y1={tickY}
                   x2="440"
                   y2={tickY}
@@ -379,7 +398,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           {/* Vertical Bars and Values */}
           {trendData.map((d, idx) => {
             const numBars = trendData.length;
-            const chartLeft = 22;
+            const chartLeft = 26;
             const chartRight = 440;
             const chartWidth = chartRight - chartLeft;
             const barContainerWidth = chartWidth / numBars;
@@ -390,7 +409,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             const baselineY = 145;
             const maxBarHeight = 125;
             const isZero = d.value === 0;
-            const barHeight = isZero ? 4 : Math.max((d.value / 5) * maxBarHeight, 10);
+            const barHeight = isZero ? 4 : Math.max((d.value / yMax) * maxBarHeight, 10);
             const y = baselineY - barHeight;
             const isHovered = activePoint === idx;
 
@@ -461,7 +480,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           <div
             className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2 transition-all"
             style={{
-              left: `${22 + ((activePoint + 0.5) / trendData.length) * (100 - (22 / 440) * 100)}%`,
+              left: `${26 + ((activePoint + 0.5) / trendData.length) * (100 - (26 / 440) * 100)}%`,
             }}
           >
             {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
