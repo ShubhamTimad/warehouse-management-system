@@ -16,6 +16,7 @@ from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
+from modules.platform.rack.model import Rack
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
@@ -1213,6 +1214,9 @@ class WarehouseOpsService:
             
             bin_id=quant.bin_id,
             bin_code=quant.bin.bin_code if quant.bin else None,
+            rack_id=quant.bin.rack_id if quant.bin else None,
+            rack_code=quant.bin.rack.rack_code if (quant.bin and quant.bin.rack) else None,
+            rack_name=quant.bin.rack.rack_name if (quant.bin and quant.bin.rack) else None,
             material_id=quant.material_id,
             material_code=quant.material.material_code,
             material_name=quant.material.material_name,
@@ -1966,7 +1970,7 @@ class WarehouseOpsService:
                 joinedload(InventoryQuant.plant),
                 joinedload(InventoryQuant.warehouse),
                 joinedload(InventoryQuant.storage_location),
-                joinedload(InventoryQuant.bin),
+                joinedload(InventoryQuant.bin).joinedload(Bin.rack),
                 joinedload(InventoryQuant.material),
                 joinedload(InventoryQuant.batch),
                 joinedload(InventoryQuant.storage_unit),
@@ -2017,10 +2021,11 @@ class WarehouseOpsService:
         )
 
         stmt = (
-            select(Bin, StorageLocation, Warehouse, OrgUnit)
+            select(Bin, StorageLocation, Warehouse, OrgUnit, Rack)
             .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
             .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
+            .outerjoin(Rack, Rack.id == Bin.rack_id)
             .where(~Bin.id.in_(occupied_bin_ids))
             .order_by(Warehouse.warehouse_code.asc(), StorageLocation.storage_location_code.asc(), Bin.bin_code.asc())
             .limit(limit)
@@ -2031,12 +2036,15 @@ class WarehouseOpsService:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
 
         results: list[EmptyBinPublic] = []
-        for bin_, storage_location, warehouse, plant in self._db.execute(stmt).all():
+        for bin_, storage_location, warehouse, plant, rack in self._db.execute(stmt).all():
             results.append(
                 EmptyBinPublic(
                     bin_id=bin_.id,
                     bin_code=bin_.bin_code,
                     bin_name=bin_.bin_name,
+                    rack_id=rack.id if rack else None,
+                    rack_code=rack.rack_code if rack else None,
+                    rack_name=rack.rack_name if rack else None,
                     
                     
                     
@@ -2813,6 +2821,7 @@ class WarehouseOpsService:
         source_bin_id: uuid.UUID,
         storage_unit_id: uuid.UUID | None,
         confirmed_qty: Decimal,
+        serial_numbers: list[str] | None = None,
         actor_user_id: int,
     ) -> WarehouseTaskPublic:
         return tasks.confirm_pick_task(
@@ -2821,6 +2830,7 @@ class WarehouseOpsService:
             source_bin_id=source_bin_id,
             storage_unit_id=storage_unit_id,
             confirmed_qty=confirmed_qty,
+            serial_numbers=serial_numbers,
             actor_user_id=actor_user_id,
         )
 

@@ -192,6 +192,7 @@ export function WorkspaceIssueDocumentsSection({
           source_bin_id: payload.sourceBinId,
           storage_unit_id: payload.storageUnitId,
           confirmed_qty: normalizedQty,
+          serial_numbers: payload.serialNumbers || [],
         },
         { auth: true }
       );
@@ -208,7 +209,12 @@ export function WorkspaceIssueDocumentsSection({
         refreshedRes = await orderService.getWarehouseReservationById(selectedIssueReservation.id);
         setSelectedIssueReservation(refreshedRes);
       }
-      await handlePrepareIssueExecution(refreshedOrder, refreshedRes);
+
+      if (refreshedOrder && refreshedOrder.status !== "CLOSED" && Number(refreshedOrder.open_item_count) > 0) {
+        await handlePrepareIssueExecution(refreshedOrder, null);
+      } else if (refreshedRes && refreshedRes.status !== "CLOSED" && Number(refreshedRes.open_item_count) > 0) {
+        await handlePrepareIssueExecution(null, refreshedRes);
+      }
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm the issue task."));
     } finally {
@@ -220,6 +226,13 @@ export function WorkspaceIssueDocumentsSection({
     const order = overrideOrder ?? selectedIssueOrder;
     const reservation = overrideRes ?? selectedIssueReservation;
     if (!order && !reservation) return;
+
+    if (order && (order.status === "CLOSED" || Number(order.open_item_count) === 0)) {
+      return;
+    }
+    if (reservation && (reservation.status === "CLOSED" || Number(reservation.open_item_count) === 0)) {
+      return;
+    }
 
     setPreparingIssueExecution(true);
     try {

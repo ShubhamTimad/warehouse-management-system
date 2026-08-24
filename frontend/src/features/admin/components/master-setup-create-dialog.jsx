@@ -13,46 +13,45 @@ import {
 
 const CREATE_DIALOG_META = {
   plants: {
-    title: "Create plant",
+    title: "Create Plant",
     description:
-      "Define a manufacturing or distribution plant for the warehouse hierarchy.",
-    submitLabel: "Create plant",
+      "",
+    submitLabel: "Create",
     workingKey: "create-plant",
     size: "sm",
   },
   warehouses: {
-    title: "Create warehouse",
-    description: "Add a warehouse under an existing plant.",
-    submitLabel: "Create warehouse",
+    title: "Create Warehouse",
+    description: "",
+    submitLabel: "Create",
     workingKey: "create-warehouse",
     size: "md",
   },
   "storage-locations": {
-    title: "Create storage location",
-    description: "Add a logical storage area inside a warehouse.",
-    submitLabel: "Create storage location",
+    title: "Create Storage Location",
+    description: "",
+    submitLabel: "Create",
     workingKey: "create-storage-location",
     size: "md",
   },
   racks: {
-    title: "Create rack",
-    description: "Add a storage rack inside a storage location.",
-    submitLabel: "Create rack",
+    title: "Create Rack",
+    description: "",
+    submitLabel: "Create",
     workingKey: "create-rack",
     size: "md",
   },
   "destination-bins": {
-    title: "Create bin",
-    description:
-      "Add a bin under a storage location and optional rack.",
-    submitLabel: "Create bin",
+    title: "Create Bin",
+    description: "",
+    submitLabel: "Create",
     workingKey: "create-bin",
     size: "lg",
   },
   suppliers: {
-    title: "Create supplier",
-    description: "Add a supplier master record for purchase orders and goods receipt.",
-    submitLabel: "Create supplier",
+    title: "Create Supplier",
+    description: "",
+    submitLabel: "Create",
     workingKey: "create-supplier",
     size: "sm",
   },
@@ -61,43 +60,43 @@ const CREATE_DIALOG_META = {
 const EDIT_DIALOG_META = {
   plants: {
     title: "Edit plant",
-    description: "Update plant master details.",
-    submitLabel: "Save changes",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-plant",
     size: "sm",
   },
   warehouses: {
-    title: "Edit warehouse",
-    description: "Update warehouse details.",
-    submitLabel: "Save changes",
+    title: "Edit Warehouse",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-warehouse",
     size: "md",
   },
   "storage-locations": {
-    title: "Edit storage location",
-    description: "Update storage location details.",
-    submitLabel: "Save changes",
+    title: "Edit Storage Location",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-storage-location",
     size: "md",
   },
   racks: {
-    title: "Edit rack",
-    description: "Update rack details.",
-    submitLabel: "Save changes",
+    title: "Edit Rack",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-rack",
     size: "md",
   },
   "destination-bins": {
-    title: "Edit bin",
-    description: "Update bin details.",
-    submitLabel: "Save changes",
+    title: "Edit Bin",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-bin",
     size: "lg",
   },
   suppliers: {
-    title: "Edit supplier",
-    description: "Update supplier details.",
-    submitLabel: "Save changes",
+    title: "Edit Supplier",
+    description: "",
+    submitLabel: "Save",
     workingKey: "update-supplier",
     size: "sm",
   },
@@ -135,7 +134,7 @@ function storageLocationSelectOptions(locations) {
 
 function rackSelectOptions(racks) {
   return [
-    { value: "", label: "Select a rack (optional)" },
+    { value: "", label: "Select a rack" },
     ...racks.map((rack) => ({
       value: rack.id,
       label: `${rack.rack_code} · ${rack.rack_name}`,
@@ -193,7 +192,7 @@ export function MasterSetupCreateDialog({
     >
       {activeDialog === "plants" ? (
         <div className="space-y-4">
-          <MasterField label="Plant code">
+          <MasterField label="Plant Code">
             <Input
               value={plantForm.code}
               onChange={(event) =>
@@ -206,7 +205,7 @@ export function MasterSetupCreateDialog({
               autoFocus
             />
           </MasterField>
-          <MasterField label="Plant name">
+          <MasterField label="Plant Name">
             <Input
               value={plantForm.name}
               onChange={(event) =>
@@ -224,8 +223,8 @@ export function MasterSetupCreateDialog({
       {activeDialog === "warehouses" ? (
         <MasterDialogForm>
           <MasterDialogSection
-            title="Plant assignment"
-            description="Every warehouse belongs to one plant."
+            title=""
+            description=""
           >
             <MasterField label="Plant">
               <MasterFieldSelect
@@ -241,9 +240,9 @@ export function MasterSetupCreateDialog({
               />
             </MasterField>
           </MasterDialogSection>
-          <MasterDialogSection title="Warehouse details">
+          <MasterDialogSection title="Warehouse Details">
             <MasterFormGrid>
-              <MasterField label="Warehouse code">
+              <MasterField label="Warehouse Code">
                 <Input
                   value={warehouseForm.warehouse_code}
                   onChange={(event) =>
@@ -255,7 +254,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMS-01"
                 />
               </MasterField>
-              <MasterField label="Warehouse name">
+              <MasterField label="Warehouse Name">
                 <Input
                   value={warehouseForm.warehouse_name}
                   onChange={(event) =>
@@ -287,8 +286,8 @@ export function MasterSetupCreateDialog({
       {activeDialog === "storage-locations" ? (
         <MasterDialogForm>
           <MasterDialogSection
-            title="Hierarchy"
-            description="Storage locations are assigned directly to a warehouse."
+            title=""
+            description=""
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <MasterField label="Plant">
@@ -321,9 +320,9 @@ export function MasterSetupCreateDialog({
               </MasterField>
             </div>
           </MasterDialogSection>
-          <MasterDialogSection title="Storage location details">
+          <MasterDialogSection title="Storage Location Detail">
             <MasterFormGrid>
-              <MasterField label="Storage location code">
+              <MasterField label="Storage Location Code">
                 <Input
                   value={storageLocationForm.storage_location_code}
                   onChange={(event) =>
@@ -335,7 +334,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMSD-SL1"
                 />
               </MasterField>
-              <MasterField label="Storage location name">
+              <MasterField label="Storage Location Name">
                 <Input
                   value={storageLocationForm.storage_location_name}
                   onChange={(event) =>
@@ -367,8 +366,8 @@ export function MasterSetupCreateDialog({
       {activeDialog === "racks" ? (
         <MasterDialogForm>
           <MasterDialogSection
-            title="Hierarchy"
-            description="Racks are assigned directly to a storage location."
+            title=""
+            description=""
           >
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
               <MasterField label="Plant">
@@ -401,7 +400,7 @@ export function MasterSetupCreateDialog({
                   disabled={!rackForm.plant_id}
                 />
               </MasterField>
-              <MasterField label="Storage location">
+              <MasterField label="Storage Location">
                 <MasterFieldSelect
                   showLabelOnly
                   value={rackForm.storage_location_id}
@@ -417,9 +416,9 @@ export function MasterSetupCreateDialog({
               </MasterField>
             </div>
           </MasterDialogSection>
-          <MasterDialogSection title="Rack details">
+          <MasterDialogSection title="Rack Detail">
             <MasterFormGrid>
-              <MasterField label="Rack code">
+              <MasterField label="Rack Code">
                 <Input
                   value={rackForm.rack_code}
                   onChange={(event) =>
@@ -431,7 +430,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. RACK-A01"
                 />
               </MasterField>
-              <MasterField label="Rack name">
+              <MasterField label="Rack Name">
                 <Input
                   value={rackForm.rack_name}
                   onChange={(event) =>
@@ -463,8 +462,8 @@ export function MasterSetupCreateDialog({
       {activeDialog === "destination-bins" ? (
         <MasterDialogForm>
           <MasterDialogSection
-            title="Hierarchy"
-            description="Bins are assigned to a storage location and optional rack."
+            title=""
+            description=""
           >
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
               <MasterField label="Plant">
@@ -499,7 +498,7 @@ export function MasterSetupCreateDialog({
                   disabled={!binForm.plant_id}
                 />
               </MasterField>
-              <MasterField label="Storage location">
+              <MasterField label="Storage Location">
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.storage_location_id}
@@ -514,7 +513,7 @@ export function MasterSetupCreateDialog({
                   disabled={!binForm.warehouse_id}
                 />
               </MasterField>
-              <MasterField label="Rack (Optional)">
+              <MasterField label="Rack">
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.rack_id || ""}
@@ -530,9 +529,9 @@ export function MasterSetupCreateDialog({
               </MasterField>
             </div>
           </MasterDialogSection>
-          <MasterDialogSection title="Bin details">
+          <MasterDialogSection title="Bin Detail">
             <MasterFormGrid>
-              <MasterField label="Bin code">
+              <MasterField label="Bin Code">
                 <Input
                   value={binForm.bin_code}
                   onChange={(event) =>
@@ -544,7 +543,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMSD-PICK-01"
                 />
               </MasterField>
-              <MasterField label="Bin name">
+              <MasterField label="Bin Name">
                 <Input
                   value={binForm.bin_name}
                   onChange={(event) =>
@@ -573,9 +572,9 @@ export function MasterSetupCreateDialog({
         </MasterDialogForm>
       ) : activeDialog === "suppliers" && supplierForm ? (
         <MasterDialogForm>
-          <MasterDialogSection title="Supplier details">
+          <MasterDialogSection title="Supplier Detail">
             <MasterFormGrid>
-              <MasterField label="Supplier code">
+              <MasterField label="Supplier Code">
                 <Input
                   value={supplierForm.supplier_code || ""}
                   onChange={(event) =>
@@ -587,7 +586,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. SUP-101"
                 />
               </MasterField>
-              <MasterField label="Supplier name">
+              <MasterField label="Supplier Name">
                 <Input
                   value={supplierForm.supplier_name || ""}
                   onChange={(event) =>
@@ -599,7 +598,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. Chemical Solutions Ltd."
                 />
               </MasterField>
-              <MasterField label="Display name (Optional)" className="md:col-span-2">
+              <MasterField label="Display Name " className="md:col-span-2">
                 <Input
                   value={supplierForm.supplier_display || ""}
                   onChange={(event) =>

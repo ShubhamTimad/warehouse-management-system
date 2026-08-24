@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 
-import {LabelQrPreview} from './LabelQrPreview';
+import { LabelQrPreview } from './LabelQrPreview';
 import LabelService from '../api/labelService';
 import {
   buildLabelQrPayloadFromLabel,
@@ -98,7 +98,7 @@ export function LabelReprintPreviewModal({
             showsVerticalScrollIndicator={false}>
             <View style={styles.headerRow}>
               <View style={styles.headerTextWrap}>
-                <Text style={styles.title}>Label reprint preview</Text>
+                <Text style={styles.title}>Label Reprint Preview</Text>
                 <Text style={styles.subtitle}>
                   Review the label and send it to the printer after saving the
                   reprint.
@@ -116,7 +116,7 @@ export function LabelReprintPreviewModal({
               <LabelQrPreview value={qrPayload} size={220} />
 
               <View style={styles.previewFields}>
-                <PreviewField label="Label no." value={label.label_no} />
+                <PreviewField label="Label No." value={label.label_no} />
                 <PreviewField
                   label="Material Code"
                   value={label.material_code}
@@ -134,7 +134,7 @@ export function LabelReprintPreviewModal({
                   value={quantityLabel}
                 />
                 <PreviewField
-                  label="Batch / SU"
+                  label="Batch"
                   value={label.batch_code ?? label.su_no ?? '-'}
                 />
               </View>
@@ -188,7 +188,7 @@ export function LabelReprintPreviewModal({
   );
 }
 
-function PreviewField({label, value}: {label: string; value: string}) {
+function PreviewField({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.previewField}>
       <Text style={styles.previewFieldLabel}>{label}</Text>

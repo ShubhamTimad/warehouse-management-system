@@ -160,6 +160,9 @@ class InventoryQuantPublic(BaseModel):
     storage_location_name: str | None = None
     bin_id: uuid.UUID | None = None
     bin_code: str | None = None
+    rack_id: uuid.UUID | None = None
+    rack_code: str | None = None
+    rack_name: str | None = None
     material_id: uuid.UUID
     material_code: str
     material_name: str
@@ -186,6 +189,9 @@ class EmptyBinPublic(BaseModel):
     bin_id: uuid.UUID
     bin_code: str
     bin_name: str
+    rack_id: uuid.UUID | None = None
+    rack_code: str | None = None
+    rack_name: str | None = None
     storage_location_id: uuid.UUID
     storage_location_code: str
     storage_location_name: str
@@ -1266,6 +1272,7 @@ class PickTaskConfirmRequest(BaseModel):
     source_bin_id: uuid.UUID
     storage_unit_id: uuid.UUID | None = None
     confirmed_qty: Decimal = Field(gt=0)
+    serial_numbers: list[str] | None = None
 
 
 class PhysicalInventoryDocumentPublic(BaseModel):

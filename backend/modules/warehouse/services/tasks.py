@@ -488,6 +488,7 @@ def confirm_pick_task(
     source_bin_id: uuid.UUID,
     storage_unit_id: uuid.UUID | None,
     confirmed_qty: Decimal,
+    serial_numbers: list[str] | None = None,
     actor_user_id: int,
 ) -> WarehouseTaskPublic:
     task = service._get_task(task_id)
@@ -520,13 +521,14 @@ def confirm_pick_task(
     )
 
     valid_material_scans, valid_serial_scans, valid_bin_scans = service._get_task_scan_summary(task)
+    all_serial_scans = list({*valid_serial_scans, *[s.strip() for s in (serial_numbers or []) if s and s.strip()]})
 
     if is_serial_managed:
-        if len(valid_serial_scans) < int(confirmed_qty):
+        if len(all_serial_scans) < int(confirmed_qty):
             raise InvalidWarehouseOperationError(
                 "Scan each serial QR one by one before confirming the selected Issue quantity."
             )
-        for s_code in valid_serial_scans:
+        for s_code in all_serial_scans:
             clean_sn = s_code.strip()
             ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == clean_sn)
             mat_serial = service._db.scalar(ms_stmt)

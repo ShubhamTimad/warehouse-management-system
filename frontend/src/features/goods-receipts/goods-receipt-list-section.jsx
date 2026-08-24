@@ -388,19 +388,39 @@ export function GoodsReceiptListSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
-            <AdminTableHeadCell>GR no.</AdminTableHeadCell>
-            <AdminTableHeadCell>Posting date</AdminTableHeadCell>
-            <AdminTableHeadCell>Plant</AdminTableHeadCell>
-            <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-            <AdminTableHeadCell>Reference</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-[13px]">
+              GR no.
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Posting date
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Plant
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Warehouse
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Supplier
+            </AdminTableHeadCell>
+
+            {/* <AdminTableHeadCell className="!text-[13px]">
+              Reference
+            </AdminTableHeadCell> */}
+
+            <AdminTableHeadCell className="!text-[13px] text-right">
               Items
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+
+            <AdminTableHeadCell className="!text-[13px] text-right">
               Total qty
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
+
+            <AdminTableHeadCell className="!text-[13px] w-10">
               <span className="sr-only">Open</span>
             </AdminTableHeadCell>
           </AdminTableHeaderRow>
@@ -415,7 +435,7 @@ export function GoodsReceiptListSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-semibold",
+                    "font-mono text-sm font-normal",
                   )}
                 >
                   {document.document_no}
@@ -440,14 +460,14 @@ export function GoodsReceiptListSection({
                 >
                   {document.supplier_name || document.supplier_code || "—"}
                 </AdminTableCell>
-                <AdminTableCell
+                {/* <AdminTableCell
                   className={cn(
                     compactCellClass,
                     "font-mono text-xs text-foreground/90 font-medium",
                   )}
                 >
                   {document.external_reference_no ?? "—"}
-                </AdminTableCell>
+                </AdminTableCell> */}
                 <AdminTableCell
                   className={cn(compactCellClass, "text-right tabular-nums")}
                 >

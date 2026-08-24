@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Tags,
+  User,
   Users,
   Warehouse,
 } from "lucide-react";
@@ -38,11 +39,11 @@ const NAV_GROUPS = [
     label: "Configuration",
     items: [
       { id: "masters", label: "Master Setup", icon: Building2 },
-      { id: "materials", label: "Materials", icon: Tags },
-      { id: "users", label: "Users", icon: Users },
-      { id: "roles", label: "Roles", icon: ShieldCheck },
-      { id: "permissions", label: "Permissions", icon: LockKeyhole },
-      { id: "settings", label: "Settings", icon: SlidersHorizontal },
+      { id: "materials", label: "Material", icon: Tags },
+      { id: "users", label: "User", icon: Users },
+      { id: "roles", label: "Role", icon: ShieldCheck },
+      { id: "permissions", label: "Permission", icon: LockKeyhole },
+      { id: "settings", label: "Setting", icon: SlidersHorizontal },
     ],
   },
 ];
@@ -194,45 +195,91 @@ export function WmsAdminLayout({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-72 rounded-xl p-3 shadow-lg"
+              className="w-80 rounded-2xl border border-border/80 bg-card p-4 shadow-xl backdrop-blur-sm"
               sideOffset={8}
             >
-              <DropdownMenuLabel className="space-y-1 px-1 pb-3 font-normal">
-                <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  Signed in as
-                </span>
-                <div className="truncate text-sm font-semibold text-foreground">
-                  {userName}
+              {/* Header: Avatar + User Info */}
+              <div className="flex items-center gap-3 pb-3.5 border-b border-border/60">
+                <Avatar className="size-11 ring-2 ring-primary/20 shadow-xs">
+                  <AvatarFallback className="bg-primary/10 text-base font-bold text-primary">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-foreground">
+                    {userName}
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="inline-flex size-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Active Session
+                    </span>
+                  </div>
                 </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {userRole}
+              </div>
+
+              {/* Structured Details: Name, Role & Plant */}
+              <div className="my-3 space-y-2 rounded-xl bg-muted/40 p-3 border border-border/50 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
+                    <User className="size-3.5 text-primary" />
+                    Name:
+                  </span>
+                  <span className="font-semibold text-foreground text-right truncate">
+                    {userName}
+                  </span>
                 </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {userContact}
+
+                <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
+                  <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
+                    <ShieldCheck className="size-3.5 text-primary" />
+                    Role:
+                  </span>
+                  <span className="font-semibold text-foreground text-right truncate">
+                    {userRole || "Administrator"}
+                  </span>
                 </div>
-              </DropdownMenuLabel>
+
+                {userContact ? (
+                  <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
+                    <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
+                      <Building2 className="size-3.5 text-primary" />
+                      Plant:
+                    </span>
+                    <span
+                      className="font-semibold text-foreground text-right truncate max-w-[160px]"
+                      title={userContact}
+                    >
+                      {userContact}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+
               {canOpenWorkspace ? (
-                <>
+                <div className="mb-2">
                   <DropdownMenuItem
                     asChild
-                    className="h-10 cursor-pointer gap-2 rounded-lg"
+                    className="h-10 cursor-pointer gap-2 rounded-xl text-xs font-semibold"
                   >
                     <Link to="/workspace">
-                      <Warehouse className="size-4" />
-                      Open warehouse workspace
+                      <Warehouse className="size-4 text-primary" />
+                      Open Warehouse Workspace
                     </Link>
                   </DropdownMenuItem>
-                </>
+                </div>
               ) : null}
+
+              {/* Sign Out Button */}
               <DropdownMenuItem
-                className="h-10 cursor-pointer justify-center gap-2 rounded-lg text-sm font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
+                className="h-10 cursor-pointer justify-center gap-2 rounded-xl text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive hover:bg-destructive/10"
                 onSelect={(event) => {
                   event.preventDefault();
                   onSignOut?.();
                 }}
               >
                 <LogOut className="size-4 text-destructive" aria-hidden />
-                Sign out
+                Sign Out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

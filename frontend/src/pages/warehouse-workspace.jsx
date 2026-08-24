@@ -77,11 +77,14 @@ const WORKSPACE_PAGE_KEYS = [
   "putaway",
   "stock-view",
   "empty-bins",
+  "empty-bin",
   "bin-transfer",
   "plant-transfer",
   "storage-location-transfer",
   "warehouse-orders",
+  "warehouse-order",
   "warehouse-reservations",
+  "warehouse-reservation",
   "issue-documents",
   "issue-order",
   "issue-reservation",
@@ -116,7 +119,7 @@ const HIDDEN_ROUTABLE_WORKSPACE_PAGES = [
 const WORKSPACE_PAGE_META = {
   overview: {
     groupKey: "overview",
-    title: "Operational command center",
+    title: "Operation Overview",
     description: "",
   },
   "goods-receipts": {
@@ -150,7 +153,13 @@ const WORKSPACE_PAGE_META = {
   },
   "empty-bins": {
     groupKey: "stock",
-    title: "Empty Bins",
+    title: "Empty Bin",
+    description:
+      "Inspect free warehouse bins and open capacity across the active plant and warehouse structure.",
+  },
+  "empty-bin": {
+    groupKey: "stock",
+    title: "Empty Bin",
     description:
       "Inspect free warehouse bins and open capacity across the active plant and warehouse structure.",
   },
@@ -174,19 +183,31 @@ const WORKSPACE_PAGE_META = {
   },
   "warehouse-orders": {
     groupKey: "orders",
-    title: "Material Orders",
+    title: "Material Order",
+    description:
+      "Create orders, issue stock, and process returns from the order master.",
+  },
+  "warehouse-order": {
+    groupKey: "orders",
+    title: "Material Order",
     description:
       "Create orders, issue stock, and process returns from the order master.",
   },
   "warehouse-reservations": {
     groupKey: "reservations",
-    title: "Material Reservations",
+    title: "Material Reservation",
+    description:
+      "Create reservations, issue stock, and process returns from the reservation master.",
+  },
+  "warehouse-reservation": {
+    groupKey: "reservations",
+    title: "Material Reservation",
     description:
       "Create reservations, issue stock, and process returns from the reservation master.",
   },
   "issue-documents": {
     groupKey: "issue",
-    title: "Issue Documents",
+    title: "Issue Document",
     description:
       "Legacy issue document inquiry. Create issues from Warehouse Orders or Reservations instead.",
   },
@@ -251,23 +272,23 @@ const WORKSPACE_PAGE_META = {
   },
   "admin-users": {
     groupKey: "masters",
-    title: "Users",
+    title: "User",
     description:
       "Create and manage warehouse user accounts and role assignments.",
   },
   "admin-roles": {
     groupKey: "masters",
-    title: "Roles",
+    title: "Role",
     description: "Define roles and assign permissions for workspace access.",
   },
   "admin-permissions": {
     groupKey: "masters",
-    title: "Permissions",
+    title: "Permission",
     description: "Review the permission catalog and sync module permissions.",
   },
   "admin-settings": {
     groupKey: "masters",
-    title: "Settings",
+    title: "Setting",
     description:
       "Manage authentication, password policy, session, and warehouse code settings.",
   },
@@ -863,7 +884,7 @@ export function WarehouseWorkspacePage() {
         headers: {}, // fetch will set boundary automatically
       });
       setGoodsReceiptImportResult(result);
-      toast.success("Goods receipts imported successfully.");
+      toast.success("Good receipt imported successfully.");
       await loadInitialData();
       setGoodsReceiptImportFile(null);
       setGoodsReceiptImportInputKey((c) => c + 1);
@@ -1064,7 +1085,7 @@ export function WarehouseWorkspacePage() {
         label: "Inventory",
         items: [
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
-          { key: "empty-bins", label: "Empty Bins", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(emptyBins) ? emptyBins.length : 0 },
+          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(emptyBins) ? emptyBins.length : 0 },
         ].filter(i => i.visible),
       },
       {
@@ -1078,8 +1099,8 @@ export function WarehouseWorkspacePage() {
         key: "issue-return",
         label: "Issue & Return",
         items: [
-          { key: "warehouse-orders", label: "Material Orders", pageKey: "warehouse-orders", visible: canViewTasks, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
-          { key: "warehouse-reservations", label: "Material Reservations", pageKey: "warehouse-reservations", visible: canViewTasks, badge: Array.isArray(warehouseReservations) ? warehouseReservations.length : 0 },
+          { key: "warehouse-order", label: "Material Order", pageKey: "warehouse-orders", visible: canViewTasks, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
+          { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: Array.isArray(warehouseReservations) ? warehouseReservations.length : 0 },
           { key: "issue-order", label: "Issue Against Order", pageKey: "issue-order", visible: canViewTasks },
           { key: "issue-reservation", label: "Issue Against Reservation", pageKey: "issue-reservation", visible: canViewTasks },
           { key: "return-order", label: "Return Against Order", pageKey: "return-order", visible: canViewTasks },
@@ -1115,7 +1136,7 @@ export function WarehouseWorkspacePage() {
       if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
       return "Bin Stock";
     }
-    if (activePage === "empty-bins") return "Empty Bins";
+    if (activePage === "empty-bin" || activePage === "empty-bins") return "Empty Bin";
     if (activePage === "label-print") {
       if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
       return "Label Print";
@@ -1128,15 +1149,15 @@ export function WarehouseWorkspacePage() {
       if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
       return "Putaway";
     }
-    if (activePage === "warehouse-orders") {
+    if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
       if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
       if (warehouseOrderView === "create") return "Create Order";
-      return "Warehouse Orders";
+      return "Material Order";
     }
-    if (activePage === "warehouse-reservations") {
+    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") {
       if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
       if (warehouseReservationView === "create") return "Create Reservation";
-      return "Warehouse Reservations";
+      return "Material Reservation";
     }
     if (activePage === "issue-order") return "Issue Against Order";
     if (activePage === "issue-reservation") return "Issue Against Reservation";

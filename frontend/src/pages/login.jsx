@@ -152,7 +152,7 @@ function LoginFormPage({ target }) {
               to={`/forgot-password?target=${target}`}
               className="text-xs font-semibold text-[#1d6bf3] hover:underline"
             >
-              Forgot password?
+              Forgot Password?
             </Link>
           </div>
 

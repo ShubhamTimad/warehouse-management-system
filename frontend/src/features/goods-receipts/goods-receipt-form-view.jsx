@@ -60,15 +60,15 @@ export function GoodsReceiptFormView({
   onRemoveLine,
 }) {
   const isEdit = mode === "edit";
-  const title = isEdit ? "Edit goods receipt" : "New goods receipt";
+  const title = isEdit ? "Edit Goods Receipt" : "New Goods Receipt";
   const description = isEdit
-    ? "Update document header and line items. GR number cannot be changed."
-    : "Capture plant, supplier, and material lines for movement type 101 goods receipt.";
+    ? ""
+    : "";
   const isSaving = working;
   const saveLabel = isSaving
     ? "Saving…"
     : isEdit
-      ? "Save changes"
+      ? "Save Change"
       : "Create GR";
 
   const plantOptions = (plants || []).map((plant) => ({
@@ -158,9 +158,9 @@ export function GoodsReceiptFormView({
         </div>
 
         <div className="space-y-4 p-5">
-          <MasterStepCard step="1" title="Document header">
+          <MasterStepCard step="1" title="Document Header">
             <MasterFormGrid>
-              <MasterField label="GR number" className="md:col-span-1">
+              <MasterField label="GR Number" className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={form.document_no}
@@ -174,7 +174,7 @@ export function GoodsReceiptFormView({
                   }
                 />
               </MasterField>
-              <MasterField label="Posting date">
+              <MasterField label="Posting Date">
                 <Input
                   type="date"
                   className={masterInputClass}
@@ -184,7 +184,7 @@ export function GoodsReceiptFormView({
                   }
                 />
               </MasterField>
-              <MasterField label="Document date">
+              <MasterField label="Document Date">
                 <Input
                   type="date"
                   className={masterInputClass}
@@ -227,7 +227,7 @@ export function GoodsReceiptFormView({
                   disabled={loadingOptions}
                 />
               </MasterField>
-              <MasterField label="Reference No (optional)">
+              <MasterField label="Reference No.">
                 <Input
                   className={masterInputClass}
                   value={form.po_reference_no}
@@ -237,7 +237,7 @@ export function GoodsReceiptFormView({
                   }
                 />
               </MasterField>
-              <MasterField label="Remarks" className="md:col-span-2">
+              <MasterField label="Remark" className="md:col-span-2">
                 <textarea
                   className={cn(adminTextareaClass, "min-h-[88px]")}
                   value={form.remarks}
@@ -250,7 +250,7 @@ export function GoodsReceiptFormView({
             </MasterFormGrid>
           </MasterStepCard>
 
-          <MasterStepCard step="2" title="GR line items">
+          <MasterStepCard step="2" title="GR Line Items">
             <div className="flex justify-end">
               <Button
                 type="button"
@@ -260,7 +260,7 @@ export function GoodsReceiptFormView({
                 onClick={onAddLine}
               >
                 <Plus className="size-4" aria-hidden />
-                Add line
+                Add Line
               </Button>
             </div>
             <div className="space-y-4">
@@ -292,11 +292,11 @@ export function GoodsReceiptFormView({
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
+                        {/* <p className="mt-0.5 text-xs text-muted-foreground">
                           {matchedMaterial
                             ? `${matchedMaterial.material_group ?? "Material"} · ${formatUomDisplay(matchedMaterial.base_uom)}`
                             : "Select material code or description from master."}
-                        </p>
+                        </p> */}
                       </div>
                       <div className="flex items-center gap-2">
                         {item.is_custom_material ? (
@@ -345,7 +345,7 @@ export function GoodsReceiptFormView({
                     </div>
 
                     <MasterFormGrid>
-                      <MasterField label="Material code">
+                      <MasterField label="Material Code">
                         {item.is_custom_material ? (
                           <Input
                             className={masterInputClass}
@@ -376,7 +376,7 @@ export function GoodsReceiptFormView({
                       <MasterField
                         label={
                           <div className="flex items-center justify-between w-full">
-                            <span>Material name</span>
+                            <span>Material Name</span>
                             {matchedMaterial ? (
                               <span className="text-[11px] text-muted-foreground font-normal">
                                 (Auto-filled from master)
@@ -439,7 +439,7 @@ export function GoodsReceiptFormView({
                             }
                           />
                         </MasterField>
-                        <MasterField label="Unit of measure">
+                        <MasterField label="Unit of Measure">
                           <MasterFieldSelect
                             value={normalizeUomForForm(
                               item.uom || item.base_uom || "UNIT",
@@ -451,12 +451,12 @@ export function GoodsReceiptFormView({
                             placeholder="Select UOM"
                           />
                         </MasterField>
-                        <MasterField label="Batch code">
+                        <MasterField label="Batch Code">
                           <Input
                             className={cn(
                               masterInputClass,
                               item.is_serial_managed &&
-                                "bg-muted/50 text-muted-foreground cursor-not-allowed",
+                              "bg-muted/50 text-muted-foreground cursor-not-allowed",
                             )}
                             value={item.is_serial_managed ? "" : item.batch_code}
                             disabled={item.is_serial_managed}
@@ -493,7 +493,7 @@ export function GoodsReceiptFormView({
 
                     <div className="mt-4 grid gap-3 md:grid-cols-2">
                       <ToggleRow
-                        label="Batch managed"
+                        label="Batch Managed"
                         description="Require batch on this line."
                         checked={item.is_batch_managed}
                         onCheckedChange={(checked) =>
@@ -502,7 +502,7 @@ export function GoodsReceiptFormView({
                       />
 
                       <ToggleRow
-                        label="Serial managed"
+                        label="Serial Managed"
                         description="Track serial numbers on this line."
                         checked={item.is_serial_managed}
                         onCheckedChange={(checked) =>

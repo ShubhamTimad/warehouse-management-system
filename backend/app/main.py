@@ -13,6 +13,7 @@ from modules.platform.audit.middleware import AdminAuditMiddleware
 from db.session import SessionLocal, engine
 from modules.platform.auth.session_idle_middleware import SessionIdleMiddleware
 from modules.rbac_sync import sync_all_modules_to_db as sync_rbac
+from modules.warehouse.reference_data import ensure_default_movement_types
 
 FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 FRONTEND_INDEX_FILE = FRONTEND_DIST_DIR / "index.html"

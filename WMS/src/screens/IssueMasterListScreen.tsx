@@ -166,7 +166,7 @@ export default function IssueMasterListScreen({navigation, route}: any) {
         </View>
 
         <Text style={styles.meta}>
-          {item.warehouse_code ?? '—'} · {item.status} · Open lines{' '}
+          {item.warehouse_code ?? '—'} · {item.status} · Open Line{' '}
           {item.open_item_count}
         </Text>
 

@@ -13,6 +13,7 @@ import {
   summarizePutawayDocumentStatus,
 } from "@/features/inbound/inbound-shared";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -152,15 +153,33 @@ export function PutawayInboundView({
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("list");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
+  const [tabFilter, setTabFilter] = useState("all");
 
   const summaries = useMemo(
     () => buildPutawaySummaries(putawayTasks, goodsReceipts),
     [goodsReceipts, putawayTasks],
   );
 
+  const statusFilteredSummaries = useMemo(() => {
+    if (tabFilter === "open") return summaries.filter((s) => s.status === "OPEN");
+    if (tabFilter === "in_progress") return summaries.filter((s) => s.status === "IN_PROGRESS");
+    if (tabFilter === "closed") return summaries.filter((s) => s.status === "CLOSED");
+    return summaries;
+  }, [summaries, tabFilter]);
+
+  const counts = useMemo(() => {
+    const c = { all: summaries.length, open: 0, in_progress: 0, closed: 0 };
+    summaries.forEach((s) => {
+      if (s.status === "OPEN") c.open += 1;
+      else if (s.status === "IN_PROGRESS") c.in_progress += 1;
+      else if (s.status === "CLOSED") c.closed += 1;
+    });
+    return c;
+  }, [summaries]);
+
   const filteredSummaries = useMemo(
-    () => summaries.filter((summary) => matchesPutawaySearch(summary, search)),
-    [summaries, search],
+    () => statusFilteredSummaries.filter((summary) => matchesPutawaySearch(summary, search)),
+    [statusFilteredSummaries, search],
   );
 
   const selectedDocument = useMemo(
@@ -252,12 +271,16 @@ export function PutawayInboundView({
       const scannedSerials = task.scanned_serials || [];
       const validScans = task.valid_material_scan_count || 0;
 
+      const taskTime = (task.confirmed_at || task.completed_at || task.updated_at)
+        ? formatDate(task.confirmed_at || task.completed_at || task.updated_at)
+        : dateStr;
+
       if (validScans > 0 || scannedSerials.length > 0) {
         events.push({
           id: `mat-validated-${task.id}`,
           title: "Material & Serial QR Validated",
           action: "SCANNED",
-          display_time: "Just now",
+          display_time: taskTime,
           actor_name: operatorName,
           description: `Material ${matCode} (${matName}) QR code validated.${isSerial && scannedSerials.length ? ` Scanned serial units: ${scannedSerials.join(', ')}.` : ''}`,
           iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -270,7 +293,7 @@ export function PutawayInboundView({
           id: `bin-validated-${task.id}`,
           title: "Destination Bin Validated",
           action: "BIN_ASSIGNED",
-          display_time: "Just now",
+          display_time: taskTime,
           actor_name: operatorName,
           description: `Destination bin ${targetBin} validated for putaway line ${task.line_no ?? 1} (${matCode}).`,
           iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
@@ -287,7 +310,7 @@ export function PutawayInboundView({
           id: `putaway-confirmed-${task.id}`,
           title: "Putaway Confirmed & Inventory Posted",
           action: "COMPLETED",
-          display_time: dateStr,
+          display_time: taskTime,
           actor_name: operatorName,
           description: `Putaway completed for ${matCode}. Quantity transferred from ${task.from_bin_code || 'GR receiving area'} to ${task.to_bin_code || putawayDestinationBinCode || 'Destination bin'}. Stock updated in ${selectedDocument.plantCode || 'Plant'}.`,
           iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -308,18 +331,30 @@ export function PutawayInboundView({
           className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdminPanel
-            title="GR summary"
-            description="Goods receipt awaiting putaway."
+            title="GR Summary"
+            description=""
           >
             <dl className="divide-y divide-border/50">
               {[
-                ["GR number", selectedDocument.documentNo],
-                ["GR date", formatDate(selectedDocument.postingDate)],
+                ["GR Number", selectedDocument.documentNo],
+                ["GR Date", formatDate(selectedDocument.postingDate)],
                 [
                   "Supplier",
                   selectedDocument.supplierName ||
@@ -328,17 +363,17 @@ export function PutawayInboundView({
                 ],
                 ["Plant", selectedDocument.plantCode || "—"],
                 ["Warehouse", selectedDocument.warehouseCode || "—"],
-                ["Total lines", String(selectedDocument.totalLines)],
-                ["Remaining qty", selectedDocument.pendingQuantityDisplay],
+                ["Total Lines", String(selectedDocument.totalLines)],
+                ["Remaining Qty", selectedDocument.pendingQuantityDisplay],
               ].map(([label, value]) => (
                 <div
                   key={label}
                   className="flex items-start justify-between gap-4 px-4 py-3"
                 >
-                  <dt className="text-xs font-medium text-muted-foreground">
+                  <dt className="text-xs font-bold text-foreground">
                     {label}
                   </dt>
-                  <dd className="text-right text-sm font-medium">{value}</dd>
+                  <dd className="text-right text-sm font-normal text-foreground">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -348,14 +383,14 @@ export function PutawayInboundView({
           </AdminPanel>
 
           <AdminPanel
-            title="Putaway action"
-            description="Scan material and bin, then confirm putaway."
+            title="Putaway Action"
+            description=""
           >
             <div className="space-y-4 p-4">
               {selectedDocumentTasks.length > 1 ? (
                 <label className="block space-y-1.5 text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Material line
+                  <span className="text-xs font-bold text-foreground">
+                    Material Line
                   </span>
                   <select
                     className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm"
@@ -385,35 +420,35 @@ export function PutawayInboundView({
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-muted-foreground">Material</p>
-                      <p className="font-mono text-sm font-semibold">
+                      <p className="text-xs font-bold text-foreground">Material</p>
+                      <p className="font-mono text-sm font-normal text-foreground">
                         {activePutawayTask.material_code ?? "—"}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs font-normal">
                         {activePutawayTask.material_name}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs font-bold text-foreground">
                         Management
                       </p>
-                      <p className="text-sm font-medium">
+                      <p className="text-sm font-normal text-foreground">
                         {putawayManagementLabel(activePutawayTask)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">
-                        Receiving bin
+                      <p className="text-xs font-bold text-foreground">
+                        Receiving Bin
                       </p>
-                      <p className="text-sm font-medium">
+                      <p className="text-sm font-normal text-foreground">
                         {activePutawayTask.from_bin_code ?? "GR receiving area"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">
-                        Remaining qty
+                      <p className="text-xs font-bold text-foreground">
+                        Remaining Qty
                       </p>
-                      <p className="text-sm font-medium">
+                      <p className="text-sm font-normal text-foreground">
                         {formatQuantityWithUom(
                           String(putawayRemainingQty),
                           activePutawayTask.uom,
@@ -441,242 +476,253 @@ export function PutawayInboundView({
                     </p>
                   ) : null}
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {/* STEP 1: Destination Bin Card */}
-                    <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                          Step 1 • Destination Bin
-                        </span>
-                        {putawayDestinationBinCode ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                            ✓ Bin Verified
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                            Required First
-                          </span>
-                        )}
-                      </div>
+                  {(() => {
+                    const isPutawayTaskClosed =
+                      selectedDocument?.status === "CLOSED" ||
+                      selectedDocument?.status === "COMPLETED" ||
+                      activePutawayTask?.status === "CONFIRMED" ||
+                      activePutawayTask?.status === "COMPLETED" ||
+                      activePutawayTask?.status === "CLOSED" ||
+                      Number(putawayRemainingQty ?? 0) <= 0;
 
-                      <Input
-                        value={putawayDestinationBinInput}
-                        onChange={(event) =>
-                          onPutawayBinInputChange(event.target.value)
-                        }
-                        placeholder="Scan or enter bin code first (e.g. BIN-111222)"
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            onValidatePutawayBin();
-                          }
-                        }}
-                      />
-
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={onOpenPutawayBinScanner}
-                        >
-                          Scan
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={onValidatePutawayBin}
-                          disabled={working === "scan-putaway-bin"}
-                        >
-                          {working === "scan-putaway-bin"
-                            ? "Validating..."
-                            : "Validate Bin"}
-                        </Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Selected bin: <span className="font-semibold text-foreground">{putawayDestinationBinCode || "—"}</span>
-                      </p>
-                    </div>
-
-                    {/* STEP 2: Material / Serial QR Scan Card */}
-                    <div className={`space-y-2 rounded-lg border p-3 transition-colors ${isBinValidated ? "border-border/60 bg-background" : "border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/10"}`}>
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                          Step 2 • {activePutawayTask?.is_serial_managed ? "Serial QR Scan" : "Material Scan"}
-                        </span>
-                        {isBinValidated ? (
-                          activePutawayTask?.is_serial_managed ? (
-                            <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                              Serial Managed
-                            </span>
-                          ) : null
-                        ) : (
-                          <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                            🔒 Validate Bin First
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm font-semibold tabular-nums text-foreground">
-                        {putawayMaterialScanProgress.current} /{" "}
-                        {putawayMaterialScanProgress.required} scanned
-                      </p>
-
-                      {!isBinValidated ? (
-                        <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                          ⚠️ Please scan and validate the destination bin in Step 1 first to unlock material scanning.
+                    return isPutawayTaskClosed ? (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-center space-y-1.5 dark:bg-emerald-950/20">
+                        <p className="text-base font-bold text-emerald-800 dark:text-emerald-300">
+                          ✓ Putaway Process Closed
                         </p>
-                      ) : null}
-
-                      <Input
-                        value={putawayMaterialScanInput}
-                        disabled={!isBinValidated}
-                        onChange={(event) =>
-                          onPutawayMaterialInputChange(event.target.value)
-                        }
-                        placeholder={
-                          !isBinValidated
-                            ? "Disabled — Validate destination bin first"
-                            : activePutawayTask?.is_serial_managed
-                              ? "Enter or scan serial no. (e.g. SN-000001)"
-                              : "Scan or enter material code"
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && isBinValidated) {
-                            event.preventDefault();
-                            onValidatePutawayMaterial();
-                          }
-                        }}
-                      />
-
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={onOpenPutawayMaterialScanner}
-                          disabled={!isBinValidated}
-                        >
-                          Scan
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={onValidatePutawayMaterial}
-                          disabled={
-                            !isBinValidated ||
-                            !activePutawayTask ||
-                            working === "scan-putaway-material"
-                          }
-                        >
-                          {working === "scan-putaway-material"
-                            ? "Validating..."
-                            : activePutawayTask?.is_serial_managed
-                              ? "Validate Serial"
-                              : "Validate Material"}
-                        </Button>
+                        {/* <p className="text-xs text-emerald-700/90 dark:text-emerald-400">
+                          All quantities for this document line have been fully put away. Remaining quantity is 0.
+                        </p> */}
                       </div>
-
-                      {activePutawayTask?.is_serial_managed &&
-                        (activePutawayTask.scanned_serials || []).length > 0 ? (
-                        <div className="mt-2.5 space-y-1.5 border-t border-border/40 pt-2">
-                          <div className="flex items-center justify-between">
-                            <p className="text-[11px] font-semibold text-muted-foreground">
-                              Scanned Serial Units:
-                            </p>
-                            {(putawayDestinationBinCode || activePutawayTask.to_bin_code) ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-purple-700 dark:text-purple-300">
-                                Validated Bin: {putawayDestinationBinCode || activePutawayTask.to_bin_code}
+                    ) : (
+                      <>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          {/* STEP 1: Destination Bin Card */}
+                          <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
+                            <div className="flex items-center justify-between">
+                              <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
+                                Step 1 • Bin Scan
                               </span>
+                              {putawayDestinationBinCode ? (
+                                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                  ✓ Bin Verified
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                  Required First
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <Input
+                                value={putawayDestinationBinInput}
+                                onChange={(event) =>
+                                  onPutawayBinInputChange(event.target.value)
+                                }
+                                placeholder="Scan or Enter Bin Code"
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    onValidatePutawayBin();
+                                  }
+                                }}
+                              />
+                              <ScanPillButton onClick={onOpenPutawayBinScanner} />
+                            </div>
+
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="w-full"
+                                onClick={onValidatePutawayBin}
+                                disabled={working === "scan-putaway-bin"}
+                              >
+                                {working === "scan-putaway-bin"
+                                  ? "Validating..."
+                                  : "Validate Bin"}
+                              </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              Selected Bin: <span className="font-semibold text-foreground">{putawayDestinationBinCode || "—"}</span>
+                            </p>
+                          </div>
+
+                          {/* STEP 2: Material / Serial QR Scan Card */}
+                          <div className={`space-y-2 rounded-lg border p-3 transition-colors ${isBinValidated ? "border-border/60 bg-background" : "border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/10"}`}>
+                            <div className="flex items-center justify-between">
+                              <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
+                                Step 2 • {activePutawayTask?.is_serial_managed ? "Serial No. Scan" : "Material Scan"}
+                              </span>
+                              {isBinValidated ? (
+                                activePutawayTask?.is_serial_managed ? (
+                                  <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                                    Serial Managed
+                                  </span>
+                                ) : null
+                              ) : (
+                                <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                  🔒 Validate Bin First
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm font-semibold tabular-nums text-foreground">
+                              {putawayMaterialScanProgress.current} /{" "}
+                              {putawayMaterialScanProgress.required} Scanned
+                            </p>
+
+                            <div className="flex items-center gap-2">
+                              <Input
+                                value={putawayMaterialScanInput}
+                                disabled={!isBinValidated}
+                                onChange={(event) =>
+                                  onPutawayMaterialInputChange(event.target.value)
+                                }
+                                placeholder={
+                                  !isBinValidated
+                                    ? "Disabled — Validate Bin First"
+                                    : activePutawayTask?.is_serial_managed
+                                      ? "Enter or scan serial no."
+                                      : "Scan or enter material code"
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter" && isBinValidated) {
+                                    event.preventDefault();
+                                    onValidatePutawayMaterial();
+                                  }
+                                }}
+                              />
+                              <ScanPillButton
+                                onClick={onOpenPutawayMaterialScanner}
+                                disabled={!isBinValidated}
+                              />
+                            </div>
+
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="w-full"
+                                onClick={onValidatePutawayMaterial}
+                                disabled={
+                                  !isBinValidated ||
+                                  !activePutawayTask ||
+                                  working === "scan-putaway-material"
+                                }
+                              >
+                                {working === "scan-putaway-material"
+                                  ? "Validating..."
+                                  : activePutawayTask?.is_serial_managed
+                                    ? "Validate Serial"
+                                    : "Validate Material"}
+                              </Button>
+                            </div>
+
+                            {activePutawayTask?.is_serial_managed &&
+                              (activePutawayTask.scanned_serials || []).length > 0 ? (
+                              <div className="mt-2.5 space-y-1.5 border-t border-border/40 pt-2">
+                                <div className="flex items-center justify-between">
+                                  <p className="text-[11px] font-semibold text-muted-foreground">
+                                    Scanned Serial Units:
+                                  </p>
+                                  {(putawayDestinationBinCode || activePutawayTask.to_bin_code) ? (
+                                    <span className="inline-flex items-center gap-1 rounded border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-purple-700 dark:text-purple-300">
+                                      Validated Bin: {putawayDestinationBinCode || activePutawayTask.to_bin_code}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                                  {(activePutawayTask.scanned_serials || []).map((sn, idx) => {
+                                    const cleanSn = parseScannedQrText(sn, "SERIAL");
+                                    return (
+                                      <span
+                                        key={`${cleanSn}-${idx}`}
+                                        className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                      >
+                                        <span>✓ {cleanSn}</span>
+                                        {(putawayDestinationBinCode || activePutawayTask.to_bin_code) ? (
+                                          <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-bold text-purple-800 dark:text-purple-200">
+                                            → {putawayDestinationBinCode || activePutawayTask.to_bin_code}
+                                          </span>
+                                        ) : (
+                                          <span className="rounded bg-amber-500/20 px-1 text-[10px] font-medium text-amber-800 dark:text-amber-200">
+                                            Pending Bin
+                                          </span>
+                                        )}
+                                        {onRemoveScannedSerial ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              onRemoveScannedSerial(cleanSn);
+                                            }}
+                                            className="ml-0.5 rounded p-0.5 text-emerald-700/70 hover:bg-emerald-500/20 hover:text-red-600 dark:text-emerald-300/70 dark:hover:text-red-400 transition-colors"
+                                            title={`Remove serial ${cleanSn}`}
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        ) : null}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
                             ) : null}
                           </div>
-                          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                            {(activePutawayTask.scanned_serials || []).map((sn, idx) => {
-                              const cleanSn = parseScannedQrText(sn, "SERIAL");
-                              return (
-                                <span
-                                  key={`${cleanSn}-${idx}`}
-                                  className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
-                                >
-                                  <span>✓ {cleanSn}</span>
-                                  {(putawayDestinationBinCode || activePutawayTask.to_bin_code) ? (
-                                    <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-bold text-purple-800 dark:text-purple-200">
-                                      → {putawayDestinationBinCode || activePutawayTask.to_bin_code}
-                                    </span>
-                                  ) : (
-                                    <span className="rounded bg-amber-500/20 px-1 text-[10px] font-medium text-amber-800 dark:text-amber-200">
-                                      Pending Bin
-                                    </span>
-                                  )}
-                                  {onRemoveScannedSerial ? (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onRemoveScannedSerial(cleanSn);
-                                      }}
-                                      className="ml-0.5 rounded p-0.5 text-emerald-700/70 hover:bg-emerald-500/20 hover:text-red-600 dark:text-emerald-300/70 dark:hover:text-red-400 transition-colors"
-                                      title={`Remove serial ${cleanSn}`}
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  ) : null}
-                                </span>
-                              );
-                            })}
-                          </div>
                         </div>
-                      ) : null}
-                    </div>
-                  </div>
 
-                  <label className="block space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Confirm quantity
-                    </span>
-                    <Input
-                      value={putawayConfirmQty}
-                      onChange={(event) =>
-                        onPutawayConfirmQtyChange(event.target.value)
-                      }
-                    />
-                  </label>
+                        <label className="block space-y-1.5 text-sm">
+                          <span className="text-xs font-bold text-foreground">
+                            Confirm Quantity
+                          </span>
+                          <Input
+                            value={putawayConfirmQty}
+                            onChange={(event) =>
+                              onPutawayConfirmQtyChange(event.target.value)
+                            }
+                          />
+                        </label>
 
-                  {!canConfirmTasks ? (
-                    <p className="text-sm text-muted-foreground">
-                      This user does not have putaway confirm permission.
-                    </p>
-                  ) : null}
+                        {!canConfirmTasks ? (
+                          <p className="text-sm text-muted-foreground">
+                            This user does not have putaway confirm permission.
+                          </p>
+                        ) : null}
 
-                  <div className="flex gap-2.5 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="flex-1 font-medium border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
-                      onClick={onSavePutawayDraft}
-                      disabled={!activePutawayTask}
-                    >
-                      Save to Draft
-                    </Button>
-                    <Button
-                      type="button"
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium"
-                      onClick={handleConfirmPutaway}
-                      disabled={
-                        working === "confirm-putaway" ||
-                        working === "scan-putaway-material" ||
-                        working === "scan-putaway-bin" ||
-                        !canConfirmTasks ||
-                        !putawayDestinationBinId ||
-                        !putawayConfirmQty ||
-                        (!activePutawayTask.is_serial_managed &&
-                          activePutawayTask.valid_material_scan_count < 1)
-                      }
-                    >
-                      {working === "confirm-putaway"
-                        ? "Confirming..."
-                        : "Confirm putaway"}
-                    </Button>
-                  </div>
+                        <div className="flex gap-2.5 pt-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="flex-1 font-medium border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                            onClick={onSavePutawayDraft}
+                            disabled={!activePutawayTask}
+                          >
+                            Save to Draft
+                          </Button>
+                          <Button
+                            type="button"
+                            className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium"
+                            onClick={handleConfirmPutaway}
+                            disabled={
+                              working === "confirm-putaway" ||
+                              working === "scan-putaway-material" ||
+                              working === "scan-putaway-bin" ||
+                              !canConfirmTasks ||
+                              !putawayDestinationBinId ||
+                              !putawayConfirmQty ||
+                              (!activePutawayTask.is_serial_managed &&
+                                activePutawayTask.valid_material_scan_count < 1)
+                            }
+                          >
+                            {working === "confirm-putaway"
+                              ? "Confirming..."
+                              : "Confirm Putaway"}
+                          </Button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -693,41 +739,12 @@ export function PutawayInboundView({
             <div className="flex items-center gap-2.5">
               <History className="size-5 text-primary" aria-hidden />
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                Putaway Audit Log & Activity Trail
+                Putaway Logs
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {auditEvents.length} {auditEvents.length === 1 ? "audit record" : "audit records"}
+              {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
             </span>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
-                GR Created Audit Record
-              </div>
-              <p className="text-sm font-semibold text-foreground">
-                {selectedDocument.supplierName || selectedDocument.supplierCode || "Warehouse Receiving System"}
-              </p>
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Clock className="size-3.5" aria-hidden />
-                <span>{selectedDocument.postingDate ? formatDate(selectedDocument.postingDate) : "System Created"}</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <ShieldCheck className="size-4 text-blue-600" aria-hidden />
-                Current Execution Status
-              </div>
-              <div className="flex items-center gap-2 pt-0.5">
-                <StatusBadge status={selectedDocument.status} />
-                <span className="text-xs font-medium text-muted-foreground">
-                  • {selectedDocument.pendingQuantityDisplay} remaining
-                </span>
-              </div>
-            </div>
           </div>
 
           <div className="relative space-y-3 pt-2">
@@ -769,11 +786,39 @@ export function PutawayInboundView({
         className="min-h-[20rem] flex-1"
         contentClassName="flex min-h-0 flex-1 flex-col"
       >
+        <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
+          <div className="flex items-center gap-1">
+            {[
+              { id: "all", label: "All" },
+              { id: "open", label: "Open" },
+              { id: "in_progress", label: "In Progress" },
+              { id: "closed", label: "Closed" },
+            ].map((tab) => {
+              const isActive = tabFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTabFilter(tab.id)}
+                  className={cn(
+                    "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                    isActive
+                      ? "bg-background text-foreground shadow-sm border border-border/80"
+                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <InboundListToolbar
           search={search}
           onSearchChange={setSearch}
           filteredCount={filteredSummaries.length}
-          totalCount={summaries.length}
+          totalCount={statusFilteredSummaries.length}
           placeholder="Search GR no., supplier, plant, or material"
           onExport={exportList}
         />
@@ -781,17 +826,31 @@ export function PutawayInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>GR number</AdminTableHeadCell>
-              <AdminTableHeadCell>GR date</AdminTableHeadCell>
-              <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Lines
+              <AdminTableHeadCell className="text-[15px]">
+                GR number
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+
+              <AdminTableHeadCell className="text-[15px]">
+                GR date
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="text-[15px]">
+                Supplier
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="text-right text-[15px]">
+                Line Item
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="text-right text-[15px]">
                 Pending qty
               </AdminTableHeadCell>
-              <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-10">
+
+              <AdminTableHeadCell className="text-[15px]">
+                Status
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="w-10 text-[15px]">
                 <span className="sr-only">Open</span>
               </AdminTableHeadCell>
             </AdminTableHeaderRow>
@@ -806,7 +865,7 @@ export function PutawayInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal",
                     )}
                   >
                     {summary.documentNo}
@@ -814,7 +873,7 @@ export function PutawayInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "text-muted-foreground",
+                      "font-normal",
                     )}
                   >
                     {formatDate(summary.postingDate)}

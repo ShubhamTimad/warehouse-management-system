@@ -157,17 +157,17 @@ export function RolesSection({
               className="gap-1.5"
             >
               <ArrowLeft className="size-4" aria-hidden />
-              Back to roles
+              
             </Button>
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 {isEditing ? "Edit role" : "Create role"}
               </h2>
-              <p className="text-xs text-muted-foreground">
+              {/* <p className="text-xs text-muted-foreground">
                 {isEditing
                   ? "Update the role's name, description, plant scope, and permission bundle."
                   : "Define a new role, description, plant scope, and assign permissions."}
-              </p>
+              </p> */}
             </div>
           </div>
 
@@ -213,7 +213,7 @@ export function RolesSection({
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center justify-between border-b border-border/60 pb-2">
               <span className="text-sm font-semibold text-foreground">
-                Plant scope
+                Plant Scope
               </span>
               <span className="text-xs text-muted-foreground">
                 {roleForm.org_unit_ids.length
@@ -403,7 +403,7 @@ export function RolesSection({
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Description</AdminTableHeadCell>
               <AdminTableHeadCell className="text-right">
-                Plant scope
+                Plant Scope
               </AdminTableHeadCell>
               <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
             </AdminTableHeaderRow>

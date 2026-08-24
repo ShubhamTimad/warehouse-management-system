@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import LabelService from '../api/labelService';
 import {
@@ -17,7 +17,7 @@ import {
   type WarehouseLabelItem,
 } from '../utils/label-print';
 
-export default function ReprintScreen({navigation}: any) {
+export default function ReprintScreen({ navigation }: any) {
   const [search, setSearch] = useState('');
   const [data, setData] = useState<WarehouseLabelItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -32,7 +32,7 @@ export default function ReprintScreen({navigation}: any) {
     try {
       setLoading(true);
 
-      const response = await LabelService.getLabels({limit: 500});
+      const response = await LabelService.getLabels({ limit: 500 });
       const labels = Array.isArray(response) ? response : [];
 
       setData(
@@ -53,7 +53,7 @@ export default function ReprintScreen({navigation}: any) {
     [data, search],
   );
 
-  const renderItem = ({item}: {item: WarehouseLabelItem}) => (
+  const renderItem = ({ item }: { item: WarehouseLabelItem }) => (
     <TouchableOpacity
       style={styles.card}
       onPress={() =>
@@ -74,7 +74,7 @@ export default function ReprintScreen({navigation}: any) {
       <Text style={styles.materialName}>{item.material_name}</Text>
 
       <Text style={styles.meta}>
-        Batch / SU:{' '}
+        Batch:{' '}
         <Text style={styles.metaValue}>
           {item.batch_code ?? item.su_no ?? '-'}
         </Text>
@@ -103,7 +103,7 @@ export default function ReprintScreen({navigation}: any) {
 
       <TextInput
         style={styles.searchInput}
-        placeholder="Search label no., GR no., material, or batch"
+        placeholder="Search label No., GR No., material, or batch"
         value={search}
         onChangeText={setSearch}
         autoCapitalize="none"
@@ -113,7 +113,7 @@ export default function ReprintScreen({navigation}: any) {
         data={filteredData}
         keyExtractor={item => item.id}
         renderItem={renderItem}
-        contentContainerStyle={{paddingBottom: 20}}
+        contentContainerStyle={{ paddingBottom: 20 }}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             {data.length

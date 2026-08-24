@@ -1,5 +1,4 @@
 import { Boxes, ClipboardCheck, BarChart3 } from "lucide-react";
-import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { cn } from "@/lib/utils";
 
 export function AppAuthMarketingLayout({ children }) {
@@ -31,10 +30,7 @@ export function AppAuthMarketingLayout({ children }) {
             <div className="pointer-events-none absolute -top-32 -left-32 size-96 rounded-full bg-blue-200/30 blur-3xl" />
           </div>
 
-          {/* Top Brand Logo: Original TIMAD Logo on Light */}
-          <div className="relative z-10">
-            <AppBrandMark size="lg" />
-          </div>
+          <div />
 
           {/* Center Hero Heading & Features */}
           <div className="relative z-10 my-auto py-10">

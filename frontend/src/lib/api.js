@@ -149,19 +149,32 @@ async function requestResponse(path, options = {}) {
 }
 
 async function request(path, options = {}) {
-  const response = await requestResponse(path, options);
+  try {
+    const response = await requestResponse(path, options);
+    const payload = await parseResponse(response);
 
-  const payload = await parseResponse(response);
+    if (!response.ok) {
+      throw new ApiError(
+        extractMessage(payload, `Request failed with status ${response.status}`),
+        response.status,
+        payload,
+      );
+    }
 
-  if (!response.ok) {
-    throw new ApiError(
-      extractMessage(payload, `Request failed with status ${response.status}`),
-      response.status,
-      payload,
-    );
+    return payload;
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw err;
+    }
+    if (err?.name === "TypeError" && (err?.message === "Failed to fetch" || err?.message?.includes("fetch"))) {
+      throw new ApiError(
+        "Unable to connect to backend server. Please verify network or reload.",
+        0,
+        null,
+      );
+    }
+    throw err;
   }
-
-  return payload;
 }
 
 export const api = {

@@ -87,9 +87,9 @@ export function PurchaseOrderMasterSection({
     () =>
       purchaseOrderForm.plant_id
         ? purchaseOrderFormOptions.warehouses.filter(
-            (warehouse) =>
-              String(warehouse.plant_id) === purchaseOrderForm.plant_id,
-          )
+          (warehouse) =>
+            String(warehouse.plant_id) === purchaseOrderForm.plant_id,
+        )
         : purchaseOrderFormOptions.warehouses,
     [purchaseOrderForm.plant_id, purchaseOrderFormOptions.warehouses],
   );
@@ -280,7 +280,7 @@ export function PurchaseOrderMasterSection({
               placeholder="SUP-WMSD-001"
             />
           </MasterField>
-          <MasterField label="Supplier name">
+          <MasterField label="Supplier Name">
             <input
               className={masterInputClass}
               value={purchaseOrderForm.supplier_name}
@@ -318,7 +318,7 @@ export function PurchaseOrderMasterSection({
               size="sm"
               onClick={() => addLine()}
             >
-              Add line
+              Add Line
             </Button>
           </div>
 
@@ -369,7 +369,7 @@ export function PurchaseOrderMasterSection({
                         placeholder="WMSD-MAT-001"
                       />
                     </MasterField>
-                    <MasterField label="Material name">
+                    <MasterField label="Material Name">
                       <input
                         className={masterInputClass}
                         value={item.material_name}
@@ -424,7 +424,7 @@ export function PurchaseOrderMasterSection({
                         placeholder="EA"
                       />
                     </MasterField>
-                    <MasterField label="Material group">
+                    <MasterField label="Material Group">
                       <input
                         className={masterInputClass}
                         value={item.material_group}

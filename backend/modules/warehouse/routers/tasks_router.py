@@ -58,6 +58,7 @@ def confirm_pick_task(
             source_bin_id=payload.source_bin_id,
             storage_unit_id=payload.storage_unit_id,
             confirmed_qty=payload.confirmed_qty,
+            serial_numbers=payload.serial_numbers,
             actor_user_id=get_actor_user_id(current),
         )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError) as exc:

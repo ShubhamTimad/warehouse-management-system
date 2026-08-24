@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, PackagePlus, ScanLine, X } from "lucide-react";
+import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +62,7 @@ export function MasterReturnScanPanel({
   // Confirm Qty & Feedback
   const [returnQty, setReturnQty] = useState("");
   const [feedback, setFeedback] = useState(null);
+  const [cameraScanTarget, setCameraScanTarget] = useState(null);
 
   const selectedLine = useMemo(
     () =>
@@ -78,9 +81,9 @@ export function MasterReturnScanPanel({
     if (!selectedLine) return false;
     return Boolean(
       selectedLine.is_serial_managed ||
-        selectedLine.tracking_type === "SERIAL" ||
-        selectedLine.tracking_type === "SERIAL_MANAGED" ||
-        selectedLine.serial_managed,
+      selectedLine.tracking_type === "SERIAL" ||
+      selectedLine.tracking_type === "SERIAL_MANAGED" ||
+      selectedLine.serial_managed,
     );
   }, [selectedLine]);
 
@@ -94,8 +97,8 @@ export function MasterReturnScanPanel({
     }
     return Boolean(
       validatedMaterialCode &&
-        validatedMaterialCode.toUpperCase() ===
-          selectedLine?.material_code?.toUpperCase(),
+      validatedMaterialCode.toUpperCase() ===
+      selectedLine?.material_code?.toUpperCase(),
     );
   }, [isSerialManaged, scannedSerials.length, selectedLine?.material_code, validatedMaterialCode]);
 
@@ -296,9 +299,9 @@ export function MasterReturnScanPanel({
       <div className="space-y-4 p-4">
         {/* ISSUED LINES LIST */}
         <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
+          {/* <p className="text-xs font-medium text-muted-foreground">
             Issued lines available for return
-          </p>
+          </p> */}
           <div className="flex flex-wrap gap-2">
             {returnableLines.map((item) => (
               <button
@@ -345,7 +348,7 @@ export function MasterReturnScanPanel({
           <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                Step 1 • Destination Bin Scan
+                Step 1 • Bin Scan
               </span>
               {isBinValidated ? (
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -358,19 +361,25 @@ export function MasterReturnScanPanel({
               )}
             </div>
 
-            <Input
-              value={binScanInput}
-              onChange={(event) =>
-                setBinScanInput(event.target.value.toUpperCase())
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  validateDestinationBin();
+            <div className="flex items-center gap-2">
+              <Input
+                value={binScanInput}
+                onChange={(event) =>
+                  setBinScanInput(event.target.value.toUpperCase())
                 }
-              }}
-              placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
-            />
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    validateDestinationBin();
+                  }
+                }}
+                placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
+              />
+              <ScanPillButton
+                onClick={() => setCameraScanTarget("DEST_BIN")}
+                disabled={working === "confirm-return"}
+              />
+            </div>
 
             <div className="flex gap-2">
               <Button
@@ -404,7 +413,7 @@ export function MasterReturnScanPanel({
           >
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                Step 2 • {isSerialManaged ? "Serial QR Scan" : "Material Scan"}
+                Step 2 • {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
               {isBinValidated ? (
                 isMaterialValidated ? (
@@ -423,22 +432,28 @@ export function MasterReturnScanPanel({
               )}
             </div>
 
-            <Input
-              value={materialScanInput}
-              onChange={(event) => setMaterialScanInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  validateMaterialOrSerialScan();
+            <div className="flex items-center gap-2">
+              <Input
+                value={materialScanInput}
+                onChange={(event) => setMaterialScanInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    validateMaterialOrSerialScan();
+                  }
+                }}
+                disabled={!isBinValidated}
+                placeholder={
+                  isSerialManaged
+                    ? "Scan serial QR code (e.g. SN-000213)"
+                    : "Scan material QR code (e.g. MAT-CB-20)"
                 }
-              }}
-              disabled={!isBinValidated}
-              placeholder={
-                isSerialManaged
-                  ? "Scan serial QR code (e.g. SN-000213)"
-                  : "Scan material QR code (e.g. MAT-CB-20)"
-              }
-            />
+              />
+              <ScanPillButton
+                onClick={() => setCameraScanTarget("SERIAL_MATERIAL")}
+                disabled={!isBinValidated || working === "confirm-return"}
+              />
+            </div>
 
             <div className="flex gap-2">
               <Button
@@ -487,7 +502,7 @@ export function MasterReturnScanPanel({
         {/* QUANTITY TO RETURN */}
         <label className="block space-y-1.5 text-sm">
           <span className="text-xs font-medium text-muted-foreground">
-            Quantity to return
+            Quantity
           </span>
           <Input
             type="number"
@@ -553,6 +568,28 @@ export function MasterReturnScanPanel({
           </p>
         ) : null}
       </div>
+
+      {cameraScanTarget ? (
+        <CameraQrModal
+          title={
+            cameraScanTarget === "DEST_BIN"
+              ? "Scan Destination Bin QR Code"
+              : isSerialManaged
+                ? "Scan Serial QR Code"
+                : "Scan Material QR Code"
+          }
+          onResult={(scannedText) => {
+            const target = cameraScanTarget;
+            setCameraScanTarget(null);
+            if (target === "DEST_BIN") {
+              validateDestinationBin(scannedText);
+            } else {
+              validateMaterialOrSerialScan(scannedText);
+            }
+          }}
+          onClose={() => setCameraScanTarget(null)}
+        />
+      ) : null}
     </AdminPanel>
   );
 }

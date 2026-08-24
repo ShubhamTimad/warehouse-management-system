@@ -30,6 +30,13 @@ function formatItemQuantity(item) {
   return formatQuantityWithUom(item.quantity, item.uom);
 }
 
+function formatGoodsReceiptDisplayNumber(documentNo) {
+  if (typeof documentNo !== "string") {
+    return documentNo ?? "—";
+  }
+  return documentNo.replace(/^GR-/i, "") || "—";
+}
+
 function summarizeMovementCodes(document) {
   const codes =
     document.movement_codes.length > 0 ? document.movement_codes : ["WMSD-101"];
@@ -63,6 +70,7 @@ export function GoodsReceiptDetailView({
     document.total_quantity,
     document.quantity_uom,
   );
+  const displayDocumentNo = formatGoodsReceiptDisplayNumber(document.document_no);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -74,7 +82,19 @@ export function GoodsReceiptDetailView({
           className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
           onClick={onBack}
         >
-          Back to list
+          <svg 
+            viewBox="0 0 24 24" 
+            width="24" 
+            height="24" 
+            fill="none" 
+            stroke="currentColor" 
+            stroke-width="2.5" 
+            stroke-linecap="round" 
+            stroke-linejoin="round" 
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
         {canEdit && onEdit ? (
           <Button
@@ -84,12 +104,12 @@ export function GoodsReceiptDetailView({
             onClick={onEdit}
           >
             <Pencil className="size-4" aria-hidden />
-            Edit GR
+            Edit 
           </Button>
         ) : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      {/* <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <HeroStatCard
           theme={{
             tag: "Received quantity",
@@ -119,7 +139,7 @@ export function GoodsReceiptDetailView({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
-                  {document.document_no}
+                  {displayDocumentNo}
                 </span>
               </div>
               <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
@@ -142,9 +162,9 @@ export function GoodsReceiptDetailView({
             </AdminPillBadge>
           </div>
         </div>
-      </div>
+      </div> */}
 
-      <KpiGrid>
+      {/* <KpiGrid>
         <KpiCard
           label="Line items"
           value={loading ? "…" : document.item_count}
@@ -170,18 +190,18 @@ export function GoodsReceiptDetailView({
           hint="GR movement type"
           icon={Warehouse}
         />
-      </KpiGrid>
+      </KpiGrid> */}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <AdminPanel title="GR profile" contentClassName="p-0">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <AdminPanel title="GR Profile" contentClassName="p-0">
           <dl>
-            <ProfileRow label="GR number" value={document.document_no} />
+            <ProfileRow label="GR Number" value={displayDocumentNo} />
             <ProfileRow
-              label="Posting date"
+              label="Posting Date"
               value={formatDate(document.posting_date)}
             />
             <ProfileRow
-              label="Document date"
+              label="Document Date"
               value={formatDate(document.document_date)}
             />
             <ProfileRow label="Plant" value={document.plant_code ?? "—"} />
@@ -210,10 +230,10 @@ export function GoodsReceiptDetailView({
         </AdminPanel>
 
         <AdminDataTable
-          title="GR line items"
+          title="GR Line Item"
           description={
             loading
-              ? "Loading line items…"
+              ? "Loading Line Items…"
               : items.length
                 ? `${items.length} line${items.length === 1 ? "" : "s"} on this document`
                 : "No lines recorded on this goods receipt"
@@ -223,10 +243,19 @@ export function GoodsReceiptDetailView({
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell>Line</AdminTableHeadCell>
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
-                <AdminTableHeadCell>Batch / SU</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">
+                <AdminTableHeadCell className="!text-[12px]">
+                  Line
+                </AdminTableHeadCell>
+
+                <AdminTableHeadCell className="!text-[12px]">
+                  Material
+                </AdminTableHeadCell>
+
+                <AdminTableHeadCell className="!text-[12px]">
+                  Batch No.
+                </AdminTableHeadCell>
+
+                <AdminTableHeadCell className="!text-[12px] text-right">
                   Quantity
                 </AdminTableHeadCell>
               </AdminTableHeaderRow>
@@ -245,14 +274,13 @@ export function GoodsReceiptDetailView({
                         "tabular-nums text-muted-foreground",
                       )}
                     >
-                      {item.line_no}
+                      <p className="font-mono text-sm  text-foreground">
+                      {item.line_no}</p>
                     </AdminTableCell>
                     <AdminTableCell className={compactCellClass}>
                       <div className="min-w-0">
-                        <p className="font-mono text-sm font-semibold text-foreground">
-                          {item.material_code}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        
+                        <p className="font-mono text-sm  text-foreground">
                           {item.material_name}
                         </p>
                       </div>
@@ -268,14 +296,14 @@ export function GoodsReceiptDetailView({
                     <AdminTableCell
                       className={cn(compactCellClass, "text-right")}
                     >
-                      <span className="text-base font-semibold tabular-nums text-foreground">
+                      <span className="text-base  tabular-nums text-foreground">
                         {formatItemQuantity(item)}
                       </span>
-                      {item.movement_code ? (
+                      {/* {item.movement_code ? (
                         <span className="mt-0.5 block text-xs text-muted-foreground">
                           {item.movement_code}
                         </span>
-                      ) : null}
+                      ) : null} */}
                     </AdminTableCell>
                   </AdminTableBodyRow>
                 ))

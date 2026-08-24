@@ -70,8 +70,8 @@ export function AdminTableHeadCell({ children, className }) {
   return (
     <TableHead
       className={cn(
-        "h-auto px-5 py-3 text-[11px] font-bold tracking-[0.08em] uppercase",
-        "text-foreground font-bold whitespace-nowrap",
+        "h-auto px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase",
+        "text-black dark:text-white whitespace-nowrap",
         className,
       )}
     >
@@ -94,15 +94,15 @@ export function AdminTableCell({ children, className }) {
 }
 
 const pillToneClass = {
-  primary: "border-primary/30 bg-primary/10 text-primary",
+  primary: "border-primary/30 bg-primary/10 text-primary font-semibold",
   success:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300",
+    "border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300",
   warning:
-    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200",
+    "border-amber-200 bg-amber-50 text-amber-900 font-semibold dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200",
   danger:
-    "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-300",
-  neutral: "border-border/70 bg-muted/35 text-muted-foreground",
-  info: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-300",
+    "border-red-200 bg-red-50 text-red-800 font-semibold dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-300",
+  neutral: "border-border/70 bg-muted/35 text-black dark:text-white font-medium",
+  info: "border-sky-200 bg-sky-50 text-sky-800 font-semibold dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-300",
 };
 
 /** Outline pill badge — reference-style status chips. */

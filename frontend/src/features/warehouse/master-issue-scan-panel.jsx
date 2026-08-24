@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, PackageMinus, ScanLine, X } from "lucide-react";
+import { Camera, CheckCircle2, PackageMinus, ScanLine, X } from "lucide-react";
+import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +51,7 @@ function findOpenTaskForLine(tasks, item, documentId) {
     (task) =>
       (documentId ? task.document_id === documentId : true) &&
       task.task_type === "PICK" &&
-      Number(task.line_no) === targetLineNo &&
+      (Number(task.line_no) === targetLineNo || !task.line_no) &&
       task.material_code?.trim()?.toUpperCase() === targetMatCode &&
       ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
   );
@@ -57,8 +59,17 @@ function findOpenTaskForLine(tasks, item, documentId) {
   if (!match) {
     match = safeTasks.find(
       (task) =>
+        (documentId ? task.document_id === documentId : true) &&
         task.task_type === "PICK" &&
-        Number(task.line_no) === targetLineNo &&
+        task.material_code?.trim()?.toUpperCase() === targetMatCode &&
+        ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
+    );
+  }
+
+  if (!match) {
+    match = safeTasks.find(
+      (task) =>
+        task.task_type === "PICK" &&
         task.material_code?.trim()?.toUpperCase() === targetMatCode &&
         ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
     );
@@ -127,6 +138,11 @@ export function MasterIssueScanPanel({
     );
   }, [selectedLine]);
 
+  // Camera modal state
+  const [cameraScanTarget, setCameraScanTarget] = useState(null);
+  const [availableBinSerials, setAvailableBinSerials] = useState([]);
+  const [loadingBinSerials, setLoadingBinSerials] = useState(false);
+
   const isBinValidated = Boolean(
     validatedBinCode && validatedBinCode.trim(),
   );
@@ -181,13 +197,35 @@ export function MasterIssueScanPanel({
   }, [issueDocumentId, tasks]);
 
   useEffect(() => {
-    if (
-      source.status.toUpperCase() === "CLOSED" ||
-      source.open_item_count <= 0
-    ) {
-      onComplete?.();
+    if (!validatedBinCode || !selectedLine || !isSerialManaged) {
+      setAvailableBinSerials([]);
+      return;
     }
-  }, [onComplete, source.open_item_count, source.status]);
+    let cancelled = false;
+    setLoadingBinSerials(true);
+    api
+      .get(`/warehouse/serials?bin_code=${encodeURIComponent(validatedBinCode)}&limit=200`, { auth: true })
+      .then((rows) => {
+        if (cancelled) return;
+        const list = Array.isArray(rows) ? rows : rows?.items ?? [];
+        const filtered = list.filter(
+          (s) =>
+            s.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
+            (!s.status || s.status?.toUpperCase() === "ACTIVE"),
+        );
+        setAvailableBinSerials(filtered);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableBinSerials([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingBinSerials(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [validatedBinCode, selectedLine, isSerialManaged]);
 
   const handleSelectLine = (lineId) => {
     setSelectedLineId(lineId);
@@ -466,7 +504,7 @@ export function MasterIssueScanPanel({
   if (!openLines.length) {
     return (
       <AdminPanel
-        title="Issue complete"
+        title="Issue Complete"
         description="All demand lines on this source are fully issued."
       >
         <div className="space-y-3 p-4">
@@ -483,8 +521,8 @@ export function MasterIssueScanPanel({
 
   return (
     <AdminPanel
-      title="Scan and issue"
-      description="Select a line, scan source bins, verify material/serial QR, and confirm quantity until the source is complete."
+      title="Scan and Issue"
+      // description="Select a line, scan source bins, verify material/serial QR, and confirm quantity until the source is complete."
     >
       <div className="space-y-4 p-4">
         {preparing ? (
@@ -496,7 +534,7 @@ export function MasterIssueScanPanel({
         {/* OPEN LINES LIST */}
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">
-            Open lines
+            Open Line
           </p>
           <div className="flex flex-wrap gap-2">
             {openLines.map((line) => (
@@ -561,19 +599,25 @@ export function MasterIssueScanPanel({
               )}
             </div>
 
-            <Input
-              value={binScanInput}
-              onChange={(event) =>
-                setBinScanInput(event.target.value.toUpperCase())
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  validateSourceBin();
+            <div className="flex items-center gap-2">
+              <Input
+                value={binScanInput}
+                onChange={(event) =>
+                  setBinScanInput(event.target.value.toUpperCase())
                 }
-              }}
-              placeholder="Scan or enter bin code first (e.g. BIN-111222)"
-            />
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    validateSourceBin();
+                  }
+                }}
+                placeholder="Scan or enter bin code first (e.g. BIN-111222)"
+              />
+              <ScanPillButton
+                onClick={() => setCameraScanTarget("BIN")}
+                disabled={working === "confirm-issue"}
+              />
+            </div>
 
             <div className="flex gap-2">
               <Button
@@ -621,7 +665,7 @@ export function MasterIssueScanPanel({
             ) : fallbackStockBins.length ? (
               <div className="space-y-1 pt-1">
                 <p className="text-[11px] font-medium text-muted-foreground">
-                  Available stock bins:
+                  Available Stock Bin:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {fallbackStockBins.map((quant) => (
@@ -641,7 +685,7 @@ export function MasterIssueScanPanel({
             ) : null}
 
             <p className="text-xs text-muted-foreground pt-1">
-              Selected bin:{" "}
+              Selected Bin:{" "}
               <span className="font-mono font-semibold text-foreground">
                 {validatedBinCode || "—"}
               </span>
@@ -662,7 +706,7 @@ export function MasterIssueScanPanel({
           >
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                Step 2 • {isSerialManaged ? "Serial QR Scan" : "Material Scan"}
+                Step 2 • {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
               {isBinValidated ? (
                 isMaterialValidated ? (
@@ -681,22 +725,28 @@ export function MasterIssueScanPanel({
               )}
             </div>
 
-            <Input
-              value={materialScanInput}
-              onChange={(event) => setMaterialScanInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  validateMaterialOrSerialScan();
+            <div className="flex items-center gap-2">
+              <Input
+                value={materialScanInput}
+                onChange={(event) => setMaterialScanInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    validateMaterialOrSerialScan();
+                  }
+                }}
+                disabled={!isBinValidated}
+                placeholder={
+                  isSerialManaged
+                    ? "Scan serial QR code (e.g. SN-000213)"
+                    : "Scan material QR code (e.g. MAT-CB-20)"
                 }
-              }}
-              disabled={!isBinValidated}
-              placeholder={
-                isSerialManaged
-                  ? "Scan serial QR code (e.g. SN-000213)"
-                  : "Scan material QR code (e.g. MAT-CB-20)"
-              }
-            />
+              />
+              <ScanPillButton
+                onClick={() => setCameraScanTarget("SERIAL_MATERIAL")}
+                disabled={!isBinValidated || working === "confirm-issue"}
+              />
+            </div>
 
             <div className="flex gap-2">
               <Button
@@ -710,6 +760,61 @@ export function MasterIssueScanPanel({
                 {isSerialManaged ? "Validate Serial" : "Validate Material"}
               </Button>
             </div>
+
+            {/* AVAILABLE SERIALS IN BIN QUICK SCAN BADGES */}
+            {isSerialManaged && isBinValidated ? (
+              <div className="mt-2 space-y-1.5 border-t border-border/40 pt-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    Available Serials in {validatedBinCode}:
+                  </p>
+                  {loadingBinSerials ? (
+                    <span className="text-[10px] text-muted-foreground animate-pulse">Loading serials…</span>
+                  ) : null}
+                </div>
+                {availableBinSerials.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    {availableBinSerials.map((s) => {
+                      const snVal = s.serial_no || s.serial_number;
+                      const isScanned = scannedSerials.includes(snVal);
+                      return (
+                        <button
+                          key={snVal}
+                          type="button"
+                          disabled={isScanned}
+                          onClick={() => validateMaterialOrSerialScan(snVal)}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-mono font-semibold transition-all",
+                            isScanned
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 opacity-60 cursor-not-allowed"
+                              : "border-blue-500/40 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 hover:border-blue-500/60 active:scale-95",
+                          )}
+                        >
+                          {isScanned ? "✓ " : "+ "}
+                          {snVal}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : !loadingBinSerials ? (
+                  <p className="text-[11px] italic text-muted-foreground">
+                    Tip: Enter or scan any serial QR number above (e.g. SN-000213).
+                  </p>
+                ) : null}
+              </div>
+            ) : !isSerialManaged && isBinValidated && !isMaterialValidated ? (
+              <div className="mt-2 border-t border-border/40 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="w-full text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+                  onClick={() => validateMaterialOrSerialScan(selectedLine?.material_code)}
+                >
+                  ⚡ Scan Material Code ({selectedLine?.material_code})
+                </Button>
+              </div>
+            ) : null}
 
             {/* SCANNED SERIAL UNITS LIST */}
             {isSerialManaged && scannedSerials.length > 0 ? (
@@ -745,7 +850,7 @@ export function MasterIssueScanPanel({
         {/* QUANTITY TO ISSUE */}
         <label className="block space-y-1.5 text-sm">
           <span className="text-xs font-medium text-muted-foreground">
-            Quantity to issue
+            Quantity
           </span>
           <Input
             type="number"
@@ -787,7 +892,7 @@ export function MasterIssueScanPanel({
           <PackageMinus className="mr-1 size-4" aria-hidden />
           {working === "confirm-issue"
             ? "Confirming..."
-            : "Confirm pick from bin"}
+            : "Confirm Pick from Bin"}
         </Button>
 
         {/* FEEDBACK ALERT */}
@@ -813,6 +918,28 @@ export function MasterIssueScanPanel({
           </p>
         ) : null}
       </div>
+
+      {cameraScanTarget ? (
+        <CameraQrModal
+          title={
+            cameraScanTarget === "BIN"
+              ? "Scan Source Bin QR Code"
+              : isSerialManaged
+              ? "Scan Serial QR Code"
+              : "Scan Material QR Code"
+          }
+          onResult={(scannedText) => {
+            const target = cameraScanTarget;
+            setCameraScanTarget(null);
+            if (target === "BIN") {
+              validateSourceBin(scannedText);
+            } else {
+              validateMaterialOrSerialScan(scannedText);
+            }
+          }}
+          onClose={() => setCameraScanTarget(null)}
+        />
+      ) : null}
     </AdminPanel>
   );
 }

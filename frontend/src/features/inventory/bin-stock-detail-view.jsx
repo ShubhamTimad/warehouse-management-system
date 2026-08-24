@@ -24,6 +24,7 @@ import {
   formatDate,
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
+import { getRackCodeFromBin } from "./stock-utils";
 import { MaterialSerialDetailsModal } from "./material-serial-details-modal";
 
 const compactCellClass = "py-3";
@@ -48,6 +49,8 @@ function ProfileRow({ label, value }) {
 
 export function BinStockDetailView({ summary, lines, onBack }) {
   const [selectedMaterialLine, setSelectedMaterialLine] = useState(null);
+
+  const rackCode = getRackCodeFromBin(summary);
 
   const goodsReceiptCount = new Set(
     lines.map((line) => line.goodsReceiptNo).filter(Boolean),
@@ -114,7 +117,19 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
           onClick={onBack}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
       </div>
 
@@ -131,7 +146,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
             pattern:
               "bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_55%)]",
           }}
-          label="Total available quantity"
+          label="Total Available Quantity"
           value={formatQty(summary.totalAvailableQty)}
           hint={`${summary.positionCount} stock position${summary.positionCount === 1 ? "" : "s"} in this bin`}
         />
@@ -146,6 +161,11 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
                   {summary.binCode}
                 </span>
+                {rackCode ? (
+                  <AdminPillBadge tone="neutral">
+                    Rack: {rackCode}
+                  </AdminPillBadge>
+                ) : null}
                 {summary.storageTypeCode ? (
                   <AdminPillBadge tone="info">
                     {summary.storageTypeCode}
@@ -155,8 +175,10 @@ export function BinStockDetailView({ summary, lines, onBack }) {
               <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
                 {summary.warehouseCode}
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {summary.plantCode}
+              <p className="mt-1 text-sm text-black font-semibold dark:text-white">
+                {[summary.plantCode, rackCode ? `Rack ${rackCode}` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </div>
           </div>
@@ -173,73 +195,41 @@ export function BinStockDetailView({ summary, lines, onBack }) {
         </div>
       </div>
 
-      <KpiGrid>
-        <KpiCard
-          icon={Package}
-          label="Materials"
-          value={String(summary.materialCount)}
-          hint="Unique materials stored in this bin"
-        />
-
-        <KpiCard
-          icon={Boxes}
-          label="Stock positions"
-          value={String(summary.positionCount)}
-          hint="Active inventory records"
-        />
-
-        <KpiCard
-          icon={Warehouse}
-          label="Warehouse"
-          value={summary.warehouseCode}
-          hint={summary.plantCode}
-        />
-
-        <KpiCard
-          icon={ClipboardList}
-          label="Goods receipts"
-          value={goodsReceiptCount > 0 ? String(goodsReceiptCount) : "—"}
-          hint="Linked GR documents"
-        />
-
-        <KpiCard
-          icon={MapPin}
-          label="Storage location"
-          value={summary.storageLocationCode ?? "—"}
-          hint="Bin location in warehouse"
-        />
-      </KpiGrid>
-
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <AdminPanel title="Bin profile" contentClassName="p-0">
+        <AdminPanel title="Bin Profile" contentClassName="p-0">
           <dl>
-            <ProfileRow label="Bin code" value={summary.binCode} />
+            <ProfileRow label="Bin Code" value={summary.binCode} />
             <ProfileRow label="Warehouse" value={summary.warehouseCode} />
             <ProfileRow label="Plant" value={summary.plantCode} />
+            <ProfileRow label="Rack" value={rackCode ?? "—"} />
             <ProfileRow
-              label="Storage type"
-              value={summary.storageTypeCode ?? "—"}
+              label="Storage Location"
+              value={summary.storageLocationCode ?? "—"}
             />
             <ProfileRow
-              label="Storage location"
-              value={summary.storageLocationCode ?? "—"}
+              label="Materials"
+              value={String(summary.materialCount)}
+            />
+            <ProfileRow
+              label="Stock Position"
+              value={String(summary.positionCount)}
             />
           </dl>
         </AdminPanel>
 
         <AdminDataTable
-          title="Stock positions"
-          description="Material, goods receipt, and putaway details for this bin. Click any material to view serial numbers and details."
+          title="Stock Position"
+          // description="Material, goods receipt, and putaway details for this bin. Click any material to view serial numbers and details."
           className="min-h-[18rem]"
         >
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Material</AdminTableHeadCell>
-                <AdminTableHeadCell>GR no.</AdminTableHeadCell>
+                {/* <AdminTableHeadCell>GR no.</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Putaway date</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
-                  Available qty
+                  Quantity
                 </AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -278,7 +268,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                             className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 border border-blue-500/20 hover:bg-blue-500/20 transition-colors"
                           >
                             <Barcode className="size-3" />
-                            Serial Numbers Available (Click to view)
+                            Serial Number
                           </button>
                         ) : (
                           <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
@@ -287,11 +277,11 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                           </span>
                         )}
                       </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(compactCellClass, "font-mono text-sm")}
+                      {/* <AdminTableCell
+                        // className={cn(compactCellClass, "font-mono text-sm")}
                       >
-                        {line.goodsReceiptNo ?? "—"}
-                      </AdminTableCell>
+                        // {line.goodsReceiptNo ?? "—"}
+                      </AdminTableCell> */}
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
@@ -327,41 +317,12 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           <div className="flex items-center gap-2.5">
             <History className="size-5 text-primary" aria-hidden />
             <h2 className="text-base font-bold tracking-tight text-foreground">
-              Bin Stock Audit Log & Movement History
+              Bin Stock Movement History
             </h2>
           </div>
           <span className="text-xs font-medium text-muted-foreground">
-            {auditEvents.length} {auditEvents.length === 1 ? "audit record" : "audit records"}
+            {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
           </span>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
-              Bin Location Audit Record
-            </div>
-            <p className="text-sm font-semibold text-foreground">
-              {summary.binCode} • {summary.warehouseCode}
-            </p>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock className="size-3.5" aria-hidden />
-              <span>Plant: {summary.plantCode} • Storage Loc: {summary.storageLocationCode || "Standard"}</span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <ShieldCheck className="size-4 text-blue-600" aria-hidden />
-              Current Available Inventory
-            </div>
-            <p className="text-sm font-semibold text-foreground">
-              {formatQty(summary.totalAvailableQty)} total units
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {summary.positionCount} active stock {summary.positionCount === 1 ? "position" : "positions"}
-            </p>
-          </div>
         </div>
 
         <div className="relative space-y-3 pt-2">

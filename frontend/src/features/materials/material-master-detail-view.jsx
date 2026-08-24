@@ -39,6 +39,7 @@ import {
   formatQuantityWithUom,
   formatUomDisplay,
 } from "@/pages/workspace/workspace-shared";
+import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
 
 const compactCellClass = "py-3";
 
@@ -115,7 +116,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "text-sm text-muted-foreground",
+                  "text-sm text-black dark:text-white font-medium",
                 )}
               >
                 {formatDateTime(line.posted_at)}
@@ -123,7 +124,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "font-mono text-xs font-semibold",
+                  "font-mono text-xs font-normal",
                 )}
               >
                 {line.transaction_no}
@@ -132,20 +133,20 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
                 <>
                   <AdminTableCell className={compactCellClass}>
                     <div className="min-w-0">
-                      <p className="font-mono text-xs text-primary">
+                      <p className="font-mono text-xs text-black dark:text-white">
                         {line.from_storage_location_code ?? "—"}
                       </p>
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                      <p className="mt-0.5 font-mono text-xs text-black dark:text-white">
                         {line.from_bin_code ?? "—"}
                       </p>
                     </div>
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <div className="min-w-0">
-                      <p className="font-mono text-xs text-primary">
+                      <p className="font-mono text-xs text-black dark:text-white">
                         {line.to_storage_location_code ?? "—"}
                       </p>
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                      <p className="mt-0.5 font-mono text-xs text-black dark:text-white">
                         {line.to_bin_code ?? "—"}
                       </p>
                     </div>
@@ -155,7 +156,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-xs text-primary",
+                    "font-mono text-xs text-black dark:text-white font-medium",
                   )}
                 >
                   {line.from_bin_code ?? "—"}
@@ -164,7 +165,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-xs text-primary",
+                    "font-mono text-xs text-black dark:text-white font-medium",
                   )}
                 >
                   {line.to_bin_code ?? "—"}
@@ -174,7 +175,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-xs text-primary",
+                      "font-mono text-xs text-black dark:text-white font-medium",
                     )}
                   >
                     {line.from_bin_code ?? "—"}
@@ -182,7 +183,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-xs text-primary",
+                      "font-mono text-xs text-black dark:text-white font-medium",
                     )}
                   >
                     {line.to_bin_code ?? "—"}
@@ -195,7 +196,7 @@ function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "font-mono text-xs text-muted-foreground",
+                  "font-mono text-xs text-black dark:text-white font-medium",
                 )}
               >
                 {line.batch_code ?? "—"}
@@ -222,12 +223,12 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
     <Table>
       <TableHeader>
         <AdminTableHeaderRow>
-          <AdminTableHeadCell>GR no.</AdminTableHeadCell>
-          <AdminTableHeadCell>Posting date</AdminTableHeadCell>
-          <AdminTableHeadCell>Reference</AdminTableHeadCell>
-          <AdminTableHeadCell>Line</AdminTableHeadCell>
-          <AdminTableHeadCell>Batch</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-right">
+          <AdminTableHeadCell className="text-[13px]">GR no.</AdminTableHeadCell>
+          <AdminTableHeadCell className="text-[13px]">Posting date</AdminTableHeadCell>
+          <AdminTableHeadCell className="text-[13px]">Reference</AdminTableHeadCell>
+          <AdminTableHeadCell className="text-[13px]">Line</AdminTableHeadCell>
+          <AdminTableHeadCell className="text-[13px]">Batch</AdminTableHeadCell>
+          <AdminTableHeadCell className="text-[13px] text-right">
             Quantity
           </AdminTableHeadCell>
         </AdminTableHeaderRow>
@@ -235,7 +236,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
       <TableBody>
         {loading ? (
           <AdminTableEmptyRow colSpan={6}>
-            Loading goods receipts…
+            Loading good receipts…
           </AdminTableEmptyRow>
         ) : goodsReceipts.length ? (
           goodsReceipts.map((line) => (
@@ -243,7 +244,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "font-mono text-sm font-semibold",
+                  "font-mono text-sm font-normal",
                 )}
               >
                 {line.document_no}
@@ -251,7 +252,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "text-sm text-muted-foreground",
+                  "text-sm font-normal",
                 )}
               >
                 {line.posting_date ? formatDate(line.posting_date) : "—"}
@@ -259,7 +260,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "font-mono text-xs text-muted-foreground",
+                  "font-mono text-xs font-normal",
                 )}
               >
                 {line.external_reference_no ?? "—"}
@@ -272,7 +273,7 @@ function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
               <AdminTableCell
                 className={cn(
                   compactCellClass,
-                  "font-mono text-xs text-muted-foreground",
+                  "font-mono text-xs font-normal",
                 )}
               >
                 {line.batch_code ?? "—"}
@@ -341,10 +342,22 @@ export function MaterialMasterDetailView({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+          className="h-8 w-fit gap-1.5 px-2 text-black hover:text-black dark:text-white font-semibold"
           onClick={onBack}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
         {canEdit && onEdit ? (
           <Button
@@ -354,12 +367,12 @@ export function MaterialMasterDetailView({
             onClick={onEdit}
           >
             <Pencil className="size-4" aria-hidden />
-            Edit material
+            Edit
           </Button>
         ) : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] text-black">
         <HeroStatCard
           theme={{
             tag: "Inventory on hand",
@@ -372,7 +385,7 @@ export function MaterialMasterDetailView({
             pattern:
               "bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_55%)]",
           }}
-          label="Total available stock"
+          label="Total Available Stock"
           value={loading ? "…" : formatQty(totalInventoryQty)}
           hint={
             loading
@@ -381,27 +394,31 @@ export function MaterialMasterDetailView({
           }
         />
 
-        <div className="app-panel flex flex-col justify-between overflow-hidden p-5">
+        <div className="app-panel flex flex-col justify-between overflow-hidden p-5 text-black">
           <div className="flex items-start gap-3">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
               <Package className="size-6" aria-hidden />
             </div>
+
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-black">
                   {material.material_code}
                 </span>
+
                 {material.material_group ? (
                   <AdminPillBadge tone="info">
                     {material.material_group}
                   </AdminPillBadge>
                 ) : null}
               </div>
-              <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
+
+              <h2 className="mt-2 text-xl font-semibold tracking-tight text-black">
                 {material.material_name}
               </h2>
             </div>
           </div>
+
           <div className="mt-4 flex flex-wrap gap-2">
             {totalInventoryQty > 0 ? (
               <AdminPillBadge tone="success">
@@ -410,7 +427,9 @@ export function MaterialMasterDetailView({
             ) : (
               <AdminPillBadge tone="neutral">No stock in bins</AdminPillBadge>
             )}
+
             <AdminPillBadge tone="neutral">{uomLabel}</AdminPillBadge>
+
             {goodsReceiptDocumentCount > 0 ? (
               <AdminPillBadge tone="info">
                 {goodsReceiptDocumentCount} goods receipt
@@ -423,42 +442,42 @@ export function MaterialMasterDetailView({
 
       <KpiGrid>
         <KpiCard
-          label="Stock positions"
+          label="Stock Position"
           value={loading ? "…" : quants.length}
-          hint="Active bin records"
+          // hint="Active bin records"
           icon={Layers3}
           accent
         />
 
         <KpiCard
-          label="Goods receipts"
+          label="Good Receipt"
           value={goodsReceiptsLoading ? "…" : goodsReceiptDocumentCount || "—"}
-          hint={
-            goodsReceiptsLoading
-              ? "Loading receipt history…"
-              : "Posted receipts for this material"
-          }
+          // hint={
+          //   goodsReceiptsLoading
+          //     ? "Loading receipt history…"
+          //     : "Posted receipts for this material"
+          // }
           icon={ClipboardList}
         />
 
         <KpiCard
           label="Warehouses"
           value={loading ? "…" : warehouseCount || "—"}
-          hint="Locations holding stock"
+          // hint="Locations holding stock"
           icon={Warehouse}
         />
 
         <KpiCard
-          label="Bins"
+          label="Bin"
           value={loading ? "…" : binCount || "—"}
-          hint="Storage bins in use"
+          // hint="Storage bins in use"
           icon={Boxes}
         />
 
         <KpiCard
-          label="Material group"
+          label="Material Group"
           value={material.material_group ?? "—"}
-          hint="Classification"
+          // hint="Classification"
           icon={MapPin}
         />
       </KpiGrid>
@@ -467,17 +486,17 @@ export function MaterialMasterDetailView({
         <AdminPanel title="Material profile" contentClassName="p-0">
           <dl>
             <ProfileRow
-              label="Material number"
+              label="Material Number"
               value={material.material_code}
             />
             <ProfileRow label="Description" value={material.material_name} />
-            <ProfileRow label="Unit of measure" value={uomLabel} />
+            <ProfileRow label="Unit of Measure" value={uomLabel} />
             <ProfileRow
-              label="Material group"
+              label="Material Group"
               value={material.material_group ?? "—"}
             />
             <ProfileRow
-              label="Extended description"
+              label="Extended Description"
               value={
                 <span className="block max-w-[14rem] text-right text-sm leading-relaxed font-normal text-black dark:text-white">
                   {material.material_description?.trim() || "—"}
@@ -488,7 +507,7 @@ export function MaterialMasterDetailView({
         </AdminPanel>
 
         <AdminDataTable
-          title="Stock by location"
+          title="Stock by Location"
           description={
             loading
               ? "Loading bin-level stock…"
@@ -519,25 +538,29 @@ export function MaterialMasterDetailView({
                   <AdminTableBodyRow key={quant.id} interactive={false}>
                     <AdminTableCell className={compactCellClass}>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground">
+                        <p className="text-sm font-semibold text-foreground">
                           {quant.warehouse_code ?? "—"}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {[quant.plant_code, quant.storage_location_code]
+                        <p className="mt-0.5 text-xs font-medium text-black dark:text-white">
+                          {[
+                            quant.plant_code,
+                            quant.storage_location_code,
+                            getRackCodeFromBin(quant),
+                          ]
                             .filter(Boolean)
                             .join(" · ") || "—"}
                         </p>
                       </div>
                     </AdminTableCell>
                     <AdminTableCell className={compactCellClass}>
-                      <span className="inline-flex rounded-md bg-primary/10 px-2 py-1 font-mono text-xs font-semibold text-primary">
+                      <span className="inline-flex rounded-md bg-primary/10 border border-primary/20 px-2 py-1 font-mono text-xs font-semibold text-primary">
                         {quant.bin_code ?? "—"}
                       </span>
                     </AdminTableCell>
                     <AdminTableCell
                       className={cn(
                         compactCellClass,
-                        "font-mono text-xs text-muted-foreground",
+                        "font-mono text-xs text-black dark:text-white font-medium",
                       )}
                     >
                       {quant.batch_code ?? "—"}
@@ -548,7 +571,7 @@ export function MaterialMasterDetailView({
                       <span className="text-base font-semibold tabular-nums text-foreground">
                         {formatQty(Number(quant.available_qty))}
                       </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                      <span className="mt-0.5 block text-xs font-medium text-black dark:text-white">
                         {formatUomDisplay(quant.uom)}
                       </span>
                     </AdminTableCell>
@@ -565,11 +588,11 @@ export function MaterialMasterDetailView({
       </div>
 
       <AdminDataTable
-        title="Material lifecycle"
+        title="Material Lifecycle"
         description={
           historyLoading
             ? "Loading movement history for this material…"
-            : "Posted goods receipts, transfers, issues, and returns"
+            : ""
         }
         className="min-h-[18rem]"
         contentClassName="flex min-h-0 flex-1 flex-col"
@@ -580,25 +603,25 @@ export function MaterialMasterDetailView({
         >
           <WorkspaceTabsList className="px-4 pt-3">
             <WorkspaceTabsTrigger value="goods-receipts">
-              Goods receipts ({historyCounts["goods-receipts"]})
+              Goods Receipt ({historyCounts["goods-receipts"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="bin-transfers">
-              Bin transfers ({historyCounts["bin-transfers"]})
+              Bin Transfer ({historyCounts["bin-transfers"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="storage-location">
-              Storage location ({historyCounts["storage-location"]})
+              Storage Location ({historyCounts["storage-location"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="issue-orders">
-              Issue orders ({historyCounts["issue-orders"]})
+              Issue Order ({historyCounts["issue-orders"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="issue-reservations">
-              Issue reservations ({historyCounts["issue-reservations"]})
+              Issue Reservation ({historyCounts["issue-reservations"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="return-orders">
-              Return orders ({historyCounts["return-orders"]})
+              Return Order ({historyCounts["return-orders"]})
             </WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="return-reservations">
-              Return reservations ({historyCounts["return-reservations"]})
+              Return Reservation ({historyCounts["return-reservations"]})
             </WorkspaceTabsTrigger>
           </WorkspaceTabsList>
 

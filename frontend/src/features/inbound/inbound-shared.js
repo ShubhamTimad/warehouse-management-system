@@ -29,12 +29,12 @@ function isSerialManagedEntity(entity, options) {
   const masterMat = options?.materialsMap?.get(code);
   return Boolean(
     entity?.is_serial_managed ||
-      entity?.tracking_type === "SERIAL" ||
-      entity?.tracking_type === "SERIAL_MANAGED" ||
-      entity?.serial_managed ||
-      entity?.material?.is_serial_managed ||
-      masterMat?.is_serial_managed ||
-      masterMat?.tracking_type === "SERIAL",
+    entity?.tracking_type === "SERIAL" ||
+    entity?.tracking_type === "SERIAL_MANAGED" ||
+    entity?.serial_managed ||
+    entity?.material?.is_serial_managed ||
+    masterMat?.is_serial_managed ||
+    masterMat?.tracking_type === "SERIAL",
   );
 }
 
@@ -218,7 +218,7 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     `GR NO: ${target.documentNo || "-"}`,
   ];
   if (target.serialNumber) {
-    lines.push(`SERIAL NO: ${target.serialNumber}`);
+    lines.push(`SERIAL NO.: ${target.serialNumber}`);
   } else if (target.batchCode) {
     lines.push(`BATCH: ${target.batchCode}`);
   }
@@ -515,7 +515,7 @@ export function getPutawayRemainingQuantity(task) {
   return Math.max(
     0,
     parseQuantityValue(task.planned_qty) -
-      parseQuantityValue(task.confirmed_qty),
+    parseQuantityValue(task.confirmed_qty),
   );
 }
 

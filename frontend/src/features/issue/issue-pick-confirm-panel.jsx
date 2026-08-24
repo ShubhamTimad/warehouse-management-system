@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Camera, CheckCircle2, QrCode, Tag } from "lucide-react";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -171,7 +172,7 @@ export function IssuePickConfirmPanel({
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <QrCode className="size-4 text-primary" />
-                {isSerialManaged ? "Serial QR Scan" : "Material QR Scan"}
+                {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
               {isSerialManaged ? (
                 <span className="text-xs font-mono font-medium px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
@@ -193,26 +194,7 @@ export function IssuePickConfirmPanel({
                 placeholder={isSerialManaged ? "Scan serial QR (e.g. SN-000001)..." : "Scan material QR code..."}
                 className="h-9 bg-background font-mono text-xs"
               />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="h-9 gap-1.5 shrink-0"
-                onClick={() => void handleScanSubmit(manualScanInput)}
-                disabled={scanLoading || !manualScanInput.trim()}
-              >
-                Scan
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5 shrink-0"
-                onClick={() => setIsCameraOpen(true)}
-              >
-                <Camera className="size-3.5" />
-                Camera
-              </Button>
+              <ScanPillButton onClick={() => setIsCameraOpen(true)} />
             </div>
 
             {scanMessage ? (
@@ -286,7 +268,7 @@ export function IssuePickConfirmPanel({
           </label>
           <label className="block space-y-1.5 text-sm">
             <span className="text-xs font-medium text-muted-foreground">
-              Storage unit ID (optional)
+              Storage unit ID 
             </span>
             <Input
               value={storageUnitId}

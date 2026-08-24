@@ -256,7 +256,7 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
                       <div className="flex flex-wrap gap-2 pt-2 border-t border-border/40 text-xs">
                         <div className="flex items-center gap-1 rounded bg-blue-500/10 px-2 py-1 text-[11px] font-medium text-blue-600 dark:text-blue-400">
                           <Tag className="size-3" />
-                          <span>Serial No: <strong className="font-mono">{serialDisplay}</strong></span>
+                          <span>Serial No.: <strong className="font-mono">{serialDisplay}</strong></span>
                         </div>
                         {batchCode && (
                           <div className="flex items-center gap-1 rounded bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">

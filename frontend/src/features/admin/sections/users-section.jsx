@@ -144,15 +144,15 @@ export function UsersSection({
               className="h-9 gap-2 font-medium"
             >
               <ArrowLeft className="size-4" aria-hidden />
-              Back to Users
+              
             </Button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
                 User Profile
               </h1>
-              <p className="text-xs text-muted-foreground">
+              {/* <p className="text-xs text-muted-foreground">
                 Viewing profile details and access account for {userForm.full_name}.
-              </p>
+              </p> */}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -165,7 +165,7 @@ export function UsersSection({
               className="h-9 gap-1.5"
             >
               <Mail className="size-4" aria-hidden />
-              {working === "resend-welcome" ? "Sending..." : "Resend Welcome Email"}
+              {working === "resend-welcome" ? "Sending..." : "Resend Email"}
             </Button>
             <Button
               type="button"
@@ -276,7 +276,7 @@ export function UsersSection({
           <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-sm space-y-3">
             <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 pb-2">
               <UserCheck className="size-4 text-emerald-600" aria-hidden />
-              Created By Audit Record
+              Created By
             </div>
             {createdBy ? (
               <div className="space-y-1">
@@ -293,7 +293,7 @@ export function UsersSection({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {loadingAudit ? "Loading creation audit record..." : "Created by System Administrator."}
+                {loadingAudit ? "Loading creation details..." : "Created by System Administrator."}
               </p>
             )}
           </div>
@@ -301,7 +301,7 @@ export function UsersSection({
           <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-sm space-y-3">
             <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 pb-2">
               <Pencil className="size-4 text-blue-600" aria-hidden />
-              Last Modified By Audit Record
+              Last Modified By
             </div>
             {updatedBy ? (
               <div className="space-y-1">
@@ -318,7 +318,7 @@ export function UsersSection({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {loadingAudit ? "Loading modification audit record..." : "No edits recorded yet."}
+                {loadingAudit ? "Loading modification details..." : "No edits recorded yet."}
               </p>
             )}
           </div>
@@ -330,11 +330,11 @@ export function UsersSection({
             <div className="flex items-center gap-2.5">
               <History className="size-5 text-primary" aria-hidden />
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                User Profile Audit Log
+                User Profile Activity Log
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {historyList.length} {historyList.length === 1 ? "audit record" : "audit records"}
+              {historyList.length} {historyList.length === 1 ? "record" : "records"}
             </span>
           </div>
 
@@ -396,7 +396,7 @@ export function UsersSection({
               className="h-9 gap-2 font-medium"
             >
               <ArrowLeft className="size-4" aria-hidden />
-              Back to Users
+              
             </Button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
@@ -404,11 +404,11 @@ export function UsersSection({
                   ? `Edit User (${userForm.username || userForm.full_name})`
                   : "Create New User"}
               </h1>
-              <p className="text-xs text-muted-foreground">
+              {/* <p className="text-xs text-muted-foreground">
                 {viewMode === "edit"
                   ? `Updating details and access permissions for ${userForm.full_name}.`
                   : "Add a new web user with role and plant access."}
-              </p>
+              </p> */}
             </div>
           </div>
         </div>
@@ -416,7 +416,7 @@ export function UsersSection({
         {/* Full-width Form Card */}
         <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-[var(--app-shadow-surface)]">
           <MasterFormGrid className="grid gap-6 md:grid-cols-2">
-            <MasterField label="Full name" required>
+            <MasterField label="Full Name" required>
               <Input
                 value={userForm.full_name}
                 placeholder="Jane Doe"
@@ -571,7 +571,7 @@ export function UsersSection({
                 ) : (
                   <Mail className="size-4" aria-hidden />
                 )}
-                {working === "resend-welcome" ? "Sending..." : "Resend Welcome Email"}
+                {working === "resend-welcome" ? "Sending..." : "Resend Email"}
               </Button>
             ) : null}
           </MasterFormActions>
@@ -585,7 +585,7 @@ export function UsersSection({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <ListPageHeader
         title="Users"
-        description="Manage system users, role assignments, and plant access."
+        // description="Manage system users, role assignments, and plant access."
         actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">

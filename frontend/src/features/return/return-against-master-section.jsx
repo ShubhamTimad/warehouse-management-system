@@ -162,17 +162,29 @@ export function ReturnAgainstMasterSection({
           className="h-8 w-fit px-2 text-muted-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg 
+            viewBox="0 0 24 24" 
+            width="24" 
+            height="24" 
+            fill="none" 
+            stroke="currentColor" 
+            stroke-width="2.5" 
+            stroke-linecap="round" 
+            stroke-linejoin="round" 
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
               sourceType === "order"
-                ? "Warehouse order return"
-                : "Warehouse reservation return"
+                ? "Warehouse Order Return"
+                : "Warehouse Reservation Return"
             }
-            description="Select an issued line, choose putaway bin, and confirm return."
+            description=""
           >
             {detailLoading ? (
               <p className="p-4 text-sm text-muted-foreground">Loading...</p>
@@ -210,8 +222,8 @@ export function ReturnAgainstMasterSection({
           </AdminPanel>
 
           <AdminDataTable
-            title="Line items & issued quantities"
-            description="Select a line with issued quantity to return."
+            title="Line Item & Issued Quantity"
+            description=""
           >
             <Table>
               <TableHeader>
@@ -315,9 +327,12 @@ export function ReturnAgainstMasterSection({
               {sourceType === "order" ? "Order" : "Reservation"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
-            <AdminTableHeadCell>Plant / WH</AdminTableHeadCell>
+            <AdminTableHeadCell>Plant</AdminTableHeadCell>
+            <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell className="w-10">
+              <span className="sr-only">Open</span>
+            </AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -338,32 +353,26 @@ export function ReturnAgainstMasterSection({
                     {formatDate(order.order_date)}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    {order.plant_code ?? "—"} / {order.warehouse_code ?? "—"}
+                    {order.plant_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <StatusBadge status={order.status} />
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-right")}
+                    className={cn(
+                      compactCellClass,
+                      "w-10 text-muted-foreground/50 text-right",
+                    )}
                   >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 gap-1 font-medium"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void openSource(order);
-                      }}
-                    >
-                      Process return
-                      <ChevronRight className="size-4" aria-hidden />
-                    </Button>
+                    <ChevronRight className="ml-auto size-4" aria-hidden />
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No orders with issued items found for return.
               </AdminTableEmptyRow>
             )
@@ -383,32 +392,26 @@ export function ReturnAgainstMasterSection({
                   {formatDate(res.reservation_date)}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  {res.plant_code ?? "—"} / {res.warehouse_code ?? "—"}
+                  {res.plant_code ?? "—"}
+                </AdminTableCell>
+                <AdminTableCell className={compactCellClass}>
+                  {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   <StatusBadge status={res.status} />
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-right")}
+                  className={cn(
+                    compactCellClass,
+                    "w-10 text-muted-foreground/50 text-right",
+                  )}
                 >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 gap-1 font-medium"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void openSource(res);
-                    }}
-                  >
-                    Process return
-                    <ChevronRight className="size-4" aria-hidden />
-                  </Button>
+                  <ChevronRight className="ml-auto size-4" aria-hidden />
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={5}>
+            <AdminTableEmptyRow colSpan={6}>
               No reservations with issued items found for return.
             </AdminTableEmptyRow>
           )}

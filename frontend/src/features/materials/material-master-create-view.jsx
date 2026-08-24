@@ -57,15 +57,15 @@ export function MaterialMasterCreateView({
   onSubmit,
 }) {
   const isEdit = mode === "edit";
-  const title = isEdit ? "Edit material" : "New material";
+  const title = isEdit ? "Edit Material" : "New Material";
   const description = isEdit
-    ? "Update master data fields. Material number cannot be changed once created."
-    : "Master data only. Quantity and bin location are captured through goods receipt and putaway.";
+    ? ""
+    : "";
   const saveLabel = working
     ? "Saving…"
     : isEdit
-      ? "Save changes"
-      : "Save material";
+      ? "Save Changes"
+      : "Save Material";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -112,7 +112,7 @@ export function MaterialMasterCreateView({
         <div className="space-y-4 p-5">
           <MasterStepCard step="1" title="Identification">
             <MasterFormGrid>
-              <MasterField label="Material code" className="md:col-span-1">
+              <MasterField label="Material Code" className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_code}
@@ -128,7 +128,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
               <MasterField
-                label="Material name"
+                label="Material Name"
                 className="md:col-span-1"
               >
                 <Input
@@ -164,7 +164,7 @@ export function MaterialMasterCreateView({
 
           <MasterStepCard step="2" title="Units and classification">
             <MasterFormGrid>
-              <MasterField label="Base unit of measure">
+              <MasterField label="Base Unit of Measure">
                 <MasterFieldSelect
                   value={materialForm.base_uom}
                   onValueChange={(base_uom) =>
@@ -177,7 +177,7 @@ export function MaterialMasterCreateView({
                   placeholder="Select unit of measure"
                 />
               </MasterField>
-              <MasterField label="Material group">
+              <MasterField label="Material Group">
                 <MasterFieldSelect
                   value={materialForm.material_group}
                   onValueChange={(material_group) =>
@@ -187,7 +187,7 @@ export function MaterialMasterCreateView({
                     }))
                   }
                   options={GROUP_OPTIONS}
-                  placeholder="Select material group"
+                  placeholder="Select material Group"
                 />
               </MasterField>
             </MasterFormGrid>
@@ -196,7 +196,7 @@ export function MaterialMasterCreateView({
           <MasterStepCard step="3" title="Warehouse tracking">
             <div className="grid gap-3 md:grid-cols-2">
               <ToggleRow
-                label="Batch managed"
+                label="Batch Managed"
                 description="Require batch number on GR, putaway, and issue."
                 checked={materialForm.is_batch_managed}
                 onCheckedChange={(checked) =>
@@ -208,7 +208,7 @@ export function MaterialMasterCreateView({
               />
 
               <ToggleRow
-                label="Serial managed"
+                label="Serial Managed"
                 description="Track individual serial numbers or storage units."
                 checked={materialForm.is_serial_managed}
                 onCheckedChange={(checked) =>

@@ -2,6 +2,25 @@ function binKey(quant) {
   return quant.bin_id ?? quant.bin_code ?? quant.id;
 }
 
+export function getRackCodeFromBin(quantOrSummary) {
+  if (!quantOrSummary) return null;
+  const directRack =
+    quantOrSummary.rack_code ??
+    quantOrSummary.rackCode ??
+    quantOrSummary.rack_name ??
+    quantOrSummary.rack;
+  if (directRack) return directRack;
+
+  const binCode = quantOrSummary.binCode ?? quantOrSummary.bin_code ?? "";
+  const match = binCode.match(/^BIN-([A-Z0-9]+)-(\d+)-[A-Z0-9]+$/i);
+  if (match) {
+    const section = match[1];
+    const rackNum = match[2];
+    return `RK-${section}-${rackNum}`;
+  }
+  return null;
+}
+
 export function buildBinStockSummaries(quants) {
   const grouped = new Map();
 
@@ -29,11 +48,14 @@ export function buildBinStockSummaries(quants) {
         new Set(rows.map((row) => row.material_name).filter(Boolean)),
       );
 
+      const rackCode = getRackCodeFromBin(first);
+
       return {
         binId: binKey(first),
         binCode: first.bin_code ?? "—",
         warehouseCode: first.warehouse_code ?? "—",
         plantCode: first.plant_code ?? "—",
+        rackCode,
         storageTypeCode: first.storage_type_code,
         storageLocationCode: first.storage_location_code,
         materialsList,
@@ -118,19 +140,30 @@ export function enrichBinStockLines(quants = [], labels = [], tasks = [], goodsR
       grNo = putawayTask.document_no ?? putawayTask.reference_doc_no ?? null;
     }
 
-    // 4. Match Goods Receipts list by line items or material_code
+    // 4. Match Goods Receipts list by material_codes array, items, or material_code
     if (!grNo && safeGRs.length > 0) {
       const matchedGR =
         safeGRs.find((gr) =>
+          Array.isArray(gr.material_codes) && gr.material_codes.includes(quant.material_code),
+        ) ??
+        safeGRs.find((gr) =>
           (gr.items || []).some((item) => item.material_code === quant.material_code),
-        ) ?? safeGRs.find((gr) => gr.material_code === quant.material_code);
+        ) ??
+        safeGRs.find((gr) => gr.material_code === quant.material_code);
 
       if (matchedGR) {
-        grNo = matchedGR.document_no ?? null;
+        grNo = matchedGR.document_no ?? matchedGR.external_reference_no ?? null;
       }
     }
 
-    // 5. General task fallback
+    // 5. General task or label fallback for any document_no
+    if (!grNo) {
+      const matchedLabel = safeLabels.find((row) => row.material_code === quant.material_code && row.document_no);
+      if (matchedLabel?.document_no) {
+        grNo = matchedLabel.document_no;
+      }
+    }
+
     if (!grNo) {
       const matchedTask = safeTasks.find(
         (t) => t.material_code === quant.material_code && (t.document_no || t.reference_doc_no),

@@ -299,14 +299,14 @@ export function MasterReturnScanPanel({
   return (
     <AdminPanel
       title="Scan & Return Putaway"
-      description="Select an issued line, scan destination bin, verify material/serial QR, and confirm return putaway."
+      description=""
     >
       <div className="space-y-4 p-4">
         {/* ISSUED LINES LIST */}
         <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
+          {/* <p className="text-xs font-medium text-muted-foreground">
             Issued lines available for return
-          </p>
+          </p> */}
           <div className="flex flex-wrap gap-2">
             {returnableLines.map((item) => (
               <button
@@ -353,7 +353,7 @@ export function MasterReturnScanPanel({
           <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                Step 1 • Destination Bin Scan
+                Step 1 • Bin Scan
               </span>
               {isBinValidated ? (
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -397,7 +397,7 @@ export function MasterReturnScanPanel({
             {recommendedBins.length ? (
               <div className="space-y-1 pt-1">
                 <p className="text-[11px] font-medium text-muted-foreground">
-                  Suggested empty bins for putaway:
+                  Suggested empty bin for putaway:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {recommendedBins.map((binItem) => (
@@ -435,7 +435,7 @@ export function MasterReturnScanPanel({
           >
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                Step 2 • {isSerialManaged ? "Serial QR Scan" : "Material Scan"}
+                Step 2 • {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
               {isBinValidated ? (
                 isMaterialValidated ? (
@@ -518,7 +518,7 @@ export function MasterReturnScanPanel({
         {/* QUANTITY TO RETURN */}
         <label className="block space-y-1.5 text-sm">
           <span className="text-xs font-medium text-muted-foreground">
-            Quantity to return
+            Quantity
           </span>
           <Input
             type="number"

@@ -56,8 +56,8 @@ export function WorkspaceTabsTrigger({ className, children, ...props }) {
   return (
     <TabsTrigger
       className={cn(
-        "h-10 rounded-none px-4 text-sm font-medium text-muted-foreground",
-        "data-active:text-foreground",
+        "h-10 rounded-none px-4 text-sm font-semibold text-black dark:text-white",
+        "data-active:text-black dark:data-active:text-white",
         className,
       )}
       {...props}

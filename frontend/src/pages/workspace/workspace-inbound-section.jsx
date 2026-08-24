@@ -69,7 +69,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [labelPreviewAction, setLabelPreviewAction] = useState("print");
 
   const [reprintCopies, setReprintCopies] = useState(1);
-  const [reprintReason, setReprintReason] = useState("Damaged / Torn Label");
+  const [reprintReason, setReprintReason] = useState("");
 
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -661,7 +661,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
         );
         void savePutawayDraft(response.task, {
-          currentStep: "Destination bin scanned",
+          currentStep: "Bin scanned",
           putawayDestinationBinId: matchedBin.bin_id,
           putawayDestinationBinCode: matchedBin.bin_code,
           putawayDestinationBinInput: matchedBin.bin_code,
@@ -676,7 +676,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           text: `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
         });
         void savePutawayDraft(response.task, {
-          currentStep: "Destination bin scanned",
+          currentStep: "Bin scanned",
           putawayDestinationBinId: response.matched_entity.id,
           putawayDestinationBinCode: response.matched_entity.code ?? normalizedCode,
           putawayDestinationBinInput: response.matched_entity.code ?? normalizedCode,

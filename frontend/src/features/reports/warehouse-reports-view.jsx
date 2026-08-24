@@ -57,7 +57,7 @@ export function WarehouseReportsView() {
     const exportUrl = activeTab === "stock"
       ? `/warehouse/reports/stock/export?search=${encodeURIComponent(searchQuery)}`
       : `/warehouse/reports/issued/export?search=${encodeURIComponent(searchQuery)}`;
-    
+
     // Create download link
     const token = localStorage.getItem("token") || "";
     fetch(exportUrl, {
@@ -111,7 +111,7 @@ export function WarehouseReportsView() {
         <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Stock Positions
+              Stock Position
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
               <Layers className="h-4 w-4" />

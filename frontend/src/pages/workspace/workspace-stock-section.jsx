@@ -198,8 +198,8 @@ export function WorkspaceStockSection({
         "Bin",
         "Warehouse",
         "Plant",
-        "Material(s)",
-        "Materials Count",
+        "Material",
+        "Material Count",
         "Positions",
         "Total qty",
       ],
@@ -274,7 +274,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Material(s)</AdminTableHeadCell>
+              <AdminTableHeadCell></AdminTableHeadCell>
               <AdminTableHeadCell className="text-right">
                 Materials
               </AdminTableHeadCell>
@@ -296,23 +296,23 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal text-foreground",
                     )}
                   >
                     {summary.binCode}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium")}
+                    className={cn(compactCellClass, "font-normal")}
                   >
                     {summary.warehouseCode}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-foreground")}
+                    className={cn(compactCellClass, "font-normal text-foreground")}
                   >
                     {summary.plantCode}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-mono text-xs font-semibold text-foreground/90")}
+                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground/80")}
                   >
                     {summary.materialCodeDisplay ?? "—"}
                   </AdminTableCell>
@@ -324,7 +324,7 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "text-right tabular-nums font-semibold",
+                      "text-right tabular-nums font-normal text-foreground",
                     )}
                   >
                     {formatQty(summary.totalAvailableQty)}
@@ -379,7 +379,7 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal text-foreground",
                     )}
                   >
                     {bin.bin_code}

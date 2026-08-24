@@ -5,8 +5,10 @@ import {
   BarChart3,
   Boxes,
   Calendar,
+  ChevronDown,
   CheckCircle2,
   Clock,
+  Info,
   Layers,
   Package,
   PieChart,
@@ -47,17 +49,17 @@ export function StorageCapacityDonutChart({
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Storage Bin Capacity
+              Bin Capacity
             </h3>
-            <p className="text-[11px] text-slate-500 font-medium">
+            {/* <p className="text-[11px] text-slate-500 font-medium">
               Real-time bin occupancy distribution
-            </p>
+            </p> */}
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+        {/* <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
           <Activity className="size-3 animate-pulse" />
           Live
-        </span>
+        </span> */}
       </div>
 
       <div className="my-4 flex flex-col sm:flex-row items-center justify-around gap-6">
@@ -100,8 +102,8 @@ export function StorageCapacityDonutChart({
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               {hoveredSegment === "free"
-                ? "Available Bins"
-                : "Occupied Bins"}
+                ? "Available Bin"
+                : "Occupied Bin"}
             </span>
           </div>
         </div>
@@ -120,11 +122,11 @@ export function StorageCapacityDonutChart({
               <span className="size-3 rounded-full bg-indigo-600 shadow-2xs" />
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  Occupied Bins
+                  Occupied Bin
                 </p>
-                <p className="text-[11px] text-slate-500 font-medium">
+                {/* <p className="text-[11px] text-slate-500 font-medium">
                   {occupiedCount} active quants
-                </p>
+                </p> */}
               </div>
             </div>
             <span className="text-xs font-extrabold text-indigo-700 tabular-nums">
@@ -143,10 +145,10 @@ export function StorageCapacityDonutChart({
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-emerald-400 shadow-2xs" />
               <div>
-                <p className="text-xs font-bold text-slate-900">Available Bins</p>
-                <p className="text-[11px] text-slate-500 font-medium">
+                <p className="text-xs font-bold text-slate-900">Available Bin</p>
+                {/* <p className="text-[11px] text-slate-500 font-medium">
                   {emptyCount} ready for putaway
-                </p>
+                </p> */}
               </div>
             </div>
             <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
@@ -156,10 +158,10 @@ export function StorageCapacityDonutChart({
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
         <span>Total Configured Bins: <strong className="text-slate-800">{total}</strong></span>
         <span className="font-semibold text-indigo-600">Capacity Telemetry</span>
-      </div>
+      </div> */}
     </div>
   );
 }
@@ -275,7 +277,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     return {
       labels,
       data,
-      titleSubtitle: "Inbound Goods Receipts (7-Day Throughput)",
+      // titleSubtitle: "Inbound Goods Receipts (7-Day Throughput)",
     };
   }, [timeframe, goodsReceipts]);
 
@@ -286,47 +288,52 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      {/* Header section with icon, title, subtitle and pill select dropdown */}
+      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
+          <div className="flex size-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/80 text-blue-600 shadow-2xs">
             <BarChart3 className="size-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Receiving Velocity Trend
+            <h3 className="text-sm font-bold leading-snug text-slate-900">
+              {titleSubtitle || "Good Receipt Trend"}
             </h3>
-            <p className="text-[11px] text-slate-500 font-medium">
-              {titleSubtitle}
-            </p>
+            {/* <p className="text-xs text-slate-500 font-normal mt-0.5">
+              Total receipts received per day
+            </p> */}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Calendar className="size-3.5 text-slate-400" />
+
+        {/* Dropdown with Calendar Icon inside rounded pill */}
+        <div className="relative flex h-8 items-center rounded-lg border border-slate-200 bg-white pl-2.5 pr-8 shadow-2xs transition-colors hover:border-slate-300">
+          <Calendar className="size-3.5 shrink-0 text-slate-700" />
           <select
             value={timeframe}
             onChange={(e) => {
               setTimeframe(e.target.value);
               setActivePoint(null);
             }}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs focus:border-blue-500 focus:bg-white focus:outline-none cursor-pointer hover:border-slate-300"
+            aria-label="Select goods receipt trend timeframe"
+            className="h-full cursor-pointer appearance-none bg-transparent pl-2 text-xs font-semibold text-slate-800 focus:outline-none"
           >
             <option value="day">Day</option>
             <option value="week">Week</option>
             <option value="month">Month</option>
             <option value="year">Year</option>
           </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-slate-500" />
         </div>
       </div>
 
-      {/* SVG Bar Chart */}
-      <div className="relative my-4 flex justify-center">
+      {/* SVG Bar Chart with Y-Axis scale, grid lines & X-Axis labels */}
+      <div className="relative my-2 flex justify-center">
         <svg
-          viewBox={`0 0 350 ${chartHeight}`}
-          className="w-full h-36 overflow-visible"
+          viewBox="0 0 440 180"
+          className="w-full h-48 overflow-visible"
         >
           <defs>
             <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
@@ -339,56 +346,111 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             </linearGradient>
           </defs>
 
-          {/* Horizontal Grid lines */}
-          <line x1="0" y1="10" x2="350" y2="10" stroke="#f1f5f9" strokeDasharray="4 4" />
-          <line x1="0" y1={chartHeight / 2} x2="350" y2={chartHeight / 2} stroke="#f1f5f9" strokeDasharray="4 4" />
-          <line x1="0" y1={chartHeight - 5} x2="350" y2={chartHeight - 5} stroke="#e2e8f0" />
+          {/* Y-Axis Ticks (0, 1, 2, 3, 4, 5) and Horizontal Grid lines */}
+          {[5, 4, 3, 2, 1, 0].map((v) => {
+            const tickY = 145 - (v / 5) * 125;
+            const isBaseline = v === 0;
+            return (
+              <g key={v}>
+                <text
+                  x="14"
+                  y={tickY + 4}
+                  textAnchor="end"
+                  fill="#64748b"
+                  fontSize="12"
+                  fontWeight="400"
+                  className="select-none tabular-nums"
+                >
+                  {v}
+                </text>
+                <line
+                  x1="22"
+                  y1={tickY}
+                  x2="440"
+                  y2={tickY}
+                  stroke={isBaseline ? "#e2e8f0" : "#f1f5f9"}
+                  strokeWidth={isBaseline ? 1 : 1}
+                  strokeDasharray={isBaseline ? undefined : "3 3"}
+                />
+              </g>
+            );
+          })}
 
-          {/* Vertical Bars */}
+          {/* Vertical Bars and Values */}
           {trendData.map((d, idx) => {
             const numBars = trendData.length;
-            const barContainerWidth = 350 / numBars;
-            const barWidth = Math.min(barContainerWidth * 0.45, 24);
-            const x = idx * barContainerWidth + (barContainerWidth - barWidth) / 2;
-            const maxBarHeight = chartHeight - 25;
-            const barHeight = Math.max((d.value / maxValue) * maxBarHeight, d.value > 0 ? 6 : 3);
-            const y = chartHeight - 5 - barHeight;
+            const chartLeft = 22;
+            const chartRight = 440;
+            const chartWidth = chartRight - chartLeft;
+            const barContainerWidth = chartWidth / numBars;
+            const maxAllowedWidth = numBars > 20 ? 12 : numBars > 10 ? 22 : 34;
+            const barWidth = Math.max(Math.min(barContainerWidth * 0.55, maxAllowedWidth), 4);
+            const barCenterX = chartLeft + idx * barContainerWidth + barContainerWidth / 2;
+            const x = barCenterX - barWidth / 2;
+            const baselineY = 145;
+            const maxBarHeight = 125;
+            const isZero = d.value === 0;
+            const barHeight = isZero ? 4 : Math.max((d.value / 5) * maxBarHeight, 10);
+            const y = baselineY - barHeight;
             const isHovered = activePoint === idx;
+
+            const valueY = isZero ? baselineY - 10 : y - 8;
+            const valueColor = isZero ? "#475569" : "#2563eb";
+            const valueFontSize = numBars > 20 ? (isZero ? "9" : "11") : numBars > 10 ? (isZero ? "11" : "13") : (isZero ? "13" : "16");
+            const valueFontWeight = isZero ? "500" : "700";
+            const xAxisFontSize = numBars > 20 ? "10" : numBars > 10 ? "11" : "12";
+            const cornerRadius = isZero ? 2 : Math.min(barWidth / 3, 8);
 
             return (
               <g key={idx} className="cursor-pointer">
                 {/* Invisible hover capture zone */}
                 <rect
-                  x={idx * barContainerWidth}
+                  x={chartLeft + idx * barContainerWidth}
                   y="0"
                   width={barContainerWidth}
-                  height={chartHeight}
+                  height={180}
                   fill="transparent"
                   onMouseEnter={() => setActivePoint(idx)}
                   onMouseLeave={() => setActivePoint(null)}
                 />
+
+                {/* Value Label above bar */}
+                <text
+                  x={barCenterX}
+                  y={valueY}
+                  textAnchor="middle"
+                  fill={valueColor}
+                  fontSize={valueFontSize}
+                  fontWeight={valueFontWeight}
+                  className="tabular-nums select-none"
+                >
+                  {d.value}
+                </text>
+
                 {/* Bar */}
                 <rect
                   x={x}
                   y={y}
                   width={barWidth}
                   height={barHeight}
-                  rx="4"
-                  ry="4"
+                  rx={cornerRadius}
+                  ry={cornerRadius}
                   fill={isHovered ? "url(#barGradientHover)" : "url(#barGradient)"}
                   className="transition-all duration-200"
                 />
-                {/* Value Label above bar if non-zero */}
-                {d.value > 0 ? (
-                  <text
-                    x={x + barWidth / 2}
-                    y={y - 4}
-                    textAnchor="middle"
-                    className="fill-slate-600 text-[10px] font-bold tabular-nums"
-                  >
-                    {d.value}
-                  </text>
-                ) : null}
+
+                {/* X-Axis Label */}
+                <text
+                  x={barCenterX}
+                  y="168"
+                  textAnchor="middle"
+                  fill="#475569"
+                  fontSize={xAxisFontSize}
+                  fontWeight="500"
+                  className="select-none"
+                >
+                  {d.label}
+                </text>
               </g>
             );
           })}
@@ -399,21 +461,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           <div
             className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2 transition-all"
             style={{
-              left: `${((activePoint + 0.5) / trendData.length) * 100}%`,
+              left: `${22 + ((activePoint + 0.5) / trendData.length) * (100 - (22 / 440) * 100)}%`,
             }}
           >
             {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
           </div>
         ) : null}
-      </div>
-
-      {/* X-Axis Labels */}
-      <div className="flex justify-between border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400">
-        {labels.map((d) => (
-          <span key={d} className="flex-1 text-center truncate">
-            {d}
-          </span>
-        ))}
       </div>
     </div>
   );
@@ -476,11 +529,11 @@ export function TopMaterialsStockChart({ occupiedBinSummaries = [], materials: p
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Material Stock Distribution
+              Inventory Distribution
             </h3>
-            <p className="text-[11px] text-slate-500 font-medium">
+            {/* <p className="text-[11px] text-slate-500 font-medium">
               Highest volume active warehouse materials
-            </p>
+            </p> */}
           </div>
         </div>
         <span className="text-xs font-semibold text-slate-400">Top 4 Items</span>
@@ -517,10 +570,10 @@ export function TopMaterialsStockChart({ occupiedBinSummaries = [], materials: p
         ))}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-        <span>Active Quant Materials</span>
-        <span className="font-semibold text-emerald-600">Stock Verified</span>
-      </div>
+      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500"> */}
+        {/* <span>Active Quant Materials</span> */}
+        {/* <span className="font-semibold text-emerald-600">Stock Verified</span> */}
+      {/* </div> */}
     </div>
   );
 }
@@ -568,11 +621,11 @@ export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, 
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Operational Task Pipeline
+              Task Progress
             </h3>
-            <p className="text-[11px] text-slate-500 font-medium">
+            {/* <p className="text-[11px] text-slate-500 font-medium">
               Task status breakdown by operational queue
-            </p>
+            </p> */}
           </div>
         </div>
         <div className="flex items-center gap-2 text-[10px] font-bold">
@@ -627,10 +680,10 @@ export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, 
         })}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
         <span>Task Queue Telemetry</span>
         <span className="font-semibold text-blue-600">Sync Active</span>
-      </div>
+      </div> */}
     </div>
   );
 }

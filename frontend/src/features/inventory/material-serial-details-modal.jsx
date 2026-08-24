@@ -41,13 +41,13 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
           const rows = Array.isArray(res) ? res : res?.items ?? [];
           setDbSerials(rows);
         })
-        .catch(() => {});
+        .catch(() => { });
 
       // 2. Fetch labels if not passed
       if (!labels || labels.length === 0) {
         labelService.getLabels(500)
           .then((rows) => setActiveLabels(rows))
-          .catch(() => {});
+          .catch(() => { });
       } else {
         setActiveLabels(labels);
       }
@@ -59,7 +59,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
             const rows = Array.isArray(res) ? res : res?.items ?? [];
             setActiveTasks(rows);
           })
-          .catch(() => {});
+          .catch(() => { });
       } else {
         setActiveTasks(tasks);
       }
@@ -251,7 +251,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const handleCopy = (srNo) => {
     navigator.clipboard.writeText(srNo);
     setCopiedSrNo(srNo);
-    toast.success(`Copied Serial No: ${srNo}`);
+    toast.success(`Copied Serial No.: ${srNo}`);
     setTimeout(() => setCopiedSrNo(null), 2000);
   };
 
@@ -330,7 +330,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
                     <Barcode className="size-4 text-blue-600" />
-                    Available Serial Numbers ({serialItems.length})
+                    Available Serial Number ({serialItems.length})
                   </h4>
                   <p className="text-[11px] text-muted-foreground font-medium">
                     Individual tracked serial units scanned during transfers/putaway for bin <span className="font-mono font-bold text-foreground">{binCode}</span>.

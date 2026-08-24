@@ -21,18 +21,18 @@ export const ADMIN_NAV_ITEMS = [
     label: "Master Setup",
     pageKey: "admin-masters",
   },
-  { key: "admin-users", tab: "users", label: "Users", pageKey: "admin-users" },
-  { key: "admin-roles", tab: "roles", label: "Roles", pageKey: "admin-roles" },
+  { key: "admin-users", tab: "users", label: "User", pageKey: "admin-users" },
+  { key: "admin-roles", tab: "roles", label: "Role", pageKey: "admin-roles" },
   {
     key: "admin-permissions",
     tab: "permissions",
-    label: "Permissions",
+    label: "Permission",
     pageKey: "admin-permissions",
   },
   {
     key: "admin-settings",
     tab: "settings",
-    label: "Settings",
+    label: "Setting",
     pageKey: "admin-settings",
   },
 ];

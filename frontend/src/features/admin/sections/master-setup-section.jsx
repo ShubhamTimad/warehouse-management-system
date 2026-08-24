@@ -401,52 +401,51 @@ export function MasterSetupSection({
 
   const entityMeta = {
     plants: {
-      title: "Plants",
-      description:
-        "Manufacturing or distribution plants that own warehouse structures.",
+      title: "Plant",
+      description: "",
       searchPlaceholder: "Search plant code or name",
-      createLabel: "Create plant",
+      createLabel: "Create Plant",
       total: sortedPlants.length,
       filtered: filteredPlants.length,
     },
     warehouses: {
-      title: "Warehouses",
-      description: "Physical warehouses linked to a plant.",
+      title: "Warehouse",
+      description: "",
       searchPlaceholder: "Search warehouse, plant, or description",
-      createLabel: "Create warehouse",
+      createLabel: "Create Warehouse",
       total: sortedWarehouses.length,
       filtered: filteredWarehouses.length,
     },
     "storage-locations": {
-      title: "Storage locations",
-      description: "Logical storage areas inside a warehouse.",
+      title: "Storage Location",
+      description: "",
       searchPlaceholder: "Search location, warehouse, or plant",
-      createLabel: "Create storage location",
+      createLabel: "Create Storage Location",
       total: sortedStorageLocations.length,
       filtered: filteredStorageLocations.length,
     },
     racks: {
-      title: "Racks",
-      description: "Storage racks inside a storage location.",
+      title: "Rack",
+      description: "",
       searchPlaceholder: "Search rack, location, warehouse, or plant",
-      createLabel: "Create rack",
+      createLabel: "Create Rack",
       total: sortedRacks.length,
       filtered: filteredRacks.length,
     },
     "destination-bins": {
-      title: "Bins",
+      title: "Bin",
       description:
-        "Executable bins created inside a storage location or rack.",
+        "",
       searchPlaceholder: "Search bin, rack, location, warehouse, or plant",
-      createLabel: "Create bin",
+      createLabel: "Create Bin",
       total: sortedBins.length,
       filtered: filteredBins.length,
     },
     suppliers: {
-      title: "Suppliers",
-      description: "Master list of registered suppliers for inbound goods receipts and POs.",
+      title: "Supplier",
+      description: "",
       searchPlaceholder: "Search supplier code, name, or display",
-      createLabel: "Create supplier",
+      createLabel: "Create Supplier",
       total: sortedSuppliers.length,
       filtered: filteredSuppliers.length,
     },
@@ -456,7 +455,7 @@ export function MasterSetupSection({
     <>
       <KpiGrid className="grid-cols-2 lg:grid-cols-6">
         <KpiCard
-          label="Plants"
+          label="Plant"
           value={plants.length.toLocaleString()}
           icon={Factory}
           accent={activeTab === "plants"}
@@ -464,7 +463,7 @@ export function MasterSetupSection({
         />
 
         <KpiCard
-          label="Warehouses"
+          label="Warehouse"
           value={warehouses.length.toLocaleString()}
           icon={Warehouse}
           accent={activeTab === "warehouses"}
@@ -472,7 +471,7 @@ export function MasterSetupSection({
         />
 
         <KpiCard
-          label="Storage locations"
+          label="Storage Location"
           value={storageLocations.length.toLocaleString()}
           icon={MapPin}
           accent={activeTab === "storage-locations"}
@@ -480,7 +479,7 @@ export function MasterSetupSection({
         />
 
         <KpiCard
-          label="Racks"
+          label="Rack"
           value={racks.length.toLocaleString()}
           icon={Layers}
           accent={activeTab === "racks"}
@@ -488,7 +487,7 @@ export function MasterSetupSection({
         />
 
         <KpiCard
-          label="Bins"
+          label="Bin"
           value={bins.length.toLocaleString()}
           icon={Boxes}
           accent={activeTab === "destination-bins"}
@@ -496,7 +495,7 @@ export function MasterSetupSection({
         />
 
         <KpiCard
-          label="Suppliers"
+          label="Supplier"
           value={(suppliers || []).length.toLocaleString()}
           icon={Truck}
           accent={activeTab === "suppliers"}
@@ -513,21 +512,21 @@ export function MasterSetupSection({
         className="min-h-0 flex-1"
       >
         <WorkspaceTabsList>
-          <WorkspaceTabsTrigger value="plants">Plants</WorkspaceTabsTrigger>
+          <WorkspaceTabsTrigger value="plants">Plant</WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="warehouses">
-            Warehouses
+            Warehouse
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="storage-locations">
-            Storage locations
+            Storage Location
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="racks">
-            Racks
+            Rack
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="destination-bins">
-            Bins
+            Bin
           </WorkspaceTabsTrigger>
           <WorkspaceTabsTrigger value="suppliers">
-            Suppliers
+            Supplier
           </WorkspaceTabsTrigger>
         </WorkspaceTabsList>
 

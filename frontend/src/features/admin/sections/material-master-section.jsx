@@ -244,14 +244,27 @@ export function MaterialMasterSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
-            <AdminTableHeadCell>Material no.</AdminTableHeadCell>
-            <AdminTableHeadCell>Description</AdminTableHeadCell>
-            <AdminTableHeadCell>Group</AdminTableHeadCell>
-            <AdminTableHeadCell>UOM</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-[13px]">
+              Material no.
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Description
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              Group
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px]">
+              UOM
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell className="!text-[13px] text-right">
               Inventory
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
+
+            <AdminTableHeadCell className="!text-[13px] w-10">
               <span className="sr-only">Open</span>
             </AdminTableHeadCell>
           </AdminTableHeaderRow>
@@ -269,7 +282,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal",
                     )}
                   >
                     {material.material_code}
@@ -283,12 +296,12 @@ export function MaterialMasterSection({
                     {material.material_name}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "max-w-[16rem] truncate font-medium")}
                   >
                     {material.material_group ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "max-w-[16rem] truncate font-medium")}
                   >
                     {formatUomDisplay(material.base_uom)}
                   </AdminTableCell>

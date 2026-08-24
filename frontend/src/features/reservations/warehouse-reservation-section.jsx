@@ -267,7 +267,7 @@ export function WarehouseReservationSection({
         "Reference",
         "Status",
         "Lines",
-        "Open lines",
+        "Open Line",
       ],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
@@ -301,32 +301,29 @@ export function WarehouseReservationSection({
           className="h-8 w-fit px-2 text-muted-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
         <AdminPanel
-          title="Create warehouse reservation"
-          description={
-            form.process_type === "RETURN"
-              ? "Define return reservation lines before posting stock back to the warehouse."
-              : "Define reserved demand before issuing stock."
-          }
+          title="Create Reservation"
+          description=""
         >
           <div className="space-y-4 p-4">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Process type
-                </span>
-                <MasterProcessTypeSelect
-                  value={form.process_type}
-                  onChange={(process_type) =>
-                    setForm((current) => ({ ...current, process_type }))
-                  }
-                />
-              </label>
-              <label className="space-y-1.5 text-sm">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Reservation number (optional)
+                  Reservation No.
                 </span>
                 <Input
                   value={form.reservation_number}
@@ -341,7 +338,7 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Reservation date
+                  Reservation Date
                 </span>
                 <Input
                   type="date"
@@ -395,7 +392,7 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">
-                  External reference
+                  External Reference
                 </span>
                 <Input
                   value={form.external_reference_no}
@@ -410,7 +407,7 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Remarks
+                  Remark
                 </span>
                 <Input
                   value={form.remarks}
@@ -423,7 +420,7 @@ export function WarehouseReservationSection({
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">Reservation lines</p>
+                <p className="text-sm font-medium">Reservation Line</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -435,7 +432,7 @@ export function WarehouseReservationSection({
                     }))
                   }
                 >
-                  Add line
+                  Add Line
                 </Button>
               </div>
               {(form?.lines || []).map((line, index) => (
@@ -506,7 +503,7 @@ export function WarehouseReservationSection({
             >
               {working === "create-warehouse-reservation"
                 ? "Creating..."
-                : "Create reservation"}
+                : "Create Reservation"}
             </Button>
           </div>
         </AdminPanel>
@@ -531,7 +528,19 @@ export function WarehouseReservationSection({
           className="h-8 w-fit px-2 text-muted-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdminPanel
@@ -567,7 +576,7 @@ export function WarehouseReservationSection({
                       ),
                     ],
                     ["Status", normalizeStatus(selectedReservation.status)],
-                    ["Open lines", String(selectedReservation.open_item_count)],
+                    ["Open Line", String(selectedReservation.open_item_count)],
                   ].map(([label, value]) => (
                     <div
                       key={label}
@@ -586,8 +595,8 @@ export function WarehouseReservationSection({
                   <StatusBadge status={selectedReservation.status} />
                 </div>
                 {canIssue &&
-                selectedReservation.process_type === "ISSUE" &&
-                selectedReservation.open_item_count > 0 ? (
+                  selectedReservation.process_type === "ISSUE" &&
+                  selectedReservation.open_item_count > 0 ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
@@ -607,9 +616,9 @@ export function WarehouseReservationSection({
                   </div>
                 ) : null}
                 {canReturn &&
-                selectedReservation.process_type === "RETURN" &&
-                returnableItemCount > 0 &&
-                openLinkedReturns.length === 0 ? (
+                  selectedReservation.process_type === "RETURN" &&
+                  returnableItemCount > 0 &&
+                  openLinkedReturns.length === 0 ? (
                   <div className="space-y-3 border-t border-border/50 px-4 py-3">
                     <label className="space-y-1.5 text-sm">
                       <span className="text-xs font-medium text-muted-foreground">
@@ -667,9 +676,9 @@ export function WarehouseReservationSection({
                           </div>
                         </div>
                         {canReturn &&
-                        ["OPEN", "IN_PROGRESS"].includes(
-                          document.status.toUpperCase(),
-                        ) ? (
+                          ["OPEN", "IN_PROGRESS"].includes(
+                            document.status.toUpperCase(),
+                          ) ? (
                           <Button
                             type="button"
                             size="sm"
@@ -683,7 +692,7 @@ export function WarehouseReservationSection({
                             }
                           >
                             {working ===
-                            `confirm-reservation-return-${document.id}`
+                              `confirm-reservation-return-${document.id}`
                               ? "Confirming..."
                               : "Confirm"}
                           </Button>
@@ -807,7 +816,7 @@ export function WarehouseReservationSection({
             <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">
-              Open lines
+              Open Line
             </AdminTableHeadCell>
             <AdminTableHeadCell className="w-10">
               <span className="sr-only">Open</span>

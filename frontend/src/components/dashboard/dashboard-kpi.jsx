@@ -96,17 +96,17 @@ export function HeroStatCard({ theme, label, value, hint }) {
             >
               <Icon className="size-5" aria-hidden />
             </div>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-black dark:text-white">
               {theme.tag}
             </span>
           </div>
           <div>
-            <p className="text-sm font-medium text-muted-foreground">{label}</p>
+            <p className="text-sm font-bold text-black dark:text-white">{label}</p>
             <p className="mt-1 text-3xl font-semibold tracking-tight text-foreground tabular-nums sm:text-4xl">
               {value}
             </p>
             {hint ? (
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 text-xs font-medium leading-relaxed text-black dark:text-white">
                 {hint}
               </p>
             ) : null}
@@ -142,7 +142,7 @@ export function KpiCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="app-kpi-label">{label}</p>
+        <p className="app-kpi-label font-bold text-black dark:text-white">{label}</p>
         {Icon ? (
           <Icon
             className={cn(
@@ -155,7 +155,7 @@ export function KpiCard({
       </div>
       <p className={cn("app-kpi-value", accent && "text-primary")}>{value}</p>
       {hint ? (
-        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-1 text-[11px] font-medium leading-snug text-black dark:text-white">
           {hint}
         </p>
       ) : null}

@@ -18,11 +18,13 @@ import {
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import { scannerAudio } from "@/utils/audio-feedback";
+import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
 
 export function BinTransferInboundView({
   sourceStorageLocationCode = "",
@@ -167,7 +169,7 @@ export function BinTransferInboundView({
   // Helper: Search SR No location across warehouse
   // ----------------------------------------------------
   async function handleLookupSrLocation(query) {
-    const clean = query.trim().toUpperCase();
+    const clean = parseScannedQrText(query, "SERIAL").trim().toUpperCase();
     if (!clean) {
       setSrLookupResult(null);
       return;
@@ -192,14 +194,14 @@ export function BinTransferInboundView({
         setSrLookupResult({
           found: false,
           serial_number: clean,
-          message: `SR No "${clean}" not found in warehouse inventory records.`,
+          message: `SR No. "${clean}" not found in warehouse inventory records.`,
         });
       }
     } catch {
       setSrLookupResult({
         found: false,
         serial_number: clean,
-        message: `SR No "${clean}" not found.`,
+        message: `SR No. "${clean}" not found.`,
       });
     } finally {
       setSrLookupLoading(false);
@@ -321,7 +323,7 @@ export function BinTransferInboundView({
     scannerAudio.playError();
     setLastVerificationAlert({
       type: "error",
-      text: `REJECTED: Code / SR No "${clean}" does NOT belong to source bin ${sourceBinCode}.`,
+      text: `REJECTED: Code / SR No. "${clean}" does NOT belong to source bin ${sourceBinCode}.`,
     });
     setSerialScanInput("");
     setTimeout(() => serialScanInputRef.current?.focus(), 50);
@@ -382,8 +384,8 @@ export function BinTransferInboundView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <AdminPanel
-        title="Bin-to-Bin Material Transfer Workflow"
-        description="Strict SR No Bin Validation: 1. Source Bin → 2. Scan Verified SR No / Batch Qty → 3. Lock List → 4. Destination Bin → 5. Re-scan & Verify → 6. Confirm"
+        title="Bin-to-Bin Transfer"
+        description=""
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
@@ -470,7 +472,7 @@ export function BinTransferInboundView({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              2. Scan Verified SR No
+              2. Scan Verified SR No.
             </div>
             <div
               className={cn(
@@ -534,16 +536,10 @@ export function BinTransferInboundView({
                   disabled={!canViewInventory || isListLocked}
                   className="font-mono text-sm uppercase"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
+                <ScanPillButton
                   onClick={onOpenSourceBinScanner}
                   disabled={!canViewInventory || isListLocked}
-                  title="Scan Source Bin with Camera"
-                >
-                  <Scan className="h-4 w-4" />
-                </Button>
+                />
               </div>
 
               <select
@@ -580,19 +576,25 @@ export function BinTransferInboundView({
               <div className="space-y-2 pt-2 border-t border-border/40">
                 <p className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5 text-primary" />
-                  Find SR No Bin Location:
+                  Search SR No.
                 </p>
                 <div className="flex gap-2">
                   <Input
                     value={srLookupQuery}
-                    onChange={(e) => setSrLookupQuery(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSrLookupQuery(val);
+                      if (!val.trim()) {
+                        setSrLookupResult(null);
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
                         handleLookupSrLocation(srLookupQuery);
                       }
                     }}
-                    placeholder="Enter SR No (e.g. SN-000213)..."
+                    placeholder="Enter SR No. (e.g. SN-000213)..."
                     className="h-8 font-mono text-xs bg-background"
                   />
                   <Button
@@ -615,8 +617,20 @@ export function BinTransferInboundView({
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                           {srLookupResult.serial_number}
                         </p>
-                        <p className="text-muted-foreground">
-                          Located in Bin: <span className="font-mono font-bold text-foreground bg-amber-100 px-1 rounded dark:bg-amber-950 dark:text-amber-300">{srLookupResult.bin_code}</span>
+                        <p className="text-muted-foreground flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span>Located in Bin:</span>
+                          <span className="font-mono font-bold text-foreground bg-amber-100 px-1 rounded dark:bg-amber-950 dark:text-amber-300">
+                            {srLookupResult.bin_code}
+                          </span>
+                          {getRackCodeFromBin(srLookupResult) ? (
+                            <>
+                              <span className="text-muted-foreground/60">•</span>
+                              <span>Rack:</span>
+                              <span className="font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
+                                {getRackCodeFromBin(srLookupResult)}
+                              </span>
+                            </>
+                          ) : null}
                         </p>
                         <p className="text-[10px] text-muted-foreground">
                           Material: {srLookupResult.material_code} {srLookupResult.batch_code !== "—" ? `| Batch: ${srLookupResult.batch_code}` : ""}
@@ -645,7 +659,7 @@ export function BinTransferInboundView({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     2
                   </span>
-                  Scan Verified SR No
+                  Scan Verified SR No.
                 </p>
                 {isListLocked ? (
                   <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
@@ -660,7 +674,7 @@ export function BinTransferInboundView({
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
                       <QrCode className="h-4 w-4" />
-                      Scan Serial Barcode / QR (SR No)
+                      Scan Serial Barcode / QR (SR No.)
                     </span>
                   </div>
 
@@ -675,7 +689,7 @@ export function BinTransferInboundView({
                           handleOneByOneSerialScan(serialScanInput);
                         }
                       }}
-                      placeholder="Scan SR No belonging to source bin..."
+                      placeholder="Scan SR No. belonging to source bin..."
                       disabled={!sourceBinCode.trim() || isListLocked}
                       className="font-mono text-xs bg-background h-9 border-primary/50 focus-visible:ring-primary"
                     />
@@ -690,21 +704,14 @@ export function BinTransferInboundView({
                       <Tag className="h-3.5 w-3.5" />
                       Scan
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 w-9 p-0 border-primary/50 text-primary hover:bg-primary/10 shrink-0"
+                    <ScanPillButton
                       onClick={onOpenSerialScanner}
                       disabled={!sourceBinCode.trim() || isListLocked}
-                      title="Scan Serial Barcode with Device Camera"
-                    >
-                      <Scan className="h-4 w-4" />
-                    </Button>
+                    />
                   </div>
-                  <p className="text-[10px] text-muted-foreground">
+                  {/* <p className="text-[10px] text-muted-foreground">
                     Scan each unit serial barcode. Only serial numbers stored in source bin <span className="font-mono font-bold text-foreground">{sourceBinCode || "—"}</span> are accepted. Unverified inputs are rejected.
-                  </p>
+                  </p> */}
                 </div>
               ) : null}
 
@@ -743,7 +750,7 @@ export function BinTransferInboundView({
                         {quant.is_serial_managed ? (
                           <div className="flex items-center justify-between pt-1 border-t border-border/40">
                             <span className="text-[11px] italic text-primary font-medium">
-                              Serial-Managed Item — Scan SR No barcode above
+                              Serial-Managed Item — Scan SR No. barcode above
                             </span>
                           </div>
                         ) : (
@@ -783,7 +790,7 @@ export function BinTransferInboundView({
               <div className="space-y-2 pt-2 border-t">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    Transfer Manifest ({lockedTransferItems.length} items / SR)
+                    Transfer Item   ({lockedTransferItems.length} items / SR)
                   </span>
                   {!isListLocked && lockedTransferItems.length > 0 ? (
                     <Button
@@ -816,8 +823,8 @@ export function BinTransferInboundView({
                           isVerified
                             ? "border-emerald-400 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40"
                             : isListLocked
-                            ? "border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20"
-                            : "border-border bg-background"
+                              ? "border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20"
+                              : "border-border bg-background"
                         )}
                       >
                         <div>
@@ -907,39 +914,33 @@ export function BinTransferInboundView({
                   disabled={!isListLocked}
                   className="font-mono text-sm uppercase"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
+                <ScanPillButton
                   onClick={onOpenDestinationBinScanner}
                   disabled={!isListLocked}
-                  title="Scan Destination Bin with Camera"
-                >
-                  <Scan className="h-4 w-4" />
-                </Button>
+                />
               </div>
 
               {/* Quick Empty Bins */}
               {suggestedDestinationBins.length ? (
                 <div className="space-y-1">
-                  <p className="text-[11px] text-muted-foreground font-semibold">Suggested empty bins:</p>
+                  <p className="text-[11px] text-muted-foreground font-semibold">Suggested Empty Bin:</p>
                   <div className="flex flex-wrap gap-1.5">
                     {suggestedDestinationBins
                       .filter((b) => (b.bin_code || "").toUpperCase() !== (sourceBinCode || "").trim().toUpperCase())
                       .slice(0, 6)
                       .map((bin) => (
-                      <Button
-                        key={bin.bin_code}
-                        type="button"
-                        variant={destinationBinCode === bin.bin_code ? "default" : "outline"}
-                        size="xs"
-                        className="font-mono text-[11px] h-7"
-                        disabled={!isListLocked}
-                        onClick={() => onSelectDestinationBin(bin.bin_code)}
-                      >
-                        {bin.bin_code}
-                      </Button>
-                    ))}
+                        <Button
+                          key={bin.bin_code}
+                          type="button"
+                          variant={destinationBinCode === bin.bin_code ? "default" : "outline"}
+                          size="xs"
+                          className="font-mono text-[11px] h-7"
+                          disabled={!isListLocked}
+                          onClick={() => onSelectDestinationBin(bin.bin_code)}
+                        >
+                          {bin.bin_code}
+                        </Button>
+                      ))}
                   </div>
                 </div>
               ) : null}
@@ -950,7 +951,7 @@ export function BinTransferInboundView({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[11px] text-white font-bold">
                     5
                   </span>
-                  Re-Scan SR No at Destination
+                  Re-Scan SR No. at Destination
                 </p>
 
                 <div className="flex gap-2">
@@ -964,7 +965,7 @@ export function BinTransferInboundView({
                         handleDestinationRescan(destinationRescanInput);
                       }
                     }}
-                    placeholder="Re-scan SR No barcode at destination bin..."
+                    placeholder="Re-scan SR No. barcode at destination bin..."
                     disabled={!isListLocked || !destinationBinCode.trim()}
                     className="font-mono text-xs border-emerald-500/50 focus-visible:ring-emerald-500"
                   />

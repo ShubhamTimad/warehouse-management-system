@@ -375,7 +375,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           {sourceType === 'order' ? 'Order' : 'Reservation'} #{displayNumber}
         </Text>
         <Text style={styles.headerMeta}>
-          {source?.warehouse_code ?? '—'} · Open lines {openLines.length}
+          {source?.warehouse_code ?? '—'} · Open Line {openLines.length}
         </Text>
         {preparing ? (
           <Text style={styles.preparingInline}>
@@ -497,7 +497,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             <ActivityIndicator color="#FFF" />
           ) : (
             <Text style={styles.confirmButtonText}>
-              Confirm pick from bin
+              Confirm Pick from Bin
             </Text>
           )}
         </TouchableOpacity>

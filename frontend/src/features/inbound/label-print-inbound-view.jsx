@@ -226,23 +226,46 @@ export function LabelPrintInboundView({
           className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <AdminDataTable
-            title="GR line items"
-            description={`Pending label print lines for ${activeDocument.document_no}.`}
+            title="GR Line Item"
             className="min-h-[18rem]"
           >
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Line</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Type</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
-                    Open qty
+                  <AdminTableHeadCell className="!text-[13px]">
+                    Line
+                  </AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-[13px]">
+                    Material Code
+                  </AdminTableHeadCell>
+
+                  <AdminTableHeadCell className="!text-[13px]">
+                    Material
+                  </AdminTableHeadCell>
+
+                  <AdminTableHeadCell className="!text-[13px]">
+                    Type
+                  </AdminTableHeadCell>
+
+                  <AdminTableHeadCell className="!text-[13px] text-right">
+                    Quantity
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
@@ -262,10 +285,13 @@ export function LabelPrintInboundView({
                         {item.line_no}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <div className="font-mono text-sm font-semibold">
+                        <div className="font-mono text-sm font-normal">
                           {item.material_code}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">
+
+                      </AdminTableCell>
+                      <AdminTableCell className={inboundCompactCellClass}>
+                        <div className="font-mono text-sm font-normal">
                           {item.material_name}
                         </div>
                       </AdminTableCell>
@@ -294,38 +320,37 @@ export function LabelPrintInboundView({
           </AdminDataTable>
 
           <AdminPanel
-            title="Print summary"
-            description="Review the selected line and print labels."
+            title="Print Summary"
           >
             {activeLineItem && activePrintTarget ? (
               <div className="space-y-4 p-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <p className="text-xs font-bold text-black dark:text-white">GR no.</p>
+                    <p className="text-xs font-bold text-black dark:text-white">GR No.</p>
                     <p className="font-mono text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.documentNo}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs font-bold text-black dark:text-white">Material</p>
-                    <p className="font-mono text-xs font-normal text-black dark:text-white">
+                    {/* <p className="font-mono text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialCode}
-                    </p>
-                    <p className="text-xs font-normal text-black dark:text-white">
+                    </p> */}
+                    <p className="font-mono text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialName}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-black dark:text-white">Open qty</p>
+                    <p className="text-xs font-bold text-black dark:text-white">Quantity</p>
                     <p className="text-xs font-normal text-black dark:text-white">
                       {formatItemQuantity(activeLineItem)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-black dark:text-white">
-                      Printed labels
-                    </p>
-                    <p className="text-xs font-normal text-black dark:text-white">{printedCount}</p>
+                    {/* <p className="text-xs font-bold text-black dark:text-white">
+                      Printed Labels
+                    </p> */}
+                    {/* <p className="text-xs font-normal text-black dark:text-white">{printedCount}</p> */}
                   </div>
                 </div>
 
@@ -364,7 +389,7 @@ export function LabelPrintInboundView({
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
-                      Printer name
+                      Printer Name
                     </span>
                     <Input
                       value={printerName}
@@ -376,7 +401,7 @@ export function LabelPrintInboundView({
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
-                      Label size
+                      Label Size
                     </span>
                     <select
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
@@ -391,7 +416,7 @@ export function LabelPrintInboundView({
                   </label>
                 </div>
 
-                <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
+                {/* <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold tracking-wide text-blue-700 uppercase dark:text-blue-400">
                       Label Summary ({activePrintTarget.isSerialManaged ? "Serial Managed" : "Standard"})
@@ -435,7 +460,7 @@ export function LabelPrintInboundView({
                       </p>
                     </div>
                   )}
-                </div>
+                </div> */}
 
                 <div className="flex flex-col gap-2 pt-2">
                   <Button
@@ -451,8 +476,8 @@ export function LabelPrintInboundView({
                     {working === "print-labels"
                       ? "Printing..."
                       : activePrintTarget?.serialLabels?.length > 1
-                        ? `Print All ${activePrintTarget.serialLabels.length} Serial Labels`
-                        : "Print All Labels"}
+                        ? `Print All ${activePrintTarget.serialLabels.length} Serial Label`
+                        : "Print All Label"}
                   </Button>
 
                   {lineItems.length > 1 && onPrintAllDocumentLabels ? (
@@ -463,7 +488,7 @@ export function LabelPrintInboundView({
                       onClick={onPrintAllDocumentLabels}
                       disabled={working === "print-labels" || !canPrintLabels}
                     >
-                      Print All Document Lines ({lineItems.length})
+                      Print All Document Line ({lineItems.length})
                     </Button>
                   ) : null}
                 </div>
@@ -497,16 +522,27 @@ export function LabelPrintInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>GR number</AdminTableHeadCell>
-              <AdminTableHeadCell>GR date</AdminTableHeadCell>
-              <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Pending items
+              <AdminTableHeadCell className="!text-[13px]">
+                GR Number
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Pending qty
+
+              <AdminTableHeadCell className="!text-[13px]">
+                GR Date
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="w-10">
+
+              <AdminTableHeadCell className="!text-[13px]">
+                Supplier
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="!text-[13px] text-right">
+                Pending Items
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="!text-[13px] text-right">
+                Pending Qty
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="!text-[13px] w-10">
                 <span className="sr-only">Open</span>
               </AdminTableHeadCell>
             </AdminTableHeaderRow>
@@ -521,7 +557,7 @@ export function LabelPrintInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal",
                     )}
                   >
                     {summary.documentNo}
@@ -529,7 +565,7 @@ export function LabelPrintInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "text-muted-foreground",
+                      "text-normal",
                     )}
                   >
                     {formatDate(summary.postingDate)}

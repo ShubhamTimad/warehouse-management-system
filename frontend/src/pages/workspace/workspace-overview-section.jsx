@@ -140,104 +140,81 @@ export function WorkspaceOverviewSection({
   return (
     <div className="flex flex-col gap-6 pb-6">
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Empty Bins
+            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+              Empty Bin
             </span>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
-              <Warehouse className="size-5" />
+
+            <div className="flex size-7 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600">
+              <Warehouse className="size-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-blue-600">
+
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
               {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
             </span>
-            <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
-              {canViewInventory ? `${formatMetricValue(emptyBinTotal)} Available` : "-"}
-            </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
-            Ready for inbound putaway allocation
-          </p>
         </div>
 
         {/* KPI 2: Bins in Use */}
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Bins in Use
+            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+              Bin in Use
             </span>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
-              <Boxes className="size-5" />
+
+            <div className="flex size-7 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600">
+              <Boxes className="size-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
               {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
             </span>
-            <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
-              {canViewInventory ? `${formatMetricValue(occupiedBinTotal)} Occupied` : "-"}
-            </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
-            Bins with active physical quant stock
-          </p>
         </div>
 
         {/* KPI 3: Total Stock (SU) */}
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Total Stock (SU)
+            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+              Total Stock 
             </span>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
-              <Package className="size-5" />
+
+            <div className="flex size-7 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600">
+              <Package className="size-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
               {formatMetricValue(storageUnitStockTotal)}
             </span>
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
-              Available
-            </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
-            Total active storage units in warehouse
-          </p>
         </div>
 
         {/* KPI 4: Pending Putaway */}
-        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
               Pending Putaway
             </span>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
-              <ClipboardList className="size-5" />
+
+            <div className="flex size-7 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600">
+              <ClipboardList className="size-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-slate-900">
+
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
               {formatMetricValue(pendingPutawayTotal)}
             </span>
-            {pendingPutawayTotal > 0 ? (
-              <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
-                Action Required
-              </span>
-            ) : (
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">
-                Clear
-              </span>
-            )}
           </div>
-          <p className="mt-1 text-xs text-slate-500 font-medium truncate">
-            Unconfirmed putaway tasks in queue
-          </p>
         </div>
       </div>
 

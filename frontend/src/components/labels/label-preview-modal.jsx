@@ -78,14 +78,14 @@ export function LabelPreviewModal({
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                   MATERIAL CODE
                 </div>
-                <div className="text-lg font-bold text-black truncate leading-tight">
+                <div className="text-xl  text-black truncate leading-tight">
                   {target.materialCode}
                 </div>
               </div>
 
               <div className="border-t-2 border-black pt-2 mt-2">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO" : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
                 </div>
                 <div className="text-sm font-semibold font-mono text-black truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -112,7 +112,7 @@ export function LabelPreviewModal({
               <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                 MATERIAL CODE
               </div>
-              <div className="text-xl font-bold text-black truncate mb-1.5">
+              <div className="text-xl  text-black truncate mb-1.5">
                 {target.materialCode}
               </div>
 
@@ -128,7 +128,7 @@ export function LabelPreviewModal({
           <div className="grid grid-cols-2">
             <div className="border-r-2 border-black p-3.5">
               <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                {target.serialNumber ? "SERIAL NO" : "BATCH"}
+                {target.serialNumber ? "SERIAL NO." : "BATCH"}
               </div>
               <div className="text-sm font-bold text-black font-mono truncate">
                 {target.serialNumber || target.batchCode || "-"}
@@ -148,7 +148,7 @@ export function LabelPreviewModal({
       );
     }
 
-    // Default: "large" (Full Details)
+    // Default: "large" (Full Details with Customizable Fields)
     return (
       <article
         key={key}
@@ -165,7 +165,7 @@ export function LabelPreviewModal({
                 MATERIAL CODE
               </div>
 
-              <div className="text-2xl font-normal text-black truncate">
+              <div className="text-xl font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -204,32 +204,10 @@ export function LabelPreviewModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-[160px_1fr] border-b-2 border-black">
-          <div className="border-r-2 border-black p-4">
-            <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-              GR DATE
-            </div>
-
-            <div className="text-lg font-normal text-black">
-              {target.grDate || "-"}
-            </div>
-          </div>
-
-          <div className="p-4">
-            <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-              GR NO
-            </div>
-
-            <div className="text-lg font-normal text-black truncate">
-              {target.documentNo || "-"}
-            </div>
-          </div>
-        </div>
-
         <div className="grid grid-cols-[160px_1fr_1fr]">
           <div className="border-r-2 border-black p-4">
             <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-              {target.serialNumber ? "SERIAL NO" : "BATCH"}
+              {target.serialNumber ? "SERIAL NO." : "BATCH"}
             </div>
 
             <div className="text-lg font-normal text-black font-mono">
@@ -281,10 +259,10 @@ export function LabelPreviewModal({
           <div>
             <h3 id="label-preview-title">
               {labelPreviewAction === "reprint"
-                ? "Label reprint preview"
+                ? "Label Reprint Preview"
                 : hasMultipleSerials
                   ? `Serial Labels Preview (${totalSerialsCount} Unit Labels)`
-                  : "Label preview"}
+                  : "Label Preview"}
             </h3>
             <p className="muted-copy">
               {labelPreviewAction === "reprint"
@@ -323,50 +301,38 @@ export function LabelPreviewModal({
                 : working === "print-labels"
                   ? "Printing..."
                   : hasMultipleSerials
-                    ? `Print All ${totalSerialsCount} Labels`
+                    ? `Print All ${totalSerialsCount} Label`
                     : "Print label"}
             </button>
           </div>
         </div>
 
         {/* Label Format / Size Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/30 px-6 py-2.5 text-xs font-medium label-size-toolbar">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/30 px-6 py-2 text-xs font-medium label-size-toolbar">
           <div className="flex items-center gap-2">
-            <label htmlFor="preview-modal-label-size-select" className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px] shrink-0">
-              Label Size:
-            </label>
-            <select
-              id="preview-modal-label-size-select"
-              className="flex h-8 rounded-md border border-input bg-background px-2.5 py-1 text-xs font-semibold shadow-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
-              value={labelSize}
-              onChange={(e) => handleSizeChange(e.target.value)}
-            >
-              <option value="micro">Micro (QR Code Only)</option>
-              <option value="small">Small (QR + Code + Serial)</option>
-              <option value="medium">Medium (QR + Code + Desc + Serial + Qty)</option>
-              <option value="large">Large (Full Label Details)</option>
-            </select>
-          </div>
-          <div className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
-            {[
-              { key: "micro", label: "Micro" },
-              { key: "small", label: "Small" },
-              { key: "medium", label: "Medium" },
-              { key: "large", label: "Large" },
-            ].map((sizeOpt) => (
-              <button
-                key={sizeOpt.key}
-                type="button"
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
-                  labelSize === sizeOpt.key
+            <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px]">
+              Size:
+            </span>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
+              {[
+                { key: "micro", label: "Micro" },
+                { key: "small", label: "Small" },
+                { key: "medium", label: "Medium" },
+                { key: "large", label: "Large" },
+              ].map((sizeOpt) => (
+                <button
+                  key={sizeOpt.key}
+                  type="button"
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${labelSize === sizeOpt.key
                     ? "bg-blue-600 text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                }`}
-                onClick={() => handleSizeChange(sizeOpt.key)}
-              >
-                {sizeOpt.label}
-              </button>
-            ))}
+                    }`}
+                  onClick={() => handleSizeChange(sizeOpt.key)}
+                >
+                  {sizeOpt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -376,22 +342,20 @@ export function LabelPreviewModal({
               <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
                 <button
                   type="button"
-                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    viewMode === "all"
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${viewMode === "all"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                   onClick={() => setViewMode("all")}
                 >
-                  Show All {totalSerialsCount} Labels
+                  Show All {totalSerialsCount} Label
                 </button>
                 <button
                   type="button"
-                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    viewMode === "single"
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${viewMode === "single"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                   onClick={() => setViewMode("single")}
                 >
                   Single Unit View

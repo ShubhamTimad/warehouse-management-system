@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {LabelQrPreview} from '../components/LabelQrPreview';
-import {LabelReprintPreviewModal} from '../components/LabelReprintPreviewModal';
+import { LabelQrPreview } from '../components/LabelQrPreview';
+import { LabelReprintPreviewModal } from '../components/LabelReprintPreviewModal';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
@@ -20,7 +20,7 @@ import {
   type WarehouseLabelItem,
 } from '../utils/label-print';
 
-export default function ReprintDetailScreen({navigation, route}: any) {
+export default function ReprintDetailScreen({ navigation, route }: any) {
   const initialLabel = route.params.label as WarehouseLabelItem;
 
   const [label, setLabel] = useState<WarehouseLabelItem>(initialLabel);
@@ -89,13 +89,13 @@ export default function ReprintDetailScreen({navigation, route}: any) {
             Review the printed label before submitting reprint.
           </Text>
 
-          <DetailRow label="Label no." value={label.label_no} />
+          <DetailRow label="Label No." value={label.label_no} />
           <DetailRow label="GR no." value={label.document_no ?? '-'} />
           <DetailRow label="Material" value={label.material_code} />
           <DetailRow label="Description" value={label.material_name} />
           <DetailRow label="Quantity" value={quantityLabel} />
           <DetailRow
-            label="Batch / SU"
+            label="Batch"
             value={label.batch_code ?? label.su_no ?? '-'}
           />
           <DetailRow
@@ -161,8 +161,8 @@ export default function ReprintDetailScreen({navigation, route}: any) {
           disabled={!canSubmit}>
           <Text style={styles.buttonText}>
             {copyCount > 1
-              ? `Review & reprint ${copyCount} labels`
-              : 'Review & reprint label'}
+              ? `Review & Reprint ${copyCount} Labels`
+              : 'Review & Reprint Label'}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -180,7 +180,7 @@ export default function ReprintDetailScreen({navigation, route}: any) {
   );
 }
 
-function DetailRow({label, value}: {label: string; value: string}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.detailRow}>
       <Text style={styles.detailLabel}>{label}</Text>

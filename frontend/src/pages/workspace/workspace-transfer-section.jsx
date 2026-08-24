@@ -411,7 +411,7 @@ export function WorkspaceTransferSection({
       transactionType: "Bin-to-Bin Transfer",
       referenceNumber: binTransferSourceBinCode || selectedBinTransferQuant.bin_code || String(selectedBinTransferQuant.id),
       material: selectedBinTransferQuant.material_code,
-      currentStep: "Destination bin scanned",
+      currentStep: "Bin scanned",
       routePage: "bin-transfer",
       payload: {
         sourceBinCode: binTransferSourceBinCode,

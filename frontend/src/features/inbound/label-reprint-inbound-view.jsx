@@ -120,10 +120,10 @@ export function LabelReprintInboundView({
     downloadCsv(
       "label-reprint-list.csv",
       [
-        "Label no.",
+        "Label No.",
         "GR no.",
         "Material",
-        "Batch / SU",
+        "Batch",
         "Printed",
         "Last printed",
         "Status",
@@ -150,18 +150,30 @@ export function LabelReprintInboundView({
           className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <AdminPanel
-            title="Label details"
-            description="Review the printed label before submitting reprint."
+            title="Label Details"
+            description=""
           >
             <dl className="divide-y divide-border/50">
               {[
-                ["Label no.", activeLabel.label_no],
-                ["GR no.", activeLabel.document_no ?? "—"],
+                ["Label No.", activeLabel.label_no],
+                ["GR No.", activeLabel.document_no ?? "—"],
                 ["Material", activeLabel.material_code],
                 ["Description", activeLabel.material_name],
                 [
@@ -169,11 +181,11 @@ export function LabelReprintInboundView({
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],
                 [
-                  "Batch / SU",
+                  "Batch ",
                   activeLabel.batch_code ?? activeLabel.su_no ?? "—",
                 ],
-                ["Printed count", String(activeLabel.print_count)],
-                ["Last printed", formatDate(activeLabel.last_printed_at)],
+                ["Printed Count", String(activeLabel.print_count)],
+                ["Last Printed", formatDate(activeLabel.last_printed_at)],
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -192,29 +204,34 @@ export function LabelReprintInboundView({
           </AdminPanel>
 
           <AdminPanel
-            title="Reprint request"
-            description="Capture the reason and number of copies."
+            title="Reprint Label"
+          // description=""
           >
             <div className="space-y-4 p-4">
-              <p className="text-xs font-normal text-black dark:text-white">
+              {/* <p className="text-xs font-normal text-black dark:text-white">
                 Use reprint only when the original label is missing, damaged,
                 unreadable, or otherwise unusable.
-              </p>
+              </p> */}
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
                   Reason
+                  <span className="ml-1 font-bold text-destructive">*</span>
                 </span>
                 <select
+                  required
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 text-foreground"
                   value={
                     REPRINT_REASON_OPTIONS.includes(reprintReason)
                       ? reprintReason
-                      : "Damaged Label"
+                      : ""
                   }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
                   }
                 >
+                  <option value="" disabled>
+                    Select Reason *
+                  </option>
                   {REPRINT_REASON_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -249,7 +266,7 @@ export function LabelReprintInboundView({
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
-                  Printer name
+                  Printer Name
                 </span>
                 <Input
                   value={printerName}
@@ -259,7 +276,7 @@ export function LabelReprintInboundView({
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
-                  Label size
+                  Label Size
                 </span>
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
@@ -289,7 +306,7 @@ export function LabelReprintInboundView({
               >
                 {working === "reprint-label"
                   ? "Reprinting..."
-                  : "Review & reprint label"}
+                  : "Review & Reprint Label"}
               </Button>
             </div>
           </AdminPanel>
@@ -319,7 +336,7 @@ export function LabelReprintInboundView({
               <AdminTableHeadCell>Label / SR no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR no.</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
-              <AdminTableHeadCell>Batch / SU</AdminTableHeadCell>
+              <AdminTableHeadCell>Batch</AdminTableHeadCell>
               <AdminTableHeadCell className="text-right">
                 Printed
               </AdminTableHeadCell>
@@ -339,7 +356,7 @@ export function LabelReprintInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-normal",
                     )}
                   >
                     {label.serial_number || label.serial_no || label.label_no}
@@ -355,10 +372,10 @@ export function LabelReprintInboundView({
                     {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    <div className="font-mono text-sm font-semibold">
+                    <div className="font-mono text-sm font-normal">
                       {label.material_code}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate text-xs font-normal">
                       {label.material_name}
                     </div>
                   </AdminTableCell>

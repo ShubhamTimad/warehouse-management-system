@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import { cn } from "@/lib/utils";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
@@ -208,15 +209,10 @@ export function StorageLocationTransferView({
                   className="font-mono"
                 />
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
+                <ScanPillButton
                   onClick={onOpenSourceBinScanner}
                   disabled={!canViewInventory}
-                >
-                  Scan
-                </Button>
+                />
               </div>
 
               {selectedSourceBin ||
@@ -447,15 +443,10 @@ export function StorageLocationTransferView({
                   className="font-mono"
                 />
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
+                <ScanPillButton
                   onClick={onOpenDestinationBinScanner}
                   disabled={!canViewInventory || !selectedQuant}
-                >
-                  Scan
-                </Button>
+                />
               </div>
 
               <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs">

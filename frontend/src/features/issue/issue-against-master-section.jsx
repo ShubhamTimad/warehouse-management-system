@@ -86,7 +86,7 @@ export function IssueAgainstMasterSection({
       .sort(
         (left, right) =>
           Number(right.open_item_count > 0) -
-            Number(left.open_item_count > 0) ||
+          Number(left.open_item_count > 0) ||
           right.order_date.localeCompare(left.order_date) ||
           left.order_number.localeCompare(right.order_number),
       );
@@ -114,7 +114,7 @@ export function IssueAgainstMasterSection({
       .sort(
         (left, right) =>
           Number(right.open_item_count > 0) -
-            Number(left.open_item_count > 0) ||
+          Number(left.open_item_count > 0) ||
           right.reservation_date.localeCompare(left.reservation_date) ||
           left.reservation_number.localeCompare(right.reservation_number),
       );
@@ -171,17 +171,29 @@ export function IssueAgainstMasterSection({
           className="h-8 w-fit px-2 text-muted-foreground"
           onClick={backToList}
         >
-          Back to list
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
         </Button>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
               sourceType === "order"
-                ? "Warehouse order"
-                : "Warehouse reservation"
+                ? "Warehouse Order"
+                : "Warehouse Reservation"
             }
-            description="Scan bins and confirm quantity until all open lines are issued."
+          // description="Scan bins and confirm quantity until all open lines are issued."
           >
             {detailLoading ? (
               <p className="p-4 text-sm text-muted-foreground">Loading...</p>
@@ -197,7 +209,7 @@ export function IssueAgainstMasterSection({
                     ["Plant", selectedSource.plant_code ?? "—"],
                     ["Warehouse", selectedSource.warehouse_code ?? "—"],
                     ["Status", normalizeStatus(selectedSource.status)],
-                    ["Open lines", String(selectedSource.open_item_count)],
+                    ["Open Line", String(selectedSource.open_item_count)],
                   ].map(([label, value]) => (
                     <div
                       key={label}
@@ -220,8 +232,8 @@ export function IssueAgainstMasterSection({
           </AdminPanel>
 
           <AdminDataTable
-            title="Demand lines"
-            description="Issued and remaining quantities per line."
+            title="Demand Line"
+          // description="Issued and remaining quantities per line."
           >
             <Table>
               <TableHeader>
@@ -351,11 +363,15 @@ export function IssueAgainstMasterSection({
           // 4. Overall status audit event
           const isCompleted = normalizeStatus(selectedSource.status) === "COMPLETED" || selectedSource.open_item_count === 0;
           if (isCompleted) {
+            const completedTime = (selectedSource.completed_at || selectedSource.updated_at)
+              ? formatDate(selectedSource.completed_at || selectedSource.updated_at)
+              : "Just now";
+
             events.push({
               id: "fulfillment-completed",
               title: `${docTypeLabel} Fulfillment Completed`,
               action: "COMPLETED",
-              display_time: dateStr,
+              display_time: completedTime,
               actor_name: operatorName,
               description: `All items on ${docNo} have been picked and issued from warehouse bins. Document status closed.`,
               iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -368,41 +384,12 @@ export function IssueAgainstMasterSection({
                 <div className="flex items-center gap-2.5">
                   <History className="size-5 text-primary" aria-hidden />
                   <h2 className="text-base font-bold tracking-tight text-foreground">
-                    {docTypeLabel} Audit Log & Activity Trail
+                    {docTypeLabel} Activity Trail
                   </h2>
                 </div>
                 <span className="text-xs font-medium text-muted-foreground">
-                  {events.length} {events.length === 1 ? "audit record" : "audit records"}
+                  {events.length} {events.length === 1 ? "record" : "records"}
                 </span>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
-                    {docTypeLabel} Audit Record
-                  </div>
-                  <p className="text-sm font-semibold text-foreground">
-                    {docNo} • {selectedSource.plant_code}
-                  </p>
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Clock className="size-3.5" aria-hidden />
-                    <span>Warehouse: {selectedSource.warehouse_code || "WH-COLD"} • Date: {dateStr}</span>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    <ShieldCheck className="size-4 text-blue-600" aria-hidden />
-                    Fulfillment Status
-                  </div>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <StatusBadge status={selectedSource.status} />
-                    <span className="text-xs font-medium text-muted-foreground">
-                      • {selectedSource.open_item_count} open {selectedSource.open_item_count === 1 ? "line" : "lines"}
-                    </span>
-                  </div>
-                </div>
               </div>
 
               <div className="relative space-y-3 pt-2">
@@ -485,7 +472,7 @@ export function IssueAgainstMasterSection({
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Open lines</AdminTableHeadCell>
+            <AdminTableHeadCell>Open line</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="w-10">
               <span className="sr-only">Open</span>
