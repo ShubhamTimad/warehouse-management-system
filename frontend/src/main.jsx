@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AppToaster } from "./components/app-toaster";
+import { IdleSessionTracker } from "./components/idle-session-tracker";
 import { AuthProvider } from "./context/auth-context";
 import "./index.css";
 import "./styles.css";
@@ -49,6 +50,7 @@ ReactDOM.createRoot(rootElement).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
+          <IdleSessionTracker />
           <AppToaster />
         </AuthProvider>
       </BrowserRouter>
