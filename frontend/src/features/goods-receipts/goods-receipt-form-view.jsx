@@ -126,7 +126,7 @@ export function GoodsReceiptFormView({
           disabled={isSaving}
         >
           <ArrowLeft className="size-4" aria-hidden />
-          {isEdit ? "Back to GR" : "Back to list"}
+          {isEdit ? "" : ""}
         </Button>
         <div className="flex items-center gap-2">
           <Button
