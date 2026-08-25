@@ -119,7 +119,9 @@ export function formatTime(value) {
     return value;
   }
 
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
 }
 
 export function readMetaText(meta, key) {
@@ -228,8 +230,8 @@ export function workspaceNavIconName(pageKey) {
       return "return";
     case "supplier-return":
       return "return";
+    case "physical-inventory":
     case "physical-documents":
-      return "physical-inventory";
     case "physical-counts":
       return "physical-inventory";
     default:
@@ -304,6 +306,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-reservation",
   "return-order",
   "supplier-return",
+  "physical-inventory",
   "physical-documents",
   "physical-counts",
   "material-master",

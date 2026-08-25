@@ -668,11 +668,19 @@ class PhysicalInventoryDocument(Base):
         nullable=False,
         index=True,
     )
-    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="OPEN")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="DRAFT")
     freeze_book_qty: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     count_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     verified_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejected_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    posted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -685,6 +693,9 @@ class PhysicalInventoryDocument(Base):
     warehouse = relationship("Warehouse")
     created_by = relationship("User", foreign_keys=[created_by_user_id])
     verified_by = relationship("User", foreign_keys=[verified_by_user_id])
+    approved_by = relationship("User", foreign_keys=[approved_by_user_id])
+    rejected_by = relationship("User", foreign_keys=[rejected_by_user_id])
+    posted_by = relationship("User", foreign_keys=[posted_by_user_id])
     items = relationship("PhysicalInventoryItem", back_populates="document", cascade="all, delete-orphan")
 
 
@@ -714,12 +725,24 @@ class PhysicalInventoryItem(Base):
         index=True,
     )
     book_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    system_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False, server_default="0")
+    first_physical_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    recount_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    final_physical_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    difference: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
     counted_qty: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
     variance_qty: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
     uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    barcode: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    recount_required: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    recount_status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="NONE")
+    is_discrepancy: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     count_status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="OPEN")
+    count_history: Mapped[str | None] = mapped_column(Text, nullable=True)
     counted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recounted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    recounted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     verified_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -737,6 +760,7 @@ class PhysicalInventoryItem(Base):
     batch = relationship("MaterialBatch")
     storage_unit = relationship("StorageUnit")
     counted_by = relationship("User", foreign_keys=[counted_by_user_id])
+    recounted_by = relationship("User", foreign_keys=[recounted_by_user_id])
     verified_by = relationship("User", foreign_keys=[verified_by_user_id])
 
 

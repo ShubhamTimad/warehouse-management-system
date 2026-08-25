@@ -842,9 +842,9 @@ export function PutawayInboundView({
                 Line Item
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="text-right text-[15px]">
+              {/* <AdminTableHeadCell className="text-right text-[15px]">
                 Pending qty
-              </AdminTableHeadCell>
+              </AdminTableHeadCell> */}
 
               <AdminTableHeadCell className="text-[15px]">
                 Status
@@ -889,14 +889,14 @@ export function PutawayInboundView({
                   >
                     {summary.totalLines}
                   </AdminTableCell>
-                  <AdminTableCell
+                  {/* <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
                       "text-right tabular-nums",
                     )}
                   >
                     {summary.pendingQuantityDisplay}
-                  </AdminTableCell>
+                  </AdminTableCell> */}
                   <AdminTableCell className={inboundCompactCellClass}>
                     <StatusBadge status={summary.status} />
                   </AdminTableCell>

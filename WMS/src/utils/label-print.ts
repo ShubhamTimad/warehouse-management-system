@@ -41,9 +41,14 @@ export function formatLabelQuantity(
   return uom ? `${value} ${uom}` : value;
 }
 
-export function formatLabelDate(value?: string | null): string {
+export function formatLabelDate(value: string | null | undefined): string {
   if (!value) {
     return '-';
+  }
+
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [y, m, d] = value.trim().split('-');
+    return `${d}/${m}/${y}`;
   }
 
   const date = new Date(value);
@@ -51,7 +56,11 @@ export function formatLabelDate(value?: string | null): string {
     return value;
   }
 
-  return date.toLocaleDateString();
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+
+  return `${day}/${month}/${year}`;
 }
 
 export function buildLabelQrPayload(item: PendingLabelPrintItem): string {

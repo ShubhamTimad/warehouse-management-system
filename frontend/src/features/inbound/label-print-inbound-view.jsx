@@ -538,9 +538,9 @@ export function LabelPrintInboundView({
                 Pending Items
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="!text-[13px] text-right">
+              {/* <AdminTableHeadCell className="!text-[13px] text-right">
                 Pending Qty
-              </AdminTableHeadCell>
+              </AdminTableHeadCell> */}
 
               <AdminTableHeadCell className="!text-[13px] w-10">
                 <span className="sr-only">Open</span>
@@ -581,14 +581,14 @@ export function LabelPrintInboundView({
                   >
                     {summary.pendingItemCount}
                   </AdminTableCell>
-                  <AdminTableCell
+                  {/* <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
                       "text-right tabular-nums",
                     )}
                   >
                     {summary.pendingQuantityDisplay}
-                  </AdminTableCell>
+                  </AdminTableCell> */}
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,

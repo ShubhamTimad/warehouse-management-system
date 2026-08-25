@@ -182,8 +182,8 @@ MODULE_CONFIG: list[ModuleConfigDict] = [
             },
             {
                 "key": "physical_inventory",
-                "title": "Inventory Count",
-                "actions": ["view", "count", "verify"],
+                "title": "Physical Inventory",
+                "actions": ["view", "count", "verify", "recount", "approve", "post", "cancel"],
             },
         ],
     },

@@ -24,7 +24,11 @@ def _refresh_order_status(db: Session, warehouse_order_id: uuid.UUID) -> None:
     if all(item.open_quantity <= Decimal("0") for item in items):
         warehouse_order.status = "CLOSED"
         return
-    if any(item.issued_quantity > Decimal("0") for item in items):
+    if any(
+        (Decimal(item.issued_quantity) - Decimal(item.returned_quantity)) > Decimal("0")
+        or Decimal(item.returned_quantity) > Decimal("0")
+        for item in items
+    ):
         warehouse_order.status = "PARTIAL"
         return
     warehouse_order.status = "OPEN"
@@ -45,9 +49,11 @@ def apply_issue_pick_to_order(
         return
 
     order_item.issued_quantity = Decimal(order_item.issued_quantity) + quantity
-    order_item.open_quantity = Decimal(order_item.open_quantity) - quantity
-    if order_item.open_quantity < Decimal("0"):
-        order_item.open_quantity = Decimal("0")
+    net_issued = max(
+        Decimal("0"),
+        Decimal(order_item.issued_quantity) - Decimal(order_item.returned_quantity),
+    )
+    order_item.open_quantity = max(Decimal("0"), Decimal(order_item.quantity) - net_issued)
     _refresh_order_status(db, order_item.warehouse_order_id)
 
 
@@ -66,5 +72,9 @@ def apply_return_confirm_to_order(
         return
 
     order_item.returned_quantity = Decimal(order_item.returned_quantity) + quantity
-    order_item.open_quantity = Decimal(order_item.open_quantity) + quantity
+    net_issued = max(
+        Decimal("0"),
+        Decimal(order_item.issued_quantity) - Decimal(order_item.returned_quantity),
+    )
+    order_item.open_quantity = max(Decimal("0"), Decimal(order_item.quantity) - net_issued)
     _refresh_order_status(db, order_item.warehouse_order_id)

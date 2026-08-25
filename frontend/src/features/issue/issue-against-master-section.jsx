@@ -241,44 +241,69 @@ export function IssueAgainstMasterSection({
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
                   <AdminTableHeadCell>Ordered</AdminTableHeadCell>
-                  <AdminTableHeadCell>Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell>Gross Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell>Returned</AdminTableHeadCell>
+                  <AdminTableHeadCell>Net Issued</AdminTableHeadCell>
                   <AdminTableHeadCell>Open</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {selectedSource.items.map((item) => (
-                  <AdminTableBodyRow key={item.id}>
-                    <AdminTableCell className={compactCellClass}>
-                      {item.line_no}
-                    </AdminTableCell>
-                    <AdminTableCell className={compactCellClass}>
-                      <div className="font-mono text-sm">
-                        {item.material_code}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {item.material_name}
-                      </div>
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass, "tabular-nums")}
-                    >
-                      {formatQuantityWithUom(item.quantity, item.uom)}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass, "tabular-nums")}
-                    >
-                      {formatQuantityWithUom(item.issued_quantity, item.uom)}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(
-                        compactCellClass,
-                        "tabular-nums font-semibold",
-                      )}
-                    >
-                      {formatQuantityWithUom(item.open_quantity, item.uom)}
-                    </AdminTableCell>
-                  </AdminTableBodyRow>
-                ))}
+                {selectedSource.items.map((item) => {
+                  const netIssued =
+                    item.net_issued_quantity != null
+                      ? item.net_issued_quantity
+                      : Math.max(
+                          0,
+                          Number(item.issued_quantity || 0) -
+                            Number(item.returned_quantity || 0),
+                        );
+                  return (
+                    <AdminTableBodyRow key={item.id}>
+                      <AdminTableCell className={compactCellClass}>
+                        {item.line_no}
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        <div className="font-mono text-sm">
+                          {item.material_code}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {item.material_name}
+                        </div>
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(compactCellClass, "tabular-nums")}
+                      >
+                        {formatQuantityWithUom(item.quantity, item.uom)}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                      >
+                        {formatQuantityWithUom(item.issued_quantity, item.uom)}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                      >
+                        {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,
+                          "tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                        )}
+                      >
+                        {formatQuantityWithUom(netIssued, item.uom)}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,
+                          "tabular-nums font-semibold",
+                        )}
+                      >
+                        {formatQuantityWithUom(item.open_quantity, item.uom)}
+                      </AdminTableCell>
+                    </AdminTableBodyRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </AdminDataTable>

@@ -1288,10 +1288,26 @@ class PhysicalInventoryDocumentPublic(BaseModel):
     freeze_book_qty: bool
     count_due_date: date | None = None
     created_by_user_id: int | None = None
+    created_by_name: str | None = None
     verified_by_user_id: int | None = None
-    item_count: int
-    counted_item_count: int
-    verified_item_count: int
+    verified_by_name: str | None = None
+    approved_by_user_id: int | None = None
+    approved_by_name: str | None = None
+    approved_at: datetime | None = None
+    rejected_by_user_id: int | None = None
+    rejected_by_name: str | None = None
+    rejected_at: datetime | None = None
+    rejection_reason: str | None = None
+    posted_by_user_id: int | None = None
+    posted_by_name: str | None = None
+    posted_at: datetime | None = None
+    remarks: str | None = None
+    item_count: int = 0
+    counted_item_count: int = 0
+    verified_item_count: int = 0
+    difference_item_count: int = 0
+    recount_required_item_count: int = 0
+    recounted_item_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -1310,13 +1326,33 @@ class PhysicalInventoryItemPublic(BaseModel):
     storage_unit_id: uuid.UUID | None = None
     su_no: str | None = None
     book_qty: Decimal
+    system_quantity: Decimal
+    first_physical_quantity: Decimal | None = None
+    recount_quantity: Decimal | None = None
+    final_physical_quantity: Decimal | None = None
+    difference: Decimal | None = None
     counted_qty: Decimal | None = None
     variance_qty: Decimal | None = None
     uom: str
-    count_status: str
+    barcode: str | None = None
+    recount_required: bool = False
+    recount_status: str = "NONE"
+    is_discrepancy: bool = False
+    is_serial_managed: bool = False
+    is_batch_managed: bool = False
+    system_serials: list[str] = []
+    counted_serials: list[str] = []
+    missing_serials: list[str] = []
+    count_status: str = "OPEN"
+    count_history: list[dict] = []
     counted_by_user_id: int | None = None
+    counted_by_name: str | None = None
     counted_at: datetime | None = None
+    recounted_by_user_id: int | None = None
+    recounted_by_name: str | None = None
+    recounted_at: datetime | None = None
     verified_by_user_id: int | None = None
+    verified_by_name: str | None = None
     verified_at: datetime | None = None
     remarks: str | None = None
 
@@ -1325,15 +1361,19 @@ class PhysicalInventoryDocumentCreateRequest(BaseModel):
     pi_no: str | None = Field(default=None, min_length=1, max_length=64)
     plant_id: int = Field(ge=1)
     warehouse_id: uuid.UUID
+    bin_ids: list[uuid.UUID] | None = None
+    storage_location_id: uuid.UUID | None = None
     freeze_book_qty: bool = True
     count_due_date: date | None = None
+    remarks: str | None = Field(default=None, max_length=2_000)
 
-    @field_validator("pi_no")
+    @field_validator("pi_no", "remarks")
     @classmethod
-    def normalize_pi_no(cls, value: str | None) -> str | None:
+    def normalize_optional_fields(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return _required_text(value, "pi_no").upper()
+        normalized = value.strip()
+        return normalized or None
 
 
 class PhysicalInventoryCountRequest(BaseModel):
@@ -1347,6 +1387,65 @@ class PhysicalInventoryCountRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+
+class PhysicalInventoryItemCountEntry(BaseModel):
+    item_id: uuid.UUID
+    first_physical_quantity: Decimal = Field(ge=0)
+    counted_serials: list[str] | None = None
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+
+class PhysicalInventorySaveCountsRequest(BaseModel):
+    items: list[PhysicalInventoryItemCountEntry] = Field(min_length=1)
+
+
+class PhysicalInventoryRecountScanBinRequest(BaseModel):
+    bin_code: str = Field(min_length=1, max_length=64)
+
+
+class PhysicalInventoryRecountScanBinResponse(BaseModel):
+    bin_id: uuid.UUID
+    bin_code: str
+    total_recount_items: int
+    completed_recount_items: int
+    materials: list[PhysicalInventoryItemPublic]
+
+
+class PhysicalInventoryRecountScanMaterialRequest(BaseModel):
+    bin_id: uuid.UUID
+    material_code_or_barcode: str = Field(min_length=1, max_length=128)
+
+
+class PhysicalInventoryRecountSaveRequest(BaseModel):
+    item_id: uuid.UUID
+    recount_quantity: Decimal = Field(ge=0)
+    counted_serials: list[str] | None = None
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+
+class PhysicalInventoryRecountCompleteBinRequest(BaseModel):
+    bin_id: uuid.UUID
+
+
+class PhysicalInventoryDiscrepancyRequest(BaseModel):
+    bin_id: uuid.UUID
+    material_code: str = Field(min_length=1, max_length=64)
+    physical_quantity: Decimal = Field(gt=0)
+    batch_code: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+
+class PhysicalInventoryApproveRequest(BaseModel):
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+
+class PhysicalInventoryRejectRequest(BaseModel):
+    rejection_reason: str = Field(min_length=2, max_length=2_000)
+
+
+class PhysicalInventoryCancelRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=2_000)
 
 
 class PhysicalInventoryVerifyRequest(BaseModel):

@@ -227,6 +227,11 @@ class WarehouseReservationService:
         warehouse_reservation.status = "OPEN"
 
     def _serialize_item(self, item: WarehouseReservationItem) -> WarehouseReservationItemPublic:
+        issued = Decimal(item.issued_quantity or 0)
+        returned = Decimal(item.returned_quantity or 0)
+        net_issued = max(Decimal("0"), issued - returned)
+        open_qty = max(Decimal("0"), Decimal(item.quantity) - net_issued)
+        avail_reissue = min(returned, open_qty)
         return WarehouseReservationItemPublic(
             id=item.id,
             line_no=item.line_no,
@@ -241,7 +246,9 @@ class WarehouseReservationService:
             quantity=item.quantity,
             issued_quantity=item.issued_quantity,
             returned_quantity=item.returned_quantity,
-            open_quantity=item.open_quantity,
+            net_issued_quantity=net_issued,
+            open_quantity=open_qty,
+            available_for_reissue_quantity=avail_reissue,
             uom=item.uom,
             item_text=item.item_text,
         )

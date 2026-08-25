@@ -42,7 +42,12 @@ function statusTone(status) {
 
 export function formatDate(value) {
   if (!value) {
-    return "-";
+    return "—";
+  }
+
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [y, m, d] = value.trim().split("-");
+    return `${d}/${m}/${y}`;
   }
 
   const date = new Date(value);
@@ -50,7 +55,11 @@ export function formatDate(value) {
     return value;
   }
 
-  return date.toLocaleDateString();
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+
+  return `${day}/${month}/${year}`;
 }
 
 export function formatDateTime(value) {
@@ -63,13 +72,13 @@ export function formatDateTime(value) {
     return value;
   }
 
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+
+  return `${day}/${month}/${year} ${hours}:${minutes}`;
 }
 
 export function normalizeStatus(status) {

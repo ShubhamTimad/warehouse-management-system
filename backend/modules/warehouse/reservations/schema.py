@@ -51,7 +51,9 @@ class WarehouseReservationItemPublic(BaseModel):
     quantity: Decimal
     issued_quantity: Decimal
     returned_quantity: Decimal
+    net_issued_quantity: Decimal = Decimal("0")
     open_quantity: Decimal
+    available_for_reissue_quantity: Decimal = Decimal("0")
     uom: str
     item_text: str | None = None
 

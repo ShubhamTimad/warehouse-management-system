@@ -92,6 +92,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-reservation",
   "return-order",
   "supplier-return",
+  "physical-inventory",
   "physical-documents",
   "physical-counts",
   "material-master",
@@ -247,6 +248,12 @@ const WORKSPACE_PAGE_META = {
     description:
       "Review vendor return documents raised against received stock.",
   },
+  "physical-inventory": {
+    groupKey: "inventory",
+    title: "Physical Inventory",
+    description:
+      "",
+  },
   "physical-documents": {
     groupKey: "physical",
     title: "Inventory Count Documents",
@@ -358,6 +365,7 @@ export function WarehouseWorkspacePage() {
   const userMenuRef = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = auth.permissions;
+  const isSuperuser = auth.user?.is_superuser ?? false;
   const [flash, setFlash] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(null);
@@ -461,6 +469,11 @@ export function WarehouseWorkspacePage() {
   const canViewTasks = hasPermission(permissions, "warehouse_ops.tasks.view");
   const canConfirmTasks = hasPermission(permissions, "warehouse_ops.tasks.confirm");
   const canViewInventory = hasPermission(permissions, "warehouse_ops.inventory.view");
+  const canViewPhysicalInventory =
+    isSuperuser ||
+    hasPermission(permissions, "warehouse_ops.physical_inventory.view") ||
+    hasPermission(permissions, "warehouse_ops.physical_inventory.count") ||
+    hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
   const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
   const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
 
@@ -503,20 +516,20 @@ export function WarehouseWorkspacePage() {
   async function loadInitialData() {
     try {
       const results = await Promise.allSettled([
-        api.get("/warehouse/goods-receipts?limit=100", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=500", { auth: true }),
         api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/inventory/empty-bins?limit=10", { auth: true }),
-        api.get("/warehouse/inventory/quants?limit=10", { auth: true }),
-        api.get("/warehouse/labels?limit=10", { auth: true }),
-        api.get("/warehouse/labels/pending-print?limit=10", { auth: true }),
-        api.get("/warehouse/tasks?limit=10", { auth: true }),
-        api.get("/warehouse/orders?limit=10", { auth: true }),
-        api.get("/warehouse/reservations?limit=10", { auth: true }),
-        api.get("/warehouse/issues/orders?limit=10", { auth: true }),
-        api.get("/warehouse/issues/reservations?limit=10", { auth: true }),
-        api.get("/warehouse/returns/orders?limit=10", { auth: true }),
-        api.get("/warehouse/returns/reservations?limit=10", { auth: true }),
-        api.get("/warehouse/supplier-returns?limit=10", { auth: true }),
+        api.get("/warehouse/inventory/empty-bins?limit=500", { auth: true }),
+        api.get("/warehouse/inventory/quants?limit=500", { auth: true }),
+        api.get("/warehouse/labels?limit=500", { auth: true }),
+        api.get("/warehouse/labels/pending-print?limit=500", { auth: true }),
+        api.get("/warehouse/tasks?limit=500", { auth: true }),
+        api.get("/warehouse/orders?limit=100", { auth: true }),
+        api.get("/warehouse/reservations?limit=100", { auth: true }),
+        api.get("/warehouse/issues/orders?limit=100", { auth: true }),
+        api.get("/warehouse/issues/reservations?limit=100", { auth: true }),
+        api.get("/warehouse/returns/orders?limit=100", { auth: true }),
+        api.get("/warehouse/returns/reservations?limit=100", { auth: true }),
+        api.get("/warehouse/supplier-returns?limit=100", { auth: true }),
       ]);
       const val = (index) => (results[index].status === "fulfilled" ? results[index].value : null);
       if (val(0)) setGoodsReceipts(val(0));
@@ -1086,6 +1099,7 @@ export function WarehouseWorkspacePage() {
         items: [
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
           { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(emptyBins) ? emptyBins.length : 0 },
+          { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
         ].filter(i => i.visible),
       },
       {
@@ -1112,6 +1126,7 @@ export function WarehouseWorkspacePage() {
     canViewLabels,
     canViewTasks,
     canViewInventory,
+    canViewPhysicalInventory,
     Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0,
     tasks,
     Array.isArray(emptyBins) ? emptyBins.length : 0,
@@ -1393,7 +1408,7 @@ export function WarehouseWorkspacePage() {
           />
         ) : null}
 
-        {activePage === "physical-documents" || activePage === "physical-counts" ? (
+        {activePage === "physical-inventory" || activePage === "physical-documents" || activePage === "physical-counts" ? (
           <WorkspacePhysicalSection
             activePage={activePage}
             navResetKey={navResetKey}

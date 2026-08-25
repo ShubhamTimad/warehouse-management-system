@@ -12,6 +12,8 @@ DEFAULT_MOVEMENT_TYPES: tuple[tuple[str, str, str, str], ...] = (
     ("WMSD-311", "Bin Transfer", "TRANSFER", "TRANSFER"),
     ("WMSD-351", "Plant Transfer", "TRANSFER", "TRANSFER"),
     ("WMSD-561", "Opening Balance", "IN", "OPENING"),
+    ("WMSD-701", "Physical Inventory Gain", "IN", "ADJUSTMENT"),
+    ("WMSD-702", "Physical Inventory Loss", "OUT", "ADJUSTMENT"),
 )
 
 

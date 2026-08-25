@@ -10,10 +10,20 @@ from core.permissions import require_permission
 from modules.errors import ConflictError, NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
+    PhysicalInventoryApproveRequest,
+    PhysicalInventoryCancelRequest,
     PhysicalInventoryCountRequest,
+    PhysicalInventoryDiscrepancyRequest,
     PhysicalInventoryDocumentCreateRequest,
     PhysicalInventoryDocumentPublic,
     PhysicalInventoryItemPublic,
+    PhysicalInventoryRecountCompleteBinRequest,
+    PhysicalInventoryRecountSaveRequest,
+    PhysicalInventoryRecountScanBinRequest,
+    PhysicalInventoryRecountScanBinResponse,
+    PhysicalInventoryRecountScanMaterialRequest,
+    PhysicalInventoryRejectRequest,
+    PhysicalInventorySaveCountsRequest,
     PhysicalInventoryVerifyRequest,
 )
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
@@ -24,6 +34,11 @@ router = APIRouter(tags=["inventory-count"])
 @router.get("/inventory-count/documents", response_model=list[PhysicalInventoryDocumentPublic])
 @router.get(
     "/physical-inventory/documents",
+    response_model=list[PhysicalInventoryDocumentPublic],
+    include_in_schema=False,
+)
+@router.get(
+    "/physical-inventory",
     response_model=list[PhysicalInventoryDocumentPublic],
     include_in_schema=False,
 )
@@ -54,6 +69,12 @@ def list_inventory_count_documents(
     status_code=status.HTTP_201_CREATED,
     include_in_schema=False,
 )
+@router.post(
+    "/physical-inventory",
+    response_model=PhysicalInventoryDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 def create_inventory_count_document(
     payload: PhysicalInventoryDocumentCreateRequest,
     current: Annotated[CurrentUser, Depends(get_current_user)],
@@ -75,6 +96,11 @@ def create_inventory_count_document(
     response_model=PhysicalInventoryDocumentPublic,
     include_in_schema=False,
 )
+@router.get(
+    "/physical-inventory/{document_id}",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
 def get_inventory_count_document(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -89,6 +115,11 @@ def get_inventory_count_document(
 @router.get("/inventory-count/documents/{document_id}/items", response_model=list[PhysicalInventoryItemPublic])
 @router.get(
     "/physical-inventory/documents/{document_id}/items",
+    response_model=list[PhysicalInventoryItemPublic],
+    include_in_schema=False,
+)
+@router.get(
+    "/physical-inventory/{document_id}/items",
     response_model=list[PhysicalInventoryItemPublic],
     include_in_schema=False,
 )
@@ -114,6 +145,12 @@ def list_inventory_count_document_items(
     status_code=status.HTTP_201_CREATED,
     include_in_schema=False,
 )
+@router.post(
+    "/physical-inventory/{document_id}/generate-items",
+    response_model=list[PhysicalInventoryItemPublic],
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 def generate_inventory_count_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -122,6 +159,60 @@ def generate_inventory_count_items(
     try:
         return svc.generate_physical_inventory_items(document_id)
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/inventory-count/documents/{document_id}/start-counting", response_model=PhysicalInventoryDocumentPublic)
+@router.post(
+    "/physical-inventory/documents/{document_id}/start-counting",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/start-counting",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def start_counting(
+    document_id: uuid.UUID,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.start_counting_physical_inventory(
+            document_id=document_id,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post("/inventory-count/documents/{document_id}/save-counts", response_model=PhysicalInventoryDocumentPublic)
+@router.post(
+    "/physical-inventory/documents/{document_id}/save-counts",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/save-counts",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def save_counts(
+    document_id: uuid.UUID,
+    payload: PhysicalInventorySaveCountsRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.save_physical_inventory_counts(
+            document_id=document_id,
+            payload=payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc
 
 
@@ -143,6 +234,312 @@ def count_inventory_item(
             item_id=item_id,
             counted_qty=payload.counted_qty,
             remarks=payload.remarks,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/recount/scan-bin",
+    response_model=PhysicalInventoryRecountScanBinResponse,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/recount/scan-bin",
+    response_model=PhysicalInventoryRecountScanBinResponse,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/recount/scan-bin",
+    response_model=PhysicalInventoryRecountScanBinResponse,
+    include_in_schema=False,
+)
+def recount_scan_bin(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryRecountScanBinRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryRecountScanBinResponse:
+    try:
+        return svc.recount_scan_bin(
+            document_id=document_id,
+            bin_code=payload.bin_code,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/recount/scan-material",
+    response_model=PhysicalInventoryItemPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/recount/scan-material",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/recount/scan-material",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+def recount_scan_material(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryRecountScanMaterialRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryItemPublic:
+    try:
+        return svc.recount_scan_material(
+            document_id=document_id,
+            bin_id=payload.bin_id,
+            material_code_or_barcode=payload.material_code_or_barcode,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/recount/save",
+    response_model=PhysicalInventoryItemPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/recount/save",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/recount/save",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+def save_recount(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryRecountSaveRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryItemPublic:
+    try:
+        return svc.save_physical_inventory_recount(
+            document_id=document_id,
+            payload=payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/recount/complete-bin",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/recount/complete-bin",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/recount/complete-bin",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def complete_bin_recount(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryRecountCompleteBinRequest,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.complete_physical_inventory_bin_recount(
+            document_id=document_id,
+            payload=payload,
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/discrepancy",
+    response_model=PhysicalInventoryItemPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/discrepancy",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/discrepancy",
+    response_model=PhysicalInventoryItemPublic,
+    include_in_schema=False,
+)
+def record_discrepancy(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryDiscrepancyRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryItemPublic:
+    try:
+        return svc.record_physical_inventory_discrepancy(
+            document_id=document_id,
+            payload=payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/submit-approval",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/submit-approval",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/submit-approval",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def submit_for_approval(
+    document_id: uuid.UUID,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.submit_physical_inventory_for_approval(
+            document_id=document_id,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/approve",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/approve",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/approve",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def approve_physical_inventory(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryApproveRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.verify"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.approve_physical_inventory(
+            document_id=document_id,
+            payload=payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/reject",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/reject",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/reject",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def reject_physical_inventory(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryRejectRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.verify"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.reject_physical_inventory(
+            document_id=document_id,
+            payload=payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/post-adjustment",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/post-adjustment",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/post-adjustment",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/complete",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def post_stock_adjustment(
+    document_id: uuid.UUID,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.verify"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.post_physical_inventory_stock_adjustment(
+            document_id=document_id,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.post(
+    "/inventory-count/documents/{document_id}/cancel",
+    response_model=PhysicalInventoryDocumentPublic,
+)
+@router.post(
+    "/physical-inventory/documents/{document_id}/cancel",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+@router.post(
+    "/physical-inventory/{document_id}/cancel",
+    response_model=PhysicalInventoryDocumentPublic,
+    include_in_schema=False,
+)
+def cancel_physical_inventory(
+    document_id: uuid.UUID,
+    payload: PhysicalInventoryCancelRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.count"))],
+) -> PhysicalInventoryDocumentPublic:
+    try:
+        return svc.cancel_physical_inventory(
+            document_id=document_id,
+            payload=payload,
             actor_user_id=get_actor_user_id(current),
         )
     except (NotFoundError, InvalidWarehouseOperationError) as exc:

@@ -69,10 +69,21 @@ from modules.warehouse.schema import (
     WarehouseDraftPublic,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
+    PhysicalInventoryApproveRequest,
+    PhysicalInventoryCancelRequest,
+    PhysicalInventoryDiscrepancyRequest,
     PhysicalInventoryDocumentCreateRequest,
     PhysicalInventoryDocumentPublic,
-    WarehouseCodeScanHistoryPublic,
     PhysicalInventoryItemPublic,
+    PhysicalInventoryRecountCompleteBinRequest,
+    PhysicalInventoryRecountSaveRequest,
+    PhysicalInventoryRecountScanBinRequest,
+    PhysicalInventoryRecountScanBinResponse,
+    PhysicalInventoryRecountScanMaterialRequest,
+    PhysicalInventoryRejectRequest,
+    PhysicalInventorySaveCountsRequest,
+    PhysicalInventoryVerifyRequest,
+    WarehouseCodeScanHistoryPublic,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
     StorageLocationTransferConfirmRequest,
@@ -268,7 +279,7 @@ class WarehouseOpsService:
                     candidate = f"{base_prefix}{seq:04d}"
                 return candidate
 
-            elif prefix_up in ("WHTXN", "TXN"):
+            elif prefix_up in ("WHTXN", "TXN", "ADJ"):
                 count = self._db.scalar(
                     select(func.count(InventoryTransaction.id)).where(
                         InventoryTransaction.transaction_no.like(f"{base_prefix}%")
@@ -277,6 +288,18 @@ class WarehouseOpsService:
                 seq = count + 1
                 candidate = f"{base_prefix}{seq:04d}"
                 while self._db.scalar(select(InventoryTransaction.id).where(InventoryTransaction.transaction_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
+            elif prefix_up in ("PI", "PHY", "PHYSICAL_INVENTORY"):
+                count = self._db.scalar(
+                    select(func.count(PhysicalInventoryDocument.id)).where(
+                        PhysicalInventoryDocument.pi_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while self._db.scalar(select(PhysicalInventoryDocument.id).where(PhysicalInventoryDocument.pi_no == candidate)) is not None:
                     seq += 1
                     candidate = f"{base_prefix}{seq:04d}"
                 return candidate
@@ -1474,27 +1497,96 @@ class WarehouseOpsService:
         )
 
     def _serialize_pi_item(self, item: PhysicalInventoryItem) -> PhysicalInventoryItemPublic:
+        history = []
+        if item.count_history:
+            try:
+                history = json.loads(item.count_history)
+            except Exception:
+                history = []
+
+        system_qty = item.system_quantity if item.system_quantity is not None else item.book_qty
+        first_qty = item.first_physical_quantity if item.first_physical_quantity is not None else item.counted_qty
+        final_qty = item.final_physical_quantity if item.final_physical_quantity is not None else (item.recount_quantity if item.recount_quantity is not None else first_qty)
+        diff = item.difference if item.difference is not None else item.variance_qty
+        if diff is None and final_qty is not None:
+            diff = final_qty - system_qty
+
+        counted_by_name = (
+            item.counted_by.full_name or item.counted_by.username or item.counted_by.email
+            if item.counted_by else None
+        )
+        recounted_by_name = (
+            item.recounted_by.full_name or item.recounted_by.username or item.recounted_by.email
+            if item.recounted_by else None
+        )
+        verified_by_name = (
+            item.verified_by.full_name or item.verified_by.username or item.verified_by.email
+            if item.verified_by else None
+        )
+
+        is_serial_managed = bool(item.material.is_serial_managed) if item.material else False
+        is_batch_managed = bool(item.material.is_batch_managed) if item.material else False
+
+        system_serials = []
+        if is_serial_managed and item.material_id:
+            query = select(MaterialSerial.serial_number).where(
+                MaterialSerial.material_id == item.material_id,
+                MaterialSerial.status.in_(["STORED", "ACTIVE", "AVAILABLE", "RECEIVED"]),
+            )
+            if item.bin_id:
+                query = query.where(MaterialSerial.bin_id == item.bin_id)
+            ser_rows = self._db.scalars(query.order_by(MaterialSerial.serial_number.asc())).all()
+            system_serials = list(ser_rows)
+
+        counted_serials = []
+        for event in reversed(history):
+            if isinstance(event, dict) and event.get("counted_serials"):
+                counted_serials = list(event.get("counted_serials"))
+                break
+
+        missing_serials = [s for s in system_serials if s not in counted_serials]
+
         return PhysicalInventoryItemPublic(
             id=item.id,
             document_id=item.document_id,
             pi_no=item.document.pi_no,
             bin_id=item.bin_id,
-            bin_code=item.bin.bin_code,
+            bin_code=item.bin.bin_code if item.bin else "",
             material_id=item.material_id,
-            material_code=item.material.material_code,
-            material_name=item.material.material_name,
+            material_code=item.material.material_code if item.material else "",
+            material_name=item.material.material_name if item.material else "",
             batch_id=item.batch_id,
             batch_code=item.batch.batch_code if item.batch else None,
             storage_unit_id=item.storage_unit_id,
             su_no=item.storage_unit.su_no if item.storage_unit else None,
-            book_qty=item.book_qty,
-            counted_qty=item.counted_qty,
-            variance_qty=item.variance_qty,
+            book_qty=item.book_qty if item.book_qty is not None else system_qty,
+            system_quantity=system_qty,
+            first_physical_quantity=first_qty,
+            recount_quantity=item.recount_quantity,
+            final_physical_quantity=final_qty,
+            difference=diff,
+            counted_qty=first_qty,
+            variance_qty=diff,
             uom=item.uom,
-            count_status=item.count_status,
+            barcode=item.barcode or (getattr(item.material, "barcode", None) if item.material else None) or (item.material.material_code if item.material else None),
+            recount_required=item.recount_required or (diff is not None and diff != 0 and item.recount_status == "PENDING"),
+            recount_status=item.recount_status or "NONE",
+            is_discrepancy=item.is_discrepancy or False,
+            is_serial_managed=is_serial_managed,
+            is_batch_managed=is_batch_managed,
+            system_serials=system_serials,
+            counted_serials=counted_serials,
+            missing_serials=missing_serials,
+            count_status=item.count_status or "OPEN",
+            count_history=history,
             counted_by_user_id=item.counted_by_user_id,
+            counted_by_name=counted_by_name,
             counted_at=item.counted_at,
+            recounted_by_user_id=item.recounted_by_user_id,
+            recounted_by_name=recounted_by_name,
+            recounted_at=item.recounted_at,
             verified_by_user_id=item.verified_by_user_id,
+            verified_by_name=verified_by_name,
             verified_at=item.verified_at,
             remarks=item.remarks,
         )
@@ -1909,8 +2001,42 @@ class WarehouseOpsService:
         document: PhysicalInventoryDocument,
     ) -> PhysicalInventoryDocumentPublic:
         item_count = len(document.items)
-        counted_item_count = sum(1 for item in document.items if item.counted_qty is not None)
+        counted_item_count = sum(
+            1 for item in document.items
+            if item.first_physical_quantity is not None or item.counted_qty is not None or item.final_physical_quantity is not None
+        )
         verified_item_count = sum(1 for item in document.items if item.count_status == "VERIFIED")
+        difference_item_count = sum(
+            1 for item in document.items
+            if (item.difference is not None and item.difference != 0) or (item.variance_qty is not None and item.variance_qty != 0)
+        )
+        recount_required_item_count = sum(1 for item in document.items if item.recount_required)
+        recounted_item_count = sum(
+            1 for item in document.items
+            if item.recount_status == "COMPLETED" or item.recount_quantity is not None
+        )
+
+        created_by_name = (
+            document.created_by.full_name or document.created_by.username or document.created_by.email
+            if document.created_by else None
+        )
+        verified_by_name = (
+            document.verified_by.full_name or document.verified_by.username or document.verified_by.email
+            if document.verified_by else None
+        )
+        approved_by_name = (
+            document.approved_by.full_name or document.approved_by.username or document.approved_by.email
+            if document.approved_by else None
+        )
+        rejected_by_name = (
+            document.rejected_by.full_name or document.rejected_by.username or document.rejected_by.email
+            if document.rejected_by else None
+        )
+        posted_by_name = (
+            document.posted_by.full_name or document.posted_by.username or document.posted_by.email
+            if document.posted_by else None
+        )
+
         return PhysicalInventoryDocumentPublic(
             id=document.id,
             pi_no=document.pi_no,
@@ -1924,10 +2050,26 @@ class WarehouseOpsService:
             freeze_book_qty=document.freeze_book_qty,
             count_due_date=document.count_due_date,
             created_by_user_id=document.created_by_user_id,
+            created_by_name=created_by_name,
             verified_by_user_id=document.verified_by_user_id,
+            verified_by_name=verified_by_name,
+            approved_by_user_id=document.approved_by_user_id,
+            approved_by_name=approved_by_name,
+            approved_at=document.approved_at,
+            rejected_by_user_id=document.rejected_by_user_id,
+            rejected_by_name=rejected_by_name,
+            rejected_at=document.rejected_at,
+            rejection_reason=document.rejection_reason,
+            posted_by_user_id=document.posted_by_user_id,
+            posted_by_name=posted_by_name,
+            posted_at=document.posted_at,
+            remarks=document.remarks,
             item_count=item_count,
             counted_item_count=counted_item_count,
             verified_item_count=verified_item_count,
+            difference_item_count=difference_item_count,
+            recount_required_item_count=recount_required_item_count,
+            recounted_item_count=recounted_item_count,
             created_at=document.created_at,
             updated_at=document.updated_at,
         )
@@ -2520,6 +2662,142 @@ class WarehouseOpsService:
         document_id: uuid.UUID,
     ) -> list[PhysicalInventoryItemPublic]:
         return physical_inventory.generate_physical_inventory_items(self, document_id)
+
+    def start_counting_physical_inventory(
+        self,
+        document_id: uuid.UUID,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.start_counting(self, document_id, actor_user_id=actor_user_id)
+
+    def save_physical_inventory_counts(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventorySaveCountsRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.save_physical_counts(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def count_physical_inventory_item(
+        self,
+        *,
+        item_id: uuid.UUID,
+        counted_qty: Decimal,
+        remarks: str | None,
+        actor_user_id: int,
+    ) -> PhysicalInventoryItemPublic:
+        return physical_inventory.count_physical_inventory_item(
+            self,
+            item_id=item_id,
+            counted_qty=counted_qty,
+            remarks=remarks,
+            actor_user_id=actor_user_id,
+        )
+
+    def recount_scan_bin(
+        self,
+        document_id: uuid.UUID,
+        bin_code: str,
+    ) -> PhysicalInventoryRecountScanBinResponse:
+        return physical_inventory.recount_scan_bin(self, document_id, bin_code)
+
+    def recount_scan_material(
+        self,
+        document_id: uuid.UUID,
+        *,
+        bin_id: uuid.UUID,
+        material_code_or_barcode: str,
+    ) -> PhysicalInventoryItemPublic:
+        return physical_inventory.recount_scan_material(
+            self,
+            document_id,
+            bin_id=bin_id,
+            material_code_or_barcode=material_code_or_barcode,
+        )
+
+    def save_physical_inventory_recount(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryRecountSaveRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryItemPublic:
+        return physical_inventory.save_recount(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def complete_physical_inventory_bin_recount(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryRecountCompleteBinRequest,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.complete_bin_recount(self, document_id, payload)
+
+    def record_physical_inventory_discrepancy(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryDiscrepancyRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryItemPublic:
+        return physical_inventory.record_discrepancy(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def submit_physical_inventory_for_approval(
+        self,
+        document_id: uuid.UUID,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.submit_for_approval(self, document_id, actor_user_id=actor_user_id)
+
+    def approve_physical_inventory(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryApproveRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.approve_physical_inventory(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def reject_physical_inventory(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryRejectRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.reject_physical_inventory(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def post_physical_inventory_stock_adjustment(
+        self,
+        document_id: uuid.UUID,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.post_stock_adjustment(self, document_id, actor_user_id=actor_user_id)
+
+    def cancel_physical_inventory(
+        self,
+        document_id: uuid.UUID,
+        payload: PhysicalInventoryCancelRequest,
+        *,
+        actor_user_id: int,
+    ) -> PhysicalInventoryDocumentPublic:
+        return physical_inventory.cancel_physical_inventory(self, document_id, payload, actor_user_id=actor_user_id)
+
+    def verify_physical_inventory_item(
+        self,
+        *,
+        item_id: uuid.UUID,
+        remarks: str | None,
+        actor_user_id: int,
+    ) -> PhysicalInventoryItemPublic:
+        return physical_inventory.verify_physical_inventory_item(
+            self,
+            item_id=item_id,
+            remarks=remarks,
+            actor_user_id=actor_user_id,
+        )
 
     def get_storage_unit_public(self, su_no: str) -> StorageUnitPublic:
         return self._serialize_storage_unit(self._get_storage_unit_by_no(su_no.strip().upper()))

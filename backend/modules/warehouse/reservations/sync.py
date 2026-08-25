@@ -24,7 +24,11 @@ def _refresh_reservation_status(db: Session, warehouse_reservation_id: uuid.UUID
     if all(item.open_quantity <= Decimal("0") for item in items):
         warehouse_reservation.status = "CLOSED"
         return
-    if any(item.issued_quantity > Decimal("0") for item in items):
+    if any(
+        (Decimal(item.issued_quantity) - Decimal(item.returned_quantity)) > Decimal("0")
+        or Decimal(item.returned_quantity) > Decimal("0")
+        for item in items
+    ):
         warehouse_reservation.status = "PARTIAL"
         return
     warehouse_reservation.status = "OPEN"
@@ -45,9 +49,11 @@ def apply_issue_pick_to_reservation(
         return
 
     reservation_item.issued_quantity = Decimal(reservation_item.issued_quantity) + quantity
-    reservation_item.open_quantity = Decimal(reservation_item.open_quantity) - quantity
-    if reservation_item.open_quantity < Decimal("0"):
-        reservation_item.open_quantity = Decimal("0")
+    net_issued = max(
+        Decimal("0"),
+        Decimal(reservation_item.issued_quantity) - Decimal(reservation_item.returned_quantity),
+    )
+    reservation_item.open_quantity = max(Decimal("0"), Decimal(reservation_item.quantity) - net_issued)
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)
 
 
@@ -66,5 +72,9 @@ def apply_return_confirm_to_reservation(
         return
 
     reservation_item.returned_quantity = Decimal(reservation_item.returned_quantity) + quantity
-    reservation_item.open_quantity = Decimal(reservation_item.open_quantity) + quantity
+    net_issued = max(
+        Decimal("0"),
+        Decimal(reservation_item.issued_quantity) - Decimal(reservation_item.returned_quantity),
+    )
+    reservation_item.open_quantity = max(Decimal("0"), Decimal(reservation_item.quantity) - net_issued)
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)

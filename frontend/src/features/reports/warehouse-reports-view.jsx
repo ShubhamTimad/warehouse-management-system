@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { renderError } from "@/pages/workspace/workspace-helpers";
+import { formatDate, formatDateTime } from "@/pages/workspace/workspace-shared";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -279,7 +280,7 @@ export function WarehouseReportsView() {
                         )}
                       </td>
                       <td className="p-3 text-muted-foreground text-[11px]">
-                        {row.last_inventory_date ? new Date(row.last_inventory_date).toLocaleDateString() : "—"}
+                        {formatDate(row.last_inventory_date)}
                       </td>
                     </tr>
                   ))
@@ -351,7 +352,7 @@ export function WarehouseReportsView() {
                         )}
                       </td>
                       <td className="p-3 text-muted-foreground text-[11px]">
-                        {row.posting_date ? new Date(row.posting_date).toLocaleString() : "—"}
+                        {formatDateTime(row.posting_date)}
                       </td>
                       <td className="p-3 text-[11px] text-muted-foreground max-w-xs truncate">
                         {row.remarks || "Material Issued"}

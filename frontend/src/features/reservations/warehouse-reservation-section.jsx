@@ -719,10 +719,13 @@ export function WarehouseReservationSection({
                     Reserved
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Issued
+                    Gross Issued
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
                     Returned
+                  </AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right">
+                    Net Issued
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
                     Open
@@ -731,55 +734,73 @@ export function WarehouseReservationSection({
               </TableHeader>
               <TableBody>
                 {selectedReservation.items.length ? (
-                  selectedReservation.items.map((item) => (
-                    <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={compactCellClass}>
-                        {item.line_no}
-                      </AdminTableCell>
-                      <AdminTableCell className={compactCellClass}>
-                        <div className="font-mono text-sm font-semibold">
-                          {item.material_code}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {item.material_name}
-                        </div>
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,
-                          "text-right tabular-nums",
-                        )}
-                      >
-                        {item.quantity}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,
-                          "text-right tabular-nums",
-                        )}
-                      >
-                        {item.issued_quantity}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,
-                          "text-right tabular-nums",
-                        )}
-                      >
-                        {item.returned_quantity}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,
-                          "text-right tabular-nums font-semibold",
-                        )}
-                      >
-                        {item.open_quantity}
-                      </AdminTableCell>
-                    </AdminTableBodyRow>
-                  ))
+                  selectedReservation.items.map((item) => {
+                    const netIssued =
+                      item.net_issued_quantity != null
+                        ? item.net_issued_quantity
+                        : Math.max(
+                            0,
+                            Number(item.issued_quantity || 0) -
+                              Number(item.returned_quantity || 0),
+                          );
+                    return (
+                      <AdminTableBodyRow key={item.id} interactive={false}>
+                        <AdminTableCell className={compactCellClass}>
+                          {item.line_no}
+                        </AdminTableCell>
+                        <AdminTableCell className={compactCellClass}>
+                          <div className="font-mono text-sm font-semibold">
+                            {item.material_code}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {item.material_name}
+                          </div>
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums",
+                          )}
+                        >
+                          {item.quantity}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums text-muted-foreground",
+                          )}
+                        >
+                          {item.issued_quantity}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums text-muted-foreground",
+                          )}
+                        >
+                          {item.returned_quantity}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                          )}
+                        >
+                          {netIssued}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums font-semibold",
+                          )}
+                        >
+                          {item.open_quantity}
+                        </AdminTableCell>
+                      </AdminTableBodyRow>
+                    );
+                  })
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     No lines on this reservation.
                   </AdminTableEmptyRow>
                 )}
