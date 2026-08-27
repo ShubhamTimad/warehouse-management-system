@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -20,6 +21,7 @@ from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     Material,
     MaterialBatch,
+    QualityInspection,
     StorageUnit,
     Supplier,
     WarehouseDocument,
@@ -124,41 +126,18 @@ def _replace_goods_receipt_items(
         try:
             material = service._get_material_by_code(row.material_code)
         except NotFoundError:
-            base_uom = row.base_uom or row.uom
-            if row.material_name is None:
-                raise InvalidWarehouseOperationError(
-                    f"material_name is required when material_code {row.material_code} does not exist."
-                )
-            material = Material(
-                material_code=row.material_code,
-                material_name=row.material_name,
-                material_description=row.material_description,
-                base_uom=base_uom,
-                material_group=row.material_group,
-                is_batch_managed=(
-                    row.is_batch_managed
-                    if row.is_batch_managed is not None
-                    else row.batch_code is not None
-                ),
-                is_serial_managed=row.is_serial_managed or False,
-                is_active=True,
+            raise InvalidWarehouseOperationError(
+                f"Material {row.material_code} does not exist in Material Master. Please create the material first."
             )
-            service._db.add(material)
-            service._db.flush()
-
-        if row.is_serial_managed is True and not material.is_serial_managed:
-            material.is_serial_managed = True
-        if row.is_batch_managed is True and not material.is_batch_managed:
-            material.is_batch_managed = True
 
         if row.base_uom and material.base_uom != row.base_uom:
             raise InvalidWarehouseOperationError(
                 f"base_uom {row.base_uom} does not match existing material base_uom {material.base_uom} for {material.material_code}"
             )
 
-        if material.is_batch_managed and row.batch_code is None:
+        if material.is_batch_managed and not (row.batch_code and str(row.batch_code).strip()):
             raise InvalidWarehouseOperationError(
-                f"batch_code is required for batch-managed material {material.material_code}"
+                f"Batch code is required for batch-managed material {material.material_code}."
             )
 
         movement_type = service._get_movement_type_by_code(row.movement_code or "WMSD-101")
@@ -243,6 +222,26 @@ def _replace_goods_receipt_items(
         )
         service._db.add(item)
         service._db.flush()
+
+        # Generate Quality Inspection record for the received GR item
+        inspection = QualityInspection(
+            inspection_no=service._generate_number("QI"),
+            document_id=document.id,
+            document_item_id=item.id,
+            plant_id=document.plant_id,
+            warehouse_id=document.warehouse_id,
+            supplier_id=document.supplier_id,
+            material_id=material.id,
+            batch_id=batch.id if batch is not None else None,
+            received_qty=row.quantity,
+            accepted_qty=Decimal("0"),
+            rejected_qty=Decimal("0"),
+            uom=row.uom,
+            status="PENDING",
+        )
+        service._db.add(inspection)
+        service._db.flush()
+
         service._ensure_putaway_task(
             document=document,
             item=item,
@@ -271,7 +270,18 @@ def create_goods_receipt(
         )
 
     supplier = service._get_supplier_by_code(payload.supplier_code)
+    today = date.today()
+    if payload.posting_date > today:
+        raise InvalidWarehouseOperationError("Posting date cannot be later than the current date.")
+    if payload.document_date and payload.document_date > today:
+        raise InvalidWarehouseOperationError("Document date cannot be later than the current date.")
+    if payload.document_date and payload.document_date > payload.posting_date:
+        raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
     document_date = payload.document_date or payload.posting_date
+
+    po_no = payload.po_no or payload.po_reference_no
+    reference_no = payload.reference_no
+    external_ref = po_no or reference_no or payload.po_reference_no
 
     document = WarehouseDocument(
         document_no=document_no,
@@ -280,13 +290,17 @@ def create_goods_receipt(
         plant_id=plant.id,
         warehouse_id=warehouse.id,
         source_system="MANUAL",
-        external_reference_no=payload.po_reference_no,
+        external_reference_no=external_ref,
         posting_date=payload.posting_date,
         document_date=document_date,
         supplier_id=supplier.id,
         requested_by_user_id=actor_user_id,
         remarks=payload.remarks,
-        meta_json={"source": "goods_receipt_popup"},
+        meta_json={
+            "source": "goods_receipt_popup",
+            "po_no": po_no,
+            "reference_no": reference_no,
+        },
     )
     service._db.add(document)
     service._db.flush()
@@ -377,19 +391,33 @@ def update_goods_receipt(
         )
 
     supplier = service._get_supplier_by_code(payload.supplier_code)
+    today = date.today()
+    if payload.posting_date > today:
+        raise InvalidWarehouseOperationError("Posting date cannot be later than the current date.")
+    if payload.document_date and payload.document_date > today:
+        raise InvalidWarehouseOperationError("Document date cannot be later than the current date.")
+    if payload.document_date and payload.document_date > payload.posting_date:
+        raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
     document_date = payload.document_date or payload.posting_date
+
+    po_no = payload.po_no or payload.po_reference_no
+    reference_no = payload.reference_no
+    external_ref = po_no or reference_no or payload.po_reference_no
 
     document.document_no = document_no
     document.plant_id = plant.id
     document.warehouse_id = warehouse.id
-    document.external_reference_no = payload.po_reference_no
+    document.external_reference_no = external_ref
     document.posting_date = payload.posting_date
     document.document_date = document_date
     document.supplier_id = supplier.id
     document.remarks = payload.remarks
     document.meta_json = {
+        **(document.meta_json or {}),
         "source": "goods_receipt_popup",
         "updated_from": "goods_receipt_popup",
+        "po_no": po_no,
+        "reference_no": reference_no,
     }
 
     for task in tasks:
@@ -472,6 +500,13 @@ def import_goods_receipts(
                 document_date = service._parse_optional_import_date(
                     service._coalesce_row_value(row, "document_date")
                 ) or posting_date
+                today = date.today()
+                if posting_date > today:
+                    raise ValueError("Posting date cannot be later than the current date.")
+                if document_date > today:
+                    raise ValueError("Document date cannot be later than the current date.")
+                if document_date > posting_date:
+                    raise ValueError("Document date cannot be later than the posting date.")
                 plant_code = normalize_code(
                     required_field(
                         service._coalesce_row_value(row, "plant_code"),

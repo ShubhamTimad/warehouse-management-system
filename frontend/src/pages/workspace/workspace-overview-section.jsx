@@ -38,8 +38,10 @@ import { formatDate } from "./workspace-shared";
 import {
   StorageCapacityDonutChart,
   GoodsReceiptTrendChart,
+  StockStatusOverviewChart,
   TopMaterialsStockChart,
   OperationsTaskBacklogChart,
+  MaterialsRequiringAttentionTable,
 } from "@/components/dashboard/dashboard-charts";
 
 
@@ -75,6 +77,7 @@ export function WorkspaceOverviewSection({
   goodsReceipts = [],
   occupiedBinCount = 0,
   occupiedBinSummaries = [],
+  inventoryQuants = [],
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
   materials = [],
@@ -227,8 +230,9 @@ export function WorkspaceOverviewSection({
         <GoodsReceiptTrendChart
           goodsReceipts={goodsReceipts}
         />
-        <TopMaterialsStockChart
+        <StockStatusOverviewChart
           occupiedBinSummaries={occupiedBinSummaries}
+          inventoryQuants={inventoryQuants}
           materials={materials}
         />
         <OperationsTaskBacklogChart
@@ -236,6 +240,13 @@ export function WorkspaceOverviewSection({
           tasks={tasks}
         />
       </div>
+
+      {/* Materials Requiring Attention (Matching UI Design) */}
+      <MaterialsRequiringAttentionTable
+        occupiedBinSummaries={occupiedBinSummaries}
+        inventoryQuants={inventoryQuants}
+        materials={materials}
+      />
 
 
 

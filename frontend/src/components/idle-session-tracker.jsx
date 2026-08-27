@@ -14,8 +14,12 @@ export function IdleSessionTracker() {
   const lastActiveRef = useRef(Date.now());
   const lastPingRef = useRef(Date.now());
 
-  // Fetch session idle policy from server (defaults to 10 minutes)
+  // Reset timestamps whenever authentication status changes or user logs in
   useEffect(() => {
+    lastActiveRef.current = Date.now();
+    lastPingRef.current = Date.now();
+    setShowWarningModal(false);
+
     if (status !== "authenticated") return;
 
     let isMounted = true;
@@ -27,7 +31,6 @@ export function IdleSessionTracker() {
         }
       })
       .catch(() => {
-        // Fallback to default 10 minutes
         if (isMounted) setIdleTimeoutMinutes(10);
       });
 
@@ -36,24 +39,20 @@ export function IdleSessionTracker() {
     };
   }, [status]);
 
-  // Record user interaction (throttled)
+  // Record user interaction
   const handleUserActivity = useCallback(() => {
     const now = Date.now();
     lastActiveRef.current = now;
 
-    // If warning modal is open, user interaction does not automatically dismiss unless they click
-    // But if modal is NOT open and >2 minutes since last ping, ping server to keep alive
-    if (!showWarningModal && now - lastPingRef.current > 2 * 60 * 1000) {
+    if (status === "authenticated" && !showWarningModal && now - lastPingRef.current > 2 * 60 * 1000) {
       lastPingRef.current = now;
       api.get("/me", { auth: true }).catch(() => {});
     }
-  }, [showWarningModal]);
+  }, [status, showWarningModal]);
 
   // Set up event listeners for user activity
   useEffect(() => {
-    if (status !== "authenticated") return;
-
-    const events = ["mousedown", "keydown", "scroll", "touchstart", "mousemove"];
+    const events = ["mousedown", "keydown", "scroll", "touchstart", "mousemove", "click"];
     let throttleTimer = null;
 
     const onEvent = () => {
@@ -61,7 +60,7 @@ export function IdleSessionTracker() {
         throttleTimer = setTimeout(() => {
           handleUserActivity();
           throttleTimer = null;
-        }, 3000);
+        }, 1000);
       }
     };
 
@@ -71,11 +70,13 @@ export function IdleSessionTracker() {
       if (throttleTimer) clearTimeout(throttleTimer);
       events.forEach((evt) => window.removeEventListener(evt, onEvent));
     };
-  }, [status, handleUserActivity]);
+  }, [handleUserActivity]);
 
   // Check idle interval every 1 second
   useEffect(() => {
     if (status !== "authenticated") {
+      lastActiveRef.current = Date.now();
+      lastPingRef.current = Date.now();
       setShowWarningModal(false);
       return;
     }
@@ -84,11 +85,11 @@ export function IdleSessionTracker() {
       const now = Date.now();
       const elapsedSeconds = (now - lastActiveRef.current) / 1000;
       const totalTimeoutSeconds = idleTimeoutMinutes * 60;
-      const warningThresholdSeconds = Math.max(30, totalTimeoutSeconds - 60); // 60s before timeout
+      const warningThresholdSeconds = Math.max(30, totalTimeoutSeconds - 60);
 
       if (elapsedSeconds >= totalTimeoutSeconds) {
-        // Timed out!
         setShowWarningModal(false);
+        lastActiveRef.current = Date.now();
         toast.error(`You have been logged out due to ${idleTimeoutMinutes} minutes of inactivity.`);
         logout();
       } else if (elapsedSeconds >= warningThresholdSeconds) {
@@ -111,7 +112,6 @@ export function IdleSessionTracker() {
       await refreshProfile();
       toast.success("Session renewed successfully.");
     } catch {
-      // If server session already invalidated
       logout();
     }
   };

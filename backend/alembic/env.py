@@ -32,6 +32,7 @@ from modules.platform.rbac_audit.model import RbacAuditLog  # noqa: F401
 from modules.platform.rbac_versioning.model import RbacCompanyPermissionVersion, RbacUserPermissionVersion  # noqa: F401
 from modules.warehouse.model import *  # noqa: F401
 from modules.warehouse.orders.model import *  # noqa: F401
+from modules.warehouse.orders.stock_reservation_model import *  # noqa: F401
 from modules.warehouse.reservations.model import *  # noqa: F401
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)

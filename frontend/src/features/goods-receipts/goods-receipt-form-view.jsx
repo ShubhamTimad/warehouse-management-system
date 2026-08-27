@@ -10,12 +10,12 @@ import {
 import { adminTextareaClass } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
   formatUomDisplay,
   normalizeUomForForm,
 } from "@/pages/workspace/workspace-shared";
+import { getTodayDateString } from "./goods-receipt-types";
 
 const UOM_OPTIONS = [
   { value: "UNIT", label: "Unit" },
@@ -29,18 +29,6 @@ const UOM_OPTIONS = [
   { value: "PAL", label: "Pallet" },
   { value: "ROLL", label: "Roll" },
 ];
-
-function ToggleRow({ label, description, checked, onCheckedChange }) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/10 px-4 py-3.5">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-      </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
-  );
-}
 
 export function GoodsReceiptFormView({
   mode,
@@ -65,6 +53,7 @@ export function GoodsReceiptFormView({
     ? ""
     : "";
   const isSaving = working;
+  const today = getTodayDateString();
   const saveLabel = isSaving
     ? "Saving…"
     : isEdit
@@ -126,67 +115,40 @@ export function GoodsReceiptFormView({
           disabled={isSaving}
         >
           <ArrowLeft className="size-4" aria-hidden />
-          {isEdit ? "" : ""}
         </Button>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onBack}
-            disabled={isSaving}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void onSubmit()}
-            disabled={isSaving || loadingOptions}
-          >
-            {saveLabel}
-          </Button>
-        </div>
       </div>
 
-      <div className="app-data-table-card overflow-hidden">
-        <div className="border-b border-border/60 px-5 py-4">
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            {title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        </div>
-
-        <div className="space-y-4 p-5">
-          <MasterStepCard step="1" title="Document Header">
+      <div className="flex flex-col gap-6">
+        <div className="space-y-6">
+          <MasterStepCard step={1} title="Header Details">
             <MasterFormGrid>
-              <MasterField label="GR Number" className="md:col-span-1">
+              <MasterField label="Document No.">
                 <Input
                   className={masterInputClass}
                   value={form.document_no}
                   placeholder="Auto-generated if blank"
                   disabled={isEdit}
                   onChange={(event) =>
-                    onUpdateForm(
-                      "document_no",
-                      event.target.value.toUpperCase(),
-                    )
+                    onUpdateForm("document_no", event.target.value.toUpperCase())
                   }
                 />
               </MasterField>
-              <MasterField label="Posting Date">
+
+              <MasterField label="PO Number">
                 <Input
-                  type="date"
                   className={masterInputClass}
-                  value={form.posting_date}
+                  value={form.po_no}
+                  placeholder="e.g. PO-2026-001"
                   onChange={(event) =>
-                    onUpdateForm("posting_date", event.target.value)
+                    onUpdateForm("po_no", event.target.value.toUpperCase())
                   }
                 />
               </MasterField>
+
               <MasterField label="Document Date">
                 <Input
                   type="date"
+                  max={today}
                   className={masterInputClass}
                   value={form.document_date}
                   onChange={(event) =>
@@ -194,54 +156,66 @@ export function GoodsReceiptFormView({
                   }
                 />
               </MasterField>
-              <MasterField label="Plant">
-                <MasterFieldSelect
-                  value={form.plant_code}
-                  onValueChange={(plant_code) =>
-                    onUpdateForm("plant_code", plant_code)
+
+              <MasterField label={<span className="flex items-center gap-1">Posting Date <span className="text-rose-500 font-bold">*</span></span>}>
+                <Input
+                  type="date"
+                  max={today}
+                  className={masterInputClass}
+                  value={form.posting_date}
+                  onChange={(event) =>
+                    onUpdateForm("posting_date", event.target.value)
                   }
-                  options={plantOptions}
-                  placeholder="Select plant"
-                  disabled={loadingOptions}
                 />
               </MasterField>
-              <MasterField label="Warehouse">
+
+              <MasterField label={<span className="flex items-center gap-1">Plant <span className="text-rose-500 font-bold">*</span></span>}>
+                <MasterFieldSelect
+                  value={form.plant_code}
+                  onValueChange={(value) => onUpdateForm("plant_code", value)}
+                  options={plantOptions}
+                  placeholder="Select plant"
+                />
+              </MasterField>
+
+              <MasterField label={<span className="flex items-center gap-1">Warehouse <span className="text-rose-500 font-bold">*</span></span>}>
                 <MasterFieldSelect
                   value={form.warehouse_code}
-                  onValueChange={(warehouse_code) =>
-                    onUpdateForm("warehouse_code", warehouse_code)
+                  onValueChange={(value) =>
+                    onUpdateForm("warehouse_code", value)
                   }
                   options={warehouseOptions}
                   placeholder="Select warehouse"
-                  disabled={loadingOptions || !form.plant_code}
                 />
               </MasterField>
-              <MasterField label="Supplier">
+
+              <MasterField label={<span className="flex items-center gap-1">Supplier <span className="text-rose-500 font-bold">*</span></span>}>
                 <MasterFieldSelect
                   value={form.supplier_code}
-                  onValueChange={(supplier_code) =>
-                    onUpdateForm("supplier_code", supplier_code)
+                  onValueChange={(value) =>
+                    onUpdateForm("supplier_code", value)
                   }
                   options={supplierOptions}
                   placeholder="Select supplier"
-                  disabled={loadingOptions}
                 />
               </MasterField>
+
               <MasterField label="Reference No.">
                 <Input
                   className={masterInputClass}
-                  value={form.po_reference_no}
-                  placeholder="Reference number if available"
+                  value={form.reference_no}
+                  placeholder="Reference / Challan / Invoice No."
                   onChange={(event) =>
-                    onUpdateForm("po_reference_no", event.target.value)
+                    onUpdateForm("reference_no", event.target.value)
                   }
                 />
               </MasterField>
+
               <MasterField label="Remark" className="md:col-span-2">
                 <textarea
                   className={cn(adminTextareaClass, "min-h-[88px]")}
-                  value={form.remarks}
                   placeholder="Optional GR remarks"
+                  value={form.remarks}
                   onChange={(event) =>
                     onUpdateForm("remarks", event.target.value)
                   }
@@ -250,127 +224,79 @@ export function GoodsReceiptFormView({
             </MasterFormGrid>
           </MasterStepCard>
 
-          <MasterStepCard step="2" title="GR Line Items">
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5"
-                onClick={onAddLine}
-              >
-                <Plus className="size-4" aria-hidden />
-                Add Line
-              </Button>
-            </div>
+          <MasterStepCard step={2} title="GR Line Items">
             <div className="space-y-4">
               {form.items.map((item, index) => {
-                const matchedMaterial = getMatchedMaterial(item.material_code);
+                const matchedMaterial =
+                  getMatchedMaterial?.(item.material_code) ??
+                  materials.find(
+                    (material) => material.material_code === item.material_code,
+                  );
+                const isBatchManaged = Boolean(
+                  item.is_batch_managed ||
+                  matchedMaterial?.is_batch_managed ||
+                  matchedMaterial?.tracking_type === "BATCH" ||
+                  matchedMaterial?.tracking_type === "BATCH_MANAGED"
+                );
+                const isSerialManaged = Boolean(
+                  item.is_serial_managed ||
+                  matchedMaterial?.is_serial_managed ||
+                  matchedMaterial?.tracking_type === "SERIAL" ||
+                  matchedMaterial?.tracking_type === "SERIAL_MANAGED"
+                );
 
                 return (
                   <div
                     key={item.rowKey}
-                    className="rounded-xl border border-border/60 bg-muted/5 p-4"
+                    className="rounded-2xl border border-border/70 bg-card p-5 shadow-2xs space-y-4"
                   >
-                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-foreground">
-                            Line {index + 1}
-                          </p>
-                          {item.is_serial_managed ? (
-                            <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                              Serial Managed
-                            </span>
-                          ) : item.is_batch_managed ? (
-                            <span className="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                              Batch Managed
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-md bg-slate-500/10 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                              Standard
-                            </span>
-                          )}
-                        </div>
-                        {/* <p className="mt-0.5 text-xs text-muted-foreground">
-                          {matchedMaterial
-                            ? `${matchedMaterial.material_group ?? "Material"} · ${formatUomDisplay(matchedMaterial.base_uom)}`
-                            : "Select material code or description from master."}
-                        </p> */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-semibold text-foreground text-sm">
+                          Line {index + 1}
+                        </span>
+                        {isSerialManaged ? (
+                          <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                            Serial Managed
+                          </span>
+                        ) : isBatchManaged ? (
+                          <span className="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                            Batch Managed
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-slate-500/10 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            Standard
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
-                        {item.is_custom_material ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-8 gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/5 font-medium"
-                            onClick={() => {
-                              onUpdateLine(item.rowKey, "is_custom_material", false);
-                              onUpdateLine(item.rowKey, "material_code", "");
-                              onUpdateLine(item.rowKey, "material_name", "");
-                            }}
-                          >
-                            Select Existing Material
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-8 gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/5 font-medium"
-                            onClick={() => {
-                              onUpdateLine(item.rowKey, "is_custom_material", true);
-                              onUpdateLine(item.rowKey, "material_code", "");
-                              onUpdateLine(item.rowKey, "material_name", "");
-                            }}
-                          >
-                            <Plus className="size-3.5" aria-hidden />
-                            Add New Material
-                          </Button>
-                        )}
-
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
-                          className="h-8 gap-1.5 text-muted-foreground"
+                          size="icon"
+                          className="size-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                           onClick={() => onRemoveLine(item.rowKey)}
                           disabled={form.items.length === 1}
+                          title="Remove line"
+                          aria-label="Remove line"
                         >
                           <Trash2 className="size-4" aria-hidden />
-                          Remove
                         </Button>
                       </div>
                     </div>
 
                     <MasterFormGrid>
-                      <MasterField label="Material Code">
-                        {item.is_custom_material ? (
-                          <Input
-                            className={masterInputClass}
-                            value={item.material_code}
-                            placeholder="Enter new material code (e.g. MAT-NEW-101)"
-                            onChange={(event) =>
-                              onUpdateLine(
-                                item.rowKey,
-                                "material_code",
-                                event.target.value.toUpperCase(),
-                              )
-                            }
-                          />
-                        ) : (
-                          <MasterFieldSelect
-                            value={item.material_code}
-                            onValueChange={(material_code) =>
-                              handleMaterialSelect(item.rowKey, material_code)
-                            }
-                            options={materialOptions}
-                            placeholder="Select material code"
-                            showValueOnly
-                            disabled={materialOptions.length === 0}
-                          />
-                        )}
+                      <MasterField label={<span className="flex items-center gap-1">Material Code <span className="text-rose-500 font-bold">*</span></span>}>
+                        <MasterFieldSelect
+                          value={item.material_code}
+                          onValueChange={(material_code) =>
+                            handleMaterialSelect(item.rowKey, material_code)
+                          }
+                          options={materialOptions}
+                          placeholder="Select material code"
+                          showValueOnly
+                          disabled={materialOptions.length === 0}
+                        />
                       </MasterField>
 
                       <MasterField
@@ -380,10 +306,6 @@ export function GoodsReceiptFormView({
                             {matchedMaterial ? (
                               <span className="text-[11px] text-muted-foreground font-normal">
                                 (Auto-filled from master)
-                              </span>
-                            ) : item.is_custom_material ? (
-                              <span className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
-                                (New material)
                               </span>
                             ) : null}
                           </div>
@@ -395,19 +317,6 @@ export function GoodsReceiptFormView({
                             value={item.material_name}
                             disabled
                             readOnly
-                          />
-                        ) : item.is_custom_material ? (
-                          <Input
-                            className={masterInputClass}
-                            value={item.material_name}
-                            placeholder="Enter new material name"
-                            onChange={(event) =>
-                              onUpdateLine(
-                                item.rowKey,
-                                "material_name",
-                                event.target.value,
-                              )
-                            }
                           />
                         ) : (
                           <MasterFieldSelect
@@ -422,14 +331,16 @@ export function GoodsReceiptFormView({
                           />
                         )}
                       </MasterField>
-                      <div className="grid gap-4 md:col-span-2 md:grid-cols-3">
-                        <MasterField label="Quantity">
+
+                      <div className={cn("grid gap-4 md:col-span-2", isBatchManaged ? "md:grid-cols-3" : "md:grid-cols-2")}>
+                        <MasterField label={<span className="flex items-center gap-1">Quantity <span className="text-rose-500 font-bold">*</span></span>}>
                           <Input
                             type="number"
                             min={0}
                             step="0.001"
                             className={masterInputClass}
                             value={item.quantity}
+                            placeholder="Enter quantity"
                             onChange={(event) =>
                               onUpdateLine(
                                 item.rowKey,
@@ -439,6 +350,7 @@ export function GoodsReceiptFormView({
                             }
                           />
                         </MasterField>
+
                         <MasterField label="Unit of Measure">
                           <MasterFieldSelect
                             value={normalizeUomForForm(
@@ -451,30 +363,25 @@ export function GoodsReceiptFormView({
                             placeholder="Select UOM"
                           />
                         </MasterField>
-                        <MasterField label="Batch Code">
-                          <Input
-                            className={cn(
-                              masterInputClass,
-                              item.is_serial_managed &&
-                              "bg-muted/50 text-muted-foreground cursor-not-allowed",
-                            )}
-                            value={item.is_serial_managed ? "" : item.batch_code}
-                            disabled={item.is_serial_managed}
-                            placeholder={
-                              item.is_serial_managed
-                                ? "Disabled for serial managed"
-                                : "Enter batch code"
-                            }
-                            onChange={(event) =>
-                              onUpdateLine(
-                                item.rowKey,
-                                "batch_code",
-                                event.target.value.toUpperCase(),
-                              )
-                            }
-                          />
-                        </MasterField>
+
+                        {isBatchManaged ? (
+                          <MasterField label={<span className="flex items-center gap-1">Batch Code <span className="text-rose-500 font-bold">*</span></span>}>
+                            <Input
+                              className={masterInputClass}
+                              value={item.batch_code}
+                              placeholder="Enter batch code"
+                              onChange={(event) =>
+                                onUpdateLine(
+                                  item.rowKey,
+                                  "batch_code",
+                                  event.target.value.toUpperCase(),
+                                )
+                              }
+                            />
+                          </MasterField>
+                        ) : null}
                       </div>
+
                       <MasterField label="Description" className="md:col-span-2">
                         <textarea
                           className={cn(adminTextareaClass, "min-h-[72px]")}
@@ -490,33 +397,22 @@ export function GoodsReceiptFormView({
                         />
                       </MasterField>
                     </MasterFormGrid>
-
-                    <div className="mt-4 grid gap-3 md:grid-cols-2">
-                      <ToggleRow
-                        label="Batch Managed"
-                        description="Require batch on this line."
-                        checked={item.is_batch_managed}
-                        onCheckedChange={(checked) =>
-                          onUpdateLine(item.rowKey, "is_batch_managed", checked)
-                        }
-                      />
-
-                      <ToggleRow
-                        label="Serial Managed"
-                        description="Track serial numbers on this line."
-                        checked={item.is_serial_managed}
-                        onCheckedChange={(checked) =>
-                          onUpdateLine(
-                            item.rowKey,
-                            "is_serial_managed",
-                            checked,
-                          )
-                        }
-                      />
-                    </div>
                   </div>
                 );
               })}
+
+              <div className="pt-2 flex justify-start">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1.5 border-dashed hover:border-primary/50 text-foreground font-medium"
+                  onClick={onAddLine}
+                >
+                  <Plus className="size-4 text-primary" aria-hidden />
+                  Add Line Item
+                </Button>
+              </div>
             </div>
           </MasterStepCard>
         </div>

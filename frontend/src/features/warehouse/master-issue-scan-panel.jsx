@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, CheckCircle2, PackageMinus, ScanLine, X } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, PackageMinus, ScanLine, X } from "lucide-react";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
@@ -249,6 +249,12 @@ export function MasterIssueScanPanel({
     );
   }, [candidates, selectedLine]);
 
+  const isReservationSource = Boolean(
+    source?.reservation_number ||
+      source?.warehouse_reservation_id ||
+      source?.source_type === "reservation",
+  );
+
   const stockAtSelectedBin = useMemo(() => {
     if (!selectedLine || !validatedBinCode) {
       return null;
@@ -259,28 +265,69 @@ export function MasterIssueScanPanel({
         quant.bin_code?.toUpperCase() === validatedBinCode.toUpperCase() &&
         Number(quant.available_qty) > 0,
     );
-    const availableQty = rows.reduce(
+    const physicalQty = rows.reduce(
       (sum, row) => sum + Number(row.available_qty),
       0,
     );
+    const allocatedQty = rows.reduce(
+      (sum, row) => sum + Number(row.allocated_qty || 0),
+      0,
+    );
+    const blockedQty = rows.reduce(
+      (sum, row) => sum + Number(row.blocked_qty || 0),
+      0,
+    );
+    const unreservedQty = Math.max(0, physicalQty - allocatedQty - blockedQty);
+    const lineReserved = selectedLine?.reserved_quantity
+      ? Number(selectedLine.reserved_quantity)
+      : 0;
+
+    const availableForThisPick = isReservationSource
+      ? Math.max(0, physicalQty - blockedQty)
+      : Math.min(physicalQty - blockedQty, unreservedQty + lineReserved);
+
+    const otherReservedQty = isReservationSource
+      ? 0
+      : Math.max(0, allocatedQty - lineReserved);
+
     return {
-      availableQty,
+      physicalQty,
+      allocatedQty,
+      blockedQty,
+      unreservedQty,
+      availableQty: availableForThisPick,
+      otherReservedQty,
       storageUnitId: rows[0]?.su_no
         ? (rows.find((row) => row.bin_id === validatedBinId)?.bin_id ?? null)
         : null,
       rows,
     };
-  }, [inventoryQuants, validatedBinCode, validatedBinId, selectedLine]);
+  }, [inventoryQuants, isReservationSource, validatedBinCode, validatedBinId, selectedLine]);
 
   const fallbackStockBins = useMemo(() => {
     if (!selectedLine || lineCandidates.length > 0) return [];
     const safeQuants = Array.isArray(inventoryQuants) ? inventoryQuants : [];
     return safeQuants
+      .map((quant) => {
+        const physical = Number(quant.available_qty || 0);
+        const allocated = Number(quant.allocated_qty || 0);
+        const blocked = Number(quant.blocked_qty || 0);
+        const unreserved = Math.max(0, physical - allocated - blocked);
+        const avail = isReservationSource
+          ? Math.max(0, physical - blocked)
+          : unreserved;
+        return {
+          ...quant,
+          physicalQty: physical,
+          allocatedQty: allocated,
+          unreservedQty: avail,
+        };
+      })
       .filter(
         (quant) =>
           quant.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
           quant.bin_code &&
-          Number(quant.available_qty) > 0,
+          quant.physicalQty > 0,
       )
       .sort((a, b) => {
         const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
@@ -288,7 +335,7 @@ export function MasterIssueScanPanel({
         return timeA - timeB;
       })
       .slice(0, 8);
-  }, [inventoryQuants, lineCandidates.length, selectedLine]);
+  }, [inventoryQuants, isReservationSource, lineCandidates.length, selectedLine]);
 
   const maxAvailableInBin = useMemo(() => {
     if (!selectedLine || !validatedBinCode) return null;
@@ -297,7 +344,7 @@ export function MasterIssueScanPanel({
     );
     if (candidate) return Number(candidate.available_qty);
 
-    if (stockAtSelectedBin && stockAtSelectedBin.availableQty > 0) {
+    if (stockAtSelectedBin) {
       return stockAtSelectedBin.availableQty;
     }
 
@@ -306,9 +353,17 @@ export function MasterIssueScanPanel({
         q.bin_code?.toUpperCase() === validatedBinCode.toUpperCase() &&
         q.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase(),
     );
-    if (quant) return Number(quant.available_qty);
+    if (quant) {
+      const physical = Number(quant.available_qty || 0);
+      const allocated = Number(quant.allocated_qty || 0);
+      const blocked = Number(quant.blocked_qty || 0);
+      if (isReservationSource) {
+        return Math.max(0, physical - blocked);
+      }
+      return Math.max(0, physical - allocated - blocked);
+    }
     return null;
-  }, [inventoryQuants, lineCandidates, selectedLine, stockAtSelectedBin, validatedBinCode]);
+  }, [inventoryQuants, isReservationSource, lineCandidates, selectedLine, stockAtSelectedBin, validatedBinCode]);
 
   const maxAllowedQty = useMemo(() => {
     const remainingLine = selectedLine ? lineOpenQuantity(selectedLine) : 0;
@@ -677,7 +732,8 @@ export function MasterIssueScanPanel({
                       className="h-7 px-2 font-mono text-xs"
                       onClick={() => validateSourceBin(quant.bin_code)}
                     >
-                      {quant.bin_code} ({quant.available_qty} {quant.uom})
+                      {quant.bin_code} ({quant.unreservedQty} {quant.uom} avail
+                      {quant.allocatedQty > 0 ? ` · ${quant.allocatedQty} res` : ""})
                     </Button>
                   ))}
                 </div>
@@ -689,9 +745,27 @@ export function MasterIssueScanPanel({
               <span className="font-mono font-semibold text-foreground">
                 {validatedBinCode || "—"}
               </span>
-              {stockAtSelectedBin
-                ? ` · Available ${stockAtSelectedBin.availableQty} ${selectedLine?.uom ?? ""}`
-                : ""}
+              {stockAtSelectedBin ? (
+                <span>
+                  {" "}
+                  · Available{" "}
+                  <strong className="text-foreground font-semibold">
+                    {stockAtSelectedBin.availableQty}
+                  </strong>{" "}
+                  {selectedLine?.uom ?? ""}
+                  {isReservationSource ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-normal">
+                      {" "}
+                      (allocated for this reservation, {stockAtSelectedBin.physicalQty} physical)
+                    </span>
+                  ) : stockAtSelectedBin.otherReservedQty > 0 ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-normal">
+                      {" "}
+                      ({stockAtSelectedBin.otherReservedQty} reserved for other orders, {stockAtSelectedBin.physicalQty} physical)
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
             </p>
           </div>
 
@@ -847,6 +921,36 @@ export function MasterIssueScanPanel({
           </div>
         </div>
 
+        {/* RESERVED STOCK PROMINENT INFO BANNER */}
+        {stockAtSelectedBin && !isReservationSource && stockAtSelectedBin.otherReservedQty > 0 ? (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+            <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+              <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>Material Stock is Reserved for Other Orders</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              In <strong className="font-mono text-foreground">{validatedBinCode}</strong>:{" "}
+              <strong className="text-amber-800 dark:text-amber-300 font-semibold">{stockAtSelectedBin.otherReservedQty} {selectedLine?.uom}</strong> is locked/reserved for other orders (Total Physical: {stockAtSelectedBin.physicalQty} {selectedLine?.uom}).
+            </p>
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 pt-0.5">
+              ✓ Available to issue for this unreserved order: {stockAtSelectedBin.availableQty} {selectedLine?.uom} only.
+            </p>
+          </div>
+        ) : stockAtSelectedBin && isReservationSource ? (
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+            <div className="flex items-center gap-2 font-semibold text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>Reserved Stock Allocated for This Reservation</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Issuing against reservation <strong className="font-mono text-foreground">{source?.reservation_number}</strong>. In <strong className="font-mono text-foreground">{validatedBinCode}</strong>: Stock is allocated for this reservation (Total Physical: {stockAtSelectedBin.physicalQty} {selectedLine?.uom}).
+            </p>
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 pt-0.5">
+              ✓ Available to issue for this reservation: {stockAtSelectedBin.availableQty} {selectedLine?.uom}.
+            </p>
+          </div>
+        ) : null}
+
         {/* QUANTITY TO ISSUE */}
         <label className="block space-y-1.5 text-sm">
           <span className="text-xs font-medium text-muted-foreground">
@@ -863,7 +967,7 @@ export function MasterIssueScanPanel({
                 setConfirmQty(String(maxAllowedQty));
                 setFeedback({
                   type: "error",
-                  text: `Quantity capped at maximum available quantity in bin (${maxAllowedQty}).`,
+                  text: `Quantity capped at maximum available unreserved quantity in bin (${maxAllowedQty} ${selectedLine?.uom ?? ""}).`,
                 });
               } else {
                 setConfirmQty(val);
@@ -874,26 +978,29 @@ export function MasterIssueScanPanel({
         </label>
 
         {/* CONFIRM PICK BUTTON */}
-        <Button
-          type="button"
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium"
-          disabled={
-            working === "confirm-issue" ||
-            working === "prepare-issue-execution" ||
-            !canExecute ||
-            !selectedTask ||
-            !isBinValidated ||
-            !isMaterialValidated ||
-            !confirmQty ||
-            Number(confirmQty) <= 0
-          }
-          onClick={() => void handleConfirm()}
-        >
-          <PackageMinus className="mr-1 size-4" aria-hidden />
-          {working === "confirm-issue"
-            ? "Confirming..."
-            : "Confirm Pick from Bin"}
-        </Button>
+        <div className="flex justify-end pt-1">
+          <Button
+            type="button"
+            size="sm"
+            className="w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-xs"
+            disabled={
+              working === "confirm-issue" ||
+              working === "prepare-issue-execution" ||
+              !canExecute ||
+              !selectedTask ||
+              !isBinValidated ||
+              !isMaterialValidated ||
+              !confirmQty ||
+              Number(confirmQty) <= 0
+            }
+            onClick={() => void handleConfirm()}
+          >
+            <PackageMinus className="mr-1.5 size-4" aria-hidden />
+            {working === "confirm-issue"
+              ? "Confirming..."
+              : "Confirm Pick from Bin"}
+          </Button>
+        </div>
 
         {/* FEEDBACK ALERT */}
         {feedback ? (

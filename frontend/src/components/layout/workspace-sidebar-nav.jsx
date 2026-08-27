@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 const ICONS = {
   overview: LayoutDashboard,
   "goods-receipts": PackageCheck,
+  "quality-inspection": ClipboardCheck,
   "label-print": Printer,
   reprint: RotateCcw,
   putaway: ArrowDownToLine,

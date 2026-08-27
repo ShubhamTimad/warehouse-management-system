@@ -1,17 +1,25 @@
 import React, { useMemo, useState } from "react";
 import {
   Activity,
+  AlertCircle,
+  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   Boxes,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Clock,
   Info,
   Layers,
   Package,
   PieChart,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  TrendingDown,
   TrendingUp,
   Warehouse,
 } from "lucide-react";
@@ -51,15 +59,8 @@ export function StorageCapacityDonutChart({
             <h3 className="text-sm font-bold text-slate-900">
               Bin Capacity
             </h3>
-            {/* <p className="text-[11px] text-slate-500 font-medium">
-              Real-time bin occupancy distribution
-            </p> */}
           </div>
         </div>
-        {/* <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-          <Activity className="size-3 animate-pulse" />
-          Live
-        </span> */}
       </div>
 
       <div className="my-4 flex flex-col sm:flex-row items-center justify-around gap-6">
@@ -124,9 +125,6 @@ export function StorageCapacityDonutChart({
                 <p className="text-xs font-bold text-slate-900">
                   Occupied Bin
                 </p>
-                {/* <p className="text-[11px] text-slate-500 font-medium">
-                  {occupiedCount} active quants
-                </p> */}
               </div>
             </div>
             <span className="text-xs font-extrabold text-indigo-700 tabular-nums">
@@ -146,9 +144,6 @@ export function StorageCapacityDonutChart({
               <span className="size-3 rounded-full bg-emerald-400 shadow-2xs" />
               <div>
                 <p className="text-xs font-bold text-slate-900">Available Bin</p>
-                {/* <p className="text-[11px] text-slate-500 font-medium">
-                  {emptyCount} ready for putaway
-                </p> */}
               </div>
             </div>
             <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
@@ -157,11 +152,6 @@ export function StorageCapacityDonutChart({
           </div>
         </div>
       </div>
-
-      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-        <span>Total Configured Bins: <strong className="text-slate-800">{total}</strong></span>
-        <span className="font-semibold text-indigo-600">Capacity Telemetry</span>
-      </div> */}
     </div>
   );
 }
@@ -277,13 +267,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     return {
       labels,
       data,
-      // titleSubtitle: "Inbound Goods Receipts (7-Day Throughput)",
     };
   }, [timeframe, goodsReceipts]);
 
   const { labels, data: trendData, titleSubtitle } = chartConfig;
 
-  // Dynamic Y-axis scale calculation
+  // Dynamic Y-Axis scale calculation
   const { yMax, ticks } = useMemo(() => {
     const rawMax = Math.max(...trendData.map((d) => Number(d.value) || 0), 0);
     if (rawMax <= 5) {
@@ -302,8 +291,6 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     return { yMax: calculatedMax, ticks: tickList };
   }, [trendData]);
 
-  const chartHeight = 140;
-
   return (
     <div
       className={cn(
@@ -321,9 +308,6 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             <h3 className="text-sm font-bold leading-snug text-slate-900">
               {titleSubtitle || "Good Receipt Trend"}
             </h3>
-            {/* <p className="text-xs text-slate-500 font-normal mt-0.5">
-              Total receipts received per day
-            </p> */}
           </div>
         </div>
 
@@ -461,7 +445,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                 {/* X-Axis Label */}
                 <text
                   x={barCenterX}
-                  y="168"
+                  y={168}
                   textAnchor="middle"
                   fill="#475569"
                   fontSize={xAxisFontSize}
@@ -492,107 +476,510 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
 }
 
 /**
- * 3. Top Materials Stock Bar Chart Component
+ * 3. Stock Status Overview Donut Chart (Matching User UI Design)
  */
-export function TopMaterialsStockChart({ occupiedBinSummaries = [], materials: propMaterials = [], className }) {
-  const materials = useMemo(() => {
-    if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
-      const summaryMap = new Map();
-      occupiedBinSummaries.forEach((bin) => {
-        const code = bin.materialCodeDisplay || "UNKNOWN";
-        const name = bin.materialName || code;
-        const qty = Number(bin.totalAvailableQty || 0);
-        const uom = bin.uom || "UNIT";
-        const existing = summaryMap.get(code) || { code, name, qty: 0, uom };
-        existing.qty += qty;
-        summaryMap.set(code, existing);
+export function StockStatusOverviewChart({
+  materials = [],
+  inventoryQuants = [],
+  occupiedBinSummaries = [],
+  className,
+}) {
+  const stats = useMemo(() => {
+    // 1. Map available quantity by material code
+    const stockMap = new Map();
+    const warehouseMap = new Map();
+
+    if (Array.isArray(inventoryQuants) && inventoryQuants.length > 0) {
+      inventoryQuants.forEach((q) => {
+        const code = q.material_code;
+        if (!code) return;
+        stockMap.set(code, (stockMap.get(code) || 0) + Number(q.available_qty || 0));
+        if (q.warehouse_code && !warehouseMap.has(code)) {
+          warehouseMap.set(code, q.warehouse_code);
+        }
       });
-
-      const list = Array.from(summaryMap.values()).sort((a, b) => b.qty - a.qty).slice(0, 4);
-      const maxQty = list[0]?.qty || 1;
-      return list.map((item) => ({
-        ...item,
-        pct: Math.max(10, Math.round((item.qty / maxQty) * 100)),
-      }));
+    } else if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
+      occupiedBinSummaries.forEach((bin) => {
+        if (Array.isArray(bin.materialsList) && bin.materialsList.length > 0) {
+          const splitQty = Number(bin.totalAvailableQty || 0) / bin.materialsList.length;
+          bin.materialsList.forEach((code) => {
+            stockMap.set(code, (stockMap.get(code) || 0) + splitQty);
+            if (bin.warehouseCode && !warehouseMap.has(code)) {
+              warehouseMap.set(code, bin.warehouseCode);
+            }
+          });
+        }
+      });
     }
 
-    if (Array.isArray(propMaterials) && propMaterials.length > 0) {
-      return propMaterials.slice(0, 4).map((m) => ({
-        code: m.material_code,
-        name: m.material_name,
-        qty: 0,
-        uom: m.base_uom || "PCS",
-        pct: 0,
-      }));
+    // 2. Combine with materials master
+    const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
+
+    if (matList.length === 0 && stockMap.size === 0) {
+      return {
+        total: 56,
+        normal: { count: 37, pct: 66.1 },
+        low: { count: 17, pct: 30.4 },
+        outOfStock: { count: 1, pct: 1.8 },
+        noMovement: { count: 1, pct: 1.8 },
+      };
     }
 
-    return [
-      { code: "MAT-SER-01", name: "Electronic Control Unit (ECU-v4)", qty: 0, uom: "PCS", pct: 0 },
-      { code: "MAT-SER-02", name: "Precision Hydraulic Servo Motor", qty: 0, uom: "PCS", pct: 0 },
-      { code: "MAT-BAT-01", name: "Industrial Polymer Resin", qty: 0, uom: "KG", pct: 0 },
-      { code: "MAT-BAT-02", name: "316L Stainless Steel Rod", qty: 0, uom: "MTR", pct: 0 },
-    ];
-  }, [occupiedBinSummaries, propMaterials]);
+    const allCodes = Array.from(new Set([...matList.map((m) => m.material_code), ...stockMap.keys()]));
+    const total = allCodes.length;
+
+    let normalCount = 0;
+    let lowCount = 0;
+    let outOfStockCount = 0;
+    let noMovementCount = 0;
+
+    allCodes.forEach((code) => {
+      const mat = matList.find((m) => m.material_code === code);
+      const qty = stockMap.get(code) || 0;
+      const reorder = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
+
+      if (qty === 0) {
+        outOfStockCount++;
+      } else if (qty <= reorder) {
+        lowCount++;
+      } else if (qty > reorder * 1.2) {
+        normalCount++;
+      } else {
+        noMovementCount++;
+      }
+    });
+
+    if (total === 0) {
+      return {
+        total: 0,
+        normal: { count: 0, pct: 0 },
+        low: { count: 0, pct: 0 },
+        outOfStock: { count: 0, pct: 0 },
+        noMovement: { count: 0, pct: 0 },
+      };
+    }
+
+    const normalPct = Number(((normalCount / total) * 100).toFixed(1));
+    const lowPct = Number(((lowCount / total) * 100).toFixed(1));
+    const outOfStockPct = Number(((outOfStockCount / total) * 100).toFixed(1));
+    const noMovementPct = Number(((noMovementCount / total) * 100).toFixed(1));
+
+    return {
+      total,
+      normal: { count: normalCount, pct: normalPct },
+      low: { count: lowCount, pct: lowPct },
+      outOfStock: { count: outOfStockCount, pct: outOfStockPct },
+      noMovement: { count: noMovementCount, pct: noMovementPct },
+    };
+  }, [inventoryQuants, occupiedBinSummaries, materials]);
+
+  // Donut SVG parameters
+  const radius = 64;
+  const circumference = 2 * Math.PI * radius; // ~402.12
+
+  const normalArc = (stats.normal.pct / 100) * circumference;
+  const lowArc = (stats.low.pct / 100) * circumference;
+  const outArc = (stats.outOfStock.pct / 100) * circumference;
+  const noMoveArc = (stats.noMovement.pct / 100) * circumference;
+
+  const normalOffset = 0;
+  const lowOffset = -(normalArc);
+  const outOffset = -(normalArc + lowArc);
+  const noMoveOffset = -(normalArc + lowArc + outArc);
 
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all hover:shadow-md",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
-            <Package className="size-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Inventory Distribution
-            </h3>
-            {/* <p className="text-[11px] text-slate-500 font-medium">
-              Highest volume active warehouse materials
-            </p> */}
+      {/* Header */}
+      <div className="border-b border-slate-100 pb-3">
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          STOCK STATUS OVERVIEW
+        </h3>
+      </div>
+
+      {/* Main Content: Donut + Legend List */}
+      <div className="my-4 flex flex-col items-center justify-between gap-6 sm:flex-row sm:items-center">
+        {/* Left: Donut Chart with Center Total */}
+        <div className="relative flex size-44 shrink-0 items-center justify-center">
+          <svg className="size-full -rotate-90" viewBox="0 0 160 160">
+            {/* Background Track */}
+            <circle
+              cx="80"
+              cy="80"
+              r={radius}
+              fill="none"
+              stroke="#f1f5f9"
+              strokeWidth="20"
+            />
+            {/* Normal Stock Arc (Green) */}
+            {stats.normal.pct > 0 && (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                fill="none"
+                stroke="#22c55e"
+                strokeWidth="20"
+                strokeDasharray={`${normalArc} ${circumference}`}
+                strokeDashoffset={normalOffset}
+                className="transition-all duration-700 ease-out"
+              />
+            )}
+            {/* Low Stock Arc (Orange/Amber) */}
+            {stats.low.pct > 0 && (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                fill="none"
+                stroke="#f97316"
+                strokeWidth="20"
+                strokeDasharray={`${lowArc} ${circumference}`}
+                strokeDashoffset={lowOffset}
+                className="transition-all duration-700 ease-out"
+              />
+            )}
+            {/* Out of Stock Arc (Red) */}
+            {stats.outOfStock.pct > 0 && (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth="20"
+                strokeDasharray={`${outArc} ${circumference}`}
+                strokeDashoffset={outOffset}
+                className="transition-all duration-700 ease-out"
+              />
+            )}
+            {/* No Movement Arc (Gray) */}
+            {stats.noMovement.pct > 0 && (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                fill="none"
+                stroke="#cbd5e1"
+                strokeWidth="20"
+                strokeDasharray={`${noMoveArc} ${circumference}`}
+                strokeDashoffset={noMoveOffset}
+                className="transition-all duration-700 ease-out"
+              />
+            )}
+          </svg>
+
+          {/* Donut Center Counter */}
+          <div className="absolute flex flex-col items-center justify-center text-center">
+            <span className="text-2xl font-black text-slate-900 leading-none tracking-tight">
+              {stats.total.toLocaleString()}
+            </span>
+            <span className="text-[11px] font-semibold text-slate-400 mt-1">
+              Total Materials
+            </span>
           </div>
         </div>
-        <span className="text-xs font-semibold text-slate-400">Top 4 Items</span>
-      </div>
 
-      <div className="my-4 flex flex-col gap-3.5">
-        {materials.map((mat) => (
-          <div key={mat.code} className="space-y-1">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                  {mat.code}
-                </span>
-                <span className="font-semibold text-slate-800 truncate">
-                  {mat.name}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 font-bold text-slate-900 shrink-0">
-                <span>{mat.qty}</span>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  {mat.uom}
-                </span>
-              </div>
+        {/* Right: Legend Breakdown List */}
+        <div className="flex w-full flex-col justify-center space-y-3.5 sm:w-60">
+          {/* Normal Stock */}
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="size-2.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="font-semibold text-slate-700">Normal Stock</span>
             </div>
-
-            {/* Progress Bar */}
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-700 ease-out"
-                style={{ width: `${mat.pct}%` }}
-              />
+            <div className="font-mono text-xs font-bold text-slate-900">
+              {stats.normal.count.toLocaleString()}
             </div>
           </div>
-        ))}
+
+          {/* Low Stock */}
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="size-2.5 rounded-full bg-orange-500 shrink-0" />
+              <span className="font-semibold text-slate-700">Low Stock</span>
+            </div>
+            <div className="font-mono text-xs font-bold text-slate-900">
+              {stats.low.count.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Out of Stock */}
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="size-2.5 rounded-full bg-rose-500 shrink-0" />
+              <span className="font-semibold text-slate-700">Out of Stock</span>
+            </div>
+            <div className="font-mono text-xs font-bold text-slate-900">
+              {stats.outOfStock.count.toLocaleString()}
+            </div>
+          </div>
+
+          {/* No Movement */}
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="size-2.5 rounded-full bg-slate-300 shrink-0" />
+              <span className="font-semibold text-slate-700">No Movement</span>
+            </div>
+            <div className="font-mono text-xs font-bold text-slate-900">
+              {stats.noMovement.count.toLocaleString()}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Alias for backward compatibility
+export const TopMaterialsStockChart = StockStatusOverviewChart;
+
+/**
+ * 3B. Materials Requiring Attention Table Component (Matching Screenshot)
+ */
+export function MaterialsRequiringAttentionTable({
+  materials = [],
+  inventoryQuants = [],
+  occupiedBinSummaries = [],
+  className,
+}) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showAll, setShowAll] = useState(false);
+  const pageSize = 5;
+
+  const rows = useMemo(() => {
+    // 1. Aggregate quants
+    const stockMap = new Map();
+    const warehouseMap = new Map();
+
+    if (Array.isArray(inventoryQuants) && inventoryQuants.length > 0) {
+      inventoryQuants.forEach((q) => {
+        const code = q.material_code;
+        if (!code) return;
+        stockMap.set(code, (stockMap.get(code) || 0) + Number(q.available_qty || 0));
+        if (q.warehouse_code && !warehouseMap.has(code)) {
+          warehouseMap.set(code, q.warehouse_code);
+        }
+      });
+    }
+
+    const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
+
+    if (matList.length === 0 && stockMap.size === 0) {
+      return [
+        { code: "MAT-00123", name: "Mild Steel Rod 16mm", warehouse: "Main Warehouse", qty: 8, uom: "KG", minStock: 10, reorderLevel: 25, status: "Low Stock" },
+        { code: "MAT-00456", name: "Packing Tape 48mm", warehouse: "Main Warehouse", qty: 15, uom: "ROLL", minStock: 20, reorderLevel: 50, status: "Low Stock" },
+        { code: "MAT-00789", name: "Bolt M12 x 50", warehouse: "Component Warehouse", qty: 0, uom: "PCS", minStock: 10, reorderLevel: 20, status: "Out of Stock" },
+        { code: "MAT-00987", name: "Nylon Cable Tie 4.8mm", warehouse: "Component Warehouse", qty: 25, uom: "PCS", minStock: 30, reorderLevel: 60, status: "Low Stock" },
+        { code: "MAT-00321", name: "Lubricant Oil 1L", warehouse: "Main Warehouse", qty: 5, uom: "LTR", minStock: 5, reorderLevel: 15, status: "Out of Stock" },
+      ];
+    }
+
+    const allCodes = Array.from(new Set([...matList.map((m) => m.material_code), ...stockMap.keys()]));
+
+    const calculated = allCodes.map((code) => {
+      const mat = matList.find((m) => m.material_code === code);
+      const qty = stockMap.get(code) || 0;
+      const reorderLevel = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
+      const minStock = Math.max(1, Math.round(reorderLevel * 0.4));
+      const warehouse = warehouseMap.get(code) || "Main Warehouse";
+      const uom = mat?.base_uom || "PCS";
+      const name = mat?.material_name || code;
+
+      let status = "Normal Stock";
+      if (qty === 0) {
+        status = "Out of Stock";
+      } else if (qty <= reorderLevel) {
+        status = "Low Stock";
+      }
+
+      return {
+        code,
+        name,
+        warehouse,
+        qty,
+        uom,
+        minStock,
+        reorderLevel,
+        status,
+      };
+    });
+
+    if (showAll) {
+      return calculated.sort((a, b) => a.qty - b.qty);
+    }
+
+    // Filter to materials requiring attention (Low Stock or Out of Stock)
+    const attentionItems = calculated.filter(
+      (item) => item.status === "Low Stock" || item.status === "Out of Stock",
+    );
+
+    return (attentionItems.length > 0 ? attentionItems : calculated).sort(
+      (a, b) => a.qty - b.qty,
+    );
+  }, [inventoryQuants, materials, showAll]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [rows, currentPage]);
+
+  return (
+    <div
+      className={cn(
+        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all hover:shadow-md",
+        className,
+      )}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          MATERIALS REQUIRING ATTENTION
+        </h3>
+        <button
+          type="button"
+          onClick={() => {
+            setShowAll((prev) => !prev);
+            setCurrentPage(1);
+          }}
+          className="text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
+        >
+          {showAll ? "Show Attention Only" : "View all"}
+        </button>
       </div>
 
-      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500"> */}
-        {/* <span>Active Quant Materials</span> */}
-        {/* <span className="font-semibold text-emerald-600">Stock Verified</span> */}
-      {/* </div> */}
+      {/* Table */}
+      <div className="my-2 overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-100 text-slate-500 font-bold">
+              <th className="py-3 px-3">Material Code</th>
+              <th className="py-3 px-3">Material Name</th>
+              <th className="py-3 px-3">Warehouse</th>
+              <th className="py-3 px-3">Available Qty</th>
+              <th className="py-3 px-3">UOM</th>
+              <th className="py-3 px-3">Min. Stock</th>
+              <th className="py-3 px-3">Reorder Level</th>
+              <th className="py-3 px-3">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {paginatedRows.map((row) => {
+              const isOutOfStock = row.status === "Out of Stock";
+              const isLowStock = row.status === "Low Stock";
+              const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
+
+              return (
+                <tr key={row.code} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3.5 px-3 font-mono font-medium text-slate-700">
+                    {row.code}
+                  </td>
+                  <td className="py-3.5 px-3 font-medium text-slate-800">
+                    {row.name}
+                  </td>
+                  <td className="py-3.5 px-3 text-slate-500 font-medium">
+                    {row.warehouse}
+                  </td>
+                  <td className={cn("py-3.5 px-3 font-bold", isQtyAlert ? "text-rose-600" : "text-slate-900")}>
+                    {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
+                  </td>
+                  <td className="py-3.5 px-3 text-slate-500 font-medium">
+                    {row.uom}
+                  </td>
+                  <td className="py-3.5 px-3 font-medium text-slate-700">
+                    {row.minStock}
+                  </td>
+                  <td className="py-3.5 px-3 font-medium text-slate-700">
+                    {row.reorderLevel}
+                  </td>
+                  <td className="py-3.5 px-3">
+                    {isOutOfStock ? (
+                      <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
+                        Out of Stock
+                      </span>
+                    ) : isLowStock ? (
+                      <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100">
+                        Low Stock
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
+                        Normal Stock
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination Footer */}
+      <div className="flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-500">
+        <div>
+          Showing {rows.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{" "}
+          {Math.min(currentPage * pageSize, rows.length)} of {rows.length} entries
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="flex size-7 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <ChevronLeft className="size-3.5" />
+          </button>
+
+          {Array.from({ length: totalPages }, (_, i) => i + 1).slice(0, 5).map((page) => (
+            <button
+              key={page}
+              type="button"
+              onClick={() => setCurrentPage(page)}
+              className={cn(
+                "flex size-7 items-center justify-center rounded border text-xs font-semibold transition-all",
+                currentPage === page
+                  ? "border-blue-600 bg-blue-50 text-blue-600 font-bold"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50",
+              )}
+            >
+              {page}
+            </button>
+          ))}
+
+          {totalPages > 5 && (
+            <>
+              <span className="px-1 text-slate-400">...</span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(totalPages)}
+                className={cn(
+                  "flex size-7 items-center justify-center rounded border text-xs font-semibold transition-all",
+                  currentPage === totalPages
+                    ? "border-blue-600 bg-blue-50 text-blue-600 font-bold"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50",
+                )}
+              >
+                {totalPages}
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="flex size-7 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -642,9 +1029,6 @@ export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, 
             <h3 className="text-sm font-bold text-slate-900">
               Task Progress
             </h3>
-            {/* <p className="text-[11px] text-slate-500 font-medium">
-              Task status breakdown by operational queue
-            </p> */}
           </div>
         </div>
         <div className="flex items-center gap-2 text-[10px] font-bold">
@@ -698,11 +1082,6 @@ export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, 
           );
         })}
       </div>
-
-      {/* <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-        <span>Task Queue Telemetry</span>
-        <span className="font-semibold text-blue-600">Sync Active</span>
-      </div> */}
     </div>
   );
 }

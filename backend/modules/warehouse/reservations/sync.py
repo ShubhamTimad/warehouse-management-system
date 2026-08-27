@@ -38,6 +38,7 @@ def apply_issue_pick_to_reservation(
     db: Session,
     document_item: WarehouseDocumentItem,
     quantity: Decimal,
+    source_bin_id: uuid.UUID | None = None,
 ) -> None:
     meta = document_item.meta_json or {}
     reservation_item_id = meta.get("warehouse_reservation_item_id")
@@ -54,6 +55,20 @@ def apply_issue_pick_to_reservation(
         Decimal(reservation_item.issued_quantity) - Decimal(reservation_item.returned_quantity),
     )
     reservation_item.open_quantity = max(Decimal("0"), Decimal(reservation_item.quantity) - net_issued)
+
+    # Decrement allocated_qty on the quant from which stock was picked
+    if source_bin_id is not None:
+        from modules.warehouse.model import InventoryQuant
+
+        quant = db.scalar(
+            select(InventoryQuant).where(
+                InventoryQuant.bin_id == source_bin_id,
+                InventoryQuant.material_id == reservation_item.material_id,
+            )
+        )
+        if quant is not None:
+            quant.allocated_qty = max(Decimal("0"), Decimal(quant.allocated_qty or 0) - quantity)
+
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)
 
 

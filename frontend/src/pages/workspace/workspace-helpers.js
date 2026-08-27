@@ -201,6 +201,8 @@ export function workspaceNavIconName(pageKey) {
       return "dashboard";
     case "goods-receipts":
       return "goods-receipt";
+    case "quality-inspection":
+      return "quality-inspection";
     case "label-print":
       return "label-print";
     case "reprint":
@@ -289,6 +291,7 @@ export function findOpenIssueDocumentForReservation(reservation, documents) {
 const WORKSPACE_PAGE_KEYS = [
   "overview",
   "goods-receipts",
+  "quality-inspection",
   "label-print",
   "reprint",
   "putaway",

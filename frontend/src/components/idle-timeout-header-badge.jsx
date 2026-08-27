@@ -14,9 +14,15 @@ export function IdleTimeoutHeaderBadge({ className }) {
   const lastActiveRef = useRef(Date.now());
   const lastPingRef = useRef(Date.now());
 
-  // Fetch session idle policy from server (default: 10 minutes)
+  // Reset timestamps and fetch session idle policy on login / status change
   useEffect(() => {
-    if (status !== "authenticated") return;
+    lastActiveRef.current = Date.now();
+    lastPingRef.current = Date.now();
+
+    if (status !== "authenticated") {
+      setRemainingSeconds(idleTimeoutMinutes * 60);
+      return;
+    }
 
     let isMounted = true;
     api
@@ -44,7 +50,7 @@ export function IdleTimeoutHeaderBadge({ className }) {
   useEffect(() => {
     if (status !== "authenticated") return;
 
-    const events = ["mousedown", "keydown", "scroll", "touchstart", "mousemove"];
+    const events = ["mousedown", "keydown", "scroll", "touchstart", "mousemove", "click"];
     let throttleTimer = null;
 
     const onEvent = () => {
@@ -59,7 +65,7 @@ export function IdleTimeoutHeaderBadge({ className }) {
             api.get("/me", { auth: true }).catch(() => {});
           }
           throttleTimer = null;
-        }, 3000);
+        }, 1000);
       }
     };
 

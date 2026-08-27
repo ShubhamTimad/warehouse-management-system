@@ -526,24 +526,27 @@ export function MasterReturnScanPanel({
         </label>
 
         {/* CONFIRM RETURN BUTTON */}
-        <Button
-          type="button"
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium"
-          disabled={
-            working === "confirm-return" ||
-            !canExecute ||
-            !isBinValidated ||
-            !isMaterialValidated ||
-            !returnQty ||
-            Number(returnQty) <= 0
-          }
-          onClick={() => void handleConfirm()}
-        >
-          <PackagePlus className="mr-1 size-4" aria-hidden />
-          {working === "confirm-return"
-            ? "Confirming return..."
-            : "Confirm Return Putaway"}
-        </Button>
+        <div className="flex justify-end pt-1">
+          <Button
+            type="button"
+            size="sm"
+            className="w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-xs"
+            disabled={
+              working === "confirm-return" ||
+              !canExecute ||
+              !isBinValidated ||
+              !isMaterialValidated ||
+              !returnQty ||
+              Number(returnQty) <= 0
+            }
+            onClick={() => void handleConfirm()}
+          >
+            <PackagePlus className="mr-1.5 size-4" aria-hidden />
+            {working === "confirm-return"
+              ? "Confirming return..."
+              : "Confirm Return Putaway"}
+          </Button>
+        </div>
 
         {/* FEEDBACK ALERT */}
         {feedback ? (

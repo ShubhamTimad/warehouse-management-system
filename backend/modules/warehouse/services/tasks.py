@@ -564,12 +564,56 @@ def confirm_pick_task(
         raise InvalidWarehouseOperationError(
             "No matching source stock was found for the selected bin/storage unit."
         )
-    if Decimal(source_quant.available_qty) < confirmed_qty:
+
+    # Check if this pick task belongs to an order item or reservation item with active reservations on this quant/bin
+    order_item_res_qty = Decimal("0")
+    meta = item.meta_json or {}
+    order_item_id_str = meta.get("warehouse_order_item_id")
+    reservation_item_id_str = meta.get("warehouse_reservation_item_id")
+    if order_item_id_str is not None:
+        try:
+            oi_id = uuid.UUID(str(order_item_id_str))
+            from modules.warehouse.orders.stock_reservation_model import StockReservation
+
+            res_stmt = select(func.coalesce(func.sum(StockReservation.open_quantity), 0)).where(
+                StockReservation.warehouse_order_item_id == oi_id,
+                StockReservation.bin_id == source_quant.bin_id,
+                StockReservation.material_id == material_id,
+                StockReservation.status.in_(("RESERVED", "PARTIALLY_ISSUED")),
+                StockReservation.open_quantity > 0,
+            )
+            if batch_id is not None:
+                res_stmt = res_stmt.where(StockReservation.batch_id == batch_id)
+            if target_storage_unit_id is not None:
+                res_stmt = res_stmt.where(StockReservation.storage_unit_id == target_storage_unit_id)
+            order_item_res_qty = Decimal(service._db.scalar(res_stmt) or 0)
+        except Exception:
+            order_item_res_qty = Decimal("0")
+    elif reservation_item_id_str is not None:
+        try:
+            ri_id = uuid.UUID(str(reservation_item_id_str))
+            from modules.warehouse.reservations.model import WarehouseReservationItem
+
+            res_item = service._db.get(WarehouseReservationItem, ri_id)
+            if res_item is not None:
+                order_item_res_qty = Decimal(res_item.open_quantity or 0)
+        except Exception:
+            order_item_res_qty = Decimal("0")
+
+    quant_phys_qty = Decimal(source_quant.available_qty or 0)
+    quant_allocated_qty = Decimal(source_quant.allocated_qty or 0)
+    quant_blocked_qty = Decimal(source_quant.blocked_qty or 0)
+    unreserved_stock = max(Decimal("0"), quant_phys_qty - quant_allocated_qty - quant_blocked_qty)
+    max_allowed_for_this_pick = unreserved_stock + order_item_res_qty
+
+    if confirmed_qty > max_allowed_for_this_pick:
+        other_reserved = max(Decimal("0"), quant_allocated_qty - order_item_res_qty)
         raise ConflictError(
-            "Source stock does not have enough available quantity for pick confirmation."
+            f"Cannot pick {confirmed_qty} units from bin. Only {max_allowed_for_this_pick} units are available "
+            f"({other_reserved} units are reserved for other orders)."
         )
 
-    source_quant.available_qty = Decimal(source_quant.available_qty) - confirmed_qty
+    source_quant.available_qty = quant_phys_qty - confirmed_qty
     source_quant.last_inventory_date = date.today()
 
     transaction = InventoryTransaction(
@@ -613,8 +657,16 @@ def confirm_pick_task(
     item.processed_quantity = Decimal(item.processed_quantity) + confirmed_qty
     service._set_item_status_from_progress(item)
     service._set_document_status_from_items(document)
-    apply_issue_pick_to_order(service._db, item, confirmed_qty)
-    apply_issue_pick_to_reservation(service._db, item, confirmed_qty)
+    apply_issue_pick_to_order(
+        service._db,
+        item,
+        confirmed_qty,
+        source_bin_id=source_bin_id,
+        batch_id=batch_id,
+        storage_unit_id=target_storage_unit_id,
+        actor_user_id=actor_user_id,
+    )
+    apply_issue_pick_to_reservation(service._db, item, confirmed_qty, source_bin_id=source_bin_id)
 
     if target_storage_unit_id is not None:
         storage_unit = service._db.get(StorageUnit, target_storage_unit_id)

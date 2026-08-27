@@ -67,6 +67,9 @@ export const EMPTY_MATERIAL_FORM = {
   material_group: "",
   is_batch_managed: false,
   is_serial_managed: false,
+  shelf_life_days: "",
+  reorder_level: "",
+  image_url: "",
 };
 
 export const EMPTY_PLANT_FORM = {

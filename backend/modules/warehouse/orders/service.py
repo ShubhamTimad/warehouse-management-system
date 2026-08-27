@@ -207,6 +207,8 @@ class WarehouseOrderService:
                 joinedload(WarehouseOrder.plant),
                 joinedload(WarehouseOrder.warehouse),
                 selectinload(WarehouseOrder.items).joinedload(WarehouseOrderItem.material),
+                selectinload(WarehouseOrder.items).selectinload(WarehouseOrderItem.stock_reservations),
+                selectinload(WarehouseOrder.stock_reservations),
             )
         )
 
@@ -229,6 +231,14 @@ class WarehouseOrderService:
         net_issued = max(Decimal("0"), issued - returned)
         open_qty = max(Decimal("0"), Decimal(item.quantity) - net_issued)
         avail_reissue = min(returned, open_qty)
+        reserved_qty = sum(
+            (
+                Decimal(r.open_quantity)
+                for r in (item.stock_reservations or [])
+                if r.status in ("RESERVED", "PARTIALLY_ISSUED")
+            ),
+            Decimal("0"),
+        )
         return WarehouseOrderItemPublic(
             id=item.id,
             line_no=item.line_no,
@@ -241,6 +251,7 @@ class WarehouseOrderService:
             is_batch_managed=item.material.is_batch_managed,
             is_serial_managed=item.material.is_serial_managed,
             quantity=item.quantity,
+            reserved_quantity=reserved_qty,
             issued_quantity=item.issued_quantity,
             returned_quantity=item.returned_quantity,
             net_issued_quantity=net_issued,
@@ -252,6 +263,7 @@ class WarehouseOrderService:
 
     def _serialize_order(self, warehouse_order: WarehouseOrder) -> WarehouseOrderPublic:
         items = [self._serialize_item(item) for item in sorted(warehouse_order.items, key=lambda row: row.line_no)]
+        total_reserved = sum((item.reserved_quantity for item in items), Decimal("0"))
         return WarehouseOrderPublic(
             id=warehouse_order.id,
             order_number=warehouse_order.order_number,
@@ -270,6 +282,7 @@ class WarehouseOrderService:
             is_active=warehouse_order.is_active,
             item_count=len(items),
             open_item_count=sum(1 for item in items if item.open_quantity > Decimal("0")),
+            total_reserved_quantity=total_reserved,
             created_at=warehouse_order.created_at,
             updated_at=warehouse_order.updated_at,
             items=items,

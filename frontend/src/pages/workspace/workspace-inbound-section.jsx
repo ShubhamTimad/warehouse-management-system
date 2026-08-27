@@ -7,6 +7,7 @@ import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/li
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
+import { QualityInspectionSection } from "@/features/quality/quality-inspection-section";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { LabelPreviewModal } from "@/components/labels/label-preview-modal";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
@@ -49,6 +50,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [goodsReceiptItems, setGoodsReceiptItems] = useState([]);
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState(null);
   const [selectedGoodsReceiptItem, setSelectedGoodsReceiptItem] = useState(null);
+  const [qualityInspections, setQualityInspections] = useState([]);
   const [pendingPrintItems, setPendingPrintItems] = useState([]);
   const [labels, setLabels] = useState([]);
   const [selectedLabel, setSelectedLabel] = useState(null);
@@ -229,9 +231,36 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
     }
   }
 
+  async function loadQualityInspectionData() {
+    try {
+      const res = await api.get("/warehouse/quality-inspections?limit=500", { auth: true });
+      setQualityInspections(Array.isArray(res) ? res : []);
+    } catch (err) {
+      console.error("Failed to load quality inspections", err);
+    }
+  }
+
+  async function handleSubmitQualityInspection(inspectionId, payload) {
+    setWorking("submit-quality-inspection");
+    try {
+      await api.post(`/warehouse/quality-inspections/${inspectionId}/submit`, payload, { auth: true });
+      toast.success("Quality inspection decision recorded successfully.");
+      await Promise.all([loadQualityInspectionData(), loadLabelData(), loadTaskData()]);
+    } catch (caught) {
+      toast.error(renderError(caught, "Failed to submit quality inspection."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
   useEffect(() => {
     setLoading(true);
-    Promise.all([loadLabelData(), loadTaskData(), loadInventoryData()]).finally(() => {
+    Promise.all([
+      loadQualityInspectionData(),
+      loadLabelData(),
+      loadTaskData(),
+      loadInventoryData(),
+    ]).finally(() => {
       setLoading(false);
     });
   }, []);
@@ -248,6 +277,14 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
     setPutawayDestinationBinId("");
     setPutawayConfirmQty("");
     onViewChange?.("list", null);
+
+    if (activePage === "quality-inspection") {
+      void loadQualityInspectionData();
+    } else if (activePage === "label-print" || activePage === "reprint") {
+      void loadLabelData();
+    } else if (activePage === "putaway") {
+      void loadTaskData();
+    }
   }, [activePage, navResetKey]);
 
   useEffect(() => {
@@ -835,6 +872,17 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {activePage === "quality-inspection" ? (
+        <QualityInspectionSection
+          inspections={qualityInspections}
+          bins={emptyBins}
+          working={working}
+          canInspect={canConfirmTasks || canPrintLabels}
+          onSubmitInspection={handleSubmitQualityInspection}
+          onNavigateToPage={onNavigateToBinStock}
+        />
+      ) : null}
+
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView
           goodsReceipts={goodsReceipts}

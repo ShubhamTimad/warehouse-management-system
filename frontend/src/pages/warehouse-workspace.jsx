@@ -34,6 +34,7 @@ import { GoodsReceiptListSection } from "@/features/goods-receipts/goods-receipt
 import {
   createGoodsReceiptFormState,
   createGoodsReceiptLine,
+  getTodayDateString,
 } from "@/features/goods-receipts/goods-receipt-types";
 import { EMPTY_MATERIAL_FORM } from "@/features/admin/types";
 import {
@@ -72,6 +73,7 @@ import {
 const WORKSPACE_PAGE_KEYS = [
   "overview",
   "goods-receipts",
+  "quality-inspection",
   "label-print",
   "reprint",
   "putaway",
@@ -125,8 +127,14 @@ const WORKSPACE_PAGE_META = {
   },
   "goods-receipts": {
     groupKey: "masters",
-    title: "Goods Receipt List",
+    title: "Goods Receipt (GRN)",
     description: "",
+  },
+  "quality-inspection": {
+    groupKey: "inbound",
+    title: "Quality Inspection",
+    description:
+      "Evaluate received goods receipt lots, approve accepted stock, and route rejected items to vendor return.",
   },
   "label-print": {
     groupKey: "inbound",
@@ -530,6 +538,7 @@ export function WarehouseWorkspacePage() {
         api.get("/warehouse/returns/orders?limit=100", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=100", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=100", { auth: true }),
+        api.get("/warehouse/materials?limit=500", { auth: true }),
       ]);
       const val = (index) => (results[index].status === "fulfilled" ? results[index].value : null);
       if (val(0)) setGoodsReceipts(val(0));
@@ -539,13 +548,20 @@ export function WarehouseWorkspacePage() {
       if (val(4)) setLabels(val(4));
       if (val(5)) setPendingPrintItems(val(5));
       if (val(6)) setTasks(val(6));
-      if (val(7)) setWarehouseOrders(val(7));
-      if (val(8)) setWarehouseReservations(val(8));
+      if (val(7)) {
+        const orderData = val(7);
+        setWarehouseOrders(Array.isArray(orderData) ? orderData : (orderData?.items ?? []));
+      }
+      if (val(8)) {
+        const resData = val(8);
+        setWarehouseReservations(Array.isArray(resData) ? resData : (resData?.items ?? []));
+      }
       if (val(9)) setIssueOrders(val(9));
       if (val(10)) setIssueReservations(val(10));
       if (val(11)) setReturnOrders(val(11));
       if (val(12)) setReturnReservations(val(12));
       if (val(13)) setSupplierReturns(val(13));
+      if (val(14)) setMaterials(val(14));
     } catch (e) {
       console.error("Failed to load initial data", e);
     }
@@ -728,6 +744,7 @@ export function WarehouseWorkspacePage() {
   function openGoodsReceiptEditModal(document) {
     setGoodsReceiptFormMode("edit");
     setEditingGoodsReceiptId(document.id);
+    const meta = document.meta_json || {};
     setGoodsReceiptForm({
       document_no: document.document_no || "",
       posting_date: document.posting_date ? document.posting_date.slice(0, 10) : "",
@@ -735,7 +752,9 @@ export function WarehouseWorkspacePage() {
       plant_code: document.plant_code || "",
       warehouse_code: document.warehouse_code || "",
       supplier_code: document.supplier_code || "",
-      po_reference_no: document.po_reference_no || "",
+      po_no: document.po_no || meta.po_no || document.external_reference_no || "",
+      reference_no: document.reference_no || meta.reference_no || "",
+      po_reference_no: document.po_reference_no || document.external_reference_no || "",
       remarks: document.remarks || "",
       items: document.items || [],
     });
@@ -831,6 +850,48 @@ export function WarehouseWorkspacePage() {
       toast.error("Plant, warehouse, and supplier are required.");
       return;
     }
+    const today = getTodayDateString();
+    if (!goodsReceiptForm.posting_date) {
+      toast.error("Posting date is required.");
+      return;
+    }
+    if (goodsReceiptForm.posting_date > today) {
+      toast.error("Posting date cannot be later than the current date.");
+      return;
+    }
+    if (goodsReceiptForm.document_date && goodsReceiptForm.document_date > today) {
+      toast.error("Document date cannot be later than the current date.");
+      return;
+    }
+    if (
+      goodsReceiptForm.document_date &&
+      goodsReceiptForm.posting_date &&
+      goodsReceiptForm.document_date > goodsReceiptForm.posting_date
+    ) {
+      toast.error("Document date cannot be later than the posting date.");
+      return;
+    }
+
+    if (!goodsReceiptForm.items || goodsReceiptForm.items.length === 0) {
+      toast.error("At least one line item is required.");
+      return;
+    }
+
+    for (const [idx, item] of goodsReceiptForm.items.entries()) {
+      if (!item.material_code?.trim()) {
+        toast.error(`Material is required for Line ${idx + 1}.`);
+        return;
+      }
+      if (!item.quantity || Number(item.quantity) <= 0) {
+        toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
+      if (item.is_batch_managed && !item.batch_code?.trim()) {
+        toast.error(`Batch Code is required for batch-managed material ${item.material_code} on Line ${idx + 1}.`);
+        return;
+      }
+    }
+
     const isEditing = goodsReceiptFormMode === "edit" && editingGoodsReceiptId;
     setWorking(isEditing ? "goods-receipt-update" : "goods-receipt-create");
     try {
@@ -841,7 +902,9 @@ export function WarehouseWorkspacePage() {
         plant_code: goodsReceiptForm.plant_code,
         warehouse_code: goodsReceiptForm.warehouse_code,
         supplier_code: goodsReceiptForm.supplier_code,
-        po_reference_no: goodsReceiptForm.po_reference_no.trim() || null,
+        po_no: (goodsReceiptForm.po_no || "").trim() || null,
+        reference_no: (goodsReceiptForm.reference_no || "").trim() || null,
+        po_reference_no: (goodsReceiptForm.po_no || goodsReceiptForm.reference_no || goodsReceiptForm.po_reference_no || "").trim() || null,
         remarks: goodsReceiptForm.remarks.trim() || null,
         items: goodsReceiptForm.items.map((item) => ({
           material_code: item.material_code.trim().toUpperCase(),
@@ -969,10 +1032,32 @@ export function WarehouseWorkspacePage() {
       })),
     };
 
+    // Check stock availability across order lines
+    const stockWarnings = [];
+    validLines.forEach((l) => {
+      const code = l.material_code.trim().toUpperCase();
+      const avail = inventoryByMaterialCode.get(code) ?? 0;
+      const requested = Number(l.quantity) || 0;
+      if (avail <= 0) {
+        stockWarnings.push(`Stock for ${code} is not available.`);
+      } else if (avail < requested) {
+        stockWarnings.push(`Stock for ${code} is not sufficient (${avail} ${l.uom || ''} available, ${requested} ordered).`);
+      }
+    });
+
     setWorking("order-create");
     try {
-      await api.post("/warehouse/orders", payload, { auth: true });
-      toast.success("Order created successfully.");
+      const created = await api.post("/warehouse/orders", payload, { auth: true });
+      toast.success(
+        created?.order_number
+          ? `Order ${created.order_number} created successfully.`
+          : "Order created successfully."
+      );
+      if (stockWarnings.length > 0) {
+        stockWarnings.forEach((msg) => {
+          toast.warning(msg, { duration: 6000 });
+        });
+      }
       await loadInitialData();
       setWarehouseOrderView("list");
     } catch (e) {
@@ -1065,7 +1150,7 @@ export function WarehouseWorkspacePage() {
     return [
       {
         key: "goods-receipts",
-        label: "Goods Receipt List",
+        label: "Goods Receipt (GRN)",
         hint: "Goods received documents",
         pageKey: "goods-receipts",
         visible: canViewLabels,
@@ -1088,6 +1173,7 @@ export function WarehouseWorkspacePage() {
         key: "receiving",
         label: "Receiving",
         items: [
+          { key: "quality-inspection", label: "Quality Inspection", pageKey: "quality-inspection", visible: canViewLabels || canViewTasks },
           { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0 },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
           { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: Array.isArray(tasks) ? tasks.filter(t => t?.task_type === "PUTAWAY" && t?.status === "OPEN").length : 0 },
@@ -1142,10 +1228,10 @@ export function WarehouseWorkspacePage() {
       if (materialMasterView === "detail" && selectedMaterial) return selectedMaterial.material_name;
     }
     if (activePage === "goods-receipts") {
-      if (goodsReceiptView === "create") return "Create Goods Receipt";
-      if (goodsReceiptView === "edit") return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt";
+      if (goodsReceiptView === "create") return "Create Goods Receipt (GRN)";
+      if (goodsReceiptView === "edit") return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt (GRN)";
       if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
-      return "Goods Receipt List";
+      return "Goods Receipt (GRN)";
     }
     if (activePage === "stock-view") {
       if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
@@ -1254,6 +1340,7 @@ export function WarehouseWorkspacePage() {
             goodsReceipts={goodsReceipts}
             occupiedBinCount={overviewOccupiedBinSummaries.length}
             occupiedBinSummaries={overviewOccupiedBinSummaries}
+            inventoryQuants={inventoryQuants}
             pendingPrintItemsCount={Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0}
             putawayTasksCount={openPutawayTasksCount}
             materials={materials}
@@ -1350,6 +1437,7 @@ export function WarehouseWorkspacePage() {
             detailLoading={warehouseOrderDetailLoading}
             working={working}
             canCreate={canConfirmTasks}
+            inventoryByMaterialCode={inventoryByMaterialCode}
             setForm={setWarehouseOrderForm}
             onOpenOrder={openWarehouseOrderDetail}
             onCloseOrder={closeWarehouseOrderDetail}
@@ -1373,6 +1461,7 @@ export function WarehouseWorkspacePage() {
             detailLoading={warehouseReservationDetailLoading}
             working={working}
             canCreate={canConfirmTasks}
+            inventoryByMaterialCode={inventoryByMaterialCode}
             setForm={setWarehouseReservationForm}
             onOpenReservation={openWarehouseReservationDetail}
             onCloseReservation={closeWarehouseReservationDetail}

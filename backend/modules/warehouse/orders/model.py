@@ -8,6 +8,10 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db.base import Base
+from modules.warehouse.orders.stock_reservation_model import (
+    StockReservation,
+    StockReservationAudit,
+)  # noqa: F401
 
 
 class WarehouseOrder(Base):
@@ -39,6 +43,7 @@ class WarehouseOrder(Base):
     plant = relationship("OrgUnit")
     warehouse = relationship("Warehouse")
     items = relationship("WarehouseOrderItem", back_populates="warehouse_order", cascade="all, delete-orphan")
+    stock_reservations = relationship("StockReservation", back_populates="warehouse_order", cascade="all, delete-orphan")
 
 
 class WarehouseOrderItem(Base):
@@ -75,3 +80,4 @@ class WarehouseOrderItem(Base):
 
     warehouse_order = relationship("WarehouseOrder", back_populates="items")
     material = relationship("Material")
+    stock_reservations = relationship("StockReservation", back_populates="warehouse_order_item", cascade="all, delete-orphan")

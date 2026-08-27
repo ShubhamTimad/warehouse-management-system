@@ -395,10 +395,20 @@ export function MaterialMasterDetailView({
         />
 
         <div className="app-panel flex flex-col justify-between overflow-hidden p-5 text-black">
-          <div className="flex items-start gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-              <Package className="size-6" aria-hidden />
-            </div>
+          <div className="flex items-start gap-4">
+            {material.image_url ? (
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-border/80 bg-muted/20 shadow-xs">
+                <img
+                  src={material.image_url}
+                  alt={material.material_name}
+                  className="size-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
+                <Package className="size-6" aria-hidden />
+              </div>
+            )}
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -444,7 +454,6 @@ export function MaterialMasterDetailView({
         <KpiCard
           label="Stock Position"
           value={loading ? "…" : quants.length}
-          // hint="Active bin records"
           icon={Layers3}
           accent
         />
@@ -452,32 +461,24 @@ export function MaterialMasterDetailView({
         <KpiCard
           label="Good Receipt"
           value={goodsReceiptsLoading ? "…" : goodsReceiptDocumentCount || "—"}
-          // hint={
-          //   goodsReceiptsLoading
-          //     ? "Loading receipt history…"
-          //     : "Posted receipts for this material"
-          // }
           icon={ClipboardList}
         />
 
         <KpiCard
-          label="Warehouses"
-          value={loading ? "…" : warehouseCount || "—"}
-          // hint="Locations holding stock"
-          icon={Warehouse}
+          label="Shelf Life / Expiry"
+          value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
+          icon={Boxes}
         />
 
         <KpiCard
-          label="Bin"
-          value={loading ? "…" : binCount || "—"}
-          // hint="Storage bins in use"
-          icon={Boxes}
+          label="Reorder Value"
+          value={material.reorder_level != null ? `${material.reorder_level} ${uomLabel}` : "—"}
+          icon={Warehouse}
         />
 
         <KpiCard
           label="Material Group"
           value={material.material_group ?? "—"}
-          // hint="Classification"
           icon={MapPin}
         />
       </KpiGrid>
@@ -494,6 +495,14 @@ export function MaterialMasterDetailView({
             <ProfileRow
               label="Material Group"
               value={material.material_group ?? "—"}
+            />
+            <ProfileRow
+              label="Expiry / Shelf Life"
+              value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
+            />
+            <ProfileRow
+              label="Reorder Value / Point"
+              value={material.reorder_level != null ? `${material.reorder_level} ${uomLabel}` : "—"}
             />
             <ProfileRow
               label="Extended Description"

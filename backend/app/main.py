@@ -97,7 +97,7 @@ if FRONTEND_DIST_DIR.is_dir():
         response = await call_next(request)
         if response.status_code == 404 and request.method in ("GET", "HEAD"):
             path = request.url.path.lstrip("/")
-            if not path.startswith(("api/", "admin/", "auth/", "docs", "redoc", "openapi.json", "oauth/")):
+            if not path.startswith(("api/", "admin/", "auth/", "warehouse/", "docs", "redoc", "openapi.json", "oauth/")):
                 target_file = FRONTEND_DIST_DIR / path
                 if path and target_file.is_file():
                     return FileResponse(target_file)

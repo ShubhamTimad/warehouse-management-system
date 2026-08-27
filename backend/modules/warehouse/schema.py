@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def _required_text(value: str, field_name: str) -> str:
@@ -23,6 +23,9 @@ class MaterialPublic(BaseModel):
     material_group: str | None = None
     is_batch_managed: bool
     is_serial_managed: bool
+    shelf_life_days: int | None = None
+    reorder_level: Decimal | None = None
+    image_url: str | None = None
 
 
 class MaterialGoodsReceiptHistoryPublic(BaseModel):
@@ -86,6 +89,9 @@ class MaterialCreateRequest(BaseModel):
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool = False
     is_serial_managed: bool = False
+    shelf_life_days: int | None = Field(default=None, ge=0)
+    reorder_level: Decimal | None = Field(default=None, ge=0)
+    image_url: str | None = Field(default=None, max_length=5_000_000)
 
     @field_validator("material_code", "base_uom")
     @classmethod
@@ -120,6 +126,9 @@ class MaterialUpdateRequest(BaseModel):
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool = False
     is_serial_managed: bool = False
+    shelf_life_days: int | None = Field(default=None, ge=0)
+    reorder_level: Decimal | None = Field(default=None, ge=0)
+    image_url: str | None = Field(default=None, max_length=5_000_000)
 
     @field_validator("base_uom")
     @classmethod
@@ -357,6 +366,9 @@ class WarehouseDocumentPublic(BaseModel):
     warehouse_name: str | None = None
     source_system: str
     external_reference_no: str | None = None
+    po_no: str | None = None
+    reference_no: str | None = None
+    po_reference_no: str | None = None
     posting_date: date | None = None
     document_date: date | None = None
     supplier_id: uuid.UUID | None = None
@@ -421,9 +433,27 @@ class GoodsReceiptCreateRequest(BaseModel):
     plant_code: str = Field(min_length=1, max_length=64)
     warehouse_code: str = Field(min_length=1, max_length=64)
     supplier_code: str = Field(min_length=1, max_length=64)
+    po_no: str | None = Field(default=None, max_length=64)
+    reference_no: str | None = Field(default=None, max_length=64)
     po_reference_no: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2_000)
     items: list[GoodsReceiptItemCreateRequest] = Field(min_length=1)
+
+    @field_validator("posting_date", "document_date")
+    @classmethod
+    def validate_goods_receipt_dates(cls, value: date | None, info) -> date | None:
+        if value is None:
+            return None
+        if value > date.today():
+            field_name = "Posting date" if info.field_name == "posting_date" else "Document date"
+            raise ValueError(f"{field_name} cannot be later than the current date.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_document_date_order(self) -> GoodsReceiptCreateRequest:
+        if self.document_date and self.posting_date and self.document_date > self.posting_date:
+            raise ValueError("Document date cannot be later than the posting date.")
+        return self
 
     @field_validator("document_no", "plant_code", "warehouse_code", "supplier_code")
     @classmethod
@@ -432,7 +462,7 @@ class GoodsReceiptCreateRequest(BaseModel):
             return None
         return _required_text(value, info.field_name).upper()
 
-    @field_validator("po_reference_no", "remarks")
+    @field_validator("po_no", "reference_no", "po_reference_no", "remarks")
     @classmethod
     def normalize_optional_text_values(cls, value: str | None) -> str | None:
         if value is None:
@@ -1514,4 +1544,56 @@ class MaterialSerialPublic(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class QualityInspectionSubmitRequest(BaseModel):
+    accepted_qty: Decimal = Field(ge=0)
+    rejected_qty: Decimal = Field(ge=0)
+    rejection_reason: str | None = Field(default=None, max_length=255)
+    rejection_bin_code: str | None = Field(default=None, max_length=64)
+    auto_create_supplier_return: bool = True
+    remarks: str | None = Field(default=None, max_length=2000)
+    checklist: list[dict] | None = None
+    certificate_of_analysis: bool = False
+
+
+class QualityInspectionRecordPublic(BaseModel):
+    id: uuid.UUID
+    inspection_no: str
+    document_id: uuid.UUID
+    document_no: str
+    document_item_id: uuid.UUID
+    line_no: int
+    plant_id: int
+    plant_code: str | None = None
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    supplier_id: uuid.UUID | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    po_no: str | None = None
+    reference_no: str | None = None
+    material_id: uuid.UUID
+    material_code: str
+    material_name: str
+    batch_id: uuid.UUID | None = None
+    batch_code: str | None = None
+    received_qty: Decimal
+    accepted_qty: Decimal
+    rejected_qty: Decimal
+    uom: str
+    status: str
+    rejection_reason: str | None = None
+    rejection_bin_id: uuid.UUID | None = None
+    rejection_bin_code: str | None = None
+    supplier_return_document_id: uuid.UUID | None = None
+    supplier_return_document_no: str | None = None
+    inspected_by_user_id: int | None = None
+    inspected_by_name: str | None = None
+    inspected_at: datetime | None = None
+    remarks: str | None = None
+    meta_json: dict | None = None
+    created_at: datetime
+    updated_at: datetime
+
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  BookmarkCheck,
   ChevronRight,
   Download,
   PackageMinus,
@@ -35,6 +36,7 @@ import {
   MasterMaterialSelect,
   MasterProcessTypeSelect,
 } from "@/features/warehouse/master-form-fields";
+import { OrderReservationModal } from "./order-reservation-modal";
 
 import {
   createEmptyWarehouseOrderForm,
@@ -151,6 +153,7 @@ export function WarehouseOrderSection({
   canReturn = false,
   linkedReturnDocuments = [],
   embedded = true,
+  inventoryByMaterialCode,
   setForm,
   onOpenOrder,
   onCloseOrder,
@@ -165,15 +168,20 @@ export function WarehouseOrderSection({
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
+  const [reservationModalOpen, setReservationModalOpen] = useState(false);
 
   useEffect(() => {
     setView("list");
     onCloseOrder?.();
   }, [navResetKey]);
 
+  const safeOrders = useMemo(
+    () => (Array.isArray(orders) ? orders : (orders?.items ?? [])),
+    [orders],
+  );
+
   const filteredOrders = useMemo(
     () => {
-      const safeOrders = Array.isArray(orders) ? orders : [];
       return [...safeOrders]
         .filter((order) => matchesOrderSearch(order, search))
         .sort(
@@ -182,7 +190,7 @@ export function WarehouseOrderSection({
             (left?.order_number ?? "").localeCompare(right?.order_number ?? ""),
         );
     },
-    [orders, search],
+    [safeOrders, search],
   );
 
   const warehousesForPlant = useMemo(() => {
@@ -294,32 +302,37 @@ export function WarehouseOrderSection({
   if (view === "create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-fit px-2 text-muted-foreground"
-          onClick={backToList}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 w-fit px-2 text-muted-foreground"
+            onClick={backToList}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+          </Button>
+        </div>
         <AdminPanel
           title="Create Order"
           description=""
+          className="overflow-visible"
+          contentClassName="overflow-visible"
         >
-          <div className="space-y-4 p-4">
+          <div className="space-y-4 p-4 overflow-visible">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
@@ -418,7 +431,7 @@ export function WarehouseOrderSection({
               </label>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 overflow-visible">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium">Order Line</p>
                 <Button
@@ -435,74 +448,113 @@ export function WarehouseOrderSection({
                   Add Line
                 </Button>
               </div>
-              {(form?.lines || []).map((line, index) => (
-                <div
-                  key={index}
-                  className="grid gap-3 rounded-lg border border-border/60 p-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]"
-                >
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Material
-                    </span>
-                    <MasterMaterialSelect
-                      value={line.material_code}
-                      materials={materials}
-                      onChange={(materialCode) => {
-                        const selection = applyMasterMaterialSelection(
-                          materialCode,
-                          materials,
-                        );
-                        updateLine(index, selection);
-                      }}
-                    />
-                  </label>
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Description
-                    </span>
-                    <Input
-                      value={line.material_name}
-                      readOnly
-                      placeholder="From material master"
-                    />
-                  </label>
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Qty
-                    </span>
-                    <Input
-                      value={line.quantity}
-                      onChange={(e) =>
-                        updateLine(index, { quantity: e.target.value })
-                      }
-                      placeholder="Qty"
-                    />
-                  </label>
-                  <label className="space-y-1.5 text-sm">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      UOM
-                    </span>
-                    <Input
-                      value={formatMasterLineUom(line.uom, line.material_code)}
-                      readOnly
-                      placeholder="Select material"
-                      className="bg-muted/20"
-                    />
-                  </label>
-                </div>
-              ))}
+              {(form?.lines || []).map((line, index) => {
+                const code = line.material_code?.trim()?.toUpperCase();
+                const availableStock = code && inventoryByMaterialCode ? (inventoryByMaterialCode.get(code) ?? 0) : null;
+                const orderedQty = Number(line.quantity) || 0;
+                const isOutOfStock = code && availableStock !== null && availableStock <= 0;
+                const isInsufficient = code && availableStock !== null && availableStock > 0 && orderedQty > availableStock;
+                const isSufficient = code && availableStock !== null && availableStock >= orderedQty && availableStock > 0;
+
+                return (
+                  <div
+                    key={index}
+                    className="relative z-10 space-y-2 rounded-lg border border-border/60 p-3 overflow-visible"
+                  >
+                    <div className="grid gap-3 overflow-visible md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]">
+                      <label className="space-y-1.5 text-sm">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Material
+                        </span>
+                        <MasterMaterialSelect
+                          value={line.material_code}
+                          materials={materials}
+                          onChange={(materialCode) => {
+                            const selection = applyMasterMaterialSelection(
+                              materialCode,
+                              materials,
+                            );
+                            updateLine(index, selection);
+                          }}
+                        />
+                      </label>
+                      <label className="space-y-1.5 text-sm">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Description
+                        </span>
+                        <Input
+                          value={line.material_name}
+                          readOnly
+                          placeholder="From material master"
+                        />
+                      </label>
+                      <label className="space-y-1.5 text-sm">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Qty
+                        </span>
+                        <Input
+                          value={line.quantity}
+                          onChange={(e) =>
+                            updateLine(index, { quantity: e.target.value })
+                          }
+                          placeholder="Qty"
+                        />
+                      </label>
+                      <label className="space-y-1.5 text-sm">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          UOM
+                        </span>
+                        <Input
+                          value={formatMasterLineUom(line.uom, line.material_code)}
+                          readOnly
+                          placeholder="Select material"
+                          className="bg-muted/20"
+                        />
+                      </label>
+                    </div>
+
+                    {code ? (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        {isOutOfStock ? (
+                          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                            <span>⚠️ Stock for {code} is not available (Current Stock: 0 {line.uom || "EA"})</span>
+                          </div>
+                        ) : isInsufficient ? (
+                          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                            <span>⚠️ Insufficient stock for {code}: only {availableStock} {line.uom || "EA"} available in bins ({orderedQty} ordered)</span>
+                          </div>
+                        ) : isSufficient ? (
+                          <div className="flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                            <span>✓ Available in bins: {availableStock} {line.uom || "EA"}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
 
-            <Button
-              type="button"
-              className="w-full"
-              onClick={() => void onSaveCreate()}
-              disabled={working === "create-warehouse-order" || !canCreate}
-            >
-              {working === "create-warehouse-order"
-                ? "Creating..."
-                : "Create Order"}
-            </Button>
+            <div className="flex justify-end gap-2 border-t border-border/60 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={backToList}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void onSaveCreate()}
+                disabled={working === "create-warehouse-order" || !canCreate}
+              >
+                {working === "create-warehouse-order"
+                  ? "Creating..."
+                  : "Create Order"}
+              </Button>
+            </div>
           </div>
         </AdminPanel>
       </div>
@@ -563,6 +615,7 @@ export function WarehouseOrderSection({
                       formatWarehouseProcessType(selectedOrder.process_type),
                     ],
                     ["Status", normalizeStatus(selectedOrder.status)],
+                    ["Reserved Qty", String(selectedOrder.total_reserved_quantity ?? 0)],
                     ["Open Line", String(selectedOrder.open_item_count)],
                   ].map(([label, value]) => (
                     <div
@@ -581,6 +634,25 @@ export function WarehouseOrderSection({
                 <div className="border-t border-border/50 px-4 py-3">
                   <StatusBadge status={selectedOrder.status} />
                 </div>
+
+                {selectedOrder.process_type === "ISSUE" &&
+                selectedOrder.status !== "CLOSED" ? (
+                  <div className="border-t border-border/50 px-4 py-3">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full gap-2"
+                      onClick={() => setReservationModalOpen(true)}
+                    >
+                      <BookmarkCheck className="size-4 text-primary" aria-hidden />
+                      Manage Stock Reservations
+                    </Button>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Reserve available warehouse stock against order lines without moving physical stock.
+                    </p>
+                  </div>
+                ) : null}
+
                 {canIssue &&
                   selectedOrder.process_type === "ISSUE" &&
                   selectedOrder.open_item_count > 0 ? (
@@ -702,6 +774,9 @@ export function WarehouseOrderSection({
                     Ordered
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
+                    Reserved
+                  </AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right">
                     Gross Issued
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
@@ -726,6 +801,7 @@ export function WarehouseOrderSection({
                             Number(item.issued_quantity || 0) -
                               Number(item.returned_quantity || 0),
                           );
+                    const reserved = Number(item.reserved_quantity || 0);
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className={compactCellClass}>
@@ -746,6 +822,20 @@ export function WarehouseOrderSection({
                           )}
                         >
                           {item.quantity}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn(
+                            compactCellClass,
+                            "text-right tabular-nums",
+                          )}
+                        >
+                          {reserved > 0 ? (
+                            <AdminPillBadge tone="info">
+                              {item.reserved_quantity}
+                            </AdminPillBadge>
+                          ) : (
+                            <span className="text-muted-foreground">0</span>
+                          )}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
@@ -783,7 +873,7 @@ export function WarehouseOrderSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={7}>
+                  <AdminTableEmptyRow colSpan={8}>
                     No lines on this order.
                   </AdminTableEmptyRow>
                 )}
@@ -804,7 +894,7 @@ export function WarehouseOrderSection({
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredOrders.length}
-        totalCount={orders.length}
+        totalCount={safeOrders.length}
         canCreate={canCreate}
         onExport={exportOrders}
         onCreate={startCreate}
@@ -820,6 +910,9 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="text-right">
+              Reserved
+            </AdminTableHeadCell>
+            <AdminTableHeadCell className="text-right">
               Open Line
             </AdminTableHeadCell>
             <AdminTableHeadCell className="w-10">
@@ -829,60 +922,74 @@ export function WarehouseOrderSection({
         </TableHeader>
         <TableBody>
           {filteredOrders.length ? (
-            filteredOrders.map((order) => (
-              <AdminTableBodyRow
-                key={order.id}
-                onClick={() => void openOrder(order)}
-              >
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-sm font-semibold",
-                  )}
+            filteredOrders.map((order) => {
+              const totalReserved = Number(order.total_reserved_quantity || 0);
+              return (
+                <AdminTableBodyRow
+                  key={order.id}
+                  onClick={() => void openOrder(order)}
                 >
-                  {order.order_number}
-                </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "text-muted-foreground")}
-                >
-                  {formatDate(order.order_date)}
-                </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  {order.plant_code ?? "—"}
-                </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  {order.warehouse_code ?? "—"}
-                </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  <AdminPillBadge
-                    tone={order.process_type === "RETURN" ? "warning" : "info"}
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass,
+                      "font-mono text-sm font-semibold",
+                    )}
                   >
-                    {formatWarehouseProcessType(order.process_type)}
-                  </AdminPillBadge>
-                </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  <AdminPillBadge tone="info">
-                    {normalizeStatus(order.status)}
-                  </AdminPillBadge>
-                </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "text-right tabular-nums")}
-                >
-                  {order.open_item_count}
-                </AdminTableCell>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "w-10 text-muted-foreground/50",
-                  )}
-                >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
-                </AdminTableCell>
-              </AdminTableBodyRow>
-            ))
+                    {order.order_number}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass, "text-muted-foreground")}
+                  >
+                    {formatDate(order.order_date)}
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    {order.plant_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    {order.warehouse_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    <AdminPillBadge
+                      tone={order.process_type === "RETURN" ? "warning" : "info"}
+                    >
+                      {formatWarehouseProcessType(order.process_type)}
+                    </AdminPillBadge>
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    <AdminPillBadge tone="info">
+                      {normalizeStatus(order.status)}
+                    </AdminPillBadge>
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass, "text-right tabular-nums")}
+                  >
+                    {totalReserved > 0 ? (
+                      <AdminPillBadge tone="info">
+                        {order.total_reserved_quantity}
+                      </AdminPillBadge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass, "text-right tabular-nums")}
+                  >
+                    {order.open_item_count}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass,
+                      "w-10 text-muted-foreground/50",
+                    )}
+                  >
+                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              );
+            })
           ) : (
-            <AdminTableEmptyRow colSpan={8}>
-              {orders.length
+            <AdminTableEmptyRow colSpan={9}>
+              {safeOrders.length
                 ? "No matching orders."
                 : "No warehouse orders yet."}
             </AdminTableEmptyRow>
@@ -898,6 +1005,15 @@ export function WarehouseOrderSection({
         listPanel
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">{listPanel}</div>
+      )}
+
+      {selectedOrder && (
+        <OrderReservationModal
+          order={selectedOrder}
+          open={reservationModalOpen}
+          onOpenChange={setReservationModalOpen}
+          onUpdated={() => onOpenOrder?.(selectedOrder)}
+        />
       )}
     </div>
   );

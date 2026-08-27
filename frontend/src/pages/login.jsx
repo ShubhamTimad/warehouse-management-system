@@ -140,14 +140,7 @@ function LoginFormPage({ target }) {
             />
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-slate-300 text-[#1d6bf3] focus:ring-[#1d6bf3]"
-              />
-              Remember me
-            </label>
+          <div className="flex items-center justify-end pt-1">
             <Link
               to={`/forgot-password?target=${target}`}
               className="text-xs font-semibold text-[#1d6bf3] hover:underline"

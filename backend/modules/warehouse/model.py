@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
@@ -34,6 +35,9 @@ class Material(Base):
     material_group: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_batch_managed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_serial_managed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    shelf_life_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -792,4 +796,83 @@ class WarehouseDraft(Base):
 
     user = relationship("User")
     warehouse = relationship("Warehouse")
+
+
+class QualityInspection(Base):
+    __tablename__ = "quality_inspections"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    inspection_no: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("warehouse_documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    document_item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("warehouse_document_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    plant_id: Mapped[int] = mapped_column(ForeignKey("org_units.id", ondelete="RESTRICT"), nullable=False, index=True)
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("warehouses.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("suppliers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    material_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("materials.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("material_batches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    received_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    accepted_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False, server_default="0")
+    rejected_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False, server_default="0")
+    uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="PENDING", index=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    rejection_bin_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("bins.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    supplier_return_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("warehouse_documents.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    inspected_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    inspected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    meta_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    document = relationship("WarehouseDocument", foreign_keys=[document_id])
+    document_item = relationship("WarehouseDocumentItem", foreign_keys=[document_item_id])
+    plant = relationship("OrgUnit")
+    warehouse = relationship("Warehouse")
+    supplier = relationship("Supplier")
+    material = relationship("Material")
+    batch = relationship("MaterialBatch")
+    rejection_bin = relationship("Bin", foreign_keys=[rejection_bin_id])
+    supplier_return_document = relationship("WarehouseDocument", foreign_keys=[supplier_return_document_id])
+    inspected_by = relationship("User", foreign_keys=[inspected_by_user_id])
+
 

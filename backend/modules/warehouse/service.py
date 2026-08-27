@@ -28,6 +28,7 @@ from modules.warehouse.model import (
     MovementType,
     PhysicalInventoryDocument,
     PhysicalInventoryItem,
+    QualityInspection,
     StorageUnit,
     Supplier,
     WarehouseCodeScanHistory,
@@ -83,6 +84,8 @@ from modules.warehouse.schema import (
     PhysicalInventoryRejectRequest,
     PhysicalInventorySaveCountsRequest,
     PhysicalInventoryVerifyRequest,
+    QualityInspectionRecordPublic,
+    QualityInspectionSubmitRequest,
     WarehouseCodeScanHistoryPublic,
     ReturnConfirmRequest,
     ReturnDocumentCreateRequest,
@@ -240,7 +243,7 @@ GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
     ("remarks", "No", "Optional document-level remarks. Keep the same value for all rows in one document.", "Imported from GR Excel template"),
 ]
 
-from modules.warehouse.services import goods_receipts, labels, physical_inventory, returns, tasks, transfers
+from modules.warehouse.services import goods_receipts, labels, physical_inventory, quality_inspections, returns, tasks, transfers
 
 
 class WarehouseOpsService:
@@ -300,6 +303,23 @@ class WarehouseOpsService:
                 seq = count + 1
                 candidate = f"{base_prefix}{seq:04d}"
                 while self._db.scalar(select(PhysicalInventoryDocument.id).where(PhysicalInventoryDocument.pi_no == candidate)) is not None:
+                    seq += 1
+                    candidate = f"{base_prefix}{seq:04d}"
+                return candidate
+            elif prefix_up in ("QI", "QC", "INSP"):
+                pending_nos = {
+                    obj.inspection_no
+                    for obj in self._db.new
+                    if isinstance(obj, QualityInspection) and getattr(obj, "inspection_no", None)
+                }
+                count = self._db.scalar(
+                    select(func.count(QualityInspection.id)).where(
+                        QualityInspection.inspection_no.like(f"{base_prefix}%")
+                    )
+                ) or 0
+                seq = count + len(pending_nos) + 1
+                candidate = f"{base_prefix}{seq:04d}"
+                while candidate in pending_nos or self._db.scalar(select(QualityInspection.id).where(QualityInspection.inspection_no == candidate)) is not None:
                     seq += 1
                     candidate = f"{base_prefix}{seq:04d}"
                 return candidate
@@ -537,6 +557,9 @@ class WarehouseOpsService:
                 material_group=payload.material_group,
                 is_batch_managed=payload.is_batch_managed,
                 is_serial_managed=payload.is_serial_managed,
+                shelf_life_days=payload.shelf_life_days,
+                reorder_level=payload.reorder_level,
+                image_url=payload.image_url,
                 is_active=True,
             )
             for payload in payloads
@@ -559,6 +582,9 @@ class WarehouseOpsService:
         material.material_group = payload.material_group
         material.is_batch_managed = payload.is_batch_managed
         material.is_serial_managed = payload.is_serial_managed
+        material.shelf_life_days = payload.shelf_life_days
+        material.reorder_level = payload.reorder_level
+        material.image_url = payload.image_url
         self._db.commit()
         self._db.refresh(material)
         return self._serialize_material(material)
@@ -1676,6 +1702,9 @@ class WarehouseOpsService:
         uoms = sorted({item.uom for item in document.items if item.uom})
         material_codes = sorted({item.material.material_code for item in document.items if item.material})
         movement_codes = sorted({item.movement_type.movement_code for item in document.items if item.movement_type})
+        meta = document.meta_json or {}
+        po_no = meta.get("po_no") or document.external_reference_no
+        reference_no = meta.get("reference_no")
         return WarehouseDocumentPublic(
             id=document.id,
             document_no=document.document_no,
@@ -1689,6 +1718,9 @@ class WarehouseOpsService:
             warehouse_name=document.warehouse.warehouse_name if document.warehouse else None,
             source_system=document.source_system,
             external_reference_no=document.external_reference_no,
+            po_no=po_no,
+            reference_no=reference_no,
+            po_reference_no=po_no or document.external_reference_no,
             posting_date=document.posting_date,
             document_date=document.document_date,
             supplier_id=document.supplier_id,
@@ -1926,6 +1958,9 @@ class WarehouseOpsService:
             material_group=material.material_group,
             is_batch_managed=material.is_batch_managed,
             is_serial_managed=material.is_serial_managed,
+            shelf_life_days=getattr(material, "shelf_life_days", None),
+            reorder_level=getattr(material, "reorder_level", None),
+            image_url=getattr(material, "image_url", None),
         )
 
     def _serialize_goods_receipt_form_material(
@@ -2502,6 +2537,46 @@ class WarehouseOpsService:
         return returns.dispatch_supplier_return_document(
             self,
             document_id,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def list_quality_inspections(
+        self,
+        *,
+        status_filter: str | None = None,
+        plant_id: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        document_no: str | None = None,
+        material_code: str | None = None,
+        limit: int = 200,
+    ) -> list[QualityInspectionRecordPublic]:
+        return quality_inspections.list_quality_inspections(
+            self,
+            status_filter=status_filter,
+            plant_id=plant_id,
+            warehouse_id=warehouse_id,
+            document_no=document_no,
+            material_code=material_code,
+            limit=limit,
+        )
+
+    def get_quality_inspection(
+        self,
+        inspection_id: uuid.UUID,
+    ) -> QualityInspectionRecordPublic:
+        return quality_inspections.get_quality_inspection(self, inspection_id)
+
+    def submit_quality_inspection(
+        self,
+        inspection_id: uuid.UUID,
+        payload: QualityInspectionSubmitRequest,
+        *,
+        actor_user_id: int,
+    ) -> QualityInspectionRecordPublic:
+        return quality_inspections.submit_quality_inspection(
+            self,
+            inspection_id,
             payload,
             actor_user_id=actor_user_id,
         )

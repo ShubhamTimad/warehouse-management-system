@@ -1,5 +1,9 @@
-function todayInputValue() {
-  return new Date().toISOString().slice(0, 10);
+export function getTodayDateString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export function createGoodsReceiptLine(rowKey) {
@@ -24,7 +28,7 @@ export function createGoodsReceiptLine(rowKey) {
 }
 
 export function createGoodsReceiptFormState() {
-  const today = todayInputValue();
+  const today = getTodayDateString();
   return {
     document_no: "",
     posting_date: today,
@@ -32,8 +36,11 @@ export function createGoodsReceiptFormState() {
     plant_code: "",
     warehouse_code: "",
     supplier_code: "",
+    po_no: "",
+    reference_no: "",
     po_reference_no: "",
     remarks: "",
     items: [createGoodsReceiptLine(`line-${Date.now()}`)],
   };
 }
+

@@ -1,4 +1,5 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Image as ImageIcon, Upload, X } from "lucide-react";
+import { useRef } from "react";
 import {
   MasterField,
   MasterFieldSelect,
@@ -56,16 +57,44 @@ export function MaterialMasterCreateView({
   onBack,
   onSubmit,
 }) {
+  const fileInputRef = useRef(null);
   const isEdit = mode === "edit";
   const title = isEdit ? "Edit Material" : "New Material";
-  const description = isEdit
-    ? ""
-    : "";
+  const description = isEdit ? "" : "";
   const saveLabel = working
     ? "Saving…"
     : isEdit
       ? "Save Changes"
       : "Save Material";
+
+  function handleImageFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result;
+      if (base64) {
+        setMaterialForm((current) => ({
+          ...current,
+          image_url: String(base64),
+        }));
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleRemoveImage() {
+    setMaterialForm((current) => ({
+      ...current,
+      image_url: "",
+    }));
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -78,27 +107,7 @@ export function MaterialMasterCreateView({
           onClick={onBack}
         >
           <ArrowLeft className="size-4" aria-hidden />
-          {isEdit ? "" : ""}
         </Button>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onBack}
-            disabled={working}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void onSubmit()}
-            disabled={working}
-          >
-            {saveLabel}
-          </Button>
-        </div>
       </div>
 
       <div className="app-data-table-card overflow-hidden">
@@ -110,7 +119,7 @@ export function MaterialMasterCreateView({
         </div>
 
         <div className="space-y-4 p-5">
-          <MasterStepCard step="1" title="Identification">
+          <MasterStepCard step="1" title="Identification & Media">
             <MasterFormGrid>
               <MasterField label="Material Code" className="md:col-span-1">
                 <Input
@@ -127,10 +136,8 @@ export function MaterialMasterCreateView({
                   }
                 />
               </MasterField>
-              <MasterField
-                label="Material Name"
-                className="md:col-span-1"
-              >
+
+              <MasterField label="Material Name" className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_name}
@@ -143,10 +150,8 @@ export function MaterialMasterCreateView({
                   }
                 />
               </MasterField>
-              <MasterField
-                label="Description"
-                className="md:col-span-2"
-              >
+
+              <MasterField label="Description" className="md:col-span-2">
                 <textarea
                   className={cn(adminTextareaClass, "min-h-[88px]")}
                   value={materialForm.material_description}
@@ -159,6 +164,66 @@ export function MaterialMasterCreateView({
                   }
                 />
               </MasterField>
+
+              <div className="md:col-span-2 space-y-2">
+                <span className="text-sm font-medium text-foreground">Material Image</span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleImageFileChange}
+                />
+
+                {materialForm.image_url ? (
+                  <div className="flex items-center gap-4 rounded-xl border border-border/70 bg-card p-3">
+                    <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-muted/20">
+                      <img
+                        src={materialForm.image_url}
+                        alt="Material preview"
+                        className="size-full object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-xs font-medium text-foreground">Material Photo Attached</p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          Change Photo
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10"
+                          onClick={handleRemoveImage}
+                        >
+                          <X className="mr-1 size-3.5" />
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border/70 bg-muted/10 p-6 text-center transition-colors hover:border-primary/50 hover:bg-primary/5"
+                  >
+                    <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                      <Upload className="size-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">Click to upload material photo</p>
+                      <p className="text-[11px] text-muted-foreground">PNG, JPG, WebP up to 5MB</p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </MasterFormGrid>
           </MasterStepCard>
 
@@ -177,6 +242,7 @@ export function MaterialMasterCreateView({
                   placeholder="Select unit of measure"
                 />
               </MasterField>
+
               <MasterField label="Material Group">
                 <MasterFieldSelect
                   value={materialForm.material_group}
@@ -193,7 +259,45 @@ export function MaterialMasterCreateView({
             </MasterFormGrid>
           </MasterStepCard>
 
-          <MasterStepCard step="3" title="Warehouse tracking">
+          <MasterStepCard step="3" title="Planning & Expiry Parameters">
+            <MasterFormGrid>
+              <MasterField label="Material Expiry / Shelf Life (Days)">
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  className={masterInputClass}
+                  value={materialForm.shelf_life_days ?? ""}
+                  placeholder="e.g. 365 (Days)"
+                  onChange={(event) =>
+                    setMaterialForm((current) => ({
+                      ...current,
+                      shelf_life_days: event.target.value,
+                    }))
+                  }
+                />
+              </MasterField>
+
+              <MasterField label="Reorder Value / Point">
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.001"
+                  className={masterInputClass}
+                  value={materialForm.reorder_level ?? ""}
+                  placeholder="e.g. 50"
+                  onChange={(event) =>
+                    setMaterialForm((current) => ({
+                      ...current,
+                      reorder_level: event.target.value,
+                    }))
+                  }
+                />
+              </MasterField>
+            </MasterFormGrid>
+          </MasterStepCard>
+
+          <MasterStepCard step="4" title="Warehouse tracking">
             <div className="grid gap-3 md:grid-cols-2">
               <ToggleRow
                 label="Batch Managed"

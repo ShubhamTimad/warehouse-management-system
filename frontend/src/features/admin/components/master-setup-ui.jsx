@@ -185,14 +185,17 @@ export function MasterFormActions({ children }) {
   );
 }
 
-export function MasterStepCard({ step, title, children }) {
+export function MasterStepCard({ step, title, action, children }) {
   return (
     <section className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-4 shadow-[var(--app-shadow-surface)]">
-      <div className="mb-4 flex items-center gap-2.5">
-        <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-          {step}
-        </span>
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      <div className="mb-4 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+            {step}
+          </span>
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        </div>
+        {action ? <div>{action}</div> : null}
       </div>
       <div className="space-y-4">{children}</div>
     </section>

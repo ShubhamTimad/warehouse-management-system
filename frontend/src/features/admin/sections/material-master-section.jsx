@@ -285,7 +285,20 @@ export function MaterialMasterSection({
                       "font-mono text-sm font-normal",
                     )}
                   >
-                    {material.material_code}
+                    <div className="flex items-center gap-2.5">
+                      {material.image_url ? (
+                        <img
+                          src={material.image_url}
+                          alt=""
+                          className="size-7 shrink-0 rounded-md object-cover border border-border/80"
+                        />
+                      ) : (
+                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/40 text-muted-foreground border border-border/50 text-[10px] font-semibold">
+                          {material.material_code.slice(0, 2)}
+                        </div>
+                      )}
+                      <span>{material.material_code}</span>
+                    </div>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(

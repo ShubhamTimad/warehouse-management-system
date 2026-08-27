@@ -19,6 +19,15 @@ from modules.warehouse.orders.schema import (
     WarehouseOrderReturnConfirm,
     WarehouseOrderReturnCreate,
 )
+from modules.warehouse.orders.stock_reservation_schema import (
+    CreateStockReservationRequest,
+    OrderReservationCandidatesResponse,
+    ReleaseStockReservationRequest,
+    StockReservationAuditPublic,
+    StockReservationPublic,
+    UpdateStockReservationQuantityRequest,
+)
+from modules.warehouse.orders.stock_reservation_service import StockReservationService
 from modules.warehouse.routers.common import get_actor_user_id
 from modules.warehouse.schema import WarehouseDocumentPublic
 from modules.warehouse.orders.service import WarehouseOrderService
@@ -28,6 +37,10 @@ router = APIRouter(tags=["warehouse-orders"])
 
 def get_warehouse_order_service(db: Session = Depends(get_db)) -> WarehouseOrderService:
     return WarehouseOrderService(db)
+
+
+def get_stock_reservation_service(db: Session = Depends(get_db)) -> StockReservationService:
+    return StockReservationService(db)
 
 
 def _translate_order_error(exc: Exception) -> HTTPException:
@@ -160,3 +173,117 @@ def confirm_return_from_warehouse_order(
         )
     except (ConflictError, NotFoundError, ValueError) as exc:
         raise _translate_order_error(exc) from exc
+
+
+# ---------------------------------------------------------------------------
+# Stock Reservation Against Order
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/orders/{order_id}/reservations/candidates",
+    response_model=OrderReservationCandidatesResponse,
+)
+def get_order_reservation_candidates(
+    order_id: uuid.UUID,
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> OrderReservationCandidatesResponse:
+    try:
+        return svc.get_order_reservation_candidates(order_id)
+    except (NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.get(
+    "/orders/{order_id}/reservations",
+    response_model=list[StockReservationPublic],
+)
+def list_order_reservations(
+    order_id: uuid.UUID,
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[StockReservationPublic]:
+    try:
+        return svc.list_order_reservations(order_id)
+    except (NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.post(
+    "/orders/{order_id}/reservations",
+    response_model=list[StockReservationPublic],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_reservations_against_order(
+    order_id: uuid.UUID,
+    payload: CreateStockReservationRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> list[StockReservationPublic]:
+    try:
+        return svc.create_reservations_against_order(
+            order_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.get(
+    "/orders/{order_id}/reservations/audits",
+    response_model=list[StockReservationAuditPublic],
+)
+def list_order_reservation_audits(
+    order_id: uuid.UUID,
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[StockReservationAuditPublic]:
+    try:
+        return svc.list_order_reservation_audits(order_id)
+    except (NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.post(
+    "/orders/reservations/{reservation_id}/release",
+    response_model=StockReservationPublic,
+)
+def release_stock_reservation(
+    reservation_id: uuid.UUID,
+    payload: ReleaseStockReservationRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> StockReservationPublic:
+    try:
+        return svc.release_reservation(
+            reservation_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.patch(
+    "/orders/reservations/{reservation_id}/quantity",
+    response_model=StockReservationPublic,
+)
+def update_stock_reservation_quantity(
+    reservation_id: uuid.UUID,
+    payload: UpdateStockReservationQuantityRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[StockReservationService, Depends(get_stock_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> StockReservationPublic:
+    try:
+        return svc.update_reservation_quantity(
+            reservation_id,
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+

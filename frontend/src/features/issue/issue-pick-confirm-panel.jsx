@@ -277,23 +277,26 @@ export function IssuePickConfirmPanel({
             />
           </label>
 
-          <Button
-            type="button"
-            className="w-full"
-            disabled={
-              working === "confirm-issue" || !canExecute || !sourceBinId.trim()
-            }
-            onClick={() =>
-              void onConfirmTask({
-                task,
-                sourceBinId: sourceBinId.trim(),
-                storageUnitId: storageUnitId.trim() || null,
-                confirmedQty,
-              })
-            }
-          >
-            {working === "confirm-issue" ? "Confirming..." : "Confirm pick"}
-          </Button>
+          <div className="flex justify-end pt-1">
+            <Button
+              type="button"
+              size="sm"
+              className="w-auto"
+              disabled={
+                working === "confirm-issue" || !canExecute || !sourceBinId.trim()
+              }
+              onClick={() =>
+                void onConfirmTask({
+                  task,
+                  sourceBinId: sourceBinId.trim(),
+                  storageUnitId: storageUnitId.trim() || null,
+                  confirmedQty,
+                })
+              }
+            >
+              {working === "confirm-issue" ? "Confirming..." : "Confirm pick"}
+            </Button>
+          </div>
           {!canConfirm ? (
             <p className="text-xs text-muted-foreground">
               You need `warehouse_ops.tasks.confirm` permission to confirm

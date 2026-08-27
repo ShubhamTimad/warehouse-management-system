@@ -49,6 +49,7 @@ class WarehouseOrderItemPublic(BaseModel):
     is_batch_managed: bool
     is_serial_managed: bool
     quantity: Decimal
+    reserved_quantity: Decimal = Decimal("0")
     issued_quantity: Decimal
     returned_quantity: Decimal
     net_issued_quantity: Decimal = Decimal("0")
@@ -78,6 +79,7 @@ class WarehouseOrderPublic(BaseModel):
     is_active: bool
     item_count: int = 0
     open_item_count: int = 0
+    total_reserved_quantity: Decimal = Decimal("0")
     created_at: datetime
     updated_at: datetime
     items: list[WarehouseOrderItemPublic] = Field(default_factory=list)

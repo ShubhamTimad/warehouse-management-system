@@ -9,6 +9,9 @@ export function materialToFormState(material) {
     material_group: material.material_group ?? "",
     is_batch_managed: material.is_batch_managed,
     is_serial_managed: material.is_serial_managed,
+    shelf_life_days: material.shelf_life_days != null ? String(material.shelf_life_days) : "",
+    reorder_level: material.reorder_level != null ? String(material.reorder_level) : "",
+    image_url: material.image_url ?? "",
   };
 }
 
@@ -23,11 +26,14 @@ export async function createMaterial(form) {
   const payload = {
     material_code: form.material_code.trim().toUpperCase(),
     material_name: form.material_name.trim(),
-    material_description: form.material_description.trim() || null,
+    material_description: form.material_description?.trim() || null,
     base_uom: form.base_uom.trim().toUpperCase(),
-    material_group: form.material_group.trim().toUpperCase() || null,
-    is_batch_managed: form.is_batch_managed,
-    is_serial_managed: form.is_serial_managed,
+    material_group: form.material_group?.trim()?.toUpperCase() || null,
+    is_batch_managed: Boolean(form.is_batch_managed),
+    is_serial_managed: Boolean(form.is_serial_managed),
+    shelf_life_days: form.shelf_life_days !== "" && form.shelf_life_days != null ? parseInt(form.shelf_life_days, 10) : null,
+    reorder_level: form.reorder_level !== "" && form.reorder_level != null ? parseFloat(form.reorder_level) : null,
+    image_url: form.image_url?.trim() || null,
   };
   return api.post("/warehouse/materials", payload, { auth: true });
 }
@@ -35,11 +41,14 @@ export async function createMaterial(form) {
 function buildMaterialUpdatePayload(form) {
   return {
     material_name: form.material_name.trim(),
-    material_description: form.material_description.trim() || null,
+    material_description: form.material_description?.trim() || null,
     base_uom: form.base_uom.trim().toUpperCase(),
-    material_group: form.material_group.trim().toUpperCase() || null,
-    is_batch_managed: form.is_batch_managed,
-    is_serial_managed: form.is_serial_managed,
+    material_group: form.material_group?.trim()?.toUpperCase() || null,
+    is_batch_managed: Boolean(form.is_batch_managed),
+    is_serial_managed: Boolean(form.is_serial_managed),
+    shelf_life_days: form.shelf_life_days !== "" && form.shelf_life_days != null ? parseInt(form.shelf_life_days, 10) : null,
+    reorder_level: form.reorder_level !== "" && form.reorder_level != null ? parseFloat(form.reorder_level) : null,
+    image_url: form.image_url?.trim() || null,
   };
 }
 

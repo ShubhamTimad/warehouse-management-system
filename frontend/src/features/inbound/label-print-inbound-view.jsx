@@ -408,10 +408,10 @@ export function LabelPrintInboundView({
                       value={labelSize}
                       onChange={(event) => onSelectLabelSize?.(event.target.value)}
                     >
-                      <option value="micro">Micro (QR Code Only)</option>
-                      <option value="small">Small (QR + Code + Serial)</option>
-                      <option value="medium">Medium (QR + Code + Desc + Serial + Qty)</option>
-                      <option value="large">Large (Full Label Details)</option>
+                      <option value="micro">Micro</option>
+                      <option value="small">Small</option>
+                      <option value="medium">Medium</option>
+                      <option value="large">Large</option>
                     </select>
                   </label>
                 </div>

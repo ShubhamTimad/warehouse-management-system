@@ -215,8 +215,12 @@ export function GoodsReceiptDetailView({
             />
 
             <ProfileRow
-              label="Reference"
-              value={document.external_reference_no ?? "—"}
+              label="PO Number"
+              value={document.po_no || document.meta_json?.po_no || document.external_reference_no || "—"}
+            />
+            <ProfileRow
+              label="Reference No."
+              value={document.reference_no || document.meta_json?.reference_no || "—"}
             />
             <ProfileRow
               label="Remarks"
