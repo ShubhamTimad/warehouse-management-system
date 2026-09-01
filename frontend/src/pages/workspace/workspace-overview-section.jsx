@@ -36,6 +36,7 @@ import {
 import { formatDate } from "./workspace-shared";
 
 import {
+  IssuedAndReservationChart,
   StorageCapacityDonutChart,
   GoodsReceiptTrendChart,
   StockStatusOverviewChart,
@@ -82,9 +83,40 @@ export function WorkspaceOverviewSection({
   putawayTasksCount = 0,
   materials = [],
   tasks = [],
+  warehouseOrders = [],
+  warehouseReservations = [],
+  issueOrders = [],
+  issueReservations = [],
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
+
+  const issuedAgainstOrderCount = useMemo(() => {
+    if (Array.isArray(issueOrders) && issueOrders.length > 0) {
+      return issueOrders.length;
+    }
+    if (Array.isArray(warehouseOrders) && warehouseOrders.length > 0) {
+      return warehouseOrders.filter(
+        (o) =>
+          o.order_type === "ISSUE" ||
+          o.status === "ISSUED" ||
+          o.status === "IN_PROGRESS" ||
+          o.status === "COMPLETED" ||
+          o.status === "OPEN"
+      ).length;
+    }
+    return 0;
+  }, [issueOrders, warehouseOrders]);
+
+  const reservationAgainstOrderCount = useMemo(() => {
+    if (Array.isArray(warehouseReservations) && warehouseReservations.length > 0) {
+      return warehouseReservations.length;
+    }
+    if (Array.isArray(issueReservations) && issueReservations.length > 0) {
+      return issueReservations.length;
+    }
+    return 0;
+  }, [warehouseReservations, issueReservations]);
 
   const emptyBinTotal =
     dashboardSummary?.hierarchy.empty_bins_total ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
@@ -223,9 +255,9 @@ export function WorkspaceOverviewSection({
 
       {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <StorageCapacityDonutChart
-          occupiedCount={occupiedBinTotal}
-          emptyCount={emptyBinTotal}
+        <IssuedAndReservationChart
+          issuedCount={issuedAgainstOrderCount}
+          reservationCount={reservationAgainstOrderCount}
         />
         <GoodsReceiptTrendChart
           goodsReceipts={goodsReceipts}

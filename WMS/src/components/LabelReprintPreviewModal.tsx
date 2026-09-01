@@ -11,12 +11,13 @@ import {
   View,
 } from 'react-native';
 
-import { LabelQrPreview } from './LabelQrPreview';
+import { WarehouseLabelCard } from './WarehouseLabelCard';
 import LabelService from '../api/labelService';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
   formatLabelQuantity,
+  isItemSerialManaged,
   type WarehouseLabelItem,
 } from '../utils/label-print';
 
@@ -112,42 +113,30 @@ export function LabelReprintPreviewModal({
               </TouchableOpacity>
             </View>
 
-            <View style={styles.previewSheet}>
-              <LabelQrPreview value={qrPayload} size={220} />
+            <WarehouseLabelCard
+              materialCode={label.material_code}
+              materialName={label.material_name}
+              documentNo={label.document_no}
+              quantity={label.quantity}
+              uom={label.uom}
+              serialNumber={label.serial_number || label.serial_no}
+              batchCode={label.batch_code}
+              suNo={label.su_no}
+              qrPayload={qrPayload}
+              isSerialManaged={isItemSerialManaged(label)}
+            />
 
-              <View style={styles.previewFields}>
-                <PreviewField label="Label No." value={label.label_no} />
-                <PreviewField
-                  label="Material Code"
-                  value={label.material_code}
-                />
-                <PreviewField
-                  label="Material Description"
-                  value={label.material_name}
-                />
-                <PreviewField
-                  label="GR Number"
-                  value={label.document_no ?? '-'}
-                />
-                <PreviewField
-                  label="Received Quantity"
-                  value={quantityLabel}
-                />
-                <PreviewField
-                  label="Batch"
-                  value={label.batch_code ?? label.su_no ?? '-'}
-                />
-              </View>
-
-              <View style={styles.previewMeta}>
-                <Text style={styles.previewMetaText}>
-                  Label copies: {copyCount}
-                </Text>
-                <Text style={styles.previewMetaText}>
-                  Printer: {printerName.trim() || 'Default device printer'}
-                </Text>
-                <Text style={styles.previewMetaText}>Reason: {reason}</Text>
-              </View>
+            <View style={styles.previewMetaCard}>
+              <Text style={styles.previewMetaText}>
+                Label No: {label.label_no}
+              </Text>
+              <Text style={styles.previewMetaText}>
+                Label copies: {copyCount}
+              </Text>
+              <Text style={styles.previewMetaText}>
+                Printer: {printerName.trim() || 'Default device printer'}
+              </Text>
+              <Text style={styles.previewMetaText}>Reason: {reason}</Text>
             </View>
 
             <View style={styles.formCard}>
@@ -270,9 +259,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#222',
   },
-  previewMeta: {
+  previewMetaCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     gap: 4,
-    paddingTop: 4,
   },
   previewMetaText: {
     fontSize: 13,

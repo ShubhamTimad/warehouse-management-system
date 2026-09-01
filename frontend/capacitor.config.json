@@ -3,7 +3,7 @@
   "appName": "TIMAD WMS Mobile",
   "webDir": "dist",
   "server": {
-    "url": "http://161.97.93.106:3111",
+    "url": "http://185.209.229.33:9006",
     "cleartext": true
   },
   "plugins": {

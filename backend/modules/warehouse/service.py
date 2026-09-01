@@ -1311,10 +1311,8 @@ class WarehouseOpsService:
             (label.material and label.material.is_serial_managed)
             or payload.get("is_serial_managed")
         )
-        qr_val = payload.get("qr_value")
-        if not qr_val and label.material:
-            mat_code = label.material.material_code.strip().upper()
-            qr_val = f"{mat_code}|{serial_number}" if serial_number else mat_code
+        from modules.warehouse.services.code_generation import _build_label_qr_value
+        qr_val = _build_label_qr_value(label)
 
         return WarehouseLabelPublic(
             id=label.id,
@@ -2917,6 +2915,7 @@ class WarehouseOpsService:
                 batch_code=batch.batch_code if batch else None,
                 storage_unit_id=storage_unit.id if storage_unit else None,
                 su_no=storage_unit.su_no if storage_unit else None,
+                is_serial_managed=bool(material.is_serial_managed if material else False),
                 quantity=item.quantity,
                 open_quantity=item.open_quantity,
                 uom=item.uom,

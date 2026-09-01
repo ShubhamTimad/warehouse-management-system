@@ -10,11 +10,12 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {LabelQrPreview} from '../components/LabelQrPreview';
+import {WarehouseLabelCard} from '../components/WarehouseLabelCard';
 import {LabelPrintPreviewModal} from '../components/LabelPrintPreviewModal';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
+  isItemSerialManaged,
   PRINTER_NAME_STORAGE_KEY,
 } from '../utils/label-print';
 
@@ -98,8 +99,19 @@ export default function PrintDetailScreen({
           <Text style={styles.label}>Storage Unit</Text>
           <Text style={styles.value}>{item.su_no ?? '-'}</Text>
 
-          <Text style={styles.label}>Batch</Text>
-          <Text style={styles.value}>{item.batch_code ?? '-'}</Text>
+          {(item.serial_number || item.serial_no || item.is_serial_managed) ? (
+            <>
+              <Text style={styles.label}>Serial No.</Text>
+              <Text style={styles.value}>
+                {item.serial_number || item.serial_no || 'Auto-generated on print'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>Batch</Text>
+              <Text style={styles.value}>{item.batch_code ?? '-'}</Text>
+            </>
+          )}
 
           <Text style={styles.label}>Received Quantity</Text>
           <Text style={styles.value}>{quantityLabel}</Text>
@@ -160,26 +172,18 @@ export default function PrintDetailScreen({
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Label Preview</Text>
-
-          <View style={styles.previewSheet}>
-            <LabelQrPreview value={qrPayload} size={220} />
-
-            <View style={styles.previewFields}>
-              <View style={styles.previewField}>
-                <Text style={styles.previewFieldLabel}>Material Code</Text>
-                <Text style={styles.previewFieldValue}>
-                  {item.material_code}
-                </Text>
-              </View>
-
-              <View style={styles.previewField}>
-                <Text style={styles.previewFieldLabel}>GR / Qty</Text>
-                <Text style={styles.previewFieldValue}>
-                  {item.document_no} · {quantityLabel}
-                </Text>
-              </View>
-            </View>
-          </View>
+          <WarehouseLabelCard
+            materialCode={item.material_code}
+            materialName={item.material_name}
+            documentNo={item.document_no}
+            quantity={item.open_quantity ?? item.quantity}
+            uom={item.uom}
+            serialNumber={item.serial_number || item.serial_no}
+            batchCode={item.batch_code}
+            suNo={item.su_no}
+            qrPayload={qrPayload}
+            isSerialManaged={isItemSerialManaged(item)}
+          />
         </View>
 
         <TouchableOpacity style={styles.printButton} onPress={openPrintPreview}>

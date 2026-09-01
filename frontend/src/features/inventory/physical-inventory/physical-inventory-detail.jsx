@@ -432,43 +432,25 @@ export function PhysicalInventoryDetail({
             ) : null}
 
             {document.status === "COUNTING" && canCount ? (
-              <>
-                <Button
-                  onClick={() => setIsScannerOpen(true)}
-                  className="bg-blue-600 hover:bg-blue-700 font-semibold gap-2 shadow-xs text-white"
-                >
-                  <ScanLine className="size-4" />
-                  Guided Barcode Scanner
-                </Button>
-                <Button
-                  onClick={openFirstCountEditor}
-                  variant="outline"
-                  className="font-semibold gap-2 border-slate-300 bg-white hover:bg-slate-50"
-                >
-                  <FileCheck2 className="size-4" />
-                  Bulk Count Entry
-                </Button>
-              </>
+              <Button
+                onClick={openFirstCountEditor}
+                variant="outline"
+                className="font-semibold gap-2 border-slate-300 bg-white hover:bg-slate-50"
+              >
+                <FileCheck2 className="size-4" />
+                Bulk Count Entry
+              </Button>
             ) : null}
 
             {document.status === "RECOUNT_REQUIRED" && canCount ? (
-              <>
-                <Button
-                  onClick={() => setIsScannerOpen(true)}
-                  className="bg-amber-600 hover:bg-amber-700 font-semibold gap-2 shadow-xs text-white"
-                >
-                  <ScanLine className="size-4" />
-                  Launch Recount Scanner
-                </Button>
-                <Button
-                  onClick={handleSubmitForApproval}
-                  variant="outline"
-                  className="font-semibold gap-2 border-slate-300"
-                >
-                  <Send className="size-4" />
-                  Submit Approval
-                </Button>
-              </>
+              <Button
+                onClick={handleSubmitForApproval}
+                variant="outline"
+                className="font-semibold gap-2 border-slate-300"
+              >
+                <Send className="size-4" />
+                Submit Approval
+              </Button>
             ) : null}
 
             {document.status === "PENDING_APPROVAL" && canVerify ? (
@@ -559,37 +541,37 @@ export function PhysicalInventoryDetail({
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Items</span>
+          <span className="text-xs font-semibold text-black uppercase tracking-wider">Total Items</span>
           <div className="mt-1 text-2xl font-bold font-mono text-slate-900">{document.item_count}</div>
-          <span className="text-[11px] text-slate-400">Lines in stock snapshot</span>
+          {/* <span className="text-[11px] text-slate-400">Lines in stock snapshot</span> */}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Counted Progress</span>
+          <span className="text-xs font-semibold text-black uppercase tracking-wider">Count Progress</span>
           <div className="mt-1 text-2xl font-bold font-mono text-blue-600">
             {document.counted_item_count} / {document.item_count}
           </div>
-          <span className="text-[11px] text-slate-400">
+          {/* <span className="text-[11px] text-slate-400">
             {document.item_count > 0 ? Math.round((document.counted_item_count / document.item_count) * 100) : 0}% completed
-          </span>
+          </span> */}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Differences</span>
+          <span className="text-xs font-semibold text-black uppercase tracking-wider">Difference</span>
           <div className={`mt-1 text-2xl font-bold font-mono ${document.difference_item_count > 0 ? "text-amber-600" : "text-emerald-600"}`}>
             {document.difference_item_count}
           </div>
-          <span className="text-[11px] text-slate-400">Lines with stock variance</span>
+          {/* <span className="text-[11px] text-slate-400">Lines with stock variance</span> */}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Recount Items</span>
+          <span className="text-xs font-semibold text-black uppercase tracking-wider">Recount </span>
           <div className={`mt-1 text-2xl font-bold font-mono ${document.recount_required_item_count > 0 ? "text-red-600" : "text-slate-700"}`}>
             {document.recount_required_item_count}
           </div>
-          <span className="text-[11px] text-slate-400">
+          {/* <span className="text-[11px] text-slate-400">
             {document.recounted_item_count} recounted
-          </span>
+          </span> */}
         </div>
       </div>
 
@@ -598,9 +580,9 @@ export function PhysicalInventoryDetail({
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Counted Materials & Live Snapshot</h3>
-            <p className="text-xs text-slate-500">
+            {/* <p className="text-xs text-slate-500">
               System quantity is permanently saved as a frozen snapshot and will never be overwritten with live stock.
-            </p>
+            </p> */}
           </div>
           {document.status === "COUNTING" && canCount ? (
             <Button

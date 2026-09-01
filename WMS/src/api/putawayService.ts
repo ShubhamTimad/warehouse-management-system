@@ -49,6 +49,21 @@ class PutawayService {
 
     return response.data;
   }
+
+  async unscan(
+    taskId: string,
+    serialCode: string,
+  ) {
+    const response = await api.post(
+      ENDPOINTS.PUTAWAY.UNSCAN(taskId),
+      {
+        scan_type: 'SERIAL_QR',
+        scan_value: serialCode,
+      },
+    );
+
+    return response.data;
+  }
 }
 
 export default new PutawayService();

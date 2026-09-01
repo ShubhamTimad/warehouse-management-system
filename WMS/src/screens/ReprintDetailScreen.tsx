@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { LabelQrPreview } from '../components/LabelQrPreview';
+import { WarehouseLabelCard } from '../components/WarehouseLabelCard';
 import { LabelReprintPreviewModal } from '../components/LabelReprintPreviewModal';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
   formatLabelQuantity,
+  isItemSerialManaged,
   PRINTER_NAME_STORAGE_KEY,
   type WarehouseLabelItem,
 } from '../utils/label-print';
@@ -94,10 +95,17 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           <DetailRow label="Material" value={label.material_code} />
           <DetailRow label="Description" value={label.material_name} />
           <DetailRow label="Quantity" value={quantityLabel} />
-          <DetailRow
-            label="Batch"
-            value={label.batch_code ?? label.su_no ?? '-'}
-          />
+          {(label.serial_number || label.serial_no || label.is_serial_managed) ? (
+            <DetailRow
+              label="Serial No."
+              value={label.serial_number || label.serial_no || '-'}
+            />
+          ) : (
+            <DetailRow
+              label="Batch"
+              value={label.batch_code || label.su_no || '-'}
+            />
+          )}
           <DetailRow
             label="Printed count"
             value={String(label.print_count)}
@@ -147,12 +155,18 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Label preview</Text>
-          <View style={styles.previewSheet}>
-            <LabelQrPreview value={qrPayload} size={200} />
-            <Text style={styles.previewText}>
-              {label.material_code} · {quantityLabel}
-            </Text>
-          </View>
+          <WarehouseLabelCard
+            materialCode={label.material_code}
+            materialName={label.material_name}
+            documentNo={label.document_no}
+            quantity={label.quantity}
+            uom={label.uom}
+            serialNumber={label.serial_number || label.serial_no}
+            batchCode={label.batch_code}
+            suNo={label.su_no}
+            qrPayload={qrPayload}
+            isSerialManaged={isItemSerialManaged(label)}
+          />
         </View>
 
         <TouchableOpacity

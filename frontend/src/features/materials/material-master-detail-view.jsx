@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Boxes,
   ClipboardList,
@@ -6,7 +7,9 @@ import {
   Package,
   Pencil,
   Warehouse,
+  ZoomIn,
 } from "lucide-react";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import {
   HeroStatCard,
   KpiCard,
@@ -305,6 +308,7 @@ export function MaterialMasterDetailView({
   onBack,
   onEdit,
 }) {
+  const [isImageOpen, setIsImageOpen] = useState(false);
   const totalInventoryQty = quants.reduce(
     (sum, quant) => sum + Number(quant.available_qty),
     0,
@@ -397,13 +401,21 @@ export function MaterialMasterDetailView({
         <div className="app-panel flex flex-col justify-between overflow-hidden p-5 text-black">
           <div className="flex items-start gap-4">
             {material.image_url ? (
-              <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-border/80 bg-muted/20 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setIsImageOpen(true)}
+                title="Click to enlarge image"
+                className="group relative size-16 shrink-0 overflow-hidden rounded-2xl border border-border/80 bg-muted/20 shadow-xs transition-all hover:ring-2 hover:ring-primary/50 cursor-pointer text-left"
+              >
                 <img
                   src={material.image_url}
                   alt={material.material_name}
-                  className="size-full object-cover"
+                  className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
                 />
-              </div>
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                  <ZoomIn className="size-5 text-white drop-shadow-md" />
+                </div>
+              </button>
             ) : (
               <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
                 <Package className="size-6" aria-hidden />
@@ -712,6 +724,14 @@ export function MaterialMasterDetailView({
           </TabsContent>
         </WorkspaceTabs>
       </AdminDataTable>
+
+      <ImageLightboxModal
+        isOpen={isImageOpen}
+        onClose={() => setIsImageOpen(false)}
+        src={material.image_url}
+        title={material.material_code}
+        subtitle={material.material_name}
+      />
     </div>
   );
 }

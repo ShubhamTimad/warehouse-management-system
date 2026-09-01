@@ -59,10 +59,17 @@ export default function LoginScreen({navigation}: any) {
       );
 
       navigation.replace('Dashboard');
-    } catch (error) {
+    } catch (error: any) {
+      console.log('Login error:', error?.response?.data || error?.message || error);
+      const detail = error?.response?.data?.detail;
+      const errorMsg = typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+        ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
+        : error?.message || 'Invalid username or password.';
       Alert.alert(
         'Login Failed',
-        'Invalid username or password.',
+        errorMsg,
       );
     } finally {
       setLoading(false);

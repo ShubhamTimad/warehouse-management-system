@@ -18,6 +18,7 @@ import { materialToFormState } from "@/features/materials/material-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import { cn } from "@/lib/utils";
 import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
 
@@ -122,6 +123,7 @@ export function MaterialMasterSection({
   const [search, setSearch] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
 
   const activeView = isCreating
     ? "create"
@@ -287,11 +289,25 @@ export function MaterialMasterSection({
                   >
                     <div className="flex items-center gap-2.5">
                       {material.image_url ? (
-                        <img
-                          src={material.image_url}
-                          alt=""
-                          className="size-7 shrink-0 rounded-md object-cover border border-border/80"
-                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewImage({
+                              src: material.image_url,
+                              title: material.material_code,
+                              subtitle: material.material_name,
+                            });
+                          }}
+                          title="Click to enlarge image"
+                          className="size-7 shrink-0 overflow-hidden rounded-md border border-border/80 transition-all hover:scale-110 hover:ring-2 hover:ring-primary/50 cursor-pointer"
+                        >
+                          <img
+                            src={material.image_url}
+                            alt=""
+                            className="size-full object-cover"
+                          />
+                        </button>
                       ) : (
                         <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/40 text-muted-foreground border border-border/50 text-[10px] font-semibold">
                           {material.material_code.slice(0, 2)}
@@ -384,6 +400,14 @@ export function MaterialMasterSection({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">{listPanel}</div>
       )}
+
+      <ImageLightboxModal
+        isOpen={Boolean(previewImage)}
+        onClose={() => setPreviewImage(null)}
+        src={previewImage?.src}
+        title={previewImage?.title}
+        subtitle={previewImage?.subtitle}
+      />
     </div>
   );
 }

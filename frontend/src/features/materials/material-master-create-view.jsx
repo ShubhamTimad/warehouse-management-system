@@ -1,5 +1,5 @@
-import { ArrowLeft, Image as ImageIcon, Upload, X } from "lucide-react";
-import { useRef } from "react";
+import { ArrowLeft, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-react";
+import { useRef, useState } from "react";
 import {
   MasterField,
   MasterFieldSelect,
@@ -9,6 +9,7 @@ import {
 } from "@/features/admin/components/master-setup-ui";
 
 import { adminTextareaClass } from "@/components/layout/admin-ui";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -57,6 +58,7 @@ export function MaterialMasterCreateView({
   onBack,
   onSubmit,
 }) {
+  const [isImageOpen, setIsImageOpen] = useState(false);
   const fileInputRef = useRef(null);
   const isEdit = mode === "edit";
   const title = isEdit ? "Edit Material" : "New Material";
@@ -177,13 +179,21 @@ export function MaterialMasterCreateView({
 
                 {materialForm.image_url ? (
                   <div className="flex items-center gap-4 rounded-xl border border-border/70 bg-card p-3">
-                    <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-muted/20">
+                    <button
+                      type="button"
+                      onClick={() => setIsImageOpen(true)}
+                      title="Click to enlarge image"
+                      className="group relative size-20 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-muted/20 cursor-pointer transition-all hover:ring-2 hover:ring-primary/50"
+                    >
                       <img
                         src={materialForm.image_url}
                         alt="Material preview"
-                        className="size-full object-cover"
+                        className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
                       />
-                    </div>
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                        <ZoomIn className="size-5 text-white drop-shadow-md" />
+                      </div>
+                    </button>
                     <div className="flex flex-col gap-1.5">
                       <p className="text-xs font-medium text-foreground">Material Photo Attached</p>
                       <div className="flex items-center gap-2">
@@ -344,6 +354,14 @@ export function MaterialMasterCreateView({
           </Button>
         </div>
       </div>
+
+      <ImageLightboxModal
+        isOpen={isImageOpen}
+        onClose={() => setIsImageOpen(false)}
+        src={materialForm.image_url}
+        title={materialForm.material_code || "Material Image Preview"}
+        subtitle={materialForm.material_name}
+      />
     </div>
   );
 }

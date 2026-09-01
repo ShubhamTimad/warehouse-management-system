@@ -291,7 +291,6 @@ export function findOpenIssueDocumentForReservation(reservation, documents) {
 const WORKSPACE_PAGE_KEYS = [
   "overview",
   "goods-receipts",
-  "quality-inspection",
   "label-print",
   "reprint",
   "putaway",

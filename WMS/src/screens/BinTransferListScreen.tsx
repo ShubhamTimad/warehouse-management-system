@@ -1,593 +1,620 @@
 import React, {useCallback, useState} from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
   ActivityIndicator,
+  Alert,
   ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
 import BinTransferService, {
-  type BinTransferResult,
   type EmptyBin,
   type InventoryQuant,
+  type SerialLookupResult,
+  type TransferItem,
 } from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {matchMaterialScanToQuant} from '../utils/bin-transfer-shared';
+import {
+  parseScannedBatchOrMaterial,
+  parseScannedBin,
+  parseScannedSerial,
+} from '../utils/putaway-shared';
 
-type ScannerTarget = 'source' | 'material' | 'destination' | null;
+type ScannerTarget = 'source_bin' | 'serial_continuous' | 'serial_single' | null;
 
-function parseQuantity(value: string | number | null | undefined): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function formatApiError(error: any, fallback: string): string {
-  const detail = error?.response?.data?.detail;
-
-  if (Array.isArray(detail)) {
-    return detail
-      .map((item: any) =>
-        typeof item === 'string'
-          ? item
-          : item?.msg || JSON.stringify(item),
-      )
+function toAlertString(val: any, defaultMsg = ''): string {
+  if (!val) return defaultMsg;
+  if (typeof val === 'string') return val;
+  if (Array.isArray(val)) {
+    return val
+      .map(item => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          return item.msg || item.message || item.detail || JSON.stringify(item);
+        }
+        return String(item);
+      })
       .join('\n');
   }
-
-  return detail || fallback;
+  if (typeof val === 'object') {
+    return val.msg || val.message || val.detail || JSON.stringify(val);
+  }
+  return String(val);
 }
 
-export default function BinTransferScreen() {
-  const [sourceBinCode, setSourceBinCode] = useState('');
+export default function BinTransferScreen({navigation}: any) {
+  // Source Bin State
+  const [sourceBinInput, setSourceBinInput] = useState('');
+  const [validatedSourceBin, setValidatedSourceBin] = useState('');
   const [sourceQuants, setSourceQuants] = useState<InventoryQuant[]>([]);
-  const [sourceQuantsLoading, setSourceQuantsLoading] = useState(false);
-  const [materialScanValue, setMaterialScanValue] = useState('');
-  const [selectedQuant, setSelectedQuant] =
-    useState<InventoryQuant | null>(null);
-  const [materialScanned, setMaterialScanned] = useState(false);
-  const [transferQuantity, setTransferQuantity] = useState('');
-  const [destinationBinCode, setDestinationBinCode] = useState('');
-  const [emptyBins, setEmptyBins] = useState<EmptyBin[]>([]);
-  const [lastResult, setLastResult] =
-    useState<BinTransferResult | null>(null);
-  const [transferring, setTransferring] = useState(false);
-  const [scannerTarget, setScannerTarget] =
-    useState<ScannerTarget>(null);
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [availableSerials, setAvailableSerials] = useState<any[]>([]);
+  const [loadingSource, setLoadingSource] = useState(false);
 
-  const loadEmptyBins = useCallback(async () => {
-    try {
-      const bins = await BinTransferService.getEmptyBins();
-      setEmptyBins(bins);
-    } catch (error) {
-      console.log('Empty bins load error:', error);
-    }
-  }, []);
+  // SR Finder State
+  const [srQuery, setSrQuery] = useState('');
+  const [srLoading, setSrLoading] = useState(false);
+  const [srLookupResult, setSrLookupResult] = useState<SerialLookupResult | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadEmptyBins();
-    }, [loadEmptyBins]),
-  );
+  // Serial / Item Pick State
+  const [serialScanInput, setSerialScanInput] = useState('');
+  const [quantDraftQty, setQuantDraftQty] = useState<{[quantId: string]: string}>({});
+  const [transferItems, setTransferItems] = useState<TransferItem[]>([]);
 
-  const resetTransfer = () => {
-    setSourceBinCode('');
-    setSourceQuants([]);
-    setMaterialScanValue('');
-    setSelectedQuant(null);
-    setMaterialScanned(false);
-    setTransferQuantity('');
-    setDestinationBinCode('');
-    setLastResult(null);
-    setFeedback(null);
-  };
+  // Scanner Modal State
+  const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
 
-  const clearMaterialAndDestination = () => {
-    setMaterialScanValue('');
-    setSelectedQuant(null);
-    setMaterialScanned(false);
-    setTransferQuantity('');
-    setDestinationBinCode('');
-  };
+  const isSourceLoaded = Boolean(validatedSourceBin && sourceQuants.length > 0);
 
-  const loadSourceQuants = async (binCode?: string) => {
-    const normalizedBinCode = (binCode ?? sourceBinCode)
-      .trim()
-      .toUpperCase();
+  // -------------------------------------------------------------
+  // STEP 1: LOAD SOURCE BIN QUANTS & SERIALS
+  // -------------------------------------------------------------
+  const handleLoadSourceBin = async (overrideValue?: string) => {
+    const rawVal = overrideValue ?? sourceBinInput;
+    const cleanBin = parseScannedBin(rawVal);
 
-    if (!normalizedBinCode) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan a source bin first.',
-      });
-      return false;
+    if (!cleanBin) {
+      Alert.alert('Validation', 'Please scan or enter a Source Bin code.');
+      return;
     }
 
     try {
-      setSourceQuantsLoading(true);
-      setFeedback(null);
-      clearMaterialAndDestination();
-      setLastResult(null);
+      setLoadingSource(true);
+      setSourceBinInput(cleanBin);
 
-      const quants =
-        await BinTransferService.loadSourceQuants(
-          normalizedBinCode,
+      const [quants, serials] = await Promise.all([
+        BinTransferService.loadSourceQuants(cleanBin),
+        BinTransferService.loadSourceSerials(cleanBin),
+      ]);
+
+      if (!quants || quants.length === 0) {
+        setValidatedSourceBin('');
+        setSourceQuants([]);
+        setAvailableSerials([]);
+        Alert.alert(
+          'Empty Bin',
+          `No available stock found in source bin '${cleanBin}'.`,
         );
-
-      setSourceBinCode(normalizedBinCode);
-      setSourceQuants(quants);
-
-      if (!quants.length) {
-        setFeedback({
-          type: 'error',
-          text: `No available stock found in bin ${normalizedBinCode}.`,
-        });
-        return false;
+        return;
       }
 
-      setFeedback({
-        type: 'success',
-        text: `Source bin ${normalizedBinCode} loaded. Scan material QR next.`,
+      setValidatedSourceBin(cleanBin);
+      setSourceQuants(quants);
+      setAvailableSerials(serials || []);
+
+      // Initialize draft qty map
+      const initialQtyMap: {[quantId: string]: string} = {};
+      quants.forEach(q => {
+        initialQtyMap[q.id] = String(q.available_qty);
       });
-      return true;
-    } catch (error: any) {
+      setQuantDraftQty(initialQtyMap);
+    } catch (err: any) {
+      setValidatedSourceBin('');
       setSourceQuants([]);
-      setFeedback({
-        type: 'error',
-        text: formatApiError(
-          error,
-          'Unable to load stock for the source bin.',
-        ),
-      });
-      return false;
+      setAvailableSerials([]);
+      const msg = toAlertString(
+        err?.response?.data?.detail,
+        'Failed to load source bin stock.',
+      );
+      Alert.alert('Error', msg);
     } finally {
-      setSourceQuantsLoading(false);
+      setLoadingSource(false);
     }
   };
 
-  const applyMaterialScan = (scanValue: string) => {
-    const normalized = scanValue.trim();
-
-    if (!sourceBinCode) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the source bin before scanning material.',
-      });
-      return;
-    }
-
-    if (!sourceQuants.length) {
-      setFeedback({
-        type: 'error',
-        text: 'No stock loaded for the source bin.',
-      });
-      return;
-    }
-
-    const match = matchMaterialScanToQuant(
-      normalized,
-      sourceQuants,
-    );
-
-    if (!match) {
-      setMaterialScanValue('');
-      setSelectedQuant(null);
-      setMaterialScanned(false);
-      setTransferQuantity('');
-      setDestinationBinCode('');
-
-      setFeedback({
-        type: 'error',
-        text: 'Scanned material was not found in the source bin.',
-      });
-      return;
-    }
-
-    setMaterialScanValue(normalized);
-    setSelectedQuant(match.quant);
-    setMaterialScanned(true);
-    setTransferQuantity(String(match.quantity));
-    setDestinationBinCode('');
-
-    setFeedback({
-      type: 'success',
-      text: `${match.quant.material_code} validated. Scan destination bin next.`,
-    });
-  };
-
-  const applyDestinationBin = (binCode: string) => {
-    const normalizedDestination = binCode.trim().toUpperCase();
-    const normalizedSource = sourceBinCode.trim().toUpperCase();
-
-    if (!normalizedDestination) {
-      setFeedback({
-        type: 'error',
-        text: 'Destination bin code is required.',
-      });
-      return;
-    }
-
-    if (!materialScanned || !selectedQuant) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the material QR before scanning destination bin.',
-      });
-      return;
-    }
-
-    if (normalizedDestination === normalizedSource) {
-      setFeedback({
-        type: 'error',
-        text: 'Source bin and destination bin cannot be the same.',
-      });
-      return;
-    }
-
-    const knownDestination = emptyBins.find(
-      bin => bin.bin_code.toUpperCase() === normalizedDestination,
-    );
-
-    if (
-      knownDestination?.plant_code &&
-      selectedQuant.plant_code &&
-      knownDestination.plant_code !== selectedQuant.plant_code
-    ) {
-      setFeedback({
-        type: 'error',
-        text: 'Bin-to-bin transfer must remain within the same plant.',
-      });
-      return;
-    }
-
-    if (
-      knownDestination?.warehouse_code &&
-      selectedQuant.warehouse_code &&
-      knownDestination.warehouse_code !==
-        selectedQuant.warehouse_code
-    ) {
-      setFeedback({
-        type: 'error',
-        text: 'Bin-to-bin transfer must remain within the same warehouse.',
-      });
-      return;
-    }
-
-    setDestinationBinCode(normalizedDestination);
-    setFeedback({
-      type: 'success',
-      text: `Destination bin ${normalizedDestination} scanned. Press Transfer to complete.`,
-    });
-  };
-
-  const handleScannerResult = (value: string) => {
-    const target = scannerTarget;
-    setScannerTarget(null);
-
-    if (target === 'source') {
-      setSourceBinCode(value.trim().toUpperCase());
-      loadSourceQuants(value);
-      return;
-    }
-
-    if (target === 'material') {
-      applyMaterialScan(value);
-      return;
-    }
-
-    if (target === 'destination') {
-      applyDestinationBin(value);
-    }
-  };
-
-  const handleTransfer = async () => {
-    if (!selectedQuant || !materialScanned) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the material QR before transferring.',
-      });
-      return;
-    }
-
-    const normalizedFromBin = sourceBinCode.trim().toUpperCase();
-    const normalizedToBin = destinationBinCode.trim().toUpperCase();
-    const parsedQuantity = Number(transferQuantity.trim());
-    const availableQuantity = parseQuantity(
-      selectedQuant.available_qty,
-    );
-
-    if (
-      !transferQuantity.trim() ||
-      !Number.isFinite(parsedQuantity) ||
-      parsedQuantity <= 0
-    ) {
-      setFeedback({
-        type: 'error',
-        text: 'Material scan did not provide a valid transfer quantity.',
-      });
-      return;
-    }
-
-    if (parsedQuantity > availableQuantity) {
-      setFeedback({
-        type: 'error',
-        text: 'Transfer quantity cannot be greater than available quantity.',
-      });
-      return;
-    }
-
-    if (!normalizedFromBin) {
-      setFeedback({
-        type: 'error',
-        text: 'Source bin is required.',
-      });
-      return;
-    }
-
-    if (!normalizedToBin) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the destination bin before transferring.',
-      });
-      return;
-    }
-
-    if (normalizedFromBin === normalizedToBin) {
-      setFeedback({
-        type: 'error',
-        text: 'Source bin and destination bin cannot be the same.',
-      });
+  // -------------------------------------------------------------
+  // SR FINDER / LOOKUP
+  // -------------------------------------------------------------
+  const handleLookupSerial = async () => {
+    const clean = parseScannedSerial(srQuery);
+    if (!clean) {
+      Alert.alert('Validation', 'Please enter a Serial Number (e.g. SN-000213).');
       return;
     }
 
     try {
-      setTransferring(true);
-      setFeedback(null);
+      setSrLoading(true);
+      setSrLookupResult(null);
 
-      const result = await BinTransferService.executeTransfer({
-        from_bin_code: normalizedFromBin,
-        to_bin_code: normalizedToBin,
-        material_code: selectedQuant.material_code,
-        quantity: parsedQuantity,
-        uom: selectedQuant.uom,
-        batch_code: selectedQuant.batch_code ?? null,
-        su_no: selectedQuant.su_no ?? null,
-      });
+      const result = await BinTransferService.lookupSerial(clean);
+      setSrLookupResult(result);
 
-      setLastResult(result);
-      clearMaterialAndDestination();
-      await loadSourceQuants(normalizedFromBin);
-
-      Alert.alert(
-        'Transfer Posted',
-        `${result.material_code} moved from ${result.from_bin_code} to ${result.to_bin_code}.`,
+      if (result.found && result.bin_code && result.bin_code !== 'Unassigned') {
+        Alert.alert(
+          '✓ Serial Located',
+          `Serial ${result.serial_number} is stored in bin: ${result.bin_code}`,
+          [
+            {text: 'Cancel', style: 'cancel'},
+            {
+              text: `Load Bin ${result.bin_code}`,
+              onPress: () => {
+                setSourceBinInput(result.bin_code!);
+                handleLoadSourceBin(result.bin_code!);
+              },
+            },
+          ],
+        );
+      } else {
+        Alert.alert(
+          'Not Found',
+          result.message || `Serial '${clean}' was not found in active inventory.`,
+        );
+      }
+    } catch (err: any) {
+      const msg = toAlertString(
+        err?.response?.data?.detail,
+        'Serial lookup failed.',
       );
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: formatApiError(
-          error,
-          'Unable to complete the bin transfer.',
-        ),
-      });
+      Alert.alert('Error', msg);
     } finally {
-      setTransferring(false);
+      setSrLoading(false);
     }
   };
 
-  const sourceReady =
-    Boolean(sourceBinCode) &&
-    sourceQuants.length > 0 &&
-    !sourceQuantsLoading;
+  // -------------------------------------------------------------
+  // STEP 2: ADD SERIAL TO TRANSFER LIST WITH STRICT SOURCE BIN CHECK
+  // -------------------------------------------------------------
+  const handleAddSerial = async (rawSerial: string, isContinuous = false) => {
+    const clean = parseScannedSerial(rawSerial);
+    if (!clean) {
+      if (!isContinuous) {
+        Alert.alert('Validation', 'Please enter or scan a valid Serial Number.');
+      }
+      return;
+    }
+
+    // 1. Check duplicate in transfer list
+    if (
+      transferItems.some(
+        i => i.serial_number && i.serial_number.toUpperCase() === clean.toUpperCase(),
+      )
+    ) {
+      if (!isContinuous) {
+        Alert.alert('Duplicate Item', `Serial '${clean}' is already in the transfer list.`);
+      }
+      return;
+    }
+
+    // 2. Strict validation: check if serial belongs to this source bin
+    const matchingSerial = availableSerials.find(s => {
+      const snVal = s.serial_number || s.serial_no || s.label_no || (typeof s === 'string' ? s : '');
+      return String(snVal).trim().toUpperCase() === clean.toUpperCase();
+    });
+
+    if (!matchingSerial) {
+      if (!isContinuous) {
+        Alert.alert(
+          'Rejected',
+          `REJECTED: Code / SR No. "${clean}" does NOT belong to source bin ${validatedSourceBin}.`,
+        );
+      }
+      return;
+    }
+
+    // 3. Match serial to one of the quants in this bin
+    const matchingQuant =
+      (matchingSerial.material_code &&
+        sourceQuants.find(
+          q => q.material_code.toUpperCase() === matchingSerial.material_code.toUpperCase(),
+        )) ||
+      sourceQuants.find(q => q.is_serial_managed || q.material_code.includes('SER')) ||
+      sourceQuants[0];
+
+    if (!matchingQuant) {
+      if (!isContinuous) {
+        Alert.alert('No Matching Stock', `No stock found in bin ${validatedSourceBin} to attach serial.`);
+      }
+      return;
+    }
+
+    const newItem: TransferItem = {
+      id: `${matchingQuant.id}_${clean}_${Date.now()}`,
+      quant_id: matchingQuant.id,
+      material_code: matchingQuant.material_code,
+      material_name: matchingQuant.material_name,
+      batch_code: matchingQuant.batch_code || null,
+      su_no: matchingQuant.su_no || null,
+      serial_number: clean,
+      from_bin_code: validatedSourceBin,
+      available_qty: Number(matchingQuant.available_qty),
+      transfer_qty: 1,
+      uom: matchingQuant.uom || 'EA',
+      is_serial_managed: true,
+      is_verified: false,
+    };
+
+    setTransferItems(prev => [...prev, newItem]);
+    setSerialScanInput('');
+
+    if (!isContinuous) {
+      setScannerTarget(null);
+    }
+  };
+
+  // -------------------------------------------------------------
+  // ADD NON-SERIAL QUANT TO TRANSFER LIST
+  // -------------------------------------------------------------
+  const handleAddQuant = (quant: InventoryQuant) => {
+    const draftQtyStr = quantDraftQty[quant.id] ?? String(quant.available_qty);
+    const qtyNum = Number(draftQtyStr);
+    const available = Number(quant.available_qty);
+
+    if (isNaN(qtyNum) || qtyNum <= 0) {
+      Alert.alert('Validation', 'Please enter a valid transfer quantity greater than 0.');
+      return;
+    }
+
+    if (qtyNum > available) {
+      Alert.alert('Insufficient Stock', `Requested ${qtyNum} exceeds available ${available} ${quant.uom}.`);
+      return;
+    }
+
+    // Check if already added
+    const existingIndex = transferItems.findIndex(i => i.quant_id === quant.id && !i.serial_number);
+    if (existingIndex >= 0) {
+      // Update existing item
+      setTransferItems(prev => {
+        const copy = [...prev];
+        copy[existingIndex] = {
+          ...copy[existingIndex],
+          transfer_qty: qtyNum,
+        };
+        return copy;
+      });
+      Alert.alert('Updated', `Transfer quantity updated to ${qtyNum} ${quant.uom}.`);
+      return;
+    }
+
+    const newItem: TransferItem = {
+      id: `${quant.id}_nosn_${Date.now()}`,
+      quant_id: quant.id,
+      material_code: quant.material_code,
+      material_name: quant.material_name,
+      batch_code: quant.batch_code || null,
+      su_no: quant.su_no || null,
+      serial_number: null,
+      from_bin_code: validatedSourceBin,
+      available_qty: available,
+      transfer_qty: qtyNum,
+      uom: quant.uom || 'KG',
+      is_serial_managed: false,
+      is_verified: false,
+    };
+
+    setTransferItems(prev => [...prev, newItem]);
+    Alert.alert('✓ Added', `Added ${qtyNum} ${quant.uom} of ${quant.material_code} to transfer list.`);
+  };
+
+  const handleRemoveTransferItem = (itemId: string) => {
+    setTransferItems(prev => prev.filter(i => i.id !== itemId));
+  };
+
+  // -------------------------------------------------------------
+  // SCANNER HANDLER
+  // -------------------------------------------------------------
+  const handleScannerResult = async (scannedValue: string) => {
+    const target = scannerTarget;
+    if (target === 'source_bin') {
+      setScannerTarget(null);
+      await handleLoadSourceBin(scannedValue);
+    } else if (target === 'serial_continuous') {
+      await handleAddSerial(scannedValue, true);
+    } else if (target === 'serial_single') {
+      setScannerTarget(null);
+      await handleAddSerial(scannedValue, false);
+    }
+  };
+
+  // -------------------------------------------------------------
+  // PROCEED TO STEP 2: DESTINATION SCREEN
+  // -------------------------------------------------------------
+  const handleProceedToDestination = () => {
+    if (transferItems.length === 0) {
+      Alert.alert('Empty Transfer List', 'Please add at least one item or serial to transfer.');
+      return;
+    }
+
+    navigation.navigate('BinTransferDetail', {
+      sourceBinCode: validatedSourceBin,
+      transferItems,
+    });
+  };
 
   return (
     <>
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.content}>
-        <Text style={styles.header}>Bin-to-Bin Transfer</Text>
-        <Text style={styles.subheader}>
-          Scan source bin, then material QR, then destination bin.
-        </Text>
-
-        {feedback ? (
-          <View
-            style={[
-              styles.feedbackBox,
-              feedback.type === 'error'
-                ? styles.feedbackError
-                : styles.feedbackSuccess,
-            ]}>
-            <Text
-              style={[
-                styles.feedbackText,
-                feedback.type === 'error'
-                  ? styles.feedbackTextError
-                  : styles.feedbackTextSuccess,
-              ]}>
-              {feedback.text}
-            </Text>
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}>
+        {/* Step Indicator Header */}
+        <View style={styles.stepIndicatorCard}>
+          <View style={styles.stepBadgeRow}>
+            <View style={[styles.stepDot, styles.stepDotActive]}>
+              <Text style={styles.stepDotText}>1</Text>
+            </View>
+            <Text style={styles.stepHeaderTitle}>Step 1: Source Bin & Items</Text>
           </View>
-        ) : null}
+          <Text style={styles.stepSubtitle}>
+            Scan source bin, pick materials or serial numbers to transfer.
+          </Text>
+        </View>
 
-        {lastResult ? (
-          <View style={styles.resultCard}>
-            <Text style={styles.resultTitle}>Transfer posted</Text>
-            <Text style={styles.resultText}>
-              {lastResult.quantity} {lastResult.uom}{' '}
-              {lastResult.material_code} moved from{' '}
-              {lastResult.from_bin_code} to{' '}
-              {lastResult.to_bin_code}.
-            </Text>
-            <Text style={styles.resultMeta}>
-              {lastResult.transaction_no}
-            </Text>
+        {/* SR Finder / Quick Search Card */}
+        <View style={styles.srFinderCard}>
+          <Text style={styles.finderLabel}>🔍 Find Bin by Serial No. (Optional)</Text>
+          <View style={styles.finderInputRow}>
+            <TextInput
+              style={styles.finderInput}
+              placeholder="e.g. SN-000213"
+              value={srQuery}
+              onChangeText={setSrQuery}
+              autoCapitalize="characters"
+            />
             <TouchableOpacity
-              style={styles.resetButton}
-              onPress={resetTransfer}>
-              <Text style={styles.resetButtonText}>
-                Start another transfer
-              </Text>
+              style={styles.finderButton}
+              disabled={srLoading || !srQuery.trim()}
+              onPress={handleLookupSerial}>
+              {srLoading ? (
+                <ActivityIndicator color="#FFF" size="small" />
+              ) : (
+                <Text style={styles.finderButtonText}>Locate</Text>
+              )}
             </TouchableOpacity>
           </View>
-        ) : null}
+        </View>
 
+        {/* ------------------------------------------------------------- */}
+        {/* STEP 1: SCAN SOURCE BIN                                       */}
+        {/* ------------------------------------------------------------- */}
         <View style={styles.card}>
-          <Text style={styles.stepTitle}>Step 1 · Source bin</Text>
+          <View style={styles.cardHeaderRow}>
+            <View style={styles.cardBadge}>
+              <Text style={styles.cardBadgeText}>1</Text>
+            </View>
+            <Text style={styles.cardTitle}>Scan Source Bin</Text>
+            {validatedSourceBin ? (
+              <View style={styles.verifiedTag}>
+                <Text style={styles.verifiedTagText}>✓ Bin Loaded</Text>
+              </View>
+            ) : null}
+          </View>
 
-          <View style={styles.scannedValueBox}>
-            <Text style={styles.scannedValueLabel}>
-              Source bin
-            </Text>
-            <Text style={styles.scannedValue}>
-              {sourceBinCode || 'Not scanned yet'}
-            </Text>
+          <View style={styles.inputWithScannerRow}>
+            <TextInput
+              style={[
+                styles.textInput,
+                Boolean(validatedSourceBin) && styles.validatedInput,
+              ]}
+              value={sourceBinInput}
+              onChangeText={text => {
+                setSourceBinInput(text);
+                if (validatedSourceBin && text !== validatedSourceBin) {
+                  setValidatedSourceBin('');
+                  setSourceQuants([]);
+                }
+              }}
+              placeholder="e.g. BIN-COLD-01-A01"
+              autoCapitalize="characters"
+            />
+            <TouchableOpacity
+              style={styles.scannerIconBtn}
+              onPress={() => setScannerTarget('source_bin')}>
+              <Text style={styles.scannerIconText}>📷 SCAN</Text>
+            </TouchableOpacity>
           </View>
 
           <TouchableOpacity
-            style={styles.scanButton}
-            disabled={sourceQuantsLoading}
-            onPress={() => setScannerTarget('source')}>
-            {sourceQuantsLoading ? (
+            style={[
+              styles.primaryBtn,
+              (!sourceBinInput.trim() || loadingSource) && styles.disabledBtn,
+            ]}
+            disabled={!sourceBinInput.trim() || loadingSource}
+            onPress={() => handleLoadSourceBin()}>
+            {loadingSource ? (
               <ActivityIndicator color="#FFF" />
             ) : (
-              <Text style={styles.scanButtonText}>
-                Scan Source Bin
+              <Text style={styles.primaryBtnText}>
+                {validatedSourceBin ? 'Reload Source Bin Stock' : 'Load Source Bin Stock'}
               </Text>
             )}
           </TouchableOpacity>
         </View>
 
-        <View
-          style={[
-            styles.card,
-            !sourceReady && styles.cardDisabled,
-          ]}>
-          <Text style={styles.stepTitle}>Step 2 · Material QR</Text>
-
-          <View style={styles.scannedValueBox}>
-            <Text style={styles.scannedValueLabel}>
-              Scanned material
-            </Text>
-            <Text style={styles.scannedValue}>
-              {materialScanValue || 'Not scanned yet'}
-            </Text>
-          </View>
-
-          {materialScanned && selectedQuant ? (
-            <View style={styles.materialSummary}>
-              <Text style={styles.summaryRow}>
-                Material: {selectedQuant.material_code}
-              </Text>
-              <Text style={styles.summaryRow}>
-                {selectedQuant.material_name}
-              </Text>
-              {selectedQuant.batch_code ? (
-                <Text style={styles.summaryRow}>
-                  Batch: {selectedQuant.batch_code}
-                </Text>
-              ) : null}
-              {selectedQuant.su_no ? (
-                <Text style={styles.summaryRow}>
-                  SU: {selectedQuant.su_no}
-                </Text>
-              ) : null}
-              <Text style={styles.summaryQty}>
-                Transfer qty: {transferQuantity} {selectedQuant.uom}
-              </Text>
-              <Text style={styles.summaryMeta}>
-                Available in source bin: {selectedQuant.available_qty}{' '}
-                {selectedQuant.uom}
+        {/* ------------------------------------------------------------- */}
+        {/* STEP 2: AVAILABLE STOCK IN SOURCE BIN                         */}
+        {/* ------------------------------------------------------------- */}
+        {isSourceLoaded && (
+          <View style={styles.card}>
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.cardBadge}>
+                <Text style={styles.cardBadgeText}>2</Text>
+              </View>
+              <Text style={styles.cardTitle}>Stock in {validatedSourceBin}</Text>
+              <Text style={styles.itemsCountBadge}>
+                {sourceQuants.length} position{sourceQuants.length > 1 ? 's' : ''}
               </Text>
             </View>
-          ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.scanButton,
-              !sourceReady && styles.disabledScanButton,
-            ]}
-            disabled={!sourceReady}
-            onPress={() => setScannerTarget('material')}>
-            <Text style={styles.scanButtonText}>
-              {materialScanned
-                ? 'Rescan Material QR'
-                : 'Scan Material QR'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+            {/* Serial Scan Section */}
+            <View style={styles.serialScanBox}>
+              <Text style={styles.serialScanTitle}>⚡ Scan Serial Number (SR No.)</Text>
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={styles.textInput}
+                  value={serialScanInput}
+                  onChangeText={setSerialScanInput}
+                  placeholder="Scan or enter SN-XXXXXX"
+                  autoCapitalize="characters"
+                />
+                <TouchableOpacity
+                  style={styles.scannerIconBtn}
+                  onPress={() => setScannerTarget('serial_continuous')}>
+                  <Text style={styles.scannerIconText}>📷 SCAN</Text>
+                </TouchableOpacity>
+              </View>
 
-        <View
-          style={[
-            styles.card,
-            !materialScanned && styles.cardDisabled,
-          ]}>
-          <Text style={styles.stepTitle}>
-            Step 3 · Destination bin
-          </Text>
+              <View style={styles.serialBtnsRow}>
+                <TouchableOpacity
+                  style={styles.continuousScanBtn}
+                  onPress={() => setScannerTarget('serial_continuous')}>
+                  <Text style={styles.continuousScanBtnText}>
+                    ⚡ Continuous Camera Scan
+                  </Text>
+                </TouchableOpacity>
 
-          <View style={styles.scannedValueBox}>
-            <Text style={styles.scannedValueLabel}>
-              Destination bin
-            </Text>
-            <Text style={styles.scannedValue}>
-              {destinationBinCode || 'Not scanned yet'}
-            </Text>
+                {serialScanInput.trim().length > 0 && (
+                  <TouchableOpacity
+                    style={styles.addSingleBtn}
+                    onPress={() => handleAddSerial(serialScanInput)}>
+                    <Text style={styles.addSingleBtnText}>Add Serial</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+
+            {/* Stock Quant Positions */}
+            <Text style={styles.quantListHeader}>Available Material Positions:</Text>
+            {sourceQuants.map(quant => {
+              const draftQty = quantDraftQty[quant.id] ?? String(quant.available_qty);
+              return (
+                <View key={quant.id} style={styles.quantCard}>
+                  <View style={styles.quantTopRow}>
+                    <View style={{flex: 1}}>
+                      <Text style={styles.quantMatCode}>{quant.material_code}</Text>
+                      <Text style={styles.quantMatName} numberOfLines={1}>
+                        {quant.material_name}
+                      </Text>
+                    </View>
+                    <View style={styles.availBadge}>
+                      <Text style={styles.availBadgeText}>
+                        {quant.available_qty} {quant.uom}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {quant.batch_code ? (
+                    <Text style={styles.batchLine}>
+                      Batch: <Text style={{fontWeight: '700'}}>{quant.batch_code}</Text>
+                    </Text>
+                  ) : null}
+
+                  {/* Non-serial quantity selector */}
+                  {!quant.is_serial_managed && (
+                    <View style={styles.qtyAddRow}>
+                      <View style={styles.qtyInputWrap}>
+                        <Text style={styles.qtyInputLabel}>Qty:</Text>
+                        <TextInput
+                          style={styles.qtyInput}
+                          keyboardType="numeric"
+                          value={draftQty}
+                          onChangeText={text =>
+                            setQuantDraftQty(prev => ({...prev, [quant.id]: text}))
+                          }
+                        />
+                      </View>
+                      <TouchableOpacity
+                        style={styles.addQuantBtn}
+                        onPress={() => handleAddQuant(quant)}>
+                        <Text style={styles.addQuantBtnText}>+ Add Qty</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </View>
+        )}
 
-          <TouchableOpacity
-            style={[
-              styles.scanButton,
-              !materialScanned && styles.disabledScanButton,
-            ]}
-            disabled={!materialScanned}
-            onPress={() => setScannerTarget('destination')}>
-            <Text style={styles.scanButtonText}>
-              Scan Destination Bin
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {/* ------------------------------------------------------------- */}
+        {/* TRANSFER LIST (LOCKED LIST)                                   */}
+        {/* ------------------------------------------------------------- */}
+        {transferItems.length > 0 && (
+          <View style={styles.transferListCard}>
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.transferListTitle}>
+                📋 Transfer List ({transferItems.length} Item{transferItems.length > 1 ? 's' : ''})
+              </Text>
+              <TouchableOpacity onPress={() => setTransferItems([])}>
+                <Text style={styles.clearListText}>Clear All</Text>
+              </TouchableOpacity>
+            </View>
 
+            <View style={styles.transferItemsWrap}>
+              {transferItems.map(item => (
+                <View key={item.id} style={styles.transferItemChip}>
+                  <View style={{flex: 1}}>
+                    <Text style={styles.transferChipMat}>{item.material_code}</Text>
+                    <Text style={styles.transferChipDetail}>
+                      {item.serial_number
+                        ? `SN: ${item.serial_number}`
+                        : `Qty: ${item.transfer_qty} ${item.uom}`}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.chipDeleteBtn}
+                    onPress={() => handleRemoveTransferItem(item.id)}>
+                    <Text style={styles.chipDeleteText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Primary Bottom Proceed Action */}
         <TouchableOpacity
           style={[
-            styles.transferButton,
-            (!materialScanned ||
-              !destinationBinCode ||
-              !transferQuantity ||
-              transferring) &&
-              styles.disabledButton,
+            styles.proceedBtn,
+            transferItems.length === 0 && styles.disabledProceedBtn,
           ]}
-          disabled={
-            !materialScanned ||
-            !destinationBinCode ||
-            !transferQuantity ||
-            transferring
-          }
-          onPress={handleTransfer}>
-          {transferring ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.transferButtonText}>
-              TRANSFER
-            </Text>
-          )}
+          disabled={transferItems.length === 0}
+          onPress={handleProceedToDestination}>
+          <Text style={styles.proceedBtnText}>
+            {transferItems.length > 0
+              ? `PROCEED TO DESTINATION (${transferItems.length} Items) →`
+              : 'SELECT OR SCAN ITEMS TO TRANSFER'}
+          </Text>
         </TouchableOpacity>
       </ScrollView>
 
+      {/* Barcode Scanner Modal */}
       <BarcodeScannerModal
         visible={scannerTarget !== null}
+        isContinuous={scannerTarget === 'serial_continuous'}
         title={
-          scannerTarget === 'source'
+          scannerTarget === 'source_bin'
             ? 'Scan Source Bin'
-            : scannerTarget === 'material'
-              ? 'Scan Material QR'
-              : 'Scan Destination Bin'
+            : scannerTarget === 'serial_continuous'
+            ? 'Continuous Scan Serials'
+            : 'Scan Serial Number'
+        }
+        subtitle={
+          scannerTarget === 'serial_continuous'
+            ? `Added: ${transferItems.length} Items`
+            : undefined
         }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
@@ -599,175 +626,389 @@ export default function BinTransferScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
+    backgroundColor: '#F3F4F6',
   },
-  content: {
+  contentContainer: {
     padding: 16,
     paddingBottom: 40,
   },
-  header: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#1976D2',
-    marginBottom: 6,
-  },
-  subheader: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 16,
-    lineHeight: 18,
-  },
-  feedbackBox: {
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-  },
-  feedbackError: {
-    backgroundColor: '#FFEBEE',
-  },
-  feedbackSuccess: {
-    backgroundColor: '#E8F5E9',
-  },
-  feedbackText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  feedbackTextError: {
-    color: '#C62828',
-  },
-  feedbackTextSuccess: {
-    color: '#2E7D32',
-  },
-  resultCard: {
-    backgroundColor: '#E8F5E9',
-    borderRadius: 12,
+  stepIndicatorCard: {
+    backgroundColor: '#1E3A8A',
+    borderRadius: 14,
     padding: 16,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#A5D6A7',
   },
-  resultTitle: {
+  stepBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  stepDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#3B82F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  stepDotActive: {
+    backgroundColor: '#60A5FA',
+  },
+  stepDotText: {
+    color: '#FFF',
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  stepHeaderTitle: {
     fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  stepSubtitle: {
+    fontSize: 12,
+    color: '#BFDBFE',
+    marginTop: 2,
+  },
+  srFinderCard: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    marginBottom: 12,
+  },
+  finderLabel: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#1B5E20',
+    color: '#1D4ED8',
     marginBottom: 6,
   },
-  resultText: {
-    fontSize: 14,
-    color: '#2E7D32',
-    lineHeight: 20,
+  finderInputRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  resultMeta: {
-    marginTop: 6,
-    fontSize: 12,
-    color: '#388E3C',
-  },
-  resetButton: {
-    marginTop: 12,
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFF',
+  finderInput: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#A5D6A7',
+    borderColor: '#93C5FD',
     borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  resetButtonText: {
-    color: '#2E7D32',
+    paddingHorizontal: 10,
+    fontSize: 13,
     fontWeight: '600',
-    fontSize: 14,
+  },
+  finderButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  finderButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   card: {
-    backgroundColor: '#FFF',
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     padding: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     marginBottom: 12,
+    elevation: 1,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  cardBadge: {
+    backgroundColor: '#2563EB',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  cardBadgeText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  cardTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  verifiedTag: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  verifiedTagText: {
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  itemsCountBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6B7280',
+  },
+  inputWithScannerRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  textInput: {
+    flex: 1,
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  validatedInput: {
+    borderColor: '#10B981',
+    backgroundColor: '#ECFDF5',
+  },
+  scannerIconBtn: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scannerIconText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  primaryBtn: {
+    backgroundColor: '#2563EB',
+    borderRadius: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  disabledBtn: {
+    backgroundColor: '#CBD5E1',
+  },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  serialScanBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  serialScanTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginBottom: 8,
+  },
+  serialBtnsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  continuousScanBtn: {
+    flex: 1,
+    backgroundColor: '#4F46E5',
+    borderRadius: 8,
+    minHeight: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  continuousScanBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  addSingleBtn: {
+    backgroundColor: '#10B981',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addSingleBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  quantListHeader: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#4B5563',
+    marginBottom: 8,
+  },
+  quantCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 8,
+  },
+  quantTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  quantMatCode: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  quantMatName: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  availBadge: {
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  availBadgeText: {
+    color: '#0369A1',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  batchLine: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 4,
+  },
+  qtyAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  qtyInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  qtyInputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#4B5563',
+  },
+  qtyInput: {
+    width: 70,
+    height: 34,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 8,
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  addQuantBtn: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  addQuantBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  transferListCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: '#93C5FD',
+    marginBottom: 16,
     elevation: 2,
   },
-  cardDisabled: {
-    opacity: 0.55,
-  },
-  stepTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#222',
-    marginBottom: 12,
-  },
-  scannedValueBox: {
-    borderWidth: 1,
-    borderColor: '#D0D0D0',
-    borderRadius: 8,
-    backgroundColor: '#FAFAFA',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 10,
-  },
-  scannedValueLabel: {
-    fontSize: 12,
-    color: '#777',
-    marginBottom: 4,
-  },
-  scannedValue: {
-    fontSize: 15,
-    color: '#222',
-    fontWeight: '600',
-  },
-  materialSummary: {
-    borderWidth: 1,
-    borderColor: '#BBDEFB',
-    backgroundColor: '#E3F2FD',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 10,
-  },
-  summaryRow: {
+  transferListTitle: {
     fontSize: 14,
-    color: '#333',
-    marginBottom: 4,
+    fontWeight: '800',
+    color: '#1E3A8A',
   },
-  summaryQty: {
-    marginTop: 6,
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1976D2',
-  },
-  summaryMeta: {
-    marginTop: 4,
+  clearListText: {
     fontSize: 12,
-    color: '#666',
-  },
-  scanButton: {
-    backgroundColor: '#1976D2',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
-  disabledScanButton: {
-    backgroundColor: '#90CAF9',
-  },
-  scanButtonText: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  transferButton: {
-    marginTop: 8,
-    backgroundColor: '#2E7D32',
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 54,
-    paddingHorizontal: 16,
-  },
-  disabledButton: {
-    backgroundColor: '#BDBDBD',
-  },
-  transferButtonText: {
-    color: '#FFF',
-    fontSize: 16,
     fontWeight: '700',
+    color: '#EF4444',
+  },
+  transferItemsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  transferItemChip: {
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 8,
+    padding: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+  },
+  transferChipMat: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0369A1',
+  },
+  transferChipDetail: {
+    fontSize: 11,
+    color: '#0284C7',
+    marginTop: 2,
+    fontFamily: 'monospace',
+  },
+  chipDeleteBtn: {
+    padding: 6,
+  },
+  chipDeleteText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#EF4444',
+  },
+  proceedBtn: {
+    backgroundColor: '#16A34A',
+    borderRadius: 12,
+    minHeight: 56,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 3,
+  },
+  disabledProceedBtn: {
+    backgroundColor: '#9CA3AF',
+    elevation: 0,
+  },
+  proceedBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
     letterSpacing: 0.5,
   },
 });

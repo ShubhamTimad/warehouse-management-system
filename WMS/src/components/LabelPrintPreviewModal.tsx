@@ -11,11 +11,12 @@ import {
   View,
 } from 'react-native';
 
-import {LabelQrPreview} from './LabelQrPreview';
+import {WarehouseLabelCard} from './WarehouseLabelCard';
 import LabelService from '../api/labelService';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
+  isItemSerialManaged,
   type PendingLabelPrintItem,
 } from '../utils/label-print';
 
@@ -113,41 +114,29 @@ export function LabelPrintPreviewModal({
               </TouchableOpacity>
             </View>
 
-            <View style={styles.previewSheet}>
-              <LabelQrPreview value={qrPayload} size={220} />
+            <WarehouseLabelCard
+              materialCode={item.material_code}
+              materialName={item.material_name}
+              documentNo={item.document_no}
+              quantity={item.open_quantity ?? item.quantity}
+              uom={item.uom}
+              serialNumber={item.serial_number || item.serial_no}
+              batchCode={item.batch_code}
+              suNo={item.su_no}
+              qrPayload={qrPayload}
+              isSerialManaged={isItemSerialManaged(item)}
+            />
 
-              <View style={styles.previewFields}>
-                <PreviewField
-                  label="Material Code"
-                  value={item.material_code}
-                />
-                <PreviewField
-                  label="Material Description"
-                  value={item.material_name}
-                />
-                <PreviewField label="GR Number" value={item.document_no} />
-                <PreviewField
-                  label="Received Quantity"
-                  value={quantityLabel}
-                />
-                <PreviewField
-                  label="Batch"
-                  value={item.batch_code ?? '-'}
-                />
-                <PreviewField label="Storage Unit" value={item.su_no ?? '-'} />
-              </View>
-
-              <View style={styles.previewMeta}>
-                <Text style={styles.previewMetaText}>
-                  Label size: {labelSize.replace('x', ' x ')} mm
-                </Text>
-                <Text style={styles.previewMetaText}>
-                  Label copies: {copyCount}
-                </Text>
-                <Text style={styles.previewMetaText}>
-                  Printer: {printerName.trim() || 'Default device printer'}
-                </Text>
-              </View>
+            <View style={styles.previewMetaCard}>
+              <Text style={styles.previewMetaText}>
+                Label size: {labelSize.replace('x', ' x ')} mm
+              </Text>
+              <Text style={styles.previewMetaText}>
+                Label copies: {copyCount}
+              </Text>
+              <Text style={styles.previewMetaText}>
+                Printer: {printerName.trim() || 'Default device printer'}
+              </Text>
             </View>
 
             <View style={styles.formCard}>
@@ -274,9 +263,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#222',
   },
-  previewMeta: {
+  previewMetaCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     gap: 4,
-    paddingTop: 4,
   },
   previewMetaText: {
     fontSize: 13,

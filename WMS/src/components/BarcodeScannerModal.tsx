@@ -14,47 +14,73 @@ import {Camera, CameraType} from 'react-native-camera-kit';
 type BarcodeScannerModalProps = {
   visible: boolean;
   title: string;
+  subtitle?: string;
+  isContinuous?: boolean;
+  continuousCooldownMs?: number;
   onClose: () => void;
-  onScan: (value: string) => void;
+  onScan: (value: string) => Promise<boolean | void> | void;
 };
+
+let cachedCameraPermission: boolean | null = null;
 
 async function requestCameraPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') {
     return true;
   }
 
-  const granted = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.CAMERA,
-    {
-      title: 'Camera Permission',
-      message: 'WMS needs camera access to scan QR codes and barcodes.',
-      buttonPositive: 'Allow',
-      buttonNegative: 'Deny',
-    },
-  );
+  if (cachedCameraPermission === true) {
+    return true;
+  }
 
-  return granted === PermissionsAndroid.RESULTS.GRANTED;
+  try {
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      {
+        title: 'Camera Permission',
+        message: 'WMS needs camera access to scan QR codes and barcodes.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Deny',
+      },
+    );
+
+    const isGranted = granted === PermissionsAndroid.RESULTS.GRANTED;
+    cachedCameraPermission = isGranted;
+    return isGranted;
+  } catch (e) {
+    return false;
+  }
 }
 
 export function BarcodeScannerModal({
   visible,
   title,
+  subtitle,
+  isContinuous = false,
+  continuousCooldownMs = 1000,
   onClose,
   onScan,
 }: BarcodeScannerModalProps) {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(cachedCameraPermission === true);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [lastScannedFeedback, setLastScannedFeedback] = useState<string | null>(null);
   const scannedRef = useRef(false);
 
   useEffect(() => {
     if (!visible) {
-      setReady(false);
+      setReady(cachedCameraPermission === true);
       setPermissionDenied(false);
+      setLastScannedFeedback(null);
       scannedRef.current = false;
       return;
     }
 
+    scannedRef.current = false;
     let cancelled = false;
+
+    if (cachedCameraPermission === true) {
+      setReady(true);
+      return;
+    }
 
     const prepareCamera = async () => {
       const allowed = await requestCameraPermission();
@@ -80,7 +106,7 @@ export function BarcodeScannerModal({
   }, [visible]);
 
   const handleReadCode = useCallback(
-    (event: {nativeEvent: {codeStringValue?: string}}) => {
+    async (event: {nativeEvent: {codeStringValue?: string}}) => {
       if (scannedRef.current) {
         return;
       }
@@ -91,9 +117,25 @@ export function BarcodeScannerModal({
       }
 
       scannedRef.current = true;
-      onScan(value);
+
+      if (isContinuous) {
+        setLastScannedFeedback('Processing scan...');
+        try {
+          await onScan(value);
+          setLastScannedFeedback('✓ Scanned! Ready for next unit');
+        } catch (e) {
+          setLastScannedFeedback(null);
+        }
+
+        setTimeout(() => {
+          scannedRef.current = false;
+          setLastScannedFeedback(null);
+        }, continuousCooldownMs);
+      } else {
+        onScan(value);
+      }
     },
-    [onScan],
+    [onScan, isContinuous, continuousCooldownMs],
   );
 
   return (
@@ -103,11 +145,14 @@ export function BarcodeScannerModal({
       onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>{title}</Text>
+          <View style={{flex: 1}}>
+            <Text style={styles.title}>{title}</Text>
+            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          </View>
           <TouchableOpacity
             style={styles.closeButton}
             onPress={onClose}>
-            <Text style={styles.closeButtonText}>Close</Text>
+            <Text style={styles.closeButtonText}>{isContinuous ? 'Done' : 'Close'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -124,15 +169,24 @@ export function BarcodeScannerModal({
               </TouchableOpacity>
             </View>
           ) : ready ? (
-            <Camera
-              style={styles.camera}
-              cameraType={CameraType.Back}
-              scanBarcode
-              showFrame
-              laserColor="#1976D2"
-              frameColor="#FFFFFF"
-              onReadCode={handleReadCode}
-            />
+            <>
+              <Camera
+                style={styles.camera}
+                cameraType={CameraType.Back}
+                scanBarcode
+                showFrame
+                laserColor="#10B981"
+                frameColor="#FFFFFF"
+                onReadCode={handleReadCode}
+              />
+              {lastScannedFeedback && (
+                <View style={styles.feedbackBanner}>
+                  <Text style={styles.feedbackBannerText}>
+                    {lastScannedFeedback}
+                  </Text>
+                </View>
+              )}
+            </>
           ) : (
             <View style={styles.centered}>
               <ActivityIndicator size="large" color="#1976D2" />
@@ -141,9 +195,13 @@ export function BarcodeScannerModal({
           )}
         </View>
 
-        <Text style={styles.hint}>
-          Align the QR code or barcode within the frame.
-        </Text>
+        <View style={styles.bottomBar}>
+          <Text style={styles.hint}>
+            {isContinuous
+              ? 'Continuous Mode: Scan serial barcodes one by one without closing camera.'
+              : 'Align the QR code or barcode within the frame.'}
+          </Text>
+        </View>
       </View>
     </Modal>
   );
@@ -164,29 +222,49 @@ const styles = StyleSheet.create({
     backgroundColor: '#111',
   },
   title: {
-    flex: 1,
     color: '#FFF',
     fontSize: 18,
     fontWeight: '700',
-    marginRight: 12,
+  },
+  subtitle: {
+    color: '#34D399',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 2,
   },
   closeButton: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#333',
+    backgroundColor: '#1D4ED8',
   },
   closeButtonText: {
     color: '#FFF',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   cameraContainer: {
     flex: 1,
     backgroundColor: '#000',
+    position: 'relative',
   },
   camera: {
     flex: 1,
+  },
+  feedbackBanner: {
+    position: 'absolute',
+    top: 20,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.95)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    elevation: 4,
+  },
+  feedbackBannerText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
   },
   centered: {
     flex: 1,
@@ -200,13 +278,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: 'center',
   },
+  bottomBar: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: '#111',
+  },
   hint: {
     color: '#CCC',
-    fontSize: 14,
+    fontSize: 13,
     textAlign: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#111',
   },
   retryButton: {
     marginTop: 16,

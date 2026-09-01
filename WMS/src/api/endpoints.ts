@@ -23,6 +23,9 @@ export const ENDPOINTS = {
 
     CONFIRM: (taskId: string) =>
       `/api/warehouse/putaway/tasks/${taskId}/confirm`,
+
+    UNSCAN: (taskId: string) =>
+      `/api/warehouse/tasks/${taskId}/unscan`,
   },
 
   EMPTY_BIN: {
@@ -41,8 +44,50 @@ export const ENDPOINTS = {
 
   BIN_TRANSFER: {
     EXECUTE: "/api/warehouse/transfers/bin-to-bin/execute",
+    BATCH_EXECUTE: "/api/warehouse/transfers/bin-to-bin/batch-execute",
+  },
+  SERIALS: {
+    LIST: "/api/warehouse/serials",
+  },
+  DRAFTS: {
+    LIST: "/api/warehouse/drafts",
+    SAVE: "/api/warehouse/drafts",
   },
 
+  PHYSICAL_INVENTORY: {
+    DOCUMENTS: "/api/warehouse/inventory-count/documents",
+    DOCUMENT: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}`,
+    ITEMS: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/items`,
+    GENERATE_ITEMS: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/generate-items`,
+    START_COUNTING: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/start-counting`,
+    SAVE_COUNTS: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/save-counts`,
+    COUNT_ITEM: (itemId: string) =>
+      `/api/warehouse/inventory-count/items/${itemId}/count`,
+    RECOUNT_SCAN_BIN: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/recount/scan-bin`,
+    RECOUNT_SCAN_MATERIAL: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/recount/scan-material`,
+    RECOUNT_SAVE: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/recount/save`,
+    RECOUNT_COMPLETE_BIN: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/recount/complete-bin`,
+    DISCREPANCY: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/discrepancy`,
+    SUBMIT_FOR_APPROVAL: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/submit-for-approval`,
+    APPROVE: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/approve`,
+    REJECT: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/reject`,
+    POST_ADJUSTMENT: (documentId: string) =>
+      `/api/warehouse/inventory-count/documents/${documentId}/post-adjustment`,
+    OPTIONS: "/api/warehouse/goods-receipts/form-options",
+  },
   STORAGE_LOCATION_TRANSFER: {
     STOCK: "/api/warehouse/inventory/quants",
 

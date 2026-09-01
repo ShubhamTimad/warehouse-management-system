@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Info,
   Layers,
@@ -28,20 +29,25 @@ import { cn } from "@/lib/utils";
 /**
  * 1. Storage Bin Capacity Donut Chart Component
  */
-export function StorageCapacityDonutChart({
-  occupiedCount = 0,
-  emptyCount = 0,
+/**
+ * 1. Issued and Reservation Against Order Donut Chart Component
+ */
+export function IssuedAndReservationChart({
+  issuedCount = 0,
+  reservationCount = 0,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
-  const total = occupiedCount + emptyCount;
-  const occupiedPct = total > 0 ? Math.round((occupiedCount / total) * 100) : 0;
-  const freePct = 100 - occupiedPct;
+  const total = issuedCount + reservationCount;
+  const issuedPct = total > 0 ? Math.round((issuedCount / total) * 100) : (issuedCount > 0 ? 100 : 50);
+  const reservationPct = total > 0 ? 100 - issuedPct : (reservationCount > 0 ? 100 : 50);
 
   // SVG Donut Calculations
   const radius = 68;
   const circumference = 2 * Math.PI * radius; // ~427.25
-  const occupiedOffset = circumference - (occupiedPct / 100) * circumference;
+  const issuedOffset = total > 0
+    ? circumference - (issuedPct / 100) * circumference
+    : circumference * 0.5;
 
   return (
     <div
@@ -52,12 +58,12 @@ export function StorageCapacityDonutChart({
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
-            <PieChart className="size-4" />
+          <div className="flex size-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
+            <ClipboardList className="size-4" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Bin Capacity
+              Material Issuance
             </h3>
           </div>
         </div>
@@ -67,29 +73,29 @@ export function StorageCapacityDonutChart({
         {/* Donut SVG Ring */}
         <div className="relative flex items-center justify-center">
           <svg className="size-44 -rotate-90 transform" viewBox="0 0 160 160">
-            {/* Background Circle (Free Bins) */}
+            {/* Background Circle (Reservation Against Order - Blue) */}
             <circle
               cx="80"
               cy="80"
               r={radius}
-              className="stroke-emerald-100 transition-all duration-300 cursor-pointer hover:stroke-emerald-200"
+              className="stroke-blue-100 transition-all duration-300 cursor-pointer hover:stroke-blue-200"
               strokeWidth="20"
               fill="transparent"
-              onMouseEnter={() => setHoveredSegment("free")}
+              onMouseEnter={() => setHoveredSegment("reservation")}
               onMouseLeave={() => setHoveredSegment(null)}
             />
-            {/* Occupied Circle (Occupied Bins) */}
+            {/* Foreground Arc (Issued Against Order - Amber) */}
             <circle
               cx="80"
               cy="80"
               r={radius}
-              className="stroke-indigo-600 transition-all duration-700 ease-out cursor-pointer hover:stroke-indigo-700"
+              className="stroke-amber-500 transition-all duration-700 ease-out cursor-pointer hover:stroke-amber-600"
               strokeWidth="20"
               strokeDasharray={circumference}
-              strokeDashoffset={occupiedOffset}
+              strokeDashoffset={issuedOffset}
               strokeLinecap="round"
               fill="transparent"
-              onMouseEnter={() => setHoveredSegment("occupied")}
+              onMouseEnter={() => setHoveredSegment("issued")}
               onMouseLeave={() => setHoveredSegment(null)}
             />
           </svg>
@@ -97,63 +103,81 @@ export function StorageCapacityDonutChart({
           {/* Center Info Text */}
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
             <span className="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-              {hoveredSegment === "free"
-                ? emptyCount.toLocaleString()
-                : occupiedCount.toLocaleString()}
+              {hoveredSegment === "reservation"
+                ? reservationCount.toLocaleString()
+                : hoveredSegment === "issued"
+                  ? issuedCount.toLocaleString()
+                  : total.toLocaleString()}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {hoveredSegment === "free"
-                ? "Available Bin"
-                : "Occupied Bin"}
+              {hoveredSegment === "reservation"
+                ? "Reserved"
+                : hoveredSegment === "issued"
+                  ? "Issued"
+                  : "Total Ops"}
             </span>
           </div>
         </div>
 
-        {/* Legend & Breakdown */}
-        <div className="flex flex-col gap-3 w-full sm:w-auto">
+        {/* Legend & Breakdown Cards */}
+        <div className="flex flex-col gap-3 w-full sm:w-auto flex-1 max-w-sm">
           <div
             className={cn(
-              "flex items-center justify-between gap-4 rounded-lg border p-2.5 transition-all",
-              hoveredSegment === "occupied"
-                ? "border-indigo-300 bg-indigo-50/80 shadow-2xs"
-                : "border-slate-100 bg-slate-50/50",
+              "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
+              hoveredSegment === "issued"
+                ? "border-amber-400 bg-amber-50/90 shadow-2xs"
+                : "border-slate-100 bg-slate-50/60 hover:bg-amber-50/50 hover:border-amber-200",
             )}
+            onMouseEnter={() => setHoveredSegment("issued")}
+            onMouseLeave={() => setHoveredSegment(null)}
           >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-indigo-600 shadow-2xs" />
+            <div className="flex items-center gap-2.5">
+              <span className="size-3 rounded-full bg-amber-500 shadow-2xs" />
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  Occupied Bin
+                  Issued Against Order
                 </p>
               </div>
             </div>
-            <span className="text-xs font-extrabold text-indigo-700 tabular-nums">
-              {occupiedCount.toLocaleString()} Bins
+            <span className="text-base font-extrabold text-amber-700 tabular-nums">
+              {issuedCount.toLocaleString()}
             </span>
           </div>
 
           <div
             className={cn(
-              "flex items-center justify-between gap-4 rounded-lg border p-2.5 transition-all",
-              hoveredSegment === "free"
-                ? "border-emerald-300 bg-emerald-50/80 shadow-2xs"
-                : "border-slate-100 bg-slate-50/50",
+              "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
+              hoveredSegment === "reservation"
+                ? "border-blue-400 bg-blue-50/90 shadow-2xs"
+                : "border-slate-100 bg-slate-50/60 hover:bg-blue-50/50 hover:border-blue-200",
             )}
+            onMouseEnter={() => setHoveredSegment("reservation")}
+            onMouseLeave={() => setHoveredSegment(null)}
           >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-emerald-400 shadow-2xs" />
+            <div className="flex items-center gap-2.5">
+              <span className="size-3 rounded-full bg-blue-500 shadow-2xs" />
               <div>
-                <p className="text-xs font-bold text-slate-900">Available Bin</p>
+                <p className="text-xs font-bold text-slate-900">
+                  Issue Against Reservation
+                </p>
               </div>
             </div>
-            <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
-              {emptyCount.toLocaleString()} Bins
+            <span className="text-base font-extrabold text-blue-700 tabular-nums">
+              {reservationCount.toLocaleString()}
             </span>
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+export function StorageCapacityDonutChart({
+  occupiedCount = 0,
+  emptyCount = 0,
+  className,
+}) {
+  return null;
 }
 
 /**
@@ -186,7 +210,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts (Weekly Throughput)",
+        titleSubtitle: "Inbound Goods Receipts",
       };
     }
 
@@ -209,7 +233,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts (Monthly Throughput)",
+        titleSubtitle: "Inbound Goods Receipts",
       };
     }
 
@@ -241,7 +265,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts (Yearly Throughput)",
+        titleSubtitle: "Inbound Goods Receipts ",
       };
     }
 
@@ -596,8 +620,8 @@ export function StockStatusOverviewChart({
     >
       {/* Header */}
       <div className="border-b border-slate-100 pb-3">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-          STOCK STATUS OVERVIEW
+        <h3 className="text-sm font-bold text-slate-900">
+          Material at Threshold 
         </h3>
       </div>
 
@@ -990,7 +1014,7 @@ export function MaterialsRequiringAttentionTable({
 export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, className }) {
   const taskCategories = useMemo(() => {
     const safeTasks = Array.isArray(tasks) ? tasks : [];
-    
+
     const countByType = (type) => {
       const filtered = safeTasks.filter((t) => (t?.task_type || "").toUpperCase() === type.toUpperCase());
       const open = filtered.filter((t) => (t?.status || "").toUpperCase() === "OPEN").length;

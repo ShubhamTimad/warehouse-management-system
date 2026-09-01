@@ -260,6 +260,8 @@ class PendingLabelItemPublic(BaseModel):
     batch_code: str | None = None
     storage_unit_id: uuid.UUID | None = None
     su_no: str | None = None
+    is_serial_managed: bool = False
+    serial_number: str | None = None
     quantity: Decimal
     open_quantity: Decimal | None = None
     uom: str

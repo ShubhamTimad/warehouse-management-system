@@ -73,12 +73,21 @@ export default function ReprintScreen({ navigation }: any) {
       <Text style={styles.materialCode}>{item.material_code}</Text>
       <Text style={styles.materialName}>{item.material_name}</Text>
 
-      <Text style={styles.meta}>
-        Batch:{' '}
-        <Text style={styles.metaValue}>
-          {item.batch_code ?? item.su_no ?? '-'}
+      {(item.serial_number || item.serial_no || item.is_serial_managed) ? (
+        <Text style={styles.meta}>
+          Serial No:{' '}
+          <Text style={styles.metaValue}>
+            {item.serial_number || item.serial_no || '-'}
+          </Text>
         </Text>
-      </Text>
+      ) : (
+        <Text style={styles.meta}>
+          Batch:{' '}
+          <Text style={styles.metaValue}>
+            {item.batch_code ?? item.su_no ?? '-'}
+          </Text>
+        </Text>
+      )}
 
       <View style={styles.footerRow}>
         <Text style={styles.status}>{item.status}</Text>

@@ -7,7 +7,6 @@ import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/li
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
-import { QualityInspectionSection } from "@/features/quality/quality-inspection-section";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { LabelPreviewModal } from "@/components/labels/label-preview-modal";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
@@ -872,16 +871,6 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {activePage === "quality-inspection" ? (
-        <QualityInspectionSection
-          inspections={qualityInspections}
-          bins={emptyBins}
-          working={working}
-          canInspect={canConfirmTasks || canPrintLabels}
-          onSubmitInspection={handleSubmitQualityInspection}
-          onNavigateToPage={onNavigateToBinStock}
-        />
-      ) : null}
 
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView

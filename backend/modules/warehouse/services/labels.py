@@ -94,8 +94,23 @@ def _build_label_payload(
     label_technology: str,
 ) -> dict:
     settings = get_warehouse_code_settings()
-    mat_code = (material_code or "").strip().upper()
-    qr_value = f"{mat_code}|{serial_no.strip()}" if serial_no else mat_code
+    qty_str = f"{quantity} {uom}" if uom else str(quantity)
+    timestamp = _utcnow()
+    qr_lines = [
+        f"MATERIAL CODE: {material_code or '-'}",
+        f"MATERIAL DESCRIPTION: {material_name or '-'}",
+        f"QUANTITY: {qty_str}",
+        "SUPPLIER: -",
+        "GR DATE: -",
+        f"GR NO: {document_no or '-'}",
+    ]
+    if serial_no:
+        qr_lines.append(f"SERIAL NO: {serial_no.strip()}")
+    elif batch_code:
+        qr_lines.append(f"BATCH: {batch_code.strip()}")
+    qr_lines.append(f"DATE: {timestamp.strftime('%d/%m/%Y')}")
+    qr_lines.append(f"TIME: {timestamp.strftime('%H:%M')}")
+    qr_value = "\n".join(qr_lines)
     return {
         "label_no": label_no,
         "document_no": document_no,
@@ -303,6 +318,8 @@ def reprint_label(
         payload["label_technology"] = label_technology
         payload["reprint_policy"] = effective_policy
         payload["print_format"] = settings.print_format
+        from modules.warehouse.services.code_generation import _build_label_qr_value
+        payload["qr_value"] = _build_label_qr_value(label)
         label.qr_payload = payload
         service._record_label_event(
             label=label,
@@ -328,6 +345,7 @@ def reprint_label(
 
     timestamp = _utcnow()
     old_payload = _mutable_payload(label)
+    serial_no = getattr(label, "serial_number", None) or old_payload.get("serial_no")
     replacement_label_no = service._generate_number("LBL")
     new_payload = _build_label_payload(
         label_no=replacement_label_no,
@@ -339,6 +357,7 @@ def reprint_label(
         uom=label.uom,
         batch_code=label.batch.batch_code if label.batch else None,
         su_no=label.storage_unit.su_no if label.storage_unit else None,
+        serial_no=serial_no,
         printer_name=old_payload.get("printer_name"),
         label_technology=label_technology,
     )

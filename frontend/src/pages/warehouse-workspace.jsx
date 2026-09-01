@@ -73,7 +73,6 @@ import {
 const WORKSPACE_PAGE_KEYS = [
   "overview",
   "goods-receipts",
-  "quality-inspection",
   "label-print",
   "reprint",
   "putaway",
@@ -129,12 +128,6 @@ const WORKSPACE_PAGE_META = {
     groupKey: "masters",
     title: "Goods Receipt (GRN)",
     description: "",
-  },
-  "quality-inspection": {
-    groupKey: "inbound",
-    title: "Quality Inspection",
-    description:
-      "Evaluate received goods receipt lots, approve accepted stock, and route rejected items to vendor return.",
   },
   "label-print": {
     groupKey: "inbound",
@@ -1173,7 +1166,6 @@ export function WarehouseWorkspacePage() {
         key: "receiving",
         label: "Receiving",
         items: [
-          { key: "quality-inspection", label: "Quality Inspection", pageKey: "quality-inspection", visible: canViewLabels || canViewTasks },
           { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0 },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
           { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: Array.isArray(tasks) ? tasks.filter(t => t?.task_type === "PUTAWAY" && t?.status === "OPEN").length : 0 },
@@ -1326,7 +1318,8 @@ export function WarehouseWorkspacePage() {
           activeTab !== "orders" &&
           activeTab !== "reservations" &&
           activeTab !== "issue" &&
-          activeTab !== "return" ? (
+          activeTab !== "return" &&
+          activeTab !== "inventory" ? (
           <ListPageHeader
             title={activePageMeta.title}
             description={activePageMeta.description || undefined}
@@ -1345,6 +1338,10 @@ export function WarehouseWorkspacePage() {
             putawayTasksCount={openPutawayTasksCount}
             materials={materials}
             tasks={tasks}
+            warehouseOrders={warehouseOrders}
+            warehouseReservations={warehouseReservations}
+            issueOrders={issueOrders}
+            issueReservations={issueReservations}
           />
         ) : null}
 

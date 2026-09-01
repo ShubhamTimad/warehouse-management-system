@@ -9,11 +9,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-import {LabelQrPreview} from '../components/LabelQrPreview';
+import {WarehouseLabelCard} from '../components/WarehouseLabelCard';
 import LabelService from '../api/labelService';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
+  isItemSerialManaged,
 } from '../utils/label-print';
 
 export default function QRPrintScreen({route, navigation}: any) {
@@ -83,25 +84,41 @@ export default function QRPrintScreen({route, navigation}: any) {
     <ScrollView style={styles.container}>
       <Text style={styles.header}>Label Preview</Text>
 
-      <View style={styles.qrContainer}>
-        <LabelQrPreview value={qrPayload} size={240} />
-      </View>
+      {item && (
+        <WarehouseLabelCard
+          materialCode={item.material_code}
+          materialName={item.material_name}
+          documentNo={item.document_no}
+          quantity={item.open_quantity ?? item.quantity}
+          uom={item.uom}
+          serialNumber={item.serial_number || item.serial_no}
+          batchCode={item.batch_code}
+          suNo={item.su_no}
+          qrPayload={qrPayload}
+          isSerialManaged={isItemSerialManaged(item)}
+        />
+      )}
 
       <View style={styles.card}>
-        <Text style={styles.label}>Material Code</Text>
-        <Text style={styles.value}>{item?.material_code ?? '-'}</Text>
-
-        <Text style={styles.label}>Material Description</Text>
-        <Text style={styles.value}>{item?.material_name ?? '-'}</Text>
-
         <Text style={styles.label}>GR Number</Text>
         <Text style={styles.value}>{item?.document_no ?? '-'}</Text>
 
         <Text style={styles.label}>Received Quantity</Text>
         <Text style={styles.value}>{quantityLabel}</Text>
 
-        <Text style={styles.label}>Batch</Text>
-        <Text style={styles.value}>{item?.batch_code ?? '-'}</Text>
+        {(item?.serial_number || item?.serial_no || item?.is_serial_managed) ? (
+          <>
+            <Text style={styles.label}>Serial No.</Text>
+            <Text style={styles.value}>
+              {item?.serial_number || item?.serial_no || 'Auto-generated on print'}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>Batch</Text>
+            <Text style={styles.value}>{item?.batch_code ?? '-'}</Text>
+          </>
+        )}
 
         <Text style={styles.label}>Storage Unit</Text>
         <Text style={styles.value}>{item?.su_no ?? '-'}</Text>

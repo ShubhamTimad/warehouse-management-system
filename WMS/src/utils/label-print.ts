@@ -5,6 +5,9 @@ export type PendingLabelPrintItem = {
   material_name: string;
   batch_code?: string | null;
   su_no?: string | null;
+  serial_number?: string | null;
+  serial_no?: string | null;
+  is_serial_managed?: boolean;
   quantity: number | string;
   open_quantity?: number | string | null;
   uom: string;
@@ -20,15 +23,35 @@ export type WarehouseLabelItem = {
   material_name: string;
   batch_code?: string | null;
   su_no?: string | null;
+  serial_number?: string | null;
+  serial_no?: string | null;
+  is_serial_managed?: boolean;
   quantity: number | string;
   uom: string;
   print_count: number;
   last_printed_at?: string | null;
   status: string;
+  barcode_value?: string | null;
   qrcode_value?: string | null;
 };
 
 export const PRINTER_NAME_STORAGE_KEY = 'wms_label_printer_name';
+
+export function isItemSerialManaged(
+  item?: PendingLabelPrintItem | WarehouseLabelItem | any,
+): boolean {
+  if (!item) return false;
+  const matCode = (item.material_code || item.materialCode || '').toUpperCase();
+  return Boolean(
+    item.is_serial_managed ||
+      item.isSerialManaged ||
+      item.serial_number ||
+      item.serialNumber ||
+      item.serial_no ||
+      matCode.includes('SER') ||
+      item.tracking_type === 'SERIAL',
+  );
+}
 
 export function formatLabelQuantity(
   quantity: number | string | null | undefined,
@@ -37,6 +60,8 @@ export function formatLabelQuantity(
   const value =
     quantity === null || quantity === undefined || quantity === ''
       ? '-'
+      : typeof quantity === 'number'
+      ? quantity.toFixed(3)
       : String(quantity);
   return uom ? `${value} ${uom}` : value;
 }
@@ -64,31 +89,74 @@ export function formatLabelDate(value: string | null | undefined): string {
 }
 
 export function buildLabelQrPayload(item: PendingLabelPrintItem): string {
-  const quantity = item.open_quantity ?? item.quantity;
+  const isSerial = isItemSerialManaged(item);
+  const quantity = isSerial ? 1 : (item.open_quantity ?? item.quantity);
+  const serial = (
+    item.serial_number ||
+    item.serial_no ||
+    (isSerial ? 'SN-000237' : '')
+  ).trim();
 
-  return [
-    item.document_no,
-    item.material_code,
-    quantity,
-    item.uom,
-    item.batch_code ?? '',
-    item.su_no ?? '',
-  ].join('|');
+  const now = new Date();
+  const dateStr = formatLabelDate(now.toISOString());
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
+    now.getMinutes(),
+  ).padStart(2, '0')}`;
+
+  const lines = [
+    `MATERIAL CODE: ${item.material_code || '-'}`,
+    `MATERIAL DESCRIPTION: ${item.material_name || '-'}`,
+    `QUANTITY: ${formatLabelQuantity(quantity, item.uom)}`,
+    `SUPPLIER: -`,
+    `GR DATE: ${dateStr}`,
+    `GR NO: ${item.document_no || '-'}`,
+  ];
+
+  if (isSerial && serial) {
+    lines.push(`SERIAL NO: ${serial}`);
+  } else if (item.batch_code) {
+    lines.push(`BATCH: ${item.batch_code}`);
+  }
+
+  lines.push(`DATE: ${dateStr}`);
+  lines.push(`TIME: ${timeStr}`);
+
+  return lines.join('\n');
 }
 
 export function buildLabelQrPayloadFromLabel(label: WarehouseLabelItem): string {
-  if (label.qrcode_value?.trim()) {
+  if (
+    label.qrcode_value?.includes('\n') &&
+    label.qrcode_value?.includes('MATERIAL CODE:')
+  ) {
     return label.qrcode_value.trim();
   }
 
-  return [
-    label.document_no ?? '',
-    label.material_code,
-    label.quantity,
-    label.uom,
-    label.batch_code ?? '',
-    label.su_no ?? '',
-  ].join('|');
+  const isSerial = isItemSerialManaged(label);
+  const serial = (label.serial_number || label.serial_no || '').trim();
+  const dateStr = formatLabelDate(
+    label.last_printed_at || new Date().toISOString(),
+  );
+
+  const lines = [
+    `MATERIAL CODE: ${label.material_code || '-'}`,
+    `MATERIAL DESCRIPTION: ${label.material_name || '-'}`,
+    `QUANTITY: ${formatLabelQuantity(label.quantity, label.uom)}`,
+    `SUPPLIER: -`,
+    `GR DATE: -`,
+    `GR NO: ${label.document_no || '-'}`,
+  ];
+
+  if (isSerial && serial) {
+    lines.push(`SERIAL NO: ${serial}`);
+  } else if (label.batch_code) {
+    lines.push(`BATCH: ${label.batch_code}`);
+  }
+
+  lines.push(`DATE: ${dateStr}`);
+  lines.push(`TIME: -`);
+
+  return lines.join('\n');
 }
 
 export function matchesLabelSearch(
@@ -107,6 +175,8 @@ export function matchesLabelSearch(
     label.material_name,
     label.batch_code ?? '',
     label.su_no ?? '',
+    label.serial_number ?? '',
+    label.serial_no ?? '',
   ]
     .join(' ')
     .toLowerCase()

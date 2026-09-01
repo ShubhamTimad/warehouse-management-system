@@ -76,8 +76,20 @@ export default function PrintScreen({navigation}: any) {
 
       <Text style={styles.label}>
         SU No:
-        <Text style={styles.value}> {item.su_no}</Text>
+        <Text style={styles.value}> {item.su_no || '-'}</Text>
       </Text>
+
+      {(item.serial_number || item.serial_no || item.is_serial_managed) ? (
+        <Text style={styles.label}>
+          Serial No:
+          <Text style={styles.value}> {item.serial_number || item.serial_no || 'Auto'}</Text>
+        </Text>
+      ) : (
+        <Text style={styles.label}>
+          Batch:
+          <Text style={styles.value}> {item.batch_code || '-'}</Text>
+        </Text>
+      )}
 
       <Text style={styles.label}>
         Quantity:

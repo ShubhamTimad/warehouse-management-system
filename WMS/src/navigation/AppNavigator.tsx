@@ -9,9 +9,12 @@ import ReprintScreen from '../screens/ReprintScreen';
 import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
+import BinTransferDetailScreen from '../screens/BinTransferDetailScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
+import PhysicalInventoryDetailScreen from '../screens/PhysicalInventoryDetailScreen';
+import PhysicalInventoryBinCountScreen from '../screens/PhysicalInventoryBinCountScreen';
 import PrintDetailScreen from '../screens/PrintDetailScreen';
 import QRPrintScreen from '../screens/QRPrintScreen';
 import PutawayDetailScreen from '../screens/PutawayDetailScreen';
@@ -74,7 +77,12 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Bin Transfer"
         component={BinTransferScreen}
-        options={{title: 'Bin-to-Bin Transfer'}}
+        options={{title: 'Bin Transfer • Step 1: Pick'}}
+      />
+      <Stack.Screen
+        name="BinTransferDetail"
+        component={BinTransferDetailScreen}
+        options={{title: 'Bin Transfer • Step 2: Transfer'}}
       />
       <Stack.Screen
         name="Storage Transfer"
@@ -85,6 +93,17 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Physical Inventory"
         component={PhysicalInventoryScreen}
+        options={{title: 'Physical Inventory'}}
+      />
+      <Stack.Screen
+        name="PhysicalInventoryDetail"
+        component={PhysicalInventoryDetailScreen}
+        options={{title: 'Inventory Count'}}
+      />
+      <Stack.Screen
+        name="PhysicalInventoryBinCount"
+        component={PhysicalInventoryBinCountScreen}
+        options={{title: 'Guided Counting Scanner'}}
       />
       <Stack.Screen
         name="PrintDetail"
