@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, nulls_last, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -1989,9 +1989,13 @@ class WarehouseOpsService:
         self,
         item: WarehouseDocumentItem,
         quant: InventoryQuant,
+        *,
+        fifo_rank: int | None = None,
+        is_fifo_suggested: bool = False,
     ) -> WarehouseStockCandidatePublic:
         requested_qty = self._document_target_quantity(item)
         remaining_qty = self._remaining_document_quantity(item)
+        batch = quant.batch
         return WarehouseStockCandidatePublic(
             document_item_id=item.id,
             document_line_no=item.line_no,
@@ -2010,16 +2014,13 @@ class WarehouseOpsService:
                 if quant.storage_location
                 else None
             ),
-            
-            
-            
             bin_id=quant.bin_id,
             bin_code=quant.bin.bin_code if quant.bin else None,
             material_id=quant.material_id,
             material_code=quant.material.material_code,
             material_name=quant.material.material_name,
             batch_id=quant.batch_id,
-            batch_code=quant.batch.batch_code if quant.batch else None,
+            batch_code=batch.batch_code if batch else None,
             storage_unit_id=quant.storage_unit_id,
             su_no=quant.storage_unit.su_no if quant.storage_unit else None,
             available_qty=quant.available_qty,
@@ -2027,6 +2028,11 @@ class WarehouseOpsService:
             remaining_qty=remaining_qty,
             uom=quant.uom,
             inventory_date=quant.last_inventory_date,
+            stock_received_at=quant.created_at,
+            manufacturing_date=batch.manufacturing_date if batch else None,
+            expiry_date=batch.expiry_date if batch else None,
+            fifo_rank=fifo_rank,
+            is_fifo_suggested=is_fifo_suggested,
         )
 
     def _serialize_pi_document(
@@ -2622,6 +2628,7 @@ class WarehouseOpsService:
         *,
         limit: int = 500,
     ) -> list[WarehouseStockCandidatePublic]:
+        """Return pick stock for an issue document in FIFO order (oldest first)."""
         document = self._get_document_by_types(document_id, ISSUE_DOCUMENT_TYPES)
         candidates: list[WarehouseStockCandidatePublic] = []
         for item in sorted(document.items, key=lambda row: row.line_no):
@@ -2630,6 +2637,7 @@ class WarehouseOpsService:
                 continue
             stmt = (
                 select(InventoryQuant)
+                .outerjoin(MaterialBatch, MaterialBatch.id == InventoryQuant.batch_id)
                 .options(
                     joinedload(InventoryQuant.warehouse),
                     joinedload(InventoryQuant.storage_location),
@@ -2641,10 +2649,15 @@ class WarehouseOpsService:
                 .where(
                     InventoryQuant.material_id == item.material_id,
                     InventoryQuant.available_qty > 0,
+                    InventoryQuant.bin_id.is_not(None),
                 )
+                # FIFO: oldest manufacturing / receipt stock first
                 .order_by(
+                    nulls_last(MaterialBatch.manufacturing_date.asc()),
+                    nulls_last(MaterialBatch.created_at.asc()),
                     InventoryQuant.created_at.asc(),
-                    InventoryQuant.updated_at.asc(),
+                    nulls_last(InventoryQuant.last_inventory_date.asc()),
+                    InventoryQuant.available_qty.asc(),
                 )
             )
             if document.warehouse_id is not None:
@@ -2652,8 +2665,17 @@ class WarehouseOpsService:
             if item.batch_id is not None:
                 stmt = stmt.where(InventoryQuant.batch_id == item.batch_id)
 
-            for quant in self._db.scalars(stmt).all():
-                candidates.append(self._serialize_stock_candidate(item, quant))
+            fifo_rank = 0
+            for quant in self._db.scalars(stmt).unique().all():
+                fifo_rank += 1
+                candidates.append(
+                    self._serialize_stock_candidate(
+                        item,
+                        quant,
+                        fifo_rank=fifo_rank,
+                        is_fifo_suggested=fifo_rank == 1,
+                    )
+                )
                 if len(candidates) >= limit:
                     return candidates
         return candidates
@@ -2885,11 +2907,21 @@ class WarehouseOpsService:
             .distinct()
         )
         stmt = (
-            select(WarehouseDocumentItem, WarehouseDocument, Material, MaterialBatch, StorageUnit)
+            select(
+                WarehouseDocumentItem,
+                WarehouseDocument,
+                Material,
+                MaterialBatch,
+                StorageUnit,
+                Warehouse,
+                OrgUnit,
+            )
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
             .join(Material, Material.id == WarehouseDocumentItem.material_id)
             .outerjoin(MaterialBatch, MaterialBatch.id == WarehouseDocumentItem.batch_id)
             .outerjoin(StorageUnit, StorageUnit.id == WarehouseDocumentItem.storage_unit_id)
+            .outerjoin(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
+            .outerjoin(OrgUnit, OrgUnit.id == WarehouseDocument.plant_id)
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
@@ -2906,6 +2938,8 @@ class WarehouseOpsService:
                 posting_date=document.posting_date,
                 document_date=document.document_date,
                 created_at=document.created_at,
+                plant_code=plant.code if plant else None,
+                warehouse_code=warehouse.warehouse_code if warehouse else None,
                 item_id=item.id,
                 line_no=item.line_no,
                 material_id=material.id,
@@ -2922,7 +2956,7 @@ class WarehouseOpsService:
                 printed_labels=0,
                 status=item.status,
             )
-            for item, document, material, batch, storage_unit in rows
+            for item, document, material, batch, storage_unit, warehouse, plant in rows
         ]
 
     def print_labels(

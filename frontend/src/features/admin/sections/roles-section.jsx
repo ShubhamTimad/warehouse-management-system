@@ -43,6 +43,7 @@ export function RolesSection({
   working,
   roles,
   plants,
+  warehouses = [],
   permissionCatalog,
   roleForm,
   emptyRoleForm,
@@ -53,6 +54,13 @@ export function RolesSection({
   const [viewMode, setViewMode] = useState("list"); // 'list' | 'form'
   const isEditing = roleForm.id !== null;
   const selectedPermissionCount = roleForm.permission_ids.length;
+
+  const scopedWarehouses = useMemo(() => {
+    const list = Array.isArray(warehouses) ? warehouses : [];
+    if (!roleForm.org_unit_ids?.length) return list;
+    const plantSet = new Set(roleForm.org_unit_ids);
+    return list.filter((warehouse) => plantSet.has(warehouse.plant_id));
+  }, [warehouses, roleForm.org_unit_ids]);
 
   // Gather all valid permission IDs across modules
   const allPermissionIds = useMemo(() => {
@@ -142,6 +150,43 @@ export function RolesSection({
     });
   }
 
+  function handleTogglePlant(plantId, checked) {
+    setRoleForm((current) => {
+      const nextOrgUnitIds = checked
+        ? [...current.org_unit_ids, plantId]
+        : current.org_unit_ids.filter((orgUnitId) => orgUnitId !== plantId);
+
+      const allowedPlantIds = new Set(nextOrgUnitIds);
+      const nextWarehouseIds =
+        nextOrgUnitIds.length === 0
+          ? current.warehouse_ids
+          : (current.warehouse_ids || []).filter((warehouseId) => {
+              const warehouse = (warehouses || []).find(
+                (item) => String(item.id) === String(warehouseId),
+              );
+              return warehouse && allowedPlantIds.has(warehouse.plant_id);
+            });
+
+      return {
+        ...current,
+        org_unit_ids: nextOrgUnitIds,
+        warehouse_ids: nextWarehouseIds,
+      };
+    });
+  }
+
+  function handleToggleWarehouse(warehouseId, checked) {
+    const id = String(warehouseId);
+    setRoleForm((current) => ({
+      ...current,
+      warehouse_ids: checked
+        ? [...(current.warehouse_ids || []), id]
+        : (current.warehouse_ids || []).filter(
+            (existingId) => String(existingId) !== id,
+          ),
+    }));
+  }
+
   // 1. Render Full-Page Create / Edit Role Form View
   if (viewMode === "form") {
     return (
@@ -227,19 +272,46 @@ export function RolesSection({
                   key={plant.id}
                   label={plant.code}
                   checked={roleForm.org_unit_ids.includes(plant.id)}
-                  onChange={(checked) =>
-                    setRoleForm((current) => ({
-                      ...current,
-                      org_unit_ids: checked
-                        ? [...current.org_unit_ids, plant.id]
-                        : current.org_unit_ids.filter(
-                            (orgUnitId) => orgUnitId !== plant.id,
-                          ),
-                    }))
-                  }
+                  onChange={(checked) => handleTogglePlant(plant.id, checked)}
                 />
               ))}
             </div>
+          </div>
+
+          <div className="space-y-2.5 pt-2">
+            <div className="flex items-center justify-between border-b border-border/60 pb-2">
+              <span className="text-sm font-semibold text-foreground">
+                WH Scope
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {(roleForm.warehouse_ids || []).length
+                  ? `${roleForm.warehouse_ids.length} warehouse(s) selected`
+                  : "All warehouses (unrestricted)"}
+              </span>
+            </div>
+            {scopedWarehouses.length ? (
+              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                {scopedWarehouses.map((warehouse) => {
+                  const warehouseId = String(warehouse.id);
+                  return (
+                    <CheckPill
+                      key={warehouseId}
+                      label={warehouse.warehouse_code}
+                      checked={(roleForm.warehouse_ids || []).includes(warehouseId)}
+                      onChange={(checked) =>
+                        handleToggleWarehouse(warehouseId, checked)
+                      }
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {roleForm.org_unit_ids.length
+                  ? "No warehouses for the selected plant(s)."
+                  : "No warehouses available."}
+              </p>
+            )}
           </div>
 
           <div className="space-y-3 pt-2">
@@ -405,6 +477,9 @@ export function RolesSection({
               <AdminTableHeadCell className="text-right">
                 Plant Scope
               </AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">
+                WH Scope
+              </AdminTableHeadCell>
               <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
@@ -434,6 +509,16 @@ export function RolesSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell className="text-right">
+                    {(role.warehouse_ids || []).length ? (
+                      <AdminPillBadge tone="neutral">
+                        {role.warehouse_ids.length}{" "}
+                        {role.warehouse_ids.length === 1 ? "WH" : "WHs"}
+                      </AdminPillBadge>
+                    ) : (
+                      <AdminPillBadge tone="success">All WHs</AdminPillBadge>
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-right">
                     <Button
                       type="button"
                       variant="outline"
@@ -451,7 +536,7 @@ export function RolesSection({
                 </tr>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={4}>
+              <AdminTableEmptyRow colSpan={5}>
                 No roles created yet.
               </AdminTableEmptyRow>
             )}

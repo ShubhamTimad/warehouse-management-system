@@ -501,15 +501,17 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
 
 /**
  * 3. Stock Status Overview Donut Chart (Matching User UI Design)
+ * Counts are WH-scoped: only materials present in inventoryQuants / occupied bins.
  */
 export function StockStatusOverviewChart({
   materials = [],
   inventoryQuants = [],
   occupiedBinSummaries = [],
+  activeWarehouseCode = "",
   className,
 }) {
   const stats = useMemo(() => {
-    // 1. Map available quantity by material code
+    // 1. Map available quantity by material code (already WH-filtered by caller)
     const stockMap = new Map();
     const warehouseMap = new Map();
 
@@ -536,42 +538,10 @@ export function StockStatusOverviewChart({
       });
     }
 
-    // 2. Combine with materials master
     const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
-
-    if (matList.length === 0 && stockMap.size === 0) {
-      return {
-        total: 56,
-        normal: { count: 37, pct: 66.1 },
-        low: { count: 17, pct: 30.4 },
-        outOfStock: { count: 1, pct: 1.8 },
-        noMovement: { count: 1, pct: 1.8 },
-      };
-    }
-
-    const allCodes = Array.from(new Set([...matList.map((m) => m.material_code), ...stockMap.keys()]));
+    // Only materials that exist in this WH stock snapshot — not the full material master.
+    const allCodes = Array.from(stockMap.keys());
     const total = allCodes.length;
-
-    let normalCount = 0;
-    let lowCount = 0;
-    let outOfStockCount = 0;
-    let noMovementCount = 0;
-
-    allCodes.forEach((code) => {
-      const mat = matList.find((m) => m.material_code === code);
-      const qty = stockMap.get(code) || 0;
-      const reorder = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
-
-      if (qty === 0) {
-        outOfStockCount++;
-      } else if (qty <= reorder) {
-        lowCount++;
-      } else if (qty > reorder * 1.2) {
-        normalCount++;
-      } else {
-        noMovementCount++;
-      }
-    });
 
     if (total === 0) {
       return {
@@ -582,6 +552,27 @@ export function StockStatusOverviewChart({
         noMovement: { count: 0, pct: 0 },
       };
     }
+
+    let normalCount = 0;
+    let lowCount = 0;
+    let outOfStockCount = 0;
+    let noMovementCount = 0;
+
+    allCodes.forEach((code) => {
+      const mat = matList.find((m) => m.material_code === code);
+      const qty = Number(stockMap.get(code) || 0);
+      const reorder = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
+
+      if (qty <= 0) {
+        outOfStockCount++;
+      } else if (qty <= reorder) {
+        lowCount++;
+      } else if (qty > reorder * 1.2) {
+        normalCount++;
+      } else {
+        noMovementCount++;
+      }
+    });
 
     const normalPct = Number(((normalCount / total) * 100).toFixed(1));
     const lowPct = Number(((lowCount / total) * 100).toFixed(1));
@@ -611,6 +602,8 @@ export function StockStatusOverviewChart({
   const outOffset = -(normalArc + lowArc);
   const noMoveOffset = -(normalArc + lowArc + outArc);
 
+  const warehouseLabel = String(activeWarehouseCode || "").trim().toUpperCase();
+
   return (
     <div
       className={cn(
@@ -619,10 +612,15 @@ export function StockStatusOverviewChart({
       )}
     >
       {/* Header */}
-      <div className="border-b border-slate-100 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 className="text-sm font-bold text-slate-900">
-          Material at Threshold 
+          Material at Threshold
         </h3>
+        {warehouseLabel ? (
+          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700">
+            {warehouseLabel}
+          </span>
+        ) : null}
       </div>
 
       {/* Main Content: Donut + Legend List */}
@@ -700,10 +698,10 @@ export function StockStatusOverviewChart({
           {/* Donut Center Counter */}
           <div className="absolute flex flex-col items-center justify-center text-center">
             <span className="text-2xl font-black text-slate-900 leading-none tracking-tight">
-              {stats.total.toLocaleString()}
+              {(stats.low.count + stats.outOfStock.count).toLocaleString()}
             </span>
             <span className="text-[11px] font-semibold text-slate-400 mt-1">
-              Total Materials
+              Need Attention
             </span>
           </div>
         </div>
@@ -776,7 +774,7 @@ export function MaterialsRequiringAttentionTable({
   const pageSize = 5;
 
   const rows = useMemo(() => {
-    // 1. Aggregate quants
+    // 1. Aggregate quants (caller should already WH-scope inventoryQuants)
     const stockMap = new Map();
     const warehouseMap = new Map();
 
@@ -789,33 +787,37 @@ export function MaterialsRequiringAttentionTable({
           warehouseMap.set(code, q.warehouse_code);
         }
       });
+    } else if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
+      occupiedBinSummaries.forEach((bin) => {
+        if (Array.isArray(bin.materialsList) && bin.materialsList.length > 0) {
+          const splitQty = Number(bin.totalAvailableQty || 0) / bin.materialsList.length;
+          bin.materialsList.forEach((code) => {
+            stockMap.set(code, (stockMap.get(code) || 0) + splitQty);
+            if (bin.warehouseCode && !warehouseMap.has(code)) {
+              warehouseMap.set(code, bin.warehouseCode);
+            }
+          });
+        }
+      });
     }
 
     const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
 
-    if (matList.length === 0 && stockMap.size === 0) {
-      return [
-        { code: "MAT-00123", name: "Mild Steel Rod 16mm", warehouse: "Main Warehouse", qty: 8, uom: "KG", minStock: 10, reorderLevel: 25, status: "Low Stock" },
-        { code: "MAT-00456", name: "Packing Tape 48mm", warehouse: "Main Warehouse", qty: 15, uom: "ROLL", minStock: 20, reorderLevel: 50, status: "Low Stock" },
-        { code: "MAT-00789", name: "Bolt M12 x 50", warehouse: "Component Warehouse", qty: 0, uom: "PCS", minStock: 10, reorderLevel: 20, status: "Out of Stock" },
-        { code: "MAT-00987", name: "Nylon Cable Tie 4.8mm", warehouse: "Component Warehouse", qty: 25, uom: "PCS", minStock: 30, reorderLevel: 60, status: "Low Stock" },
-        { code: "MAT-00321", name: "Lubricant Oil 1L", warehouse: "Main Warehouse", qty: 5, uom: "LTR", minStock: 5, reorderLevel: 15, status: "Out of Stock" },
-      ];
-    }
-
-    const allCodes = Array.from(new Set([...matList.map((m) => m.material_code), ...stockMap.keys()]));
+    // Only materials present in this WH — never expand to full material master / demo rows.
+    const allCodes = Array.from(stockMap.keys());
+    if (allCodes.length === 0) return [];
 
     const calculated = allCodes.map((code) => {
       const mat = matList.find((m) => m.material_code === code);
-      const qty = stockMap.get(code) || 0;
+      const qty = Number(stockMap.get(code) || 0);
       const reorderLevel = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
       const minStock = Math.max(1, Math.round(reorderLevel * 0.4));
-      const warehouse = warehouseMap.get(code) || "Main Warehouse";
+      const warehouse = warehouseMap.get(code) || "—";
       const uom = mat?.base_uom || "PCS";
       const name = mat?.material_name || code;
 
       let status = "Normal Stock";
-      if (qty === 0) {
+      if (qty <= 0) {
         status = "Out of Stock";
       } else if (qty <= reorderLevel) {
         status = "Low Stock";
@@ -845,7 +847,7 @@ export function MaterialsRequiringAttentionTable({
     return (attentionItems.length > 0 ? attentionItems : calculated).sort(
       (a, b) => a.qty - b.qty,
     );
-  }, [inventoryQuants, materials, showAll]);
+  }, [inventoryQuants, occupiedBinSummaries, materials, showAll]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const paginatedRows = useMemo(() => {
@@ -888,7 +890,7 @@ export function MaterialsRequiringAttentionTable({
               <th className="py-3 px-3">Available Qty</th>
               <th className="py-3 px-3">UOM</th>
               <th className="py-3 px-3">Min. Stock</th>
-              <th className="py-3 px-3">Reorder Level</th>
+              <th className="py-3 px-3">Reorder Value</th>
               <th className="py-3 px-3">Status</th>
             </tr>
           </thead>
@@ -1011,12 +1013,20 @@ export function MaterialsRequiringAttentionTable({
 /**
  * 4. Operations Task Backlog Pipeline Chart (Status Bars)
  */
-export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, className }) {
+export function OperationsTaskBacklogChart({
+  tasks = [],
+  putawayTasksCount = 0,
+  pendingPrintItemsCount = 0,
+  className,
+}) {
   const taskCategories = useMemo(() => {
     const safeTasks = Array.isArray(tasks) ? tasks : [];
 
-    const countByType = (type) => {
-      const filtered = safeTasks.filter((t) => (t?.task_type || "").toUpperCase() === type.toUpperCase());
+    const countByType = (...types) => {
+      const wanted = new Set(types.map((type) => type.toUpperCase()));
+      const filtered = safeTasks.filter((t) =>
+        wanted.has((t?.task_type || "").toUpperCase()),
+      );
       const open = filtered.filter((t) => (t?.status || "").toUpperCase() === "OPEN").length;
       const inProgress = filtered.filter((t) => ["IN_PROGRESS", "ACTIVE"].includes((t?.status || "").toUpperCase())).length;
       const done = filtered.filter((t) => ["COMPLETED", "DONE", "CLOSED"].includes((t?.status || "").toUpperCase())).length;
@@ -1024,18 +1034,21 @@ export function OperationsTaskBacklogChart({ tasks = [], putawayTasksCount = 0, 
     };
 
     const putawayStats = countByType("PUTAWAY");
-    if (safeTasks.length === 0 && putawayTasksCount > 0) {
+    if (putawayStats.open === 0 && putawayTasksCount > 0) {
       putawayStats.open = putawayTasksCount;
     }
-    const transferStats = countByType("TRANSFER");
+    const transferStats = countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
     const labelStats = countByType("LABEL");
+    if (labelStats.open === 0 && pendingPrintItemsCount > 0) {
+      labelStats.open = pendingPrintItemsCount;
+    }
 
     return [
       { label: "Putaway Allocation", ...putawayStats },
       { label: "Bin Transfer Tasks", ...transferStats },
       { label: "Label Printing Queue", ...labelStats },
     ];
-  }, [putawayTasksCount, tasks]);
+  }, [pendingPrintItemsCount, putawayTasksCount, tasks]);
 
   return (
     <div

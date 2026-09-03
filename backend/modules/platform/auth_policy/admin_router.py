@@ -13,7 +13,7 @@ from modules.platform.auth_policy.service import get_auth_policy_row, iter_activ
 from modules.platform.auth.notify import trigger_mfa_setup_email
 from modules.platform.org_units.model import OrgUnit
 
-router = APIRouter(prefix="/auth-policy", tags=["admin", "auth-policy"])
+router = APIRouter(prefix="/auth-policy", tags=["auth-policy"])
 
 
 class AuthPolicyPublic(BaseModel):

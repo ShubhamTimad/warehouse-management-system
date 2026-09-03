@@ -1,6 +1,6 @@
-"""Association tables for RBAC (role-permission, user-role, user-org, role-org)."""
+"""Association tables for RBAC (role-permission, user-role, user-org, role-org, role-wh)."""
 
-from sqlalchemy import Column, ForeignKey, Integer, Table
+from sqlalchemy import Column, ForeignKey, Integer, Table, Uuid
 
 from db.base import Base
 
@@ -39,6 +39,18 @@ role_org_unit = Table(
         "org_unit_id",
         Integer,
         ForeignKey("org_units.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
+
+role_warehouse = Table(
+    "role_warehouses",
+    Base.metadata,
+    Column("role_id", Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "warehouse_id",
+        Uuid(as_uuid=True),
+        ForeignKey("warehouses.id", ondelete="CASCADE"),
         primary_key=True,
     ),
 )

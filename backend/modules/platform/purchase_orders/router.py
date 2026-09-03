@@ -18,7 +18,7 @@ from modules.platform.purchase_orders.schema import (
 from modules.platform.purchase_orders.service import PurchaseOrderService
 
 
-router = APIRouter(prefix="/purchase-orders", tags=["admin", "purchase-orders"])
+router = APIRouter(prefix="/purchase-orders", tags=["purchase-orders"])
 
 
 def get_purchase_order_service(db: Session = Depends(get_db)) -> PurchaseOrderService:

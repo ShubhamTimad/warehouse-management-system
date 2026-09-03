@@ -341,13 +341,15 @@ export function buildLabelPrintReceiptSummaries(
           document?.external_reference_no ?? "",
           supplierCode,
           supplierName,
-          document?.plant_code ?? "",
-          document?.warehouse_code ?? "",
+          document?.plant_code ?? firstItem?.plant_code ?? "",
+          document?.warehouse_code ?? firstItem?.warehouse_code ?? "",
           ...(document?.material_codes ?? []),
           ...items.map((item) => item.material_code),
         ]
           .join(" ")
           .toLowerCase(),
+        plantCode: document?.plant_code ?? firstItem?.plant_code ?? null,
+        warehouseCode: document?.warehouse_code ?? firstItem?.warehouse_code ?? null,
       };
     })
     .sort((left, right) => {

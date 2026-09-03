@@ -14,7 +14,7 @@ from modules.errors import ConflictError, NotFoundError
 
 router = APIRouter(
     prefix="/workflow-mappings",
-    tags=["admin", "workflow-mappings"],
+    tags=["workflow-mappings"],
     dependencies=[Depends(require_superuser()), Depends(require_permission("approval.manage"))],
 )
 

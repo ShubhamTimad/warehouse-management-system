@@ -36,10 +36,12 @@ from modules.platform.auth.login_result import (
     MobileAccessDeniedError,
     PasswordLoginDisabledError,
 )
-from modules.platform.auth.schema import LoginRequest, TokenPair, UserMe
+from modules.platform.auth.schema import LoginRequest, ScopedPlant, ScopedWarehouse, TokenPair, UserMe
 from modules.platform.auth_policy.service import get_global_policy
-from modules.errors import NotFoundError
+from modules.platform.roles.model import Role
+from modules.platform.warehouse.model import Warehouse
 from modules.platform.users.model import User
+from modules.errors import NotFoundError
 from modules.platform.emails.service import EmailNotificationService
 
 
@@ -222,11 +224,74 @@ class AuthService:
         user = self._db.scalar(
             select(User)
             .where(User.id == user_id)
-            .options(selectinload(User.roles), selectinload(User.org_units))
+            .options(
+                selectinload(User.roles).selectinload(Role.org_units),
+                selectinload(User.roles).selectinload(Role.warehouses).selectinload(Warehouse.plant),
+                selectinload(User.org_units),
+            )
         )
         if user is None:
             raise NotFoundError("User", user_id)
         return user
+
+    def _resolve_role_scope(self, user: User) -> tuple[bool, list[ScopedPlant], bool, list[ScopedWarehouse]]:
+        """Union plant/WH scope across assigned roles. Empty role scope = unrestricted for that axis."""
+        if user.is_superuser:
+            return True, [], True, []
+
+        roles = list(user.roles or [])
+        if not roles:
+            return True, [], True, []
+
+        plant_scope_all = False
+        warehouse_scope_all = False
+        plants_by_id: dict[int, ScopedPlant] = {}
+        warehouses_by_id: dict[str, ScopedWarehouse] = {}
+
+        for role in roles:
+            role_plants = list(role.org_units or [])
+            if not role_plants:
+                plant_scope_all = True
+            else:
+                for plant in role_plants:
+                    plants_by_id[plant.id] = ScopedPlant(
+                        id=plant.id,
+                        code=plant.code,
+                        name=plant.name,
+                    )
+
+            role_warehouses = list(role.warehouses or [])
+            if not role_warehouses:
+                warehouse_scope_all = True
+            else:
+                for warehouse in role_warehouses:
+                    plant = warehouse.plant
+                    warehouses_by_id[str(warehouse.id)] = ScopedWarehouse(
+                        id=warehouse.id,
+                        warehouse_code=warehouse.warehouse_code,
+                        warehouse_name=warehouse.warehouse_name,
+                        plant_id=warehouse.plant_id,
+                        plant_code=plant.code if plant is not None else None,
+                    )
+
+        # If any role was unrestricted, ignore collected lists for that axis.
+        if plant_scope_all:
+            plants: list[ScopedPlant] = []
+        else:
+            plants = sorted(plants_by_id.values(), key=lambda p: p.code)
+
+        if warehouse_scope_all:
+            warehouses: list[ScopedWarehouse] = []
+        else:
+            # Keep warehouses that still fall inside plant scope when plants are restricted.
+            warehouses = []
+            allowed_plant_ids = {p.id for p in plants} if not plant_scope_all else None
+            for warehouse in sorted(warehouses_by_id.values(), key=lambda w: w.warehouse_code):
+                if allowed_plant_ids is not None and warehouse.plant_id not in allowed_plant_ids:
+                    continue
+                warehouses.append(warehouse)
+
+        return plant_scope_all, plants, warehouse_scope_all, warehouses
 
     def get_me_public(self, user_id: int) -> UserMe:
         user = self.get_me(user_id)
@@ -234,6 +299,7 @@ class AuthService:
         codes = get_flat_permission_codes_for_user(self._db, user_id)
         role_names = sorted({r.name for r in user.roles})
         role_display = ", ".join(role_names) if role_names else None
+        plant_scope_all, plants, warehouse_scope_all, warehouses = self._resolve_role_scope(user)
         return UserMe(
             id=user.id,
             full_name=user.full_name,
@@ -245,6 +311,10 @@ class AuthService:
             role=role_display,
             org_unit=None if org is None else org.name,
             permissions=codes,
+            plant_scope_all=plant_scope_all,
+            plants=plants,
+            warehouse_scope_all=warehouse_scope_all,
+            warehouses=warehouses,
         )
 
     def forgot_password(self, *, email: str) -> None:

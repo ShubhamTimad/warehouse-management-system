@@ -86,8 +86,8 @@ export function WmsAppShellLayout({
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Active Warehouse Switcher */}
-            {availableWarehouses && availableWarehouses.length > 0 ? (
+            {/* Active Warehouse Switcher — only when 2+ warehouses are in role WH scope */}
+            {availableWarehouses && availableWarehouses.length > 1 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -98,7 +98,7 @@ export function WmsAppShellLayout({
                   >
                     <Warehouse className="size-3.5 text-blue-600 dark:text-blue-400" />
                     <span className="hidden sm:inline font-medium text-slate-500">WH:</span>
-                    <span className="font-bold">{activeWarehouseCode || "All Warehouses"}</span>
+                    <span className="font-bold">{activeWarehouseCode || "Select WH"}</span>
                     <ChevronDown className="size-3 opacity-60" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -131,6 +131,14 @@ export function WmsAppShellLayout({
                   })}
                 </DropdownMenuContent>
               </DropdownMenu>
+            ) : availableWarehouses && availableWarehouses.length === 1 ? (
+              <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-2.5 text-xs font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+                <Warehouse className="size-3.5 text-blue-600 dark:text-blue-400" />
+                <span className="hidden sm:inline font-medium text-slate-500">WH:</span>
+                <span className="font-bold">
+                  {activeWarehouseCode || availableWarehouses[0].warehouse_code || availableWarehouses[0].code}
+                </span>
+              </div>
             ) : null}
 
             <IdleTimeoutHeaderBadge />

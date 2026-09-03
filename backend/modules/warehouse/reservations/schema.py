@@ -26,9 +26,9 @@ class WarehouseReservationItemCreate(BaseModel):
 
 class WarehouseReservationCreate(BaseModel):
     reservation_number: str | None = Field(default=None, max_length=64)
-    reservation_date: date | None = None
+    reservation_date: date
     plant_code: str = Field(min_length=1, max_length=64)
-    warehouse_code: str | None = Field(default=None, max_length=64)
+    warehouse_code: str = Field(min_length=1, max_length=64)
     external_reference_no: str | None = Field(default=None, max_length=128)
     process_type: WarehouseProcessType = "ISSUE"
     remarks: str | None = None

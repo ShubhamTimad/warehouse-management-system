@@ -11,7 +11,7 @@ from modules.platform.roles.model import Role
 from modules.platform.roles.schema import RoleCreate, RoleDetail, RoleListItem, RoleUpdate
 from modules.platform.roles.service import RoleService
 
-router = APIRouter(prefix="/roles", tags=["admin", "roles"])
+router = APIRouter(prefix="/roles", tags=["roles"])
 
 
 def get_role_service(db: Session = Depends(get_db)) -> RoleService:
@@ -49,6 +49,7 @@ def list_roles(
             description=r.description,
             created_at=r.created_at,
             org_unit_ids=[o.id for o in r.org_units],
+            warehouse_ids=[w.id for w in r.warehouses],
         )
         for r in roles
     ]

@@ -15,7 +15,7 @@ from modules.platform.org_units.model import OrgUnit
 from modules.platform.users.model import User
 
 
-router = APIRouter(prefix="/dashboard", tags=["admin", "dashboard"])
+router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 def _permission_code_variants(required: str) -> set[str]:

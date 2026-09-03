@@ -29,10 +29,30 @@ import {
   renderError,
 } from "./workspace-helpers";
 
-export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocument, draftId, onDraftsChange, navResetKey, onNavigateToBinStock }) {
+export function WorkspaceInboundSection({
+  activePage,
+  onViewChange,
+  onCloseDocument,
+  draftId,
+  onDraftsChange,
+  navResetKey,
+  onNavigateToBinStock,
+  activeWarehouseCode = "",
+}) {
   const auth = useAuth();
   const permissions = auth.permissions;
   const draftUserId = auth.user?.id ?? auth.user?.username ?? auth.user?.email ?? "anonymous";
+
+  const allowedWarehouseCodes = useMemo(() => {
+    const profile = auth.user;
+    if (!profile) return null;
+    if (profile.warehouse_scope_all === false && Array.isArray(profile.warehouses)) {
+      return profile.warehouses
+        .map((warehouse) => String(warehouse.warehouse_code || "").trim().toUpperCase())
+        .filter(Boolean);
+    }
+    return null;
+  }, [auth.user]);
 
   // Permissions
   const canViewLabels = hasPermission(permissions, "warehouse_ops.labels.view");
@@ -54,6 +74,30 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [labels, setLabels] = useState([]);
   const [selectedLabel, setSelectedLabel] = useState(null);
   const [materials, setMaterials] = useState([]);
+
+  const scopedLabels = useMemo(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(allowedWarehouseCodes)
+      : null;
+    if (!active && !(allowed && allowed.size > 0)) return labels;
+
+    const receiptWhById = new Map(
+      (goodsReceipts || []).map((doc) => [
+        String(doc.id),
+        String(doc.warehouse_code || "").trim().toUpperCase(),
+      ]),
+    );
+
+    return (labels || []).filter((label) => {
+      const fromLabel = String(label.warehouse_code || "").trim().toUpperCase();
+      const fromDoc = receiptWhById.get(String(label.document_id)) || "";
+      const code = fromLabel || fromDoc;
+      if (!code) return false;
+      if (active) return code === active;
+      return allowed.has(code);
+    });
+  }, [activeWarehouseCode, allowedWarehouseCodes, goodsReceipts, labels]);
 
   const [printCopies, setPrintCopies] = useState(1);
   const [printerName, setPrinterName] = useState("");
@@ -896,6 +940,8 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           codeType={codeType}
           canPrintLabels={canPrintLabels}
           working={working}
+          activeWarehouseCode={activeWarehouseCode}
+          allowedWarehouseCodes={allowedWarehouseCodes}
           onOpenDocument={openLabelPrintForDocument}
           onSelectItem={handleSelectGoodsReceiptItem}
           onSelectPrintCopies={setPrintCopies}
@@ -919,7 +965,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
 
       {canReprintLabels && activePage === "reprint" ? (
         <LabelReprintInboundView
-          labels={labels}
+          labels={scopedLabels}
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}
           reprintReason={reprintReason}

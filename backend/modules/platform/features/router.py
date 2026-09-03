@@ -10,7 +10,7 @@ from modules.platform.features.model import Feature
 from modules.platform.features.schema import FeatureCreate, FeaturePublic, FeatureUpdate
 from modules.platform.features.service import FeatureService
 
-router = APIRouter(prefix="/features", tags=["admin", "features"])
+router = APIRouter(prefix="/features", tags=["features"])
 
 
 def get_feature_service(db: Session = Depends(get_db)) -> FeatureService:

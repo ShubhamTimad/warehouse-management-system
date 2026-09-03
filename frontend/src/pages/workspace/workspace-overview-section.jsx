@@ -87,6 +87,7 @@ export function WorkspaceOverviewSection({
   warehouseReservations = [],
   issueOrders = [],
   issueReservations = [],
+  activeWarehouseCode = "",
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
@@ -118,22 +119,10 @@ export function WorkspaceOverviewSection({
     return 0;
   }, [warehouseReservations, issueReservations]);
 
-  const emptyBinTotal =
-    dashboardSummary?.hierarchy.empty_bins_total ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
-  const occupiedBinTotal =
-    dashboardSummary?.hierarchy.occupied_bins_total ?? occupiedBinCount;
-
-  const totalStockQty = useMemo(() => {
-    const safeOccupied = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
-    return safeOccupied.reduce((sum, b) => sum + Number(b.totalAvailableQty || 0), 0);
-  }, [occupiedBinSummaries]);
-
-  const storageUnitStockTotal = canViewInventory
-    ? (dashboardSummary?.stock.storage_units_in_stock_total ?? (totalStockQty > 0 ? totalStockQty : occupiedBinCount ? occupiedBinCount : 0))
-    : 0;
-
-  const pendingPutawayTotal =
-    dashboardSummary?.operations.putaway_tasks_open ?? putawayTasksCount;
+  const emptyBinTotal = Array.isArray(emptyBins) ? emptyBins.length : 0;
+  const occupiedBinTotal = occupiedBinCount;
+  const pendingPrintTotal = Number(pendingPrintItemsCount) || 0;
+  const pendingPutawayTotal = putawayTasksCount;
 
   const recentGoodsReceiptRows = useMemo(
     () => sortRecentGoodsReceipts(goodsReceipts),
@@ -214,21 +203,21 @@ export function WorkspaceOverviewSection({
           </div>
         </div>
 
-        {/* KPI 3: Total Stock (SU) */}
+        {/* KPI 3: Pending Print */}
         <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-black">
-              Total Stock 
+              Pending Print
             </span>
 
             <div className="flex size-7 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600">
-              <Package className="size-4" />
+              <Printer className="size-4" />
             </div>
           </div>
 
           <div className="mt-1 flex items-baseline gap-1">
             <span className="text-lg font-extrabold tracking-tight text-slate-900">
-              {formatMetricValue(storageUnitStockTotal)}
+              {formatMetricValue(pendingPrintTotal)}
             </span>
           </div>
         </div>
@@ -266,9 +255,11 @@ export function WorkspaceOverviewSection({
           occupiedBinSummaries={occupiedBinSummaries}
           inventoryQuants={inventoryQuants}
           materials={materials}
+          activeWarehouseCode={activeWarehouseCode}
         />
         <OperationsTaskBacklogChart
           putawayTasksCount={pendingPutawayTotal}
+          pendingPrintItemsCount={pendingPrintItemsCount}
           tasks={tasks}
         />
       </div>

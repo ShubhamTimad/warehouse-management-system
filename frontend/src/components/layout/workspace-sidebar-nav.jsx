@@ -44,6 +44,7 @@ const ICONS = {
   "plant-transfer": Truck,
   "storage-location-transfer": Waypoints,
   "warehouse-transfer": Warehouse,
+  "transfer-order": ArrowLeftRight,
   "warehouse-orders": ShoppingCart,
   "warehouse-reservations": CalendarClock,
   "issue-documents": FileText,

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
+from modules.platform.bin.model import Bin
 from modules.platform.rack.model import Rack
 from modules.platform.rack.schema import RackCreate, RackUpdate
 from modules.platform.storage_location.model import StorageLocation
@@ -78,6 +79,14 @@ class RackService:
 
         if "storage_location_id" in updates and updates["storage_location_id"] is not None:
             self._get_storage_location(updates["storage_location_id"])
+            if updates["storage_location_id"] != rack.storage_location_id:
+                linked_bins = self._db.scalar(
+                    select(func.count()).select_from(Bin).where(Bin.rack_id == rack.id)
+                )
+                if linked_bins:
+                    raise ConflictError(
+                        "Cannot move this rack to another storage location while bins are mapped to it."
+                    )
 
         if ("rack_code" in updates or "storage_location_id" in updates) and target_code:
             self._ensure_unique_code_in_storage_location(

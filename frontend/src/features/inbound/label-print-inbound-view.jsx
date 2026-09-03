@@ -55,6 +55,8 @@ export function LabelPrintInboundView({
   codeType = "qr",
   canPrintLabels,
   working,
+  activeWarehouseCode = "",
+  allowedWarehouseCodes = null,
   onOpenDocument,
   onSelectItem,
   onSelectPrintCopies,
@@ -83,9 +85,27 @@ export function LabelPrintInboundView({
     }
   }, [selectedGoodsReceipt]);
 
+  const scopedPendingPrintItems = useMemo(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(
+          allowedWarehouseCodes
+            .map((code) => String(code || "").trim().toUpperCase())
+            .filter(Boolean),
+        )
+      : null;
+
+    return (pendingPrintItems || []).filter((item) => {
+      const code = String(item.warehouse_code || "").trim().toUpperCase();
+      if (active) return code === active;
+      if (allowed && allowed.size > 0) return allowed.has(code);
+      return true;
+    });
+  }, [activeWarehouseCode, allowedWarehouseCodes, pendingPrintItems]);
+
   const receiptSummaries = useMemo(
-    () => buildLabelPrintReceiptSummaries(pendingPrintItems, goodsReceipts),
-    [goodsReceipts, pendingPrintItems],
+    () => buildLabelPrintReceiptSummaries(scopedPendingPrintItems, goodsReceipts),
+    [goodsReceipts, scopedPendingPrintItems],
   );
 
   const filteredReceipts = useMemo(
@@ -100,10 +120,10 @@ export function LabelPrintInboundView({
     if (!activeDocument) return [];
     return resolveLabelPrintLineItems(
       activeDocument.id,
-      pendingPrintItems,
+      scopedPendingPrintItems,
       goodsReceiptItems,
     );
-  }, [activeDocument, goodsReceiptItems, pendingPrintItems]);
+  }, [activeDocument, goodsReceiptItems, scopedPendingPrintItems]);
 
   const activeLineItem = useMemo(() => {
     if (
@@ -149,7 +169,7 @@ export function LabelPrintInboundView({
       return;
     }
 
-    const hasPrintableLines = pendingPrintItems.some(
+    const hasPrintableLines = scopedPendingPrintItems.some(
       (item) => item.document_id === activeDocument.id,
     );
     if (!hasPrintableLines) {
@@ -158,7 +178,7 @@ export function LabelPrintInboundView({
       onViewChange?.("list", null);
       onCloseDocument?.();
     }
-  }, [activeDocument, onCloseDocument, onViewChange, pendingPrintItems, stage]);
+  }, [activeDocument, onCloseDocument, onViewChange, scopedPendingPrintItems, stage]);
 
   function handleOpenPreview() {
     if (activeLineItem) {
@@ -184,7 +204,7 @@ export function LabelPrintInboundView({
 
       const pendingLines = resolveLabelPrintLineItems(
         document.id,
-        pendingPrintItems,
+        scopedPendingPrintItems,
         loaded,
       );
       if (pendingLines[0]) {

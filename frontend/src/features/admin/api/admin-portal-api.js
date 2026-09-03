@@ -174,6 +174,7 @@ export function saveRole(roleForm) {
     description: roleForm.description.trim() || null,
     permission_ids: roleForm.permission_ids,
     org_unit_ids: roleForm.org_unit_ids,
+    warehouse_ids: roleForm.warehouse_ids,
   };
 
   if (roleForm.id) {

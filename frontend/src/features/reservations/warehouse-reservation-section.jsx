@@ -139,6 +139,14 @@ function downloadCsv(filename, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
+function plantCodeOf(plant) {
+  return String(plant?.code || "").trim();
+}
+
+function warehouseCodeOf(warehouse) {
+  return String(warehouse?.warehouse_code || warehouse?.code || "").trim();
+}
+
 export function WarehouseReservationSection({
   reservations,
   formOptions,
@@ -151,6 +159,8 @@ export function WarehouseReservationSection({
   canReturn = false,
   linkedReturnDocuments = [],
   embedded = true,
+  assignedPlants,
+  assignedWarehouses,
   inventoryByMaterialCode,
   setForm,
   onOpenReservation,
@@ -190,12 +200,64 @@ export function WarehouseReservationSection({
     [safeReservations, search],
   );
 
+  const scopedPlants = useMemo(() => {
+    if (Array.isArray(assignedPlants) && assignedPlants.length) {
+      return assignedPlants;
+    }
+    return formOptions?.plants ?? [];
+  }, [assignedPlants, formOptions?.plants]);
+
+  const scopedWarehouses = useMemo(() => {
+    if (Array.isArray(assignedWarehouses) && assignedWarehouses.length) {
+      return assignedWarehouses;
+    }
+    return formOptions?.warehouses ?? [];
+  }, [assignedWarehouses, formOptions?.warehouses]);
+
   const warehousesForPlant = useMemo(() => {
-    if (!form?.plant_code) return formOptions?.warehouses ?? [];
-    return (formOptions?.warehouses ?? []).filter(
-      (warehouse) => warehouse.plant_code === form?.plant_code,
-    );
-  }, [form?.plant_code, formOptions?.warehouses]);
+    if (!form?.plant_code) return [];
+    const plantCode = String(form.plant_code).trim().toUpperCase();
+    return scopedWarehouses.filter((warehouse) => {
+      const warehousePlant = String(warehouse.plant_code || "").trim().toUpperCase();
+      return warehousePlant === plantCode;
+    });
+  }, [form?.plant_code, scopedWarehouses]);
+
+  useEffect(() => {
+    if (view !== "create") return;
+    if (scopedPlants.length !== 1) return;
+    const plantCode = plantCodeOf(scopedPlants[0]);
+    if (!plantCode) return;
+    setForm((current) => {
+      if (String(current?.plant_code || "").trim() === plantCode) return current;
+      return {
+        ...current,
+        plant_code: plantCode,
+        warehouse_code: "",
+        lines: [createWarehouseReservationLine()],
+      };
+    });
+  }, [view, scopedPlants, setForm]);
+
+  useEffect(() => {
+    if (view !== "create") return;
+    if (!form?.plant_code) return;
+    if (warehousesForPlant.length !== 1) return;
+    const warehouseCode = warehouseCodeOf(warehousesForPlant[0]);
+    if (!warehouseCode) return;
+    setForm((current) => {
+      if (String(current?.warehouse_code || "").trim() === warehouseCode) {
+        return current;
+      }
+      return { ...current, warehouse_code: warehouseCode };
+    });
+  }, [view, form?.plant_code, warehousesForPlant, setForm]);
+
+  const headerReady = Boolean(
+    form?.reservation_date?.trim() &&
+      form?.plant_code?.trim() &&
+      form?.warehouse_code?.trim(),
+  );
 
   const materials = useMemo(
     () => formOptions?.materials ?? [],
@@ -348,7 +410,7 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Reservation Date
+                  Reservation Date <span className="text-destructive">*</span>
                 </span>
                 <Input
                   type="date"
@@ -360,21 +422,25 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Plant
+                  Plant <span className="text-destructive">*</span>
                 </span>
                 <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
                   value={form.plant_code}
+                  disabled={scopedPlants.length === 1}
                   onChange={(e) =>
                     setForm((c) => ({
                       ...c,
                       plant_code: e.target.value,
                       warehouse_code: "",
+                      lines: [createWarehouseReservationLine()],
                     }))
                   }
                 >
-                  <option value="">Select plant</option>
-                  {(formOptions?.plants ?? []).map((plant) => (
+                  {scopedPlants.length !== 1 ? (
+                    <option value="">Select plant</option>
+                  ) : null}
+                  {scopedPlants.map((plant) => (
                     <option key={plant.id} value={plant.code}>
                       {plant.code} — {plant.name}
                     </option>
@@ -383,16 +449,23 @@ export function WarehouseReservationSection({
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Warehouse
+                  Warehouse <span className="text-destructive">*</span>
                 </span>
                 <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
                   value={form.warehouse_code}
+                  disabled={!form.plant_code || warehousesForPlant.length === 1}
                   onChange={(e) =>
-                    setForm((c) => ({ ...c, warehouse_code: e.target.value }))
+                    setForm((c) => ({
+                      ...c,
+                      warehouse_code: e.target.value,
+                      lines: [createWarehouseReservationLine()],
+                    }))
                   }
                 >
-                  <option value="">Select warehouse</option>
+                  <option value="">
+                    {!form.plant_code ? "Select plant first" : "Select warehouse"}
+                  </option>
                   {warehousesForPlant.map((warehouse) => (
                     <option key={warehouse.id} value={warehouse.warehouse_code}>
                       {warehouse.warehouse_code}
@@ -435,6 +508,7 @@ export function WarehouseReservationSection({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={!headerReady}
                   onClick={() =>
                     setForm((c) => ({
                       ...c,
@@ -445,6 +519,11 @@ export function WarehouseReservationSection({
                   Add Line
                 </Button>
               </div>
+              {!headerReady ? (
+                <p className="text-xs text-muted-foreground">
+                  Fill reservation date, plant, and warehouse before selecting material.
+                </p>
+              ) : null}
               {(form?.lines || []).map((line, index) => {
                 const code = line.material_code?.trim()?.toUpperCase();
                 const availableStock = code && inventoryByMaterialCode ? (inventoryByMaterialCode.get(code) ?? 0) : null;
@@ -461,11 +540,17 @@ export function WarehouseReservationSection({
                     <div className="grid gap-3 overflow-visible md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_6rem]">
                       <label className="space-y-1.5 text-sm">
                         <span className="text-xs font-medium text-muted-foreground">
-                          Material
+                          Material <span className="text-destructive">*</span>
                         </span>
                         <MasterMaterialSelect
                           value={line.material_code}
-                          materials={materials}
+                          materials={headerReady ? materials : []}
+                          disabled={!headerReady}
+                          placeholder={
+                            headerReady
+                              ? "Select material"
+                              : "Fill plant and warehouse first"
+                          }
                           onChange={(materialCode) => {
                             const selection = applyMasterMaterialSelection(
                               materialCode,
@@ -487,10 +572,11 @@ export function WarehouseReservationSection({
                       </label>
                       <label className="space-y-1.5 text-sm">
                         <span className="text-xs font-medium text-muted-foreground">
-                          Qty
+                          Qty <span className="text-destructive">*</span>
                         </span>
                         <Input
                           value={line.quantity}
+                          disabled={!headerReady || !line.material_code}
                           onChange={(e) =>
                             updateLine(index, { quantity: e.target.value })
                           }
@@ -546,7 +632,9 @@ export function WarehouseReservationSection({
                 size="sm"
                 onClick={() => void onSaveCreate()}
                 disabled={
-                  working === "create-warehouse-reservation" || !canCreate
+                  working === "create-warehouse-reservation" ||
+                  !canCreate ||
+                  !headerReady
                 }
               >
                 {working === "create-warehouse-reservation"

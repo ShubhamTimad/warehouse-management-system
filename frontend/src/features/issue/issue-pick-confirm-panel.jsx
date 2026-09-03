@@ -59,8 +59,31 @@ export function IssuePickConfirmPanel({
     void api
       .get(`/warehouse/issues/${task.document_id}/candidates`, { auth: true })
       .then((rows) => {
-        if (!cancelled) {
-          setCandidates(rows);
+        if (cancelled) return;
+        const sorted = Array.isArray(rows)
+          ? [...rows].sort((left, right) => {
+              const leftRank = Number(left.fifo_rank) || Number.MAX_SAFE_INTEGER;
+              const rightRank = Number(right.fifo_rank) || Number.MAX_SAFE_INTEGER;
+              if (leftRank !== rightRank) return leftRank - rightRank;
+              return 0;
+            })
+          : [];
+        setCandidates(sorted);
+        const first = sorted[0];
+        if (first?.bin_id && !(task.from_bin_id ?? "")) {
+          setSourceBinId(first.bin_id);
+          if (first.storage_unit_id) {
+            setStorageUnitId(first.storage_unit_id);
+          }
+          const lineRemaining = Number(first.remaining_qty) || 0;
+          const binAvailable = Number(first.available_qty) || 0;
+          const pickQty =
+            lineRemaining > 0 && binAvailable > 0
+              ? Math.min(lineRemaining, binAvailable)
+              : binAvailable || lineRemaining;
+          if (pickQty > 0) {
+            setConfirmedQty(String(pickQty));
+          }
         }
       })
       .catch(() => {
@@ -123,8 +146,14 @@ export function IssuePickConfirmPanel({
     if (candidate.storage_unit_id) {
       setStorageUnitId(candidate.storage_unit_id);
     }
-    if (candidate.remaining_qty) {
-      setConfirmedQty(candidate.remaining_qty);
+    const lineRemaining = Number(candidate.remaining_qty) || 0;
+    const binAvailable = Number(candidate.available_qty) || 0;
+    const pickQty =
+      lineRemaining > 0 && binAvailable > 0
+        ? Math.min(lineRemaining, binAvailable)
+        : binAvailable || lineRemaining;
+    if (pickQty > 0) {
+      setConfirmedQty(String(pickQty));
     }
   }
 
@@ -221,26 +250,66 @@ export function IssuePickConfirmPanel({
             </p>
           ) : candidates.length ? (
             <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                Available stock candidates
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Suggested bins — issue oldest stock first
+                </p>
+                {candidates[0]?.bin_id && sourceBinId !== String(candidates[0].bin_id) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-[10px] font-semibold"
+                    onClick={() => applyCandidate(candidates[0])}
+                  >
+                    Use suggested
+                  </Button>
+                ) : null}
+              </div>
+              {candidates[0] ? (
+                <div className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200">
+                  Suggested:{" "}
+                  <span className="font-mono font-bold">
+                    {candidates[0].bin_code ?? "—"}
+                  </span>
+                  {candidates[0].batch_code
+                    ? ` · Batch ${candidates[0].batch_code}`
+                    : ""}
+                  {" · "}
+                  {candidates[0].available_qty} {candidates[0].uom ?? ""}
+                </div>
+              ) : null}
+              <p className="text-[11px] text-muted-foreground">
+                Issue part quantity from one bin, then continue from another bin until the line is complete.
               </p>
               <div className="max-h-40 space-y-2 overflow-y-auto">
-                {candidates.map((candidate) => (
-                  <button
-                    key={`${candidate.document_item_id}-${candidate.bin_id}-${candidate.storage_unit_id}`}
-                    type="button"
-                    className="flex w-full items-center justify-between rounded-lg border border-border/60 px-3 py-2 text-left text-sm hover:bg-muted/40"
-                    onClick={() => applyCandidate(candidate)}
-                  >
-                    <span>
-                      {candidate.bin_code ?? "—"} · {candidate.material_code}
-                      {candidate.su_no ? ` · ${candidate.su_no}` : ""}
-                    </span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {candidate.remaining_qty}
-                    </span>
-                  </button>
-                ))}
+                {candidates.map((candidate, index) => {
+                  const isSuggested =
+                    Boolean(candidate.is_fifo_suggested) || index === 0;
+                  return (
+                    <button
+                      key={`${candidate.document_item_id}-${candidate.bin_id}-${candidate.storage_unit_id}`}
+                      type="button"
+                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40 ${
+                        isSuggested
+                          ? "border-sky-500/50 bg-sky-500/5"
+                          : "border-border/60"
+                      }`}
+                      onClick={() => applyCandidate(candidate)}
+                    >
+                      <span className="truncate">
+                        {candidate.bin_code ?? "—"} · {candidate.material_code}
+                        {candidate.batch_code
+                          ? ` · ${candidate.batch_code}`
+                          : ""}
+                        {candidate.su_no ? ` · ${candidate.su_no}` : ""}
+                      </span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {candidate.available_qty} {candidate.uom ?? ""}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : null}

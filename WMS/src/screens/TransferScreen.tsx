@@ -29,6 +29,13 @@ const TRANSFER_OPTIONS = [
     icon: EmptyBinIcon,
     accentColor: '#00838F',
   },
+  {
+    id: 'warehouse-transfer',
+    title: 'Warehouse Transfer',
+    screen: 'Warehouse Transfer',
+    icon: TransferIcon,
+    accentColor: '#2563EB',
+  },
 ];
 
 export default function TransferScreen({navigation}: any) {

@@ -17,7 +17,7 @@ from modules.platform.org_units.service import (
     OrgUnitService,
 )
 
-router = APIRouter(prefix="/org-units", tags=["admin", "org-units"])
+router = APIRouter(prefix="/org-units", tags=["org-units"])
 
 
 def get_org_unit_service(db: Session = Depends(get_db)) -> OrgUnitService:

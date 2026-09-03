@@ -35,10 +35,7 @@ const AdminPortalPage = lazy(async () => {
   return { default: module.AdminPortalPage };
 });
 
-const WarehouseWorkspacePage = lazy(async () => {
-  const module = await import("./pages/warehouse-workspace");
-  return { default: module.WarehouseWorkspacePage };
-});
+import { WarehouseWorkspacePage } from "./pages/warehouse-workspace";
 
 function RouteFallback() {
   return (
@@ -134,9 +131,7 @@ export default function App() {
         path="/workspace"
         element={
           <RequireWorkspace>
-            <LazyRoute>
-              <WarehouseWorkspacePage />
-            </LazyRoute>
+            <WarehouseWorkspacePage />
           </RequireWorkspace>
         }
       />

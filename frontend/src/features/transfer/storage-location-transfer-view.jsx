@@ -47,6 +47,8 @@ export function StorageLocationTransferView({
   destinationBinOptions = [],
   suggestedDestinationBins = [],
   availableStorageLocations = [],
+  activeWarehouseCode = "",
+  activePlantCode = "",
 
   selectedSourceBin = null,
   selectedDestinationBin = null,
@@ -128,21 +130,61 @@ export function StorageLocationTransferView({
     }
   }, [currentStep, isListLocked]);
 
+  // Auto-dismiss verification alert message after 3 seconds
+  useEffect(() => {
+    if (!lastVerificationAlert) return;
+    const timer = setTimeout(() => {
+      setLastVerificationAlert(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [lastVerificationAlert]);
+
   // Derive unique destination storage locations (strictly EXCLUDING source SLoc and within same plant/warehouse)
   const normalizedSourceSLoc = useMemo(() => {
     return (sourceStorageLocationCode || selectedSourceBin?.storage_location_code || sourceQuants[0]?.storage_location_code || "").trim().toUpperCase();
   }, [sourceStorageLocationCode, selectedSourceBin, sourceQuants]);
 
   const sourcePlant = useMemo(() => {
-    return selectedSourceBin?.plant_code || sourceQuants[0]?.plant_code || null;
-  }, [selectedSourceBin, sourceQuants]);
+    return (
+      selectedSourceBin?.plant_code ||
+      sourceQuants[0]?.plant_code ||
+      activePlantCode ||
+      null
+    );
+  }, [selectedSourceBin, sourceQuants, activePlantCode]);
 
   const sourceWarehouse = useMemo(() => {
-    return selectedSourceBin?.warehouse_code || sourceQuants[0]?.warehouse_code || null;
-  }, [selectedSourceBin, sourceQuants]);
+    return (
+      selectedSourceBin?.warehouse_code ||
+      sourceQuants[0]?.warehouse_code ||
+      activeWarehouseCode ||
+      null
+    );
+  }, [selectedSourceBin, sourceQuants, activeWarehouseCode]);
+
+  const requiredWarehouse = useMemo(
+    () => String(activeWarehouseCode || sourceWarehouse || "").trim().toUpperCase(),
+    [activeWarehouseCode, sourceWarehouse],
+  );
+  const requiredPlant = useMemo(
+    () => String(activePlantCode || sourcePlant || "").trim().toUpperCase(),
+    [activePlantCode, sourcePlant],
+  );
 
   const derivedStorageLocations = useMemo(() => {
     const set = new Map();
+
+    const matchesScope = (plant, warehouse) => {
+      const plantCode = String(plant || "").trim().toUpperCase();
+      const warehouseCode = String(warehouse || "").trim().toUpperCase();
+      if (requiredWarehouse) {
+        if (!warehouseCode || warehouseCode !== requiredWarehouse) return false;
+      }
+      if (requiredPlant) {
+        if (plantCode && plantCode !== requiredPlant) return false;
+      }
+      return true;
+    };
 
     (availableStorageLocations || []).forEach((sl) => {
       const code = (sl.storage_location_code || sl.code || sl.name || "").trim().toUpperCase();
@@ -152,8 +194,7 @@ export function StorageLocationTransferView({
       if (
         code &&
         code !== normalizedSourceSLoc &&
-        (!sourcePlant || !slPlant || slPlant === sourcePlant) &&
-        (!sourceWarehouse || !slWarehouse || slWarehouse === sourceWarehouse)
+        matchesScope(slPlant, slWarehouse)
       ) {
         set.set(code, { code, name: sl.storage_location_name || sl.name || code });
       }
@@ -164,8 +205,7 @@ export function StorageLocationTransferView({
       if (
         code &&
         code !== normalizedSourceSLoc &&
-        (!sourcePlant || !bin.plant_code || bin.plant_code === sourcePlant) &&
-        (!sourceWarehouse || !bin.warehouse_code || bin.warehouse_code === sourceWarehouse)
+        matchesScope(bin.plant_code, bin.warehouse_code)
       ) {
         set.set(code, {
           code: code,
@@ -179,8 +219,7 @@ export function StorageLocationTransferView({
       if (
         code &&
         code !== normalizedSourceSLoc &&
-        (!sourcePlant || !bin.plant_code || bin.plant_code === sourcePlant) &&
-        (!sourceWarehouse || !bin.warehouse_code || bin.warehouse_code === sourceWarehouse)
+        matchesScope(bin.plant_code, bin.warehouse_code)
       ) {
         set.set(code, {
           code: code,
@@ -189,8 +228,15 @@ export function StorageLocationTransferView({
       }
     });
 
-    return Array.from(set.values());
-  }, [availableStorageLocations, destinationBinOptions, suggestedDestinationBins, normalizedSourceSLoc, sourcePlant, sourceWarehouse]);
+    return Array.from(set.values()).sort((a, b) => a.code.localeCompare(b.code));
+  }, [
+    availableStorageLocations,
+    destinationBinOptions,
+    suggestedDestinationBins,
+    normalizedSourceSLoc,
+    requiredPlant,
+    requiredWarehouse,
+  ]);
 
   const filteredSourceBinOptions = useMemo(
     () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),

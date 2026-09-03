@@ -26,7 +26,7 @@ from modules.platform.emails.service import EmailNotificationService, extract_va
 
 router = APIRouter(
     prefix="/email-templates",
-    tags=["admin", "email-templates"],
+    tags=["email-templates"],
     dependencies=[Depends(require_superuser())],
 )
 

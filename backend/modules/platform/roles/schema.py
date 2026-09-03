@@ -1,9 +1,11 @@
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from modules.platform.org_units.schema import OrgUnitPublic
 from modules.platform.permissions.schema import PermissionPublic
+from modules.platform.warehouse.schema import WarehouseResponse
 
 
 class RoleCreate(BaseModel):
@@ -13,6 +15,10 @@ class RoleCreate(BaseModel):
     org_unit_ids: list[int] = Field(
         default_factory=list,
         description="Plants (org units) this role applies to; empty means all plants.",
+    )
+    warehouse_ids: list[uuid.UUID] = Field(
+        default_factory=list,
+        description="Warehouses this role applies to; empty means all warehouses (within plant scope).",
     )
 
 
@@ -24,16 +30,21 @@ class RoleUpdate(BaseModel):
         default=None,
         description="When set, replaces linked plants; empty list = all plants.",
     )
+    warehouse_ids: list[uuid.UUID] | None = Field(
+        default=None,
+        description="When set, replaces linked warehouses; empty list = all warehouses.",
+    )
 
 
 class RoleListItem(BaseModel):
-    """Built explicitly in the roles router (includes ``org_unit_ids`` from the association)."""
+    """Built explicitly in the roles router (includes scope ids from associations)."""
 
     id: int
     name: str
     description: str | None
     created_at: datetime
     org_unit_ids: list[int] = Field(default_factory=list)
+    warehouse_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
 class RoleDetail(BaseModel):
@@ -45,3 +56,4 @@ class RoleDetail(BaseModel):
     created_at: datetime
     permissions: list[PermissionPublic]
     org_units: list[OrgUnitPublic]
+    warehouses: list[WarehouseResponse] = Field(default_factory=list)

@@ -68,6 +68,8 @@ import {
   firstDefinedText,
   downloadBlob,
   renderError,
+  resolveAllowedWarehouseCodes,
+  filterRowsByWarehouseScope,
 } from "./workspace/workspace-helpers";
 
 const WORKSPACE_PAGE_KEYS = [
@@ -82,6 +84,7 @@ const WORKSPACE_PAGE_KEYS = [
   "bin-transfer",
   "storage-location-transfer",
   "warehouse-transfer",
+  "transfer-order",
   "plant-transfer",
   "warehouse-orders",
   "warehouse-order",
@@ -188,6 +191,12 @@ const WORKSPACE_PAGE_META = {
     title: "Warehouse Transfer",
     description:
       "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
+  },
+  "transfer-order": {
+    groupKey: "transfer",
+    title: "Transfer Order",
+    description:
+      "Create and dispatch a warehouse-to-warehouse transfer order.",
   },
   "warehouse-orders": {
     groupKey: "orders",
@@ -374,7 +383,7 @@ export function WarehouseWorkspacePage() {
   const permissions = auth.permissions;
   const isSuperuser = auth.user?.is_superuser ?? false;
   const [flash, setFlash] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileShell, setIsMobileShell] = useState(false);
@@ -505,11 +514,6 @@ export function WarehouseWorkspacePage() {
     [overviewEnrichedLines],
   );
 
-  const openPutawayTasksCount = useMemo(
-    () => (Array.isArray(tasks) ? tasks.filter((t) => t?.task_type === "PUTAWAY" && t?.status === "OPEN").length : 0),
-    [tasks],
-  );
-
   // Load Sidebar Badge Counts & Goods Receipts
   async function fetchGoodsReceiptFormOptions() {
     try {
@@ -521,15 +525,30 @@ export function WarehouseWorkspacePage() {
   }
 
   async function loadInitialData() {
+    // 1. Fast Primary Hydration (renders instantly in ~30ms)
     try {
-      const results = await Promise.allSettled([
-        api.get("/warehouse/goods-receipts?limit=500", { auth: true }),
+      const primaryResults = await Promise.allSettled([
         api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/inventory/empty-bins?limit=500", { auth: true }),
-        api.get("/warehouse/inventory/quants?limit=500", { auth: true }),
-        api.get("/warehouse/labels?limit=500", { auth: true }),
-        api.get("/warehouse/labels/pending-print?limit=500", { auth: true }),
-        api.get("/warehouse/tasks?limit=500", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=100", { auth: true }),
+        api.get("/warehouse/inventory/empty-bins?limit=2000", { auth: true }),
+        api.get("/warehouse/inventory/quants?limit=2000&only_positive=false", { auth: true }),
+        api.get("/warehouse/tasks?limit=50", { auth: true }),
+      ]);
+      const pVal = (idx) => (primaryResults[idx].status === "fulfilled" ? primaryResults[idx].value : null);
+      if (pVal(0)) setGoodsReceiptFormOptions(pVal(0));
+      if (pVal(1)) setGoodsReceipts(pVal(1));
+      if (pVal(2)) setEmptyBins(pVal(2));
+      if (pVal(3)) setInventoryQuants(pVal(3));
+      if (pVal(4)) setTasks(pVal(4));
+    } catch (e) {
+      console.error("Fast hydration error", e);
+    }
+
+    // 2. Asynchronous Secondary Hydration (runs in background without blocking UI)
+    try {
+      const secondaryResults = await Promise.allSettled([
+        api.get("/warehouse/labels?limit=100", { auth: true }),
+        api.get("/warehouse/labels/pending-print?limit=100", { auth: true }),
         api.get("/warehouse/orders?limit=100", { auth: true }),
         api.get("/warehouse/reservations?limit=100", { auth: true }),
         api.get("/warehouse/issues/orders?limit=100", { auth: true }),
@@ -537,32 +556,27 @@ export function WarehouseWorkspacePage() {
         api.get("/warehouse/returns/orders?limit=100", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=100", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=100", { auth: true }),
-        api.get("/warehouse/materials?limit=500", { auth: true }),
+        api.get("/warehouse/materials?limit=100", { auth: true }),
       ]);
-      const val = (index) => (results[index].status === "fulfilled" ? results[index].value : null);
-      if (val(0)) setGoodsReceipts(val(0));
-      if (val(1)) setGoodsReceiptFormOptions(val(1));
-      if (val(2)) setEmptyBins(val(2));
-      if (val(3)) setInventoryQuants(val(3));
-      if (val(4)) setLabels(val(4));
-      if (val(5)) setPendingPrintItems(val(5));
-      if (val(6)) setTasks(val(6));
-      if (val(7)) {
-        const orderData = val(7);
+      const sVal = (idx) => (secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null);
+      if (sVal(0)) setLabels(sVal(0));
+      if (sVal(1)) setPendingPrintItems(sVal(1));
+      if (sVal(2)) {
+        const orderData = sVal(2);
         setWarehouseOrders(Array.isArray(orderData) ? orderData : (orderData?.items ?? []));
       }
-      if (val(8)) {
-        const resData = val(8);
+      if (sVal(3)) {
+        const resData = sVal(3);
         setWarehouseReservations(Array.isArray(resData) ? resData : (resData?.items ?? []));
       }
-      if (val(9)) setIssueOrders(val(9));
-      if (val(10)) setIssueReservations(val(10));
-      if (val(11)) setReturnOrders(val(11));
-      if (val(12)) setReturnReservations(val(12));
-      if (val(13)) setSupplierReturns(val(13));
-      if (val(14)) setMaterials(val(14));
+      if (sVal(4)) setIssueOrders(sVal(4));
+      if (sVal(5)) setIssueReservations(sVal(5));
+      if (sVal(6)) setReturnOrders(sVal(6));
+      if (sVal(7)) setReturnReservations(sVal(7));
+      if (sVal(8)) setSupplierReturns(sVal(8));
+      if (sVal(9)) setMaterials(sVal(9));
     } catch (e) {
-      console.error("Failed to load initial data", e);
+      console.error("Secondary hydration error", e);
     }
   }
 
@@ -591,10 +605,7 @@ export function WarehouseWorkspacePage() {
   }
 
   useEffect(() => {
-    setLoading(true);
-    loadInitialData().finally(() => {
-      setLoading(false);
-    });
+    void loadInitialData();
   }, []);
 
   useEffect(() => {
@@ -626,17 +637,234 @@ export function WarehouseWorkspacePage() {
     () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || ""
   );
 
-  useEffect(() => {
-    if (!activeWarehouseCode && goodsReceiptFormOptions?.warehouses?.length > 0) {
-      const defaultWh = goodsReceiptFormOptions.warehouses[0].warehouse_code || goodsReceiptFormOptions.warehouses[0].code;
-      if (defaultWh) {
-        setActiveWarehouseCode(defaultWh);
-        localStorage.setItem("wms_active_warehouse", defaultWh);
-      }
+  const dashboardWarehouseScope = useMemo(
+    () =>
+      resolveAllowedWarehouseCodes({
+        activeWarehouseCode,
+        user: auth.user,
+      }),
+    [activeWarehouseCode, auth.user],
+  );
+
+  const scopedEmptyBins = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        emptyBins,
+        dashboardWarehouseScope,
+        (bin) => bin.warehouse_code,
+      ),
+    [dashboardWarehouseScope, emptyBins],
+  );
+
+  const scopedInventoryQuants = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        inventoryQuants,
+        dashboardWarehouseScope,
+        (quant) => quant.warehouse_code,
+      ),
+    [dashboardWarehouseScope, inventoryQuants],
+  );
+
+  const scopedOccupiedBinSummaries = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        overviewOccupiedBinSummaries,
+        dashboardWarehouseScope,
+        (summary) => summary.warehouseCode ?? summary.warehouse_code,
+      ),
+    [dashboardWarehouseScope, overviewOccupiedBinSummaries],
+  );
+
+  const scopedGoodsReceipts = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        goodsReceipts,
+        dashboardWarehouseScope,
+        (doc) => doc.warehouse_code,
+      ),
+    [dashboardWarehouseScope, goodsReceipts],
+  );
+
+  const scopedTasks = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        tasks,
+        dashboardWarehouseScope,
+        (task) => task.warehouse_code,
+      ),
+    [dashboardWarehouseScope, tasks],
+  );
+
+  const scopedWarehouseOrders = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        warehouseOrders,
+        dashboardWarehouseScope,
+        (order) => order.warehouse_code,
+      ),
+    [dashboardWarehouseScope, warehouseOrders],
+  );
+
+  const scopedWarehouseReservations = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        warehouseReservations,
+        dashboardWarehouseScope,
+        (reservation) => reservation.warehouse_code,
+      ),
+    [dashboardWarehouseScope, warehouseReservations],
+  );
+
+  const scopedIssueOrders = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        issueOrders,
+        dashboardWarehouseScope,
+        (order) => order.warehouse_code,
+      ),
+    [dashboardWarehouseScope, issueOrders],
+  );
+
+  const scopedIssueReservations = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        issueReservations,
+        dashboardWarehouseScope,
+        (reservation) => reservation.warehouse_code,
+      ),
+    [dashboardWarehouseScope, issueReservations],
+  );
+
+  const openPutawayTasksCount = useMemo(
+    () =>
+      Array.isArray(scopedTasks)
+        ? scopedTasks.filter(
+            (t) => t?.task_type === "PUTAWAY" && t?.status === "OPEN",
+          ).length
+        : 0,
+    [scopedTasks],
+  );
+
+  const scopedPendingPrintItems = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        pendingPrintItems,
+        dashboardWarehouseScope,
+        (item) => item.warehouse_code,
+      ),
+    [dashboardWarehouseScope, pendingPrintItems],
+  );
+
+  const scopedPendingPrintCount = scopedPendingPrintItems.length;
+
+  const assignedWarehouses = useMemo(() => {
+    const catalog = goodsReceiptFormOptions?.warehouses ?? [];
+    const profile = auth.user;
+    if (!profile) return catalog;
+
+    let list = catalog;
+
+    if (profile.plant_scope_all === false && Array.isArray(profile.plants) && profile.plants.length) {
+      const plantIds = new Set(profile.plants.map((plant) => plant.id));
+      const plantCodes = new Set(
+        profile.plants.map((plant) => String(plant.code || "").trim().toUpperCase()),
+      );
+      list = list.filter((warehouse) => {
+        if (plantIds.has(warehouse.plant_id)) return true;
+        const code = String(warehouse.plant_code || "").trim().toUpperCase();
+        return code && plantCodes.has(code);
+      });
     }
-  }, [goodsReceiptFormOptions?.warehouses, activeWarehouseCode]);
+
+    if (
+      profile.warehouse_scope_all === false &&
+      Array.isArray(profile.warehouses) &&
+      profile.warehouses.length
+    ) {
+      const scopedCodes = new Set(
+        profile.warehouses.map((warehouse) =>
+          String(warehouse.warehouse_code || "").trim().toUpperCase(),
+        ),
+      );
+      const scopedFromProfile = profile.warehouses.map((warehouse) => ({
+        id: warehouse.id,
+        warehouse_code: warehouse.warehouse_code,
+        warehouse_name: warehouse.warehouse_name,
+        plant_id: warehouse.plant_id,
+        plant_code: warehouse.plant_code,
+        code: warehouse.warehouse_code,
+      }));
+
+      const fromCatalog = list.filter((warehouse) =>
+        scopedCodes.has(
+          String(warehouse.warehouse_code || warehouse.code || "")
+            .trim()
+            .toUpperCase(),
+        ),
+      );
+
+      // Prefer catalog rows (richer labels); fall back to /me scope if catalog not loaded yet.
+      return fromCatalog.length ? fromCatalog : scopedFromProfile;
+    }
+
+    return list;
+  }, [auth.user, goodsReceiptFormOptions?.warehouses]);
+
+  const assignedPlants = useMemo(() => {
+    const catalog = goodsReceiptFormOptions?.plants ?? [];
+    const profile = auth.user;
+    if (!profile) return catalog;
+    if (profile.plant_scope_all === false && Array.isArray(profile.plants) && profile.plants.length) {
+      const plantIds = new Set(profile.plants.map((plant) => plant.id));
+      const plantCodes = new Set(
+        profile.plants.map((plant) => String(plant.code || "").trim().toUpperCase()),
+      );
+      const fromCatalog = catalog.filter((plant) => {
+        if (plantIds.has(plant.id)) return true;
+        const code = String(plant.code || "").trim().toUpperCase();
+        return code && plantCodes.has(code);
+      });
+      return fromCatalog.length
+        ? fromCatalog
+        : profile.plants.map((plant) => ({
+            id: plant.id,
+            code: plant.code,
+            name: plant.name,
+          }));
+    }
+    return catalog;
+  }, [auth.user, goodsReceiptFormOptions?.plants]);
+
+  useEffect(() => {
+    if (!assignedWarehouses.length) return;
+
+    const codes = assignedWarehouses.map((warehouse) =>
+      String(warehouse.warehouse_code || warehouse.code || "")
+        .trim()
+        .toUpperCase(),
+    );
+    const current = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (current && codes.includes(current)) return;
+
+    const nextCode =
+      assignedWarehouses[0].warehouse_code || assignedWarehouses[0].code || "";
+    if (!nextCode) return;
+    setActiveWarehouseCode(nextCode);
+    localStorage.setItem("wms_active_warehouse", nextCode);
+  }, [assignedWarehouses, activeWarehouseCode]);
 
   function handleSelectActiveWarehouse(whCode) {
+    const allowed = assignedWarehouses.some(
+      (warehouse) =>
+        String(warehouse.warehouse_code || warehouse.code || "")
+          .trim()
+          .toUpperCase() === String(whCode || "").trim().toUpperCase(),
+    );
+    if (!allowed) {
+      toast.error("That warehouse is outside your role WH scope.");
+      return;
+    }
     setActiveWarehouseCode(whCode);
     localStorage.setItem("wms_active_warehouse", whCode);
     toast.success(`Active working warehouse set to ${whCode}`);
@@ -1095,7 +1323,30 @@ export function WarehouseWorkspacePage() {
   }
 
   function startWarehouseReservationCreate() {
-    setWarehouseReservationForm(createEmptyWarehouseReservationForm());
+    const plantCode =
+      assignedPlants.length === 1
+        ? String(assignedPlants[0].code || "").trim()
+        : "";
+    const warehousesForPlant = plantCode
+      ? assignedWarehouses.filter(
+          (warehouse) =>
+            String(warehouse.plant_code || "").trim().toUpperCase() ===
+            plantCode.toUpperCase(),
+        )
+      : [];
+    const warehouseCode =
+      warehousesForPlant.length === 1
+        ? String(
+            warehousesForPlant[0].warehouse_code ||
+              warehousesForPlant[0].code ||
+              "",
+          ).trim()
+        : "";
+    setWarehouseReservationForm({
+      ...createEmptyWarehouseReservationForm(),
+      plant_code: plantCode,
+      warehouse_code: warehouseCode,
+    });
     void loadWarehouseReservationFormOptions();
   }
 
@@ -1114,8 +1365,16 @@ export function WarehouseWorkspacePage() {
   }
 
   async function handleCreateWarehouseReservation() {
+    if (!warehouseReservationForm.reservation_date?.trim()) {
+      toast.error("Reservation date is required.");
+      return;
+    }
     if (!warehouseReservationForm.plant_code?.trim()) {
-      toast.error("Plant code is required.");
+      toast.error("Plant is required.");
+      return;
+    }
+    if (!warehouseReservationForm.warehouse_code?.trim()) {
+      toast.error("Warehouse is required.");
       return;
     }
 
@@ -1191,9 +1450,9 @@ export function WarehouseWorkspacePage() {
         key: "receiving",
         label: "Receiving",
         items: [
-          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0 },
+          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
-          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: Array.isArray(tasks) ? tasks.filter(t => t?.task_type === "PUTAWAY" && t?.status === "OPEN").length : 0 },
+          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: openPutawayTasksCount },
         ].filter(i => i.visible),
       },
       {
@@ -1201,7 +1460,7 @@ export function WarehouseWorkspacePage() {
         label: "Inventory",
         items: [
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
-          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(emptyBins) ? emptyBins.length : 0 },
+          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
         ].filter(i => i.visible),
       },
@@ -1212,6 +1471,12 @@ export function WarehouseWorkspacePage() {
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
           { key: "storage-location-transfer", label: "Storage Location Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
           { key: "warehouse-transfer", label: "Warehouse Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          {
+            key: "transfer-order",
+            label: "Transfer Order",
+            pageKey: "transfer-order",
+            visible: Boolean(canViewTasks && (activeWarehouseCode || auth.user?.warehouse_code)),
+          },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
         ].filter(i => i.visible),
       },
@@ -1219,11 +1484,11 @@ export function WarehouseWorkspacePage() {
         key: "issue-return",
         label: "Issue & Return",
         items: [
-          { key: "warehouse-order", label: "Material Order", pageKey: "warehouse-orders", visible: canViewTasks, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
+          { key: "warehouse-order", label: "Material Order", pageKey: "warehouse-orders", visible: false, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
           { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: Array.isArray(warehouseReservations) ? warehouseReservations.length : 0 },
-          { key: "issue-order", label: "Issue Against Order", pageKey: "issue-order", visible: canViewTasks },
+          { key: "issue-order", label: "Issue Against Order", pageKey: "issue-order", visible: false },
           { key: "issue-reservation", label: "Issue Against Reservation", pageKey: "issue-reservation", visible: canViewTasks },
-          { key: "return-order", label: "Return Against Order", pageKey: "return-order", visible: canViewTasks },
+          { key: "return-order", label: "Return Against Order", pageKey: "return-order", visible: false },
           { key: "return-reservation", label: "Return Against Reservation", pageKey: "return-reservation", visible: canViewTasks },
         ].filter(i => i.visible),
       },
@@ -1233,9 +1498,12 @@ export function WarehouseWorkspacePage() {
     canViewTasks,
     canViewInventory,
     canViewPhysicalInventory,
-    Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0,
+    activeWarehouseCode,
+    auth.user?.warehouse_code,
+    scopedPendingPrintCount,
+    openPutawayTasksCount,
     tasks,
-    Array.isArray(emptyBins) ? emptyBins.length : 0,
+    Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0,
     Array.isArray(warehouseOrders) ? warehouseOrders.length : 0,
     Array.isArray(warehouseReservations) ? warehouseReservations.length : 0,
   ]);
@@ -1273,6 +1541,7 @@ export function WarehouseWorkspacePage() {
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
     if (activePage === "storage-location-transfer") return "Storage Location Transfer";
     if (activePage === "warehouse-transfer") return "Warehouse-to-Warehouse Transfer";
+    if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
       if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
@@ -1316,14 +1585,6 @@ export function WarehouseWorkspacePage() {
     setSearchParams(nextParams);
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-svh items-center justify-center bg-background">
-        <div className="text-sm text-muted-foreground animate-pulse">Loading warehouse workspace...</div>
-      </div>
-    );
-  }
-
   return (
     <WmsAppShellLayout
       pageTitle={workspacePageTitle}
@@ -1340,7 +1601,7 @@ export function WarehouseWorkspacePage() {
       userRole={workspaceUserRole}
       userContact={workspacePlantName}
       activeWarehouseCode={activeWarehouseCode}
-      availableWarehouses={goodsReceiptFormOptions?.warehouses ?? []}
+      availableWarehouses={assignedWarehouses}
       onSelectWarehouse={handleSelectActiveWarehouse}
       onSignOut={() => auth.logout()}
     >
@@ -1364,19 +1625,20 @@ export function WarehouseWorkspacePage() {
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             canViewInventory={canViewInventory}
-            emptyBins={emptyBins}
-            goodsReceipts={goodsReceipts}
-            occupiedBinCount={overviewOccupiedBinSummaries.length}
-            occupiedBinSummaries={overviewOccupiedBinSummaries}
-            inventoryQuants={inventoryQuants}
-            pendingPrintItemsCount={Array.isArray(pendingPrintItems) ? pendingPrintItems.length : 0}
+            emptyBins={scopedEmptyBins}
+            goodsReceipts={scopedGoodsReceipts}
+            occupiedBinCount={scopedOccupiedBinSummaries.length}
+            occupiedBinSummaries={scopedOccupiedBinSummaries}
+            inventoryQuants={scopedInventoryQuants}
+            pendingPrintItemsCount={scopedPendingPrintCount}
             putawayTasksCount={openPutawayTasksCount}
             materials={materials}
-            tasks={tasks}
-            warehouseOrders={warehouseOrders}
-            warehouseReservations={warehouseReservations}
-            issueOrders={issueOrders}
-            issueReservations={issueReservations}
+            tasks={scopedTasks}
+            warehouseOrders={scopedWarehouseOrders}
+            warehouseReservations={scopedWarehouseReservations}
+            issueOrders={scopedIssueOrders}
+            issueReservations={scopedIssueReservations}
+            activeWarehouseCode={activeWarehouseCode}
           />
         ) : null}
 
@@ -1391,8 +1653,8 @@ export function WarehouseWorkspacePage() {
             formMode={goodsReceiptFormMode}
             form={goodsReceiptForm}
             formLoadingOptions={working === "goods-receipt-form-options"}
-            plants={goodsReceiptFormOptions?.plants ?? []}
-            warehouses={(goodsReceiptFormOptions?.warehouses ?? []).filter(w => !goodsReceiptForm.plant_code || w.plant_code === goodsReceiptForm.plant_code)}
+            plants={assignedPlants}
+            warehouses={assignedWarehouses.filter(w => !goodsReceiptForm.plant_code || w.plant_code === goodsReceiptForm.plant_code)}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}
             materials={goodsReceiptFormOptions?.materials ?? []}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
@@ -1420,6 +1682,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "inbound" ? (
           <WorkspaceInboundSection
             activePage={activePage}
+            activeWarehouseCode={activeWarehouseCode}
             navResetKey={navResetKey}
             onViewChange={(view, title) => {
               setInboundSectionView(view);
@@ -1435,6 +1698,8 @@ export function WarehouseWorkspacePage() {
         {activeTab === "stock" ? (
           <WorkspaceStockSection
             activePage={activePage}
+            activeWarehouseCode={activeWarehouseCode}
+            availableWarehouses={assignedWarehouses}
             navResetKey={navResetKey}
             onViewChange={(view, selectedBin) => {
               setStockSectionView(view);
@@ -1489,6 +1754,8 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             reservations={warehouseReservations}
             formOptions={warehouseReservationFormOptions}
+            assignedPlants={assignedPlants}
+            assignedWarehouses={assignedWarehouses}
             form={warehouseReservationForm}
             selectedReservation={selectedWarehouseReservation}
             detailLoading={warehouseReservationDetailLoading}

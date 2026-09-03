@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from typing import Literal
 
@@ -105,6 +106,20 @@ class ResetPasswordResponse(BaseModel):
     ok: bool = True
 
 
+class ScopedPlant(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class ScopedWarehouse(BaseModel):
+    id: uuid.UUID
+    warehouse_code: str
+    warehouse_name: str
+    plant_id: int
+    plant_code: str | None = None
+
+
 class UserMe(BaseModel):
     """Profile + RBAC snapshot for the authenticated user (JWT ``sub``)."""
 
@@ -120,3 +135,8 @@ class UserMe(BaseModel):
     role: str | None = None
     org_unit: str | None = None
     permissions: list[str]
+    # Role plant/WH scope. When *_scope_all is True, the list is empty and means unrestricted.
+    plant_scope_all: bool = True
+    plants: list[ScopedPlant] = Field(default_factory=list)
+    warehouse_scope_all: bool = True
+    warehouses: list[ScopedWarehouse] = Field(default_factory=list)

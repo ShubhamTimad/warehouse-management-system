@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.permissions.model import Permission
+from modules.platform.warehouse.model import Warehouse
 from modules.rbac_association import user_role
 from modules.platform.rbac_audit.service import RbacAuditService
 from modules.rbac_safety import (
@@ -29,6 +32,7 @@ def _role_snapshot(role: Role) -> dict:
         "description": role.description,
         "permission_ids": sorted({p.id for p in role.permissions}),
         "org_unit_ids": sorted({o.id for o in role.org_units}),
+        "warehouse_ids": sorted({str(w.id) for w in role.warehouses}),
     }
 
 
@@ -39,7 +43,7 @@ class RoleService:
     def list_roles(self, *, offset: int = 0, limit: int = 50) -> list[Role]:
         stmt = (
             select(Role)
-            .options(selectinload(Role.org_units))
+            .options(selectinload(Role.org_units), selectinload(Role.warehouses))
             .order_by(Role.created_at.desc())
             .offset(offset)
             .limit(limit)
@@ -50,7 +54,11 @@ class RoleService:
         role = self._db.scalar(
             select(Role)
             .where(Role.id == role_id)
-            .options(selectinload(Role.permissions), selectinload(Role.org_units))
+            .options(
+                selectinload(Role.permissions),
+                selectinload(Role.org_units),
+                selectinload(Role.warehouses),
+            )
         )
         if role is None:
             raise NotFoundError("Role", role_id)
@@ -82,6 +90,19 @@ class RoleService:
             loaded.append(ou)
         role.org_units = loaded
 
+    def _set_role_warehouses(self, role: Role, warehouse_ids: list[uuid.UUID]) -> None:
+        seen: set[uuid.UUID] = set()
+        loaded: list[Warehouse] = []
+        for wid in warehouse_ids:
+            if wid in seen:
+                continue
+            seen.add(wid)
+            warehouse = self._db.get(Warehouse, wid)
+            if warehouse is None:
+                raise NotFoundError("Warehouse", str(wid))
+            loaded.append(warehouse)
+        role.warehouses = loaded
+
     def create_role(self, data: RoleCreate, *, actor_user_id: int | None = None) -> Role:
         name = data.name.strip()
         exists = self._db.scalar(select(Role.id).where(Role.name == name))
@@ -92,6 +113,7 @@ class RoleService:
         self._db.flush()
         self._set_role_permissions(role, data.permission_ids)
         self._set_role_org_units(role, data.org_unit_ids)
+        self._set_role_warehouses(role, data.warehouse_ids)
         audit = RbacAuditService(self._db)
         audit.log(
             actor_user_id=actor_user_id,
@@ -123,7 +145,7 @@ class RoleService:
                 new_permission_ids=list(updates["permission_ids"]),
             )
             rbac_mutated = True
-        if "org_unit_ids" in updates:
+        if "org_unit_ids" in updates or "warehouse_ids" in updates:
             rbac_mutated = True
 
         if "name" in updates:
@@ -140,6 +162,8 @@ class RoleService:
             self._set_role_permissions(role, updates["permission_ids"])
         if "org_unit_ids" in updates:
             self._set_role_org_units(role, updates["org_unit_ids"])
+        if "warehouse_ids" in updates:
+            self._set_role_warehouses(role, updates["warehouse_ids"])
 
         self._db.flush()
         assert_did_not_remove_last_role_based_admin(

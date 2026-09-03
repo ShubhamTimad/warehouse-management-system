@@ -59,6 +59,7 @@ export const EMPTY_ROLE_FORM = {
   description: "",
   permission_ids: [],
   org_unit_ids: [],
+  warehouse_ids: [],
 };
 
 export const EMPTY_MATERIAL_FORM = {

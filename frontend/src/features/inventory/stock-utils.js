@@ -28,6 +28,10 @@ export function buildBinStockSummaries(quants) {
     if (!quant.bin_code && !quant.bin_id) {
       continue;
     }
+    // Zero-qty quants are kept for material threshold / out-of-stock, not bin occupancy.
+    if (Number(quant.available_qty) <= 0) {
+      continue;
+    }
     const key = binKey(quant);
     const current = grouped.get(key) ?? [];
     current.push(quant);

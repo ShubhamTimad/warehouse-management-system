@@ -43,3 +43,8 @@ class Warehouse(Base):
     )
 
     plant = relationship("OrgUnit")
+    roles = relationship(
+        "Role",
+        secondary="role_warehouses",
+        back_populates="warehouses",
+    )

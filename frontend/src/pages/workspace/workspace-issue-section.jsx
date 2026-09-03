@@ -178,26 +178,49 @@ export function WorkspaceIssueDocumentsSection({
   async function handleConfirmIssueTask(payload) {
     setWorking("confirm-issue");
     try {
-      const normalizedQty = Number(payload.confirmedQty);
-      if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
-        throw new Error("Enter a valid confirmed quantity.");
-      }
-      if (!payload.sourceBinId.trim()) {
-        throw new Error("Select a source bin before confirming the pick.");
+      const allocations = Array.isArray(payload.allocations) && payload.allocations.length
+        ? payload.allocations
+        : [
+            {
+              sourceBinId: payload.sourceBinId,
+              storageUnitId: payload.storageUnitId,
+              confirmedQty: payload.confirmedQty,
+              binCode: payload.binCode,
+            },
+          ];
+
+      let taskId = payload.task?.id;
+      if (!taskId) {
+        throw new Error("Issue pick task is missing.");
       }
 
-      await api.post(
-        `/warehouse/tasks/${payload.task.id}/confirm-pick`,
-        {
-          source_bin_id: payload.sourceBinId,
-          storage_unit_id: payload.storageUnitId,
-          confirmed_qty: normalizedQty,
-          serial_numbers: payload.serialNumbers || [],
-        },
-        { auth: true }
+      for (const allocation of allocations) {
+        const normalizedQty = Number(allocation.confirmedQty);
+        if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
+          throw new Error("Enter a valid confirmed quantity.");
+        }
+        const sourceBinId = String(allocation.sourceBinId || "").trim();
+        if (!sourceBinId) {
+          throw new Error("Select a source bin before confirming the pick.");
+        }
+
+        await api.post(
+          `/warehouse/tasks/${taskId}/confirm-pick`,
+          {
+            source_bin_id: sourceBinId,
+            storage_unit_id: allocation.storageUnitId || null,
+            confirmed_qty: normalizedQty,
+            serial_numbers: payload.serialNumbers || [],
+          },
+          { auth: true },
+        );
+      }
+
+      toast.success(
+        allocations.length > 1
+          ? `Issued from ${allocations.length} bins.`
+          : "Pick confirmed.",
       );
-
-      toast.success("Pick confirmed.");
       await loadIssueData();
       let refreshedOrder = null;
       let refreshedRes = null;

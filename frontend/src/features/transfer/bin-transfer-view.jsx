@@ -121,6 +121,15 @@ export function BinTransferInboundView({
     }
   }, [currentStep, isListLocked]);
 
+  // Auto-dismiss verification alert message after 3 seconds
+  useEffect(() => {
+    if (!lastVerificationAlert) return;
+    const timer = setTimeout(() => {
+      setLastVerificationAlert(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [lastVerificationAlert]);
+
   // Listen to camera scan events
   const lastProcessedCameraScanRef = useRef(null);
   useEffect(() => {

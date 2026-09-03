@@ -27,7 +27,7 @@ def list_inventory_quants(
     su_no: str | None = Query(default=None),
     supplier_code: str | None = Query(default=None),
     only_positive: bool = Query(default=True),
-    limit: int = Query(default=200, ge=1, le=500),
+    limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[InventoryQuantPublic]:
     return svc.list_inventory_quants(
         plant_id=plant_id,
@@ -50,7 +50,7 @@ def list_empty_bins(
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
-    limit: int = Query(default=500, ge=1, le=1000),
+    limit: int = Query(default=2000, ge=1, le=5000),
 ) -> list[EmptyBinPublic]:
     return svc.list_empty_bins(
         warehouse_id=warehouse_id,

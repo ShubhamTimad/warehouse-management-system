@@ -13,7 +13,7 @@ from modules.platform.users.model import User
 from modules.platform.users.schema import UserCreate, UserPublic, UserUpdate
 from modules.platform.users.service import DuplicateEmailError, DuplicatePhoneError, DuplicateUsernameError, UserService
 
-router = APIRouter(prefix="/users", tags=["admin", "users"])
+router = APIRouter(prefix="/users", tags=["users"])
 
 
 def get_user_service(db: Session = Depends(get_db)) -> UserService:

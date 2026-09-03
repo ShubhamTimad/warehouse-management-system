@@ -17,6 +17,7 @@ from modules.platform.imports.validation import (
     normalize_name,
     required_field,
 )
+from modules.platform.rack.model import Rack
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.warehouse.model import Warehouse
 
@@ -28,6 +29,7 @@ class BinService:
     def _base_query(self):
         return select(Bin).options(
             joinedload(Bin.storage_location),
+            joinedload(Bin.rack),
         )
 
     def _get_storage_location(
@@ -40,6 +42,26 @@ class BinService:
             raise NotFoundError("StorageLocation", str(storage_location_id))
 
         return storage_location
+
+    def _resolve_rack_for_storage_location(
+        self,
+        rack_id: uuid.UUID | None,
+        storage_location_id: uuid.UUID,
+    ) -> uuid.UUID | None:
+        """Ensure rack exists and belongs to the same storage location as the bin."""
+        if rack_id is None:
+            return None
+
+        rack = self._db.get(Rack, rack_id)
+        if rack is None:
+            raise NotFoundError("Rack", str(rack_id))
+
+        if rack.storage_location_id != storage_location_id:
+            raise ConflictError(
+                "Selected rack does not belong to the bin's storage location."
+            )
+
+        return rack.id
 
     def _get_storage_location_by_codes(
         self,
@@ -106,13 +128,17 @@ class BinService:
         self._get_storage_location(data.storage_location_id)
         self._ensure_unique_code(data.storage_location_id, data.bin_code)
         self._ensure_unique_name_in_storage_location(data.storage_location_id, data.bin_name)
+        resolved_rack_id = self._resolve_rack_for_storage_location(
+            data.rack_id,
+            data.storage_location_id,
+        )
 
         bin_obj = Bin(
             bin_code=data.bin_code,
             bin_name=data.bin_name,
             description=data.description,
             storage_location_id=data.storage_location_id,
-            rack_id=data.rack_id,
+            rack_id=resolved_rack_id,
             is_active=True,
         )
         self._db.add(bin_obj)
@@ -147,6 +173,7 @@ class BinService:
         )
         target_name = updates.get("bin_name", bin_obj.bin_name)
         target_code = updates.get("bin_code", bin_obj.bin_code)
+        target_rack_id = bin_obj.rack_id
 
         if "storage_location_id" in updates and updates["storage_location_id"] is not None:
             self._get_storage_location(updates["storage_location_id"])
@@ -165,6 +192,13 @@ class BinService:
                 exclude_id=bin_obj.id,
             )
 
+        # Re-validate rack against the effective storage location whenever either changes.
+        if "rack_id" in updates or "storage_location_id" in updates:
+            target_rack_id = self._resolve_rack_for_storage_location(
+                updates["rack_id"] if "rack_id" in updates else bin_obj.rack_id,
+                new_storage_location_id,
+            )
+
         if "bin_code" in updates:
             bin_obj.bin_code = updates["bin_code"]
 
@@ -177,8 +211,8 @@ class BinService:
         if "storage_location_id" in updates and updates["storage_location_id"] is not None:
             bin_obj.storage_location_id = updates["storage_location_id"]
 
-        if "rack_id" in updates:
-            bin_obj.rack_id = updates["rack_id"]
+        if "rack_id" in updates or "storage_location_id" in updates:
+            bin_obj.rack_id = target_rack_id
 
         try:
             self._db.commit()

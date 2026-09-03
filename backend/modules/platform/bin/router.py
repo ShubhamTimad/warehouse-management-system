@@ -30,7 +30,7 @@ from modules.platform.imports.excel_writer import create_excel
 
 router = APIRouter(
     prefix="/bins",
-    tags=["admin", "bins"],
+    tags=["bins"],
 )
 
 

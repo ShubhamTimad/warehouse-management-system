@@ -288,7 +288,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
 
-              <MasterField label="Reorder Value / Point">
+              <MasterField label="Reorder Value">
                 <Input
                   type="number"
                   min={0}

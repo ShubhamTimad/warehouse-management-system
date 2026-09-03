@@ -4,7 +4,7 @@ from sqlalchemy import DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db.base import Base
-from modules.rbac_association import role_org_unit, role_permission, user_role
+from modules.rbac_association import role_org_unit, role_permission, role_warehouse, user_role
 
 
 class Role(Base):
@@ -26,6 +26,11 @@ class Role(Base):
     org_units = relationship(
         "OrgUnit",
         secondary=role_org_unit,
+        back_populates="roles",
+    )
+    warehouses = relationship(
+        "Warehouse",
+        secondary=role_warehouse,
         back_populates="roles",
     )
     users = relationship(

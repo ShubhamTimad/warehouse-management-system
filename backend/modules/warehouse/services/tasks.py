@@ -509,8 +509,9 @@ def confirm_pick_task(
         )
 
     material_id = task.material_id or item.material_id
-    batch_id = task.batch_id or item.batch_id
-    target_storage_unit_id = storage_unit_id or task.storage_unit_id or item.storage_unit_id
+    # Do not reuse a previous pick's batch/SU — multi-bin issue must use this request only.
+    request_batch_id = task.batch_id or item.batch_id
+    target_storage_unit_id = storage_unit_id
     remaining_qty = service._remaining_task_quantity(task)
     if confirmed_qty > remaining_qty:
         raise ConflictError("Confirmed quantity exceeds remaining planned quantity.")
@@ -542,15 +543,16 @@ def confirm_pick_task(
     stmt = select(InventoryQuant).where(
         InventoryQuant.bin_id == actual_source_bin_id,
         InventoryQuant.material_id == material_id,
+        InventoryQuant.available_qty > 0,
     )
     if task.warehouse_id is not None:
         stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
-    if batch_id is not None:
-        stmt = stmt.where(InventoryQuant.batch_id == batch_id)
+    if request_batch_id is not None:
+        stmt = stmt.where(InventoryQuant.batch_id == request_batch_id)
     if target_storage_unit_id is not None:
         stmt = stmt.where(InventoryQuant.storage_unit_id == target_storage_unit_id)
 
-    source_quant = service._db.scalar(stmt.order_by(InventoryQuant.updated_at.desc()))
+    source_quant = service._db.scalar(stmt.order_by(InventoryQuant.created_at.asc()))
     if source_quant is None:
         # Fallback: relax storage_unit_id and batch_id filters if exact match returns no quant
         fallback_stmt = select(InventoryQuant).where(
@@ -558,12 +560,18 @@ def confirm_pick_task(
             InventoryQuant.material_id == material_id,
             InventoryQuant.available_qty > 0,
         )
-        source_quant = service._db.scalar(fallback_stmt.order_by(InventoryQuant.updated_at.desc()))
+        if task.warehouse_id is not None:
+            fallback_stmt = fallback_stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
+        source_quant = service._db.scalar(fallback_stmt.order_by(InventoryQuant.created_at.asc()))
 
     if source_quant is None:
         raise InvalidWarehouseOperationError(
             "No matching source stock was found for the selected bin/storage unit."
         )
+
+    batch_id = request_batch_id or source_quant.batch_id
+    if target_storage_unit_id is None:
+        target_storage_unit_id = source_quant.storage_unit_id
 
     # Check if this pick task belongs to an order item or reservation item with active reservations on this quant/bin
     order_item_res_qty = Decimal("0")
@@ -589,22 +597,17 @@ def confirm_pick_task(
             order_item_res_qty = Decimal(service._db.scalar(res_stmt) or 0)
         except Exception:
             order_item_res_qty = Decimal("0")
-    elif reservation_item_id_str is not None:
-        try:
-            ri_id = uuid.UUID(str(reservation_item_id_str))
-            from modules.warehouse.reservations.model import WarehouseReservationItem
-
-            res_item = service._db.get(WarehouseReservationItem, ri_id)
-            if res_item is not None:
-                order_item_res_qty = Decimal(res_item.open_quantity or 0)
-        except Exception:
-            order_item_res_qty = Decimal("0")
 
     quant_phys_qty = Decimal(source_quant.available_qty or 0)
     quant_allocated_qty = Decimal(source_quant.allocated_qty or 0)
     quant_blocked_qty = Decimal(source_quant.blocked_qty or 0)
     unreserved_stock = max(Decimal("0"), quant_phys_qty - quant_allocated_qty - quant_blocked_qty)
-    max_allowed_for_this_pick = unreserved_stock + order_item_res_qty
+
+    # Material reservations do not lock bin stock — allow physical available qty.
+    if reservation_item_id_str is not None:
+        max_allowed_for_this_pick = max(Decimal("0"), quant_phys_qty - quant_blocked_qty)
+    else:
+        max_allowed_for_this_pick = unreserved_stock + order_item_res_qty
 
     if confirmed_qty > max_allowed_for_this_pick:
         other_reserved = max(Decimal("0"), quant_allocated_qty - order_item_res_qty)
@@ -625,7 +628,7 @@ def confirm_pick_task(
         reference_item_no=str(item.line_no),
         plant_id=source_context.plant.id,
         warehouse_id=source_context.warehouse.id,
-        from_bin_id=source_bin_id,
+        from_bin_id=actual_source_bin_id,
         to_bin_id=None,
         from_storage_unit_id=target_storage_unit_id,
         to_storage_unit_id=None,
@@ -640,7 +643,7 @@ def confirm_pick_task(
     )
     service._db.add(transaction)
 
-    task.from_bin_id = source_bin_id
+    task.from_bin_id = actual_source_bin_id
     task.storage_unit_id = target_storage_unit_id
     task.confirmed_qty = Decimal(task.confirmed_qty) + confirmed_qty
     task.status = (
@@ -651,9 +654,7 @@ def confirm_pick_task(
     task.confirmed_at = _utcnow()
     task.confirmed_by_user_id = actor_user_id
 
-    item.from_bin_id = source_bin_id
-    if target_storage_unit_id is not None:
-        item.storage_unit_id = target_storage_unit_id
+    item.from_bin_id = actual_source_bin_id
     item.processed_quantity = Decimal(item.processed_quantity) + confirmed_qty
     service._set_item_status_from_progress(item)
     service._set_document_status_from_items(document)
@@ -661,12 +662,14 @@ def confirm_pick_task(
         service._db,
         item,
         confirmed_qty,
-        source_bin_id=source_bin_id,
+        source_bin_id=actual_source_bin_id,
         batch_id=batch_id,
         storage_unit_id=target_storage_unit_id,
         actor_user_id=actor_user_id,
     )
-    apply_issue_pick_to_reservation(service._db, item, confirmed_qty, source_bin_id=source_bin_id)
+    apply_issue_pick_to_reservation(
+        service._db, item, confirmed_qty, source_bin_id=actual_source_bin_id
+    )
 
     if target_storage_unit_id is not None:
         storage_unit = service._db.get(StorageUnit, target_storage_unit_id)

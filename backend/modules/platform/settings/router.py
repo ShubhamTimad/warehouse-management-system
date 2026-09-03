@@ -17,7 +17,7 @@ from modules.platform.settings.schema import (
 )
 from modules.platform.settings.service import SettingsService
 
-router = APIRouter(prefix="/settings", tags=["admin", "settings"])
+router = APIRouter(prefix="/settings", tags=["settings"])
 
 
 def get_settings_service(db: Session = Depends(get_db)) -> SettingsService:

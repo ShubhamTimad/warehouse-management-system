@@ -19,7 +19,7 @@ from modules.errors import ConflictError, NotFoundError
 
 router = APIRouter(
     prefix="/approval-workflows",
-    tags=["admin", "approval-workflows"],
+    tags=["approval-workflows"],
     dependencies=[Depends(require_superuser()), Depends(require_permission("approval.manage"))],
 )
 

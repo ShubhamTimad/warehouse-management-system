@@ -1,6 +1,6 @@
 import {api} from './config';
 import {ENDPOINTS} from './endpoints';
-import type {InventoryQuant} from './binTransferService';
+import type {EmptyBin, InventoryQuant, SerialLookupResult, TransferItem} from './binTransferService';
 
 export type BinLookup = {
   id: string;
@@ -10,6 +10,16 @@ export type BinLookup = {
   warehouse_code: string | null;
   storage_location_code: string | null;
   storage_type_code: string | null;
+};
+
+export type StorageLocationItem = {
+  id?: string;
+  code?: string;
+  storage_location_code?: string;
+  name?: string;
+  storage_location_name?: string;
+  plant_code?: string | null;
+  warehouse_code?: string | null;
 };
 
 export type ScanValidationResult = {
@@ -27,6 +37,9 @@ export type StorageTransferResult = {
   id: string;
   document_no: string;
   status: string;
+  total_transferred_items?: number;
+  from_bin_code?: string;
+  to_bin_code?: string;
 };
 
 class StorageLocationTransferService {
@@ -43,6 +56,73 @@ class StorageLocationTransferService {
     );
 
     return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async loadSourceSerials(binCode: string): Promise<any[]> {
+    try {
+      const response = await api.get('/warehouse/serials', {
+        params: {
+          bin_code: binCode.trim().toUpperCase(),
+          limit: 200,
+        },
+      });
+      return Array.isArray(response.data) ? response.data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async lookupSerial(serialNumber: string): Promise<SerialLookupResult> {
+    try {
+      const response = await api.get('/warehouse/serials', {
+        params: {
+          search: serialNumber.trim().toUpperCase(),
+          limit: 5,
+        },
+      });
+      const items = Array.isArray(response.data) ? response.data : [];
+      if (items.length > 0) {
+        const match =
+          items.find(
+            (s: any) =>
+              (s.serial_no || s.serial_number)?.toUpperCase() ===
+              serialNumber.trim().toUpperCase(),
+          ) || items[0];
+        return {
+          found: true,
+          serial_number: match.serial_no || match.serial_number,
+          material_code: match.material_code,
+          bin_code: match.current_bin_code || match.bin_code || 'Unassigned',
+          batch_code: match.batch_code,
+          status: match.status,
+        };
+      }
+      return {found: false, serial_number: serialNumber};
+    } catch {
+      return {found: false, serial_number: serialNumber};
+    }
+  }
+
+  async getEmptyBins(limit: number = 500): Promise<EmptyBin[]> {
+    try {
+      const response = await api.get('/warehouse/inventory/empty-bins', {
+        params: {limit},
+      });
+      return Array.isArray(response.data) ? response.data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async getStorageLocations(): Promise<StorageLocationItem[]> {
+    try {
+      const response = await api.get('/admin/storage-locations', {
+        params: {limit: 200},
+      });
+      return Array.isArray(response.data) ? response.data : [];
+    } catch {
+      return [];
+    }
   }
 
   async lookupBin(binCode: string): Promise<BinLookup> {
@@ -110,7 +190,7 @@ class StorageLocationTransferService {
     return response.data;
   }
 
-  async confirmTransfer(documentId: string, remarks?: string) {
+  async confirmTransfer(documentId: string, remarks?: string, serialNumbers?: string[]) {
     const response = await api.post(
       ENDPOINTS.STORAGE_LOCATION_TRANSFER.CONFIRM(documentId),
       {
@@ -118,6 +198,7 @@ class StorageLocationTransferService {
         remarks:
           remarks ??
           'Storage Location Transfer completed via Mobile',
+        serial_numbers: serialNumbers ?? [],
       },
     );
 
@@ -131,6 +212,7 @@ class StorageLocationTransferService {
     destination_warehouse_code?: string | null;
     movement_code?: string;
     remarks?: string;
+    serial_numbers?: string[];
     items: Array<{
       material_code: string;
       quantity: number | string;
@@ -142,7 +224,7 @@ class StorageLocationTransferService {
     }>;
   }): Promise<StorageTransferResult> {
     const createdDocument = await this.createTransfer(payload);
-    await this.confirmTransfer(createdDocument.id, payload.remarks);
+    await this.confirmTransfer(createdDocument.id, payload.remarks, payload.serial_numbers);
     return createdDocument;
   }
 }

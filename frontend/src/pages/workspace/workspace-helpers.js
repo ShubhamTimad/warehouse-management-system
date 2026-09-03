@@ -1,6 +1,51 @@
 import { ApiError } from "@/lib/api";
 import { parseQuantityValue } from "./workspace-shared";
 
+/** Normalize a warehouse code for scope comparisons. */
+export function normalizeWarehouseCode(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+/**
+ * Resolve which warehouse codes the current user may see.
+ * - Active header WH wins when set.
+ * - Else role WH scope (when restricted).
+ * - Else null = unrestricted (all warehouses).
+ */
+export function resolveAllowedWarehouseCodes({
+  activeWarehouseCode = "",
+  user = null,
+} = {}) {
+  const active = normalizeWarehouseCode(activeWarehouseCode);
+  if (active) return new Set([active]);
+
+  if (
+    user?.warehouse_scope_all === false &&
+    Array.isArray(user?.warehouses) &&
+    user.warehouses.length
+  ) {
+    return new Set(
+      user.warehouses
+        .map((warehouse) => normalizeWarehouseCode(warehouse.warehouse_code))
+        .filter(Boolean),
+    );
+  }
+
+  return null;
+}
+
+export function warehouseCodeInScope(warehouseCode, allowedCodes) {
+  if (!allowedCodes || allowedCodes.size === 0) return true;
+  const code = normalizeWarehouseCode(warehouseCode);
+  return Boolean(code) && allowedCodes.has(code);
+}
+
+export function filterRowsByWarehouseScope(rows, allowedCodes, getCode) {
+  if (!Array.isArray(rows)) return [];
+  if (!allowedCodes || allowedCodes.size === 0) return rows;
+  return rows.filter((row) => warehouseCodeInScope(getCode(row), allowedCodes));
+}
+
 export function buildTransferBinDetailsFromQuant(quant) {
   if (!quant?.bin_code) {
     return null;
@@ -304,6 +349,7 @@ const WORKSPACE_PAGE_KEYS = [
   "bin-transfer",
   "storage-location-transfer",
   "warehouse-transfer",
+  "transfer-order",
   "plant-transfer",
   "warehouse-orders",
   "warehouse-order",

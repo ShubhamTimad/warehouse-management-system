@@ -290,11 +290,9 @@ class WarehouseReservationService:
 
     def create_warehouse_reservation(self, payload: WarehouseReservationCreate) -> WarehouseReservationPublic:
         plant = self._get_plant_by_code(payload.plant_code)
-        warehouse = None
-        if payload.warehouse_code is not None:
-            warehouse = self._get_warehouse_by_code(payload.warehouse_code)
-            if warehouse.plant_id != plant.id:
-                raise ValueError("Selected warehouse does not belong to the selected plant.")
+        warehouse = self._get_warehouse_by_code(payload.warehouse_code)
+        if warehouse.plant_id != plant.id:
+            raise ValueError("Selected warehouse does not belong to the selected plant.")
 
         reservation_number = (
             normalize_code(payload.reservation_number)
@@ -340,30 +338,6 @@ class WarehouseReservationService:
             )
             self._db.add(item)
             self._db.flush()
-
-            # Automatically allocate stock from available quants in the warehouse so no other order can steal it!
-            remaining_to_allocate = Decimal(row.quantity)
-            quant_stmt = select(InventoryQuant).where(
-                InventoryQuant.material_id == material.id,
-                InventoryQuant.available_qty > 0,
-            )
-            if warehouse_reservation.warehouse_id is not None:
-                quant_stmt = quant_stmt.where(InventoryQuant.warehouse_id == warehouse_reservation.warehouse_id)
-            if warehouse_reservation.plant_id is not None:
-                quant_stmt = quant_stmt.where(InventoryQuant.plant_id == warehouse_reservation.plant_id)
-
-            quants = self._db.scalars(quant_stmt.order_by(InventoryQuant.available_qty.desc(), InventoryQuant.created_at.asc())).all()
-            for q in quants:
-                if remaining_to_allocate <= Decimal("0"):
-                    break
-                phys = Decimal(q.available_qty or 0)
-                alloc = Decimal(q.allocated_qty or 0)
-                blocked = Decimal(q.blocked_qty or 0)
-                unreserved = max(Decimal("0"), phys - alloc - blocked)
-                if unreserved > Decimal("0"):
-                    alloc_amt = min(unreserved, remaining_to_allocate)
-                    q.allocated_qty = alloc + alloc_amt
-                    remaining_to_allocate -= alloc_amt
 
         self._db.flush()
         self._db.refresh(warehouse_reservation)

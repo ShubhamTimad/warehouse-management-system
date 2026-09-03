@@ -9,6 +9,9 @@ from sqlalchemy import func, select
 
 from modules.errors import ConflictError
 from modules.platform.imports.validation import normalize_code
+from modules.platform.org_units.model import OrgUnit
+from modules.platform.users.model import User
+from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     InventoryQuant,
     InventoryTransaction,
@@ -42,9 +45,36 @@ SAME_STORAGE_LOCATION_TRANSFER_MESSAGE = (
     "Please select a bin from a different storage location."
 )
 
+DIFFERENT_STORAGE_LOCATION_BIN_TRANSFER_MESSAGE = (
+    "Bin-to-bin transfer must remain within the same storage location. "
+    "Use Storage Location Transfer to move stock between storage locations."
+)
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _validate_user_plant_access(
+    service: WarehouseOpsService,
+    actor_user_id: int,
+    plant_id: int | None,
+) -> None:
+    """
+    Validates that the operating user is authorized to perform operations in the given plant.
+    Superusers bypass plant restrictions.
+    Non-superusers are restricted to their assigned OrgUnits (Plants).
+    """
+    if plant_id is None or actor_user_id <= 0:
+        return
+    user = service._db.get(User, actor_user_id)
+    if not user or user.is_superuser:
+        return
+    allowed_plant_ids = {ou.id for ou in user.org_units}
+    if allowed_plant_ids and plant_id not in allowed_plant_ids:
+        raise InvalidWarehouseOperationError(
+            f"Access denied: You do not have permission to operate in Plant ID {plant_id}."
+        )
 
 
 def execute_bin_transfer(
@@ -72,6 +102,7 @@ def execute_bin_transfer(
 
     source_context = service._get_bin_context(from_bin.id)
     destination_context = service._get_bin_context(to_bin.id)
+    _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
     if source_context.plant.id != destination_context.plant.id:
         raise InvalidWarehouseOperationError(
             "Bin-to-bin transfer must remain within the same plant."
@@ -79,6 +110,10 @@ def execute_bin_transfer(
     if source_context.warehouse.id != destination_context.warehouse.id:
         raise InvalidWarehouseOperationError(
             "Bin-to-bin transfer must remain within the same warehouse."
+        )
+    if source_context.storage_location.id != destination_context.storage_location.id:
+        raise InvalidWarehouseOperationError(
+            DIFFERENT_STORAGE_LOCATION_BIN_TRANSFER_MESSAGE
         )
 
     material = service._get_material_by_code(payload.material_code)
@@ -340,6 +375,7 @@ def create_bin_transfer_document(
 
         source_context = service._get_bin_context(from_bin.id)
         destination_context = service._get_bin_context(to_bin.id)
+        _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
         if source_context.plant.id != destination_context.plant.id:
             raise InvalidWarehouseOperationError(
                 "Bin-to-bin transfer must remain within the same plant."
@@ -347,6 +383,10 @@ def create_bin_transfer_document(
         if source_context.warehouse.id != destination_context.warehouse.id:
             raise InvalidWarehouseOperationError(
                 "Bin-to-bin transfer must remain within the same warehouse."
+            )
+        if source_context.storage_location.id != destination_context.storage_location.id:
+            raise InvalidWarehouseOperationError(
+                DIFFERENT_STORAGE_LOCATION_BIN_TRANSFER_MESSAGE
             )
         if requested_warehouse is not None and requested_warehouse.id != source_context.warehouse.id:
             raise InvalidWarehouseOperationError(
@@ -489,6 +529,10 @@ def confirm_bin_transfer_document(
 
         source_context = service._get_bin_context(item.from_bin_id)
         destination_context = service._get_bin_context(item.to_bin_id)
+        if source_context.storage_location.id != destination_context.storage_location.id:
+            raise InvalidWarehouseOperationError(
+                DIFFERENT_STORAGE_LOCATION_BIN_TRANSFER_MESSAGE
+            )
         source_quant = service._resolve_bin_transfer_source_quant(
             source_bin_id=item.from_bin_id,
             warehouse_id=source_context.warehouse.id,
@@ -641,6 +685,7 @@ def create_storage_location_transfer_document(
 
         source_context = service._get_bin_context(from_bin.id)
         destination_context = service._get_bin_context(to_bin.id)
+        _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
         if source_context.plant.id != destination_context.plant.id:
             raise InvalidWarehouseOperationError(
                 "Storage-location transfer must remain within the same plant."
@@ -964,6 +1009,16 @@ def create_plant_transfer_document(
         if payload.destination_warehouse_code is not None
         else None
     )
+    requested_destination_plant = (
+        service._db.scalar(
+            select(OrgUnit).where(
+                OrgUnit.code == payload.destination_plant_code,
+                OrgUnit.type == "PLANT",
+            )
+        )
+        if payload.destination_plant_code is not None
+        else None
+    )
     posting_date = payload.posting_date or date.today()
     document_date = payload.document_date or posting_date
 
@@ -976,18 +1031,18 @@ def create_plant_transfer_document(
     for line_no, row in enumerate(payload.items, start=1):
         material = service._get_material_by_code(row.material_code)
         from_bin = service._get_bin_by_code(row.from_bin_code)
-        to_bin = service._get_bin_by_code(row.to_bin_code)
-        if from_bin.id == to_bin.id:
+        to_bin = service._get_bin_by_code(row.to_bin_code) if row.to_bin_code else None
+        if to_bin is not None and from_bin.id == to_bin.id:
             raise InvalidWarehouseOperationError(
                 "Source bin and destination bin must be different."
             )
 
         source_context = service._get_bin_context(from_bin.id)
-        destination_context = service._get_bin_context(to_bin.id)
-        if source_context.plant.id == destination_context.plant.id:
-            raise InvalidWarehouseOperationError(
-                "Plant-to-plant transfer must move stock to a different plant."
-            )
+        _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
+        destination_context = (
+            service._get_bin_context(to_bin.id) if to_bin is not None else None
+        )
+
         if (
             requested_source_warehouse is not None
             and requested_source_warehouse.id != source_context.warehouse.id
@@ -996,7 +1051,8 @@ def create_plant_transfer_document(
                 "The selected source bin does not belong to the provided source_warehouse_code."
             )
         if (
-            requested_destination_warehouse is not None
+            destination_context is not None
+            and requested_destination_warehouse is not None
             and requested_destination_warehouse.id != destination_context.warehouse.id
         ):
             raise InvalidWarehouseOperationError(
@@ -1045,6 +1101,59 @@ def create_plant_transfer_document(
             storage_unit.id if storage_unit is not None else source_quant.storage_unit_id
         )
 
+        # ── DISPATCH: immediately deduct available_qty from source bin ──────────
+        # Stock moves to "in-transit" the moment the transfer order is created.
+        # The destination quant is credited only when the receiver confirms receipt.
+        source_quant.available_qty = Decimal(source_quant.available_qty) - row.quantity
+        source_quant.last_inventory_date = date.today()
+
+        # Record the outbound leg as an inventory transaction so the movement history
+        # in the source bin stock view shows the dispatch event immediately.
+        service._db.add(
+            InventoryTransaction(
+                transaction_no=service._generate_number("WHTXN"),
+                movement_type_id=movement_type.id,
+                transaction_type="WAREHOUSE_TRANSFER_DISPATCH",
+                reference_document_type="PLANT_TRANSFER",
+                reference_document_no=document_no,
+                reference_item_no=str(line_no),
+                plant_id=source_context.plant.id,
+                warehouse_id=source_context.warehouse.id,
+                from_bin_id=source_context.bin.id,
+                to_bin_id=None,
+                from_storage_unit_id=resolved_storage_unit_id,
+                to_storage_unit_id=None,
+                material_id=material.id,
+                batch_id=resolved_batch_id,
+                quantity=row.quantity,
+                uom=row.uom,
+                posting_date=_utcnow(),
+                performed_by=actor_user_id,
+                status="POSTED",
+                remarks=f"Dispatched to warehouse transfer {document_no}",
+            )
+        )
+        # ────────────────────────────────────────────────────────────────────────
+
+        target_wh = (
+            destination_context.warehouse
+            if destination_context is not None
+            else requested_destination_warehouse
+        )
+        target_plant = (
+            destination_context.plant
+            if destination_context is not None
+            else requested_destination_plant
+            or getattr(target_wh, "plant", None)
+            or source_context.plant
+        )
+
+        is_inter_plant = bool(
+            requested_destination_plant
+            or (target_plant and target_plant.id != source_context.plant.id)
+        )
+        operation_type = "plant_transfer" if is_inter_plant else "warehouse_transfer"
+
         if document is None:
             document = WarehouseDocument(
                 document_no=document_no,
@@ -1059,31 +1168,29 @@ def create_plant_transfer_document(
                 requested_by_user_id=actor_user_id,
                 remarks=payload.remarks,
                 meta_json={
-                    "operation": "plant_to_plant_transfer",
-                    "destination_plant_code": destination_context.plant.code,
-                    "destination_plant_name": destination_context.plant.name,
-                    "destination_warehouse_code": destination_context.warehouse.warehouse_code,
-                    "destination_warehouse_name": destination_context.warehouse.warehouse_name,
+                    "operation": operation_type,
+                    "transfer_type": "PLANT" if is_inter_plant else "WAREHOUSE",
+                    "destination_plant_code": target_plant.code if target_plant else source_context.plant.code,
+                    "destination_plant_name": target_plant.name if target_plant else source_context.plant.name,
+                    "destination_warehouse_code": target_wh.warehouse_code if target_wh else None,
+                    "destination_warehouse_name": target_wh.warehouse_name if target_wh else None,
                 },
             )
             service._db.add(document)
             source_plant_id = source_context.plant.id
             source_warehouse_id = source_context.warehouse.id
-            destination_plant_id = destination_context.plant.id
-            destination_warehouse_id = destination_context.warehouse.id
+            destination_plant_id = target_plant.id if target_plant else None
+            destination_warehouse_id = target_wh.id if target_wh else None
         elif (
             source_plant_id != source_context.plant.id
             or source_warehouse_id != source_context.warehouse.id
         ):
             raise InvalidWarehouseOperationError(
-                "All plant transfer items must belong to the same source plant and warehouse."
+                "All transfer items must belong to the same source plant and warehouse."
             )
-        elif (
-            destination_plant_id != destination_context.plant.id
-            or destination_warehouse_id != destination_context.warehouse.id
-        ):
+        elif destination_warehouse_id and target_wh and destination_warehouse_id != target_wh.id:
             raise InvalidWarehouseOperationError(
-                "All plant transfer items must belong to the same destination plant and warehouse."
+                "All transfer items must belong to the same destination warehouse."
             )
 
         service._db.add(
@@ -1094,9 +1201,9 @@ def create_plant_transfer_document(
                 batch_id=resolved_batch_id,
                 storage_unit_id=resolved_storage_unit_id,
                 from_bin_id=source_context.bin.id,
-                to_bin_id=destination_context.bin.id,
+                to_bin_id=to_bin.id if to_bin is not None else None,
                 from_plant_id=source_context.plant.id,
-                to_plant_id=destination_context.plant.id,
+                to_plant_id=target_plant.id if target_plant else source_context.plant.id,
                 quantity=row.quantity,
                 open_quantity=row.quantity,
                 processed_quantity=Decimal("0"),
@@ -1106,7 +1213,7 @@ def create_plant_transfer_document(
                 status="OPEN",
                 meta_json={
                     "created_via": "plant_transfer_api",
-                    "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                    "destination_warehouse_code": target_wh.warehouse_code if target_wh else None,
                 },
             )
         )
@@ -1144,23 +1251,25 @@ def confirm_plant_transfer_document(
             "No matching plant transfer items were found for confirmation."
         )
 
+    dest_bin_override = None
+    if payload.to_bin_code:
+        dest_bin_override = service._get_bin_by_code(payload.to_bin_code)
+
     processed_any = False
-    remarks = payload.remarks or "Plant-to-plant transfer confirmed"
+    remarks = payload.remarks or "Transfer confirmed"
     for item in items:
         remaining_qty = service._remaining_document_quantity(item)
         if remaining_qty <= 0:
             continue
-        if item.from_bin_id is None or item.to_bin_id is None:
+        target_to_bin_id = item.to_bin_id or (dest_bin_override.id if dest_bin_override else None)
+        if item.from_bin_id is None or target_to_bin_id is None:
             raise InvalidWarehouseOperationError(
-                "Plant transfer item is missing source or destination bin information."
+                "Transfer item is missing source or destination bin information."
             )
 
         source_context = service._get_bin_context(item.from_bin_id)
-        destination_context = service._get_bin_context(item.to_bin_id)
-        if source_context.plant.id == destination_context.plant.id:
-            raise InvalidWarehouseOperationError(
-                "Plant transfer confirmation requires source and destination bins in different plants."
-            )
+        destination_context = service._get_bin_context(target_to_bin_id)
+        _validate_user_plant_access(service, actor_user_id, destination_context.plant.id)
 
         source_quant = service._resolve_bin_transfer_source_quant(
             source_bin_id=item.from_bin_id,
@@ -1169,14 +1278,9 @@ def confirm_plant_transfer_document(
             batch_id=item.batch_id,
             storage_unit_id=item.storage_unit_id,
         )
-        if Decimal(source_quant.available_qty) < remaining_qty:
-            raise ConflictError(
-                "Source stock does not have enough available quantity to confirm this plant transfer."
-            )
 
-        source_quant.available_qty = Decimal(source_quant.available_qty) - remaining_qty
-        source_quant.last_inventory_date = date.today()
-
+        # Stock was already deducted from source_quant at dispatch time.
+        # On confirm/receipt we only credit the destination bin.
         destination_quant = service._get_or_create_quant(
             context=destination_context,
             material_id=item.material_id,

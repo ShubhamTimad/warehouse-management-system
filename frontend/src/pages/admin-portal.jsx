@@ -810,6 +810,21 @@ export function AdminPortalPage({
       return false;
     }
 
+    if (binForm.rack_id) {
+      const rackOk = (racks || []).some(
+        (rack) =>
+          String(rack.id) === String(binForm.rack_id) &&
+          String(rack.storage_location_id) === targetStorageLocId,
+      );
+      if (!rackOk) {
+        setFlash({
+          type: "error",
+          text: "Selected rack must belong to the same storage location as the bin.",
+        });
+        return false;
+      }
+    }
+
     setWorking(isEdit ? "update-bin" : "create-bin");
     setFlash(null);
 
@@ -1064,6 +1079,9 @@ export function AdminPortalPage({
         description: detail.description ?? "",
         permission_ids: detail.permissions.map((permission) => permission.id),
         org_unit_ids: detail.org_units.map((orgUnit) => orgUnit.id),
+        warehouse_ids: (detail.warehouses || []).map((warehouse) =>
+          String(warehouse.id),
+        ),
       });
       setActiveTab("roles");
     } catch (caught) {
@@ -1480,6 +1498,7 @@ export function AdminPortalPage({
           working={working}
           roles={roles}
           plants={plants}
+          warehouses={warehouses}
           permissionCatalog={permissionCatalog}
           roleForm={roleForm}
           emptyRoleForm={EMPTY_ROLE_FORM}

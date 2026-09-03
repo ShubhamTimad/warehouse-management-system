@@ -251,6 +251,8 @@ class PendingLabelItemPublic(BaseModel):
     posting_date: date | datetime | None = None
     document_date: date | datetime | None = None
     created_at: datetime | None = None
+    plant_code: str | None = None
+    warehouse_code: str | None = None
     item_id: uuid.UUID
     line_no: int
     material_id: uuid.UUID
@@ -563,6 +565,11 @@ class WarehouseStockCandidatePublic(BaseModel):
     remaining_qty: Decimal
     uom: str
     inventory_date: date | None = None
+    stock_received_at: datetime | None = None
+    manufacturing_date: date | None = None
+    expiry_date: date | None = None
+    fifo_rank: int | None = None
+    is_fifo_suggested: bool = False
 
 
 class LabelPrintRequest(BaseModel):
@@ -971,14 +978,43 @@ class BinTransferBatchExecuteResult(BaseModel):
     transactions: list[BinTransferExecuteResult]
 
 
-class PlantTransferItemCreateRequest(BinTransferItemCreateRequest):
-    pass
+class PlantTransferItemCreateRequest(BaseModel):
+    material_code: str = Field(min_length=1, max_length=64)
+    quantity: Decimal = Field(gt=0)
+    uom: str = Field(min_length=1, max_length=32)
+    from_bin_code: str = Field(min_length=1, max_length=64)
+    to_bin_code: str | None = Field(default=None, max_length=64)
+    batch_code: str | None = Field(default=None, max_length=64)
+    su_no: str | None = Field(default=None, max_length=64)
+    quant_id: uuid.UUID | None = Field(default=None)
+    item_text: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("material_code", "from_bin_code", "to_bin_code", "batch_code", "su_no")
+    @classmethod
+    def normalize_code_value(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return _required_text(value, info.field_name).upper()
+
+    @field_validator("uom")
+    @classmethod
+    def normalize_uom(cls, value: str) -> str:
+        return _required_text(value, "uom").upper()
+
+    @field_validator("item_text")
+    @classmethod
+    def normalize_item_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
 
 
 class PlantTransferCreateRequest(BaseModel):
     document_no: str | None = Field(default=None, min_length=1, max_length=64)
     source_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
     destination_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_plant_code: str | None = Field(default=None, min_length=1, max_length=64)
     posting_date: date | None = None
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-351", min_length=1, max_length=16)
@@ -986,7 +1022,7 @@ class PlantTransferCreateRequest(BaseModel):
     remarks: str | None = Field(default=None, max_length=2_000)
     items: list[PlantTransferItemCreateRequest] = Field(min_length=1)
 
-    @field_validator("document_no", "source_warehouse_code", "destination_warehouse_code", "movement_code")
+    @field_validator("document_no", "source_warehouse_code", "destination_warehouse_code", "destination_plant_code", "movement_code")
     @classmethod
     def normalize_optional_code(cls, value: str | None, info) -> str | None:
         if value is None:
@@ -1004,7 +1040,16 @@ class PlantTransferCreateRequest(BaseModel):
 
 class PlantTransferConfirmRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
+    to_bin_code: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("to_bin_code")
+    @classmethod
+    def normalize_to_bin_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        return normalized or None
 
     @field_validator("remarks")
     @classmethod

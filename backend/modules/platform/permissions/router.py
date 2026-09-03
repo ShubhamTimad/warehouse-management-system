@@ -17,7 +17,7 @@ from modules.platform.permissions.schema import (
 )
 from modules.platform.permissions.service import PermissionService
 
-router = APIRouter(prefix="/permissions", tags=["admin", "permissions"])
+router = APIRouter(prefix="/permissions", tags=["permissions"])
 
 
 def get_permission_service(db: Session = Depends(get_db)) -> PermissionService:
