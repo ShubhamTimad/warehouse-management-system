@@ -20,10 +20,16 @@ server {
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
         try_files $uri =404;
         expires 1y;
-        add_header Cache-Control "public, no-transform";
+        add_header Cache-Control "public, immutable";
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+        try_files $uri =404;
     }
 
     location / {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
         try_files $uri $uri/ /index.html;
     }
 }

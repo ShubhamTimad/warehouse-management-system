@@ -140,6 +140,27 @@ def create_return_from_warehouse_reservation(
 
 
 @router.post(
+    "/reservations/{reservation_id}/close-remaining",
+    response_model=WarehouseReservationPublic,
+)
+def close_remaining_warehouse_reservation(
+    reservation_id: uuid.UUID,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    remarks: str | None = Query(default=None),
+) -> WarehouseReservationPublic:
+    try:
+        return svc.close_remaining_open_quantity(
+            reservation_id,
+            remarks=remarks,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_reservation_error(exc) from exc
+
+
+@router.post(
     "/reservations/{reservation_id}/returns/{document_id}/confirm",
     response_model=WarehouseDocumentPublic,
 )

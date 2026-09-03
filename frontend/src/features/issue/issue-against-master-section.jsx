@@ -46,6 +46,7 @@ export function IssueAgainstMasterSection({
   onCloseSource,
   onPrepareExecution,
   onConfirmPick,
+  onCloseRemaining,
   onRefreshSource,
   onViewChange,
   navResetKey,
@@ -319,6 +320,7 @@ export function IssueAgainstMasterSection({
           canExecute={canIssue}
           onPrepare={onPrepareExecution}
           onConfirmPick={onConfirmPick}
+          onCloseRemaining={onCloseRemaining}
           onComplete={() => void onRefreshSource()}
         />
 

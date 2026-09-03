@@ -217,19 +217,28 @@ class WarehouseOrderService:
         if not items:
             warehouse_order.status = "OPEN"
             return
+        # OPEN while any line still has open qty; CLOSED when fully issued/short-closed.
+        # Do not use PARTIAL — operators should not see Partial in list/detail.
         if all(item.open_quantity <= Decimal("0") for item in items):
             warehouse_order.status = "CLOSED"
             return
-        if any(item.issued_quantity > Decimal("0") for item in items):
-            warehouse_order.status = "PARTIAL"
-            return
         warehouse_order.status = "OPEN"
+
+    @staticmethod
+    def _display_status(warehouse_order: WarehouseOrder) -> str:
+        items = list(warehouse_order.items)
+        if items and all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
+            return "CLOSED"
+        status = (warehouse_order.status or "OPEN").upper()
+        if status == "PARTIAL":
+            return "OPEN"
+        return status
 
     def _serialize_item(self, item: WarehouseOrderItem) -> WarehouseOrderItemPublic:
         issued = Decimal(item.issued_quantity or 0)
         returned = Decimal(item.returned_quantity or 0)
         net_issued = max(Decimal("0"), issued - returned)
-        open_qty = max(Decimal("0"), Decimal(item.quantity) - net_issued)
+        open_qty = max(Decimal("0"), Decimal(item.open_quantity or 0))
         avail_reissue = min(returned, open_qty)
         reserved_qty = sum(
             (
@@ -276,7 +285,7 @@ class WarehouseOrderService:
             warehouse_name=warehouse_order.warehouse.warehouse_name if warehouse_order.warehouse is not None else None,
             external_reference_no=warehouse_order.external_reference_no,
             process_type=warehouse_order.process_type,
-            status=warehouse_order.status,
+            status=self._display_status(warehouse_order),
             source_system=warehouse_order.source_system,
             remarks=warehouse_order.remarks,
             is_active=warehouse_order.is_active,
@@ -389,6 +398,14 @@ class WarehouseOrderService:
             .offset(skip)
             .limit(limit)
         ).all()
+        dirty = False
+        for warehouse_order in warehouse_orders:
+            previous = warehouse_order.status
+            self._refresh_status(warehouse_order)
+            if warehouse_order.status != previous:
+                dirty = True
+        if dirty:
+            self._db.commit()
         return [self._serialize_order(warehouse_order) for warehouse_order in warehouse_orders], total
 
     def create_issue_from_order(
@@ -631,6 +648,78 @@ class WarehouseOrderService:
             ReturnConfirmRequest(item_ids=payload.item_ids, remarks=payload.remarks),
             actor_user_id=actor_user_id,
         )
+
+    def close_remaining_open_quantity(
+        self,
+        order_id: uuid.UUID,
+        *,
+        remarks: str | None = None,
+        actor_user_id: int | None = None,
+    ) -> WarehouseOrderPublic:
+        warehouse_order = self.get_warehouse_order(order_id)
+        if warehouse_order.status == "CLOSED":
+            raise ValueError("Warehouse order is already closed.")
+
+        open_items = [
+            item
+            for item in warehouse_order.items
+            if Decimal(item.open_quantity or 0) > Decimal("0")
+        ]
+        if not open_items:
+            warehouse_order.status = "CLOSED"
+            self._db.commit()
+            self._db.refresh(warehouse_order)
+            return self._serialize_order(warehouse_order)
+
+        shortfall_parts: list[str] = []
+        for item in open_items:
+            shortfall = Decimal(item.open_quantity or 0)
+            if shortfall <= 0:
+                continue
+            material_code = item.material.material_code if item.material is not None else str(item.material_id)
+            shortfall_parts.append(f"{material_code}: {shortfall} {item.uom}")
+            item.open_quantity = Decimal("0")
+
+        note = remarks or (
+            "Closed with remaining open quantity that could not be issued (insufficient stock)."
+        )
+        detail = "; ".join(shortfall_parts)
+        warehouse_order.remarks = (
+            f"{warehouse_order.remarks}\n{note} Shortfall: {detail}".strip()
+            if warehouse_order.remarks
+            else f"{note} Shortfall: {detail}"
+        )
+        warehouse_order.status = "CLOSED"
+
+        from modules.warehouse.model import WarehouseTask
+
+        issue_doc_ids = self._db.scalars(
+            select(WarehouseDocument.id).where(
+                WarehouseDocument.document_type == "ISSUE_ORDER",
+                WarehouseDocument.external_reference_no == warehouse_order.order_number,
+                WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
+            )
+        ).all()
+        if issue_doc_ids:
+            tasks = self._db.scalars(
+                select(WarehouseTask).where(
+                    WarehouseTask.document_id.in_(issue_doc_ids),
+                    WarehouseTask.task_type == "PICK",
+                    WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+                )
+            ).all()
+            for task in tasks:
+                task.status = "CANCELLED"
+                if actor_user_id is not None:
+                    task.confirmed_by_user_id = actor_user_id
+            for doc_id in issue_doc_ids:
+                document = self._db.get(WarehouseDocument, doc_id)
+                if document is not None:
+                    document.status = "CLOSED"
+
+        self._db.commit()
+        self._db.refresh(warehouse_order)
+        return self._serialize_order(self.get_warehouse_order(warehouse_order.id))
 
     def build_form_options(self) -> WarehouseOrderFormOptionsPublic:
         plants = self._db.scalars(

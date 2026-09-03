@@ -4,6 +4,14 @@ import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -89,6 +97,7 @@ export function MasterIssueScanPanel({
   onPrepare,
   onConfirmPick,
   onComplete,
+  onCloseRemaining,
 }) {
   const openLines = useMemo(
     () => source.items.filter((item) => lineOpenQuantity(item) > 0),
@@ -112,6 +121,9 @@ export function MasterIssueScanPanel({
   const [binAllocations, setBinAllocations] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [feedback, setFeedback] = useState(null);
+  /** null | "issue" | "close" */
+  const [promptModal, setPromptModal] = useState(null);
+  const [pendingIssue, setPendingIssue] = useState(null);
 
   const selectedLine = useMemo(
     () =>
@@ -240,6 +252,8 @@ export function MasterIssueScanPanel({
     setConfirmQty("");
     setBinAllocations([]);
     setFeedback(null);
+    setPromptModal(null);
+    setPendingIssue(null);
   };
 
   const lineCandidates = useMemo(() => {
@@ -399,6 +413,33 @@ export function MasterIssueScanPanel({
   );
 
   const lineRemainingQty = selectedLine ? lineOpenQuantity(selectedLine) : 0;
+
+  const totalAvailableStock = useMemo(() => {
+    if (!selectedLine) return 0;
+    if (lineCandidates.length > 0) {
+      return lineCandidates.reduce(
+        (sum, row) => sum + Math.max(0, Number(row.available_qty) || 0),
+        0,
+      );
+    }
+    const mat = selectedLine.material_code?.toUpperCase();
+    const safeQuants = Array.isArray(inventoryQuants) ? inventoryQuants : [];
+    return safeQuants
+      .filter((quant) => quant.material_code?.toUpperCase() === mat)
+      .reduce((sum, quant) => {
+        const physical = Number(quant.available_qty || 0);
+        const allocated = Number(quant.allocated_qty || 0);
+        const blocked = Number(quant.blocked_qty || 0);
+        const avail = isReservationSource
+          ? Math.max(0, physical - blocked)
+          : Math.max(0, physical - allocated - blocked);
+        return sum + avail;
+      }, 0);
+  }, [inventoryQuants, isReservationSource, lineCandidates, selectedLine]);
+
+  const hasNoStockOpen =
+    Boolean(selectedLine) && lineRemainingQty > 0 && totalAvailableStock <= 0;
+  const sourceLabel = isReservationSource ? "reservation" : "order";
 
   const maxAllowedQty = useMemo(() => {
     const remainingLine = selectedLine ? lineOpenQuantity(selectedLine) : 0;
@@ -615,7 +656,110 @@ export function MasterIssueScanPanel({
     setConfirmQty(String(nextSerials.length));
   }
 
-  async function handleConfirm() {
+  async function handleCloseRemaining() {
+    if (!onCloseRemaining) return;
+    setFeedback(null);
+    try {
+      await onCloseRemaining();
+      setPromptModal(null);
+      setPendingIssue(null);
+      setFeedback({
+        type: "success",
+        text: `${sourceLabel === "reservation" ? "Reservation" : "Order"} closed. Remaining open quantity cleared.`,
+      });
+      onComplete?.();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err?.message || `Unable to close remaining ${sourceLabel} quantity.`,
+      });
+    }
+  }
+
+  function buildConfirmAllocations() {
+    if (binAllocations.length > 0) {
+      return binAllocations.filter((row) => Number(row.quantity) > 0);
+    }
+    if (isBinValidated && Number(confirmQty) > 0) {
+      return [
+        {
+          binId: validatedBinId || validatedBinCode,
+          binCode: validatedBinCode,
+          storageUnitId: selectedStorageUnitId,
+          quantity: Number(confirmQty),
+        },
+      ];
+    }
+    return [];
+  }
+
+  async function executeConfirmPick(allocations, { closeRemaining = false } = {}) {
+    const totalQty = allocations.reduce(
+      (sum, row) => sum + (Number(row.quantity) || 0),
+      0,
+    );
+    const remainingAfter = Math.max(0, lineRemainingQty - totalQty);
+    const shouldCloseRemaining =
+      Boolean(closeRemaining) && remainingAfter > 0 && Boolean(onCloseRemaining);
+
+    setPromptModal(null);
+    setPendingIssue(null);
+    setFeedback(null);
+
+    try {
+      await onConfirmPick({
+        task: selectedTask,
+        skipPrepareAfter: shouldCloseRemaining,
+        closeRemaining: shouldCloseRemaining,
+        allocations: allocations.map((row) => ({
+          sourceBinId: String(row.binId || row.binCode),
+          storageUnitId: row.storageUnitId || null,
+          confirmedQty: String(row.quantity),
+          binCode: row.binCode,
+        })),
+        serialNumbers: isSerialManaged ? scannedSerials : [],
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Unable to confirm the issue.",
+      });
+      return;
+    }
+
+    const issuedBins = allocations.map((row) => row.binCode).join(", ");
+    setBinScanInput("");
+    setValidatedBinCode("");
+    setValidatedBinId("");
+    setSelectedStorageUnitId(null);
+    setMaterialScanInput("");
+    setValidatedMaterialCode("");
+    setScannedSerials([]);
+    setConfirmQty("");
+    setBinAllocations([]);
+
+    if (shouldCloseRemaining) {
+      setFeedback({
+        type: "success",
+        text: `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}. Remaining ${remainingAfter} ${selectedLine.uom} closed — ${sourceLabel} is CLOSED.`,
+      });
+      onComplete?.();
+      return;
+    }
+
+    setFeedback({
+      type: "success",
+      text: `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}.`,
+    });
+  }
+
+  function handleConfirm() {
+    if (hasNoStockOpen) {
+      setPendingIssue(null);
+      setPromptModal("close");
+      return;
+    }
+
     if (!selectedLine || !selectedTask) {
       setFeedback({
         type: "error",
@@ -634,20 +778,7 @@ export function MasterIssueScanPanel({
       return;
     }
 
-    const allocations =
-      binAllocations.length > 0
-        ? binAllocations.filter((row) => Number(row.quantity) > 0)
-        : isBinValidated && Number(confirmQty) > 0
-          ? [
-              {
-                binId: validatedBinId || validatedBinCode,
-                binCode: validatedBinCode,
-                storageUnitId: selectedStorageUnitId,
-                quantity: Number(confirmQty),
-              },
-            ]
-          : [];
-
+    const allocations = buildConfirmAllocations();
     if (!allocations.length) {
       setFeedback({
         type: "error",
@@ -672,36 +803,30 @@ export function MasterIssueScanPanel({
       return;
     }
 
-    setFeedback(null);
-    await onConfirmPick({
-      task: selectedTask,
-      allocations: allocations.map((row) => ({
-        sourceBinId: String(row.binId || row.binCode),
-        storageUnitId: row.storageUnitId || null,
-        confirmedQty: String(row.quantity),
-        binCode: row.binCode,
-      })),
-      serialNumbers: isSerialManaged ? scannedSerials : [],
-    });
-
-    const issuedBins = allocations.map((row) => row.binCode).join(", ");
-    setBinScanInput("");
-    setValidatedBinCode("");
-    setValidatedBinId("");
-    setSelectedStorageUnitId(null);
-    setMaterialScanInput("");
-    setValidatedMaterialCode("");
-    setScannedSerials([]);
-    setConfirmQty("");
-    setBinAllocations([]);
     const remainingAfter = Math.max(0, lineRemainingQty - totalQty);
-    setFeedback({
-      type: "success",
-      text:
-        remainingAfter > 0
-          ? `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}. Remaining ${remainingAfter} ${selectedLine.uom}.`
-          : `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}.`,
+    const stockLeftAfter = Math.max(0, totalAvailableStock - totalQty);
+
+    setPendingIssue({
+      allocations,
+      totalQty,
+      requiredQty: lineRemainingQty,
+      remainingAfter,
+      stockLeftAfter,
+      unableQty: remainingAfter,
+      closeRemaining: remainingAfter > 0,
     });
+    setPromptModal("issue");
+  }
+
+  async function handleConfirmIssueYes() {
+    const allocations = pendingIssue?.allocations;
+    const closeRemaining = Boolean(pendingIssue?.closeRemaining);
+    if (!allocations?.length) {
+      setPromptModal(null);
+      setPendingIssue(null);
+      return;
+    }
+    await executeConfirmPick(allocations, { closeRemaining });
   }
 
   if (!openLines.length) {
@@ -776,6 +901,9 @@ export function MasterIssueScanPanel({
                     String(lineOpenQuantity(selectedLine)),
                     selectedLine.uom,
                   )}
+                  {" "}
+                  · In stock{" "}
+                  {formatQuantityWithUom(String(totalAvailableStock), selectedLine.uom)}
                 </div>
               </div>
               <StatusBadge status={selectedTask?.status ?? "OPEN"} />
@@ -1298,14 +1426,16 @@ export function MasterIssueScanPanel({
             disabled={
               working === "confirm-issue" ||
               working === "prepare-issue-execution" ||
+              working === "close-remaining" ||
               !canExecute ||
-              !selectedTask ||
-              !isMaterialValidated ||
-              (binAllocations.length
-                ? allocationTotal <= 0
-                : !isBinValidated || !confirmQty || Number(confirmQty) <= 0)
+              (!hasNoStockOpen &&
+                (!selectedTask ||
+                  !isMaterialValidated ||
+                  (binAllocations.length
+                    ? allocationTotal <= 0
+                    : !isBinValidated || !confirmQty || Number(confirmQty) <= 0)))
             }
-            onClick={() => void handleConfirm()}
+            onClick={() => handleConfirm()}
           >
             <PackageMinus className="mr-1.5 size-4" aria-hidden />
             {working === "confirm-issue"
@@ -1339,6 +1469,103 @@ export function MasterIssueScanPanel({
           </p>
         ) : null}
       </div>
+
+      <Dialog
+        open={promptModal === "issue" || promptModal === "close"}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPromptModal(null);
+            setPendingIssue(null);
+          }
+        }}
+      >
+        <DialogContent
+          className="rounded-xl border border-border/80 bg-card p-0 sm:max-w-md shadow-xl"
+          showCloseButton={false}
+        >
+          <DialogHeader className="border-b border-border/60 px-6 pt-6 pb-4">
+            <DialogTitle>
+              {promptModal === "close"
+                ? `Close ${sourceLabel}?`
+                : "Confirm issue"}
+            </DialogTitle>
+            <DialogDescription className="pt-1 text-sm leading-relaxed">
+              {promptModal === "close" ? (
+                <>
+                  {formatQuantityWithUom(String(lineRemainingQty), selectedLine?.uom)} cannot
+                  be transferred. No available stock left for this line. Close the{" "}
+                  {sourceLabel}?
+                </>
+              ) : (
+                <>
+                  The required quantity is{" "}
+                  {formatQuantityWithUom(
+                    String(pendingIssue?.requiredQty ?? lineRemainingQty),
+                    selectedLine?.uom,
+                  )}
+                  , and the issued quantity is{" "}
+                  {formatQuantityWithUom(
+                    String(pendingIssue?.totalQty ?? 0),
+                    selectedLine?.uom,
+                  )}
+                  .
+                  {pendingIssue?.closeRemaining ? (
+                    <>
+                      {" "}
+                      Remaining{" "}
+                      {formatQuantityWithUom(
+                        String(pendingIssue.remainingAfter),
+                        selectedLine?.uom,
+                      )}{" "}
+                      will be closed.
+                    </>
+                  ) : null}
+                  <br />
+                  <span className="mt-2 inline-block font-medium text-foreground">
+                    Do you want to confirm this issue?
+                  </span>
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="px-6 py-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setPromptModal(null);
+                setPendingIssue(null);
+              }}
+              disabled={working === "close-remaining" || working === "confirm-issue"}
+            >
+              No
+            </Button>
+            {promptModal === "close" ? (
+              <Button
+                type="button"
+                className="bg-red-600 text-white hover:bg-red-700"
+                disabled={!canExecute || working === "close-remaining" || !onCloseRemaining}
+                onClick={() => void handleCloseRemaining()}
+              >
+                {working === "close-remaining"
+                  ? "Closing..."
+                  : `Yes, close ${sourceLabel}`}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="bg-blue-600 text-white hover:bg-blue-700"
+                disabled={working === "confirm-issue" || working === "close-remaining"}
+                onClick={() => void handleConfirmIssueYes()}
+              >
+                {working === "confirm-issue" || working === "close-remaining"
+                  ? "Confirming..."
+                  : "Yes"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {cameraScanTarget ? (
         <CameraQrModal

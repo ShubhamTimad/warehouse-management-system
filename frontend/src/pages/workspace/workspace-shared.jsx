@@ -86,7 +86,12 @@ export function normalizeStatus(status) {
     return "Unknown";
   }
 
-  return status.replace(/_/g, " ");
+  const normalized = String(status).replace(/_/g, " ").trim();
+  // Warehouse order/reservation: never surface PARTIAL in UI
+  if (normalized.toUpperCase() === "PARTIAL") {
+    return "OPEN";
+  }
+  return normalized;
 }
 
 export function parseQuantityValue(value) {

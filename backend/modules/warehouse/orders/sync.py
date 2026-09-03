@@ -24,13 +24,7 @@ def _refresh_order_status(db: Session, warehouse_order_id: uuid.UUID) -> None:
     if all(item.open_quantity <= Decimal("0") for item in items):
         warehouse_order.status = "CLOSED"
         return
-    if any(
-        (Decimal(item.issued_quantity) - Decimal(item.returned_quantity)) > Decimal("0")
-        or Decimal(item.returned_quantity) > Decimal("0")
-        for item in items
-    ):
-        warehouse_order.status = "PARTIAL"
-        return
+    # Keep OPEN while lines remain (do not set PARTIAL).
     warehouse_order.status = "OPEN"
 
 

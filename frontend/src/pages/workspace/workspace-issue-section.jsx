@@ -233,6 +233,38 @@ export function WorkspaceIssueDocumentsSection({
         setSelectedIssueReservation(refreshedRes);
       }
 
+      // After short issue: close remaining open qty so status becomes CLOSED (not OPEN).
+      if (payload?.closeRemaining) {
+        const orderId = selectedIssueOrder?.id ?? refreshedOrder?.id;
+        const reservationId = selectedIssueReservation?.id ?? refreshedRes?.id;
+        if (reservationId) {
+          setWorking("close-remaining");
+          await api.post(
+            `/warehouse/reservations/${reservationId}/close-remaining`,
+            {},
+            { auth: true },
+          );
+          toast.success("Reservation closed. Remaining quantity cleared.");
+          const closed = await orderService.getWarehouseReservationById(reservationId);
+          setSelectedIssueReservation(closed);
+          await loadIssueData();
+          return;
+        }
+        if (orderId) {
+          setWorking("close-remaining");
+          await api.post(`/warehouse/orders/${orderId}/close-remaining`, {}, { auth: true });
+          toast.success("Order closed. Remaining quantity cleared.");
+          const closed = await orderService.getWarehouseOrderById(orderId);
+          setSelectedIssueOrder(closed);
+          await loadIssueData();
+          return;
+        }
+      }
+
+      if (payload?.skipPrepareAfter) {
+        return;
+      }
+
       if (refreshedOrder && refreshedOrder.status !== "CLOSED" && Number(refreshedOrder.open_item_count) > 0) {
         await handlePrepareIssueExecution(refreshedOrder, null);
       } else if (refreshedRes && refreshedRes.status !== "CLOSED" && Number(refreshedRes.open_item_count) > 0) {
@@ -240,6 +272,7 @@ export function WorkspaceIssueDocumentsSection({
       }
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm the issue task."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -328,6 +361,41 @@ export function WorkspaceIssueDocumentsSection({
     }
   }
 
+  async function handleCloseRemaining() {
+    const order = selectedIssueOrder;
+    const reservation = selectedIssueReservation;
+    if (!order && !reservation) {
+      throw new Error("No open order or reservation selected.");
+    }
+
+    setWorking("close-remaining");
+    try {
+      if (reservation) {
+        await api.post(
+          `/warehouse/reservations/${reservation.id}/close-remaining`,
+          {},
+          { auth: true },
+        );
+        toast.success("Reservation closed. Remaining quantity cleared.");
+        const refreshed = await orderService.getWarehouseReservationById(reservation.id);
+        setSelectedIssueReservation(refreshed);
+      } else {
+        await api.post(`/warehouse/orders/${order.id}/close-remaining`, {}, {
+          auth: true,
+        });
+        toast.success("Order closed. Remaining quantity cleared.");
+        const refreshed = await orderService.getWarehouseOrderById(order.id);
+        setSelectedIssueOrder(refreshed);
+      }
+      await loadIssueData();
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to close remaining open quantity."));
+      throw caught;
+    } finally {
+      setWorking(null);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -356,7 +424,8 @@ export function WorkspaceIssueDocumentsSection({
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueOrderDetail}
         onPrepareExecution={() => void handlePrepareIssueExecution()}
-        onConfirmPick={(payload) => void handleConfirmIssueTask(payload)}
+        onConfirmPick={(payload) => handleConfirmIssueTask(payload)}
+        onCloseRemaining={handleCloseRemaining}
         onRefreshSource={() => void handleRefreshIssueSource()}
         onViewChange={onViewChange}
       />
@@ -383,7 +452,8 @@ export function WorkspaceIssueDocumentsSection({
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueReservationDetail}
         onPrepareExecution={() => void handlePrepareIssueExecution()}
-        onConfirmPick={(payload) => void handleConfirmIssueTask(payload)}
+        onConfirmPick={(payload) => handleConfirmIssueTask(payload)}
+        onCloseRemaining={handleCloseRemaining}
         onRefreshSource={() => void handleRefreshIssueSource()}
         onViewChange={onViewChange}
       />

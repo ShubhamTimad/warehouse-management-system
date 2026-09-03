@@ -24,13 +24,7 @@ def _refresh_reservation_status(db: Session, warehouse_reservation_id: uuid.UUID
     if all(item.open_quantity <= Decimal("0") for item in items):
         warehouse_reservation.status = "CLOSED"
         return
-    if any(
-        (Decimal(item.issued_quantity) - Decimal(item.returned_quantity)) > Decimal("0")
-        or Decimal(item.returned_quantity) > Decimal("0")
-        for item in items
-    ):
-        warehouse_reservation.status = "PARTIAL"
-        return
+    # Keep OPEN while lines remain (do not set PARTIAL).
     warehouse_reservation.status = "OPEN"
 
 

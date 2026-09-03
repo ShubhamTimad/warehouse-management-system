@@ -20,6 +20,14 @@ import {
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
@@ -176,6 +184,7 @@ export function WarehouseReservationSection({
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
+  const [stockConfirmOpen, setStockConfirmOpen] = useState(false);
 
   useEffect(() => {
     setView("list");
@@ -356,6 +365,39 @@ export function WarehouseReservationSection({
         lineIndex === index ? { ...line, ...patch } : line,
       ),
     }));
+  }
+
+  const stockShortfallLines = useMemo(() => {
+    const lines = Array.isArray(form?.lines) ? form.lines : [];
+    return lines
+      .map((line) => {
+        const code = String(line.material_code || "").trim().toUpperCase();
+        if (!code || !inventoryByMaterialCode) return null;
+        const availableStock = inventoryByMaterialCode.get(code) ?? 0;
+        const requestedQty = Number(line.quantity) || 0;
+        if (requestedQty <= 0) return null;
+        if (availableStock >= requestedQty) return null;
+        return {
+          code,
+          availableStock,
+          requestedQty,
+          uom: line.uom || "EA",
+        };
+      })
+      .filter(Boolean);
+  }, [form?.lines, inventoryByMaterialCode]);
+
+  function requestCreateReservation() {
+    if (stockShortfallLines.length > 0) {
+      setStockConfirmOpen(true);
+      return;
+    }
+    void onSaveCreate();
+  }
+
+  async function confirmCreateDespiteShortfall() {
+    setStockConfirmOpen(false);
+    await onSaveCreate();
   }
 
   if (view === "create") {
@@ -630,7 +672,7 @@ export function WarehouseReservationSection({
               <Button
                 type="button"
                 size="sm"
-                onClick={() => void onSaveCreate()}
+                onClick={requestCreateReservation}
                 disabled={
                   working === "create-warehouse-reservation" ||
                   !canCreate ||
@@ -644,6 +686,56 @@ export function WarehouseReservationSection({
             </div>
           </div>
         </AdminPanel>
+
+        <Dialog
+          open={stockConfirmOpen}
+          onOpenChange={(open) => {
+            if (!open) setStockConfirmOpen(false);
+          }}
+        >
+          <DialogContent
+            className="rounded-xl border border-border/80 bg-card p-0 sm:max-w-md shadow-xl"
+            showCloseButton={false}
+          >
+            <DialogHeader className="border-b border-border/60 px-6 pt-6 pb-4">
+              <DialogTitle>Create reservation?</DialogTitle>
+              <DialogDescription asChild>
+                <div className="space-y-2 pt-2 text-sm leading-relaxed text-muted-foreground">
+                  {stockShortfallLines.map((row) => (
+                    <p key={row.code}>
+                      <span className="font-mono font-semibold text-foreground">
+                        {row.code}
+                      </span>
+                      : only {row.availableStock} {row.uom} available in bins (
+                      {row.requestedQty} requested)
+                    </p>
+                  ))}
+                  <p className="font-medium text-foreground pt-1">
+                    Do you want to create reservation?
+                  </p>
+                </div>
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="px-6 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStockConfirmOpen(false)}
+                disabled={working === "create-warehouse-reservation"}
+              >
+                No
+              </Button>
+              <Button
+                type="button"
+                className="bg-blue-600 text-white hover:bg-blue-700"
+                onClick={() => void confirmCreateDespiteShortfall()}
+                disabled={working === "create-warehouse-reservation"}
+              >
+                {working === "create-warehouse-reservation" ? "Creating..." : "Yes"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }

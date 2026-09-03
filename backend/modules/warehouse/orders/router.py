@@ -131,6 +131,27 @@ def create_issue_from_warehouse_order(
 
 
 @router.post(
+    "/orders/{order_id}/close-remaining",
+    response_model=WarehouseOrderPublic,
+)
+def close_remaining_warehouse_order(
+    order_id: uuid.UUID,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+    remarks: str | None = Query(default=None),
+) -> WarehouseOrderPublic:
+    try:
+        return svc.close_remaining_open_quantity(
+            order_id,
+            remarks=remarks,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise _translate_order_error(exc) from exc
+
+
+@router.post(
     "/orders/{order_id}/returns",
     response_model=WarehouseDocumentPublic,
     status_code=status.HTTP_201_CREATED,
