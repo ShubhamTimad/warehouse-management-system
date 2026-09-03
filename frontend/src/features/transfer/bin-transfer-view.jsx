@@ -920,25 +920,51 @@ export function BinTransferInboundView({
                 />
               </div>
 
+              {filteredDestinationBinOptions.length > 0 ? (
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-mono shadow-xs"
+                  value={destinationBinCode}
+                  disabled={!isListLocked}
+                  onChange={(e) => {
+                    if (e.target.value) onSelectDestinationBin(e.target.value);
+                  }}
+                >
+                  <option value="">Select destination bin from list…</option>
+                  {filteredDestinationBinOptions.map((bin) => (
+                    <option key={bin.bin_code} value={bin.bin_code}>
+                      {bin.bin_code} {bin.storage_location_code ? `[${bin.storage_location_code}]` : ""} {bin.stock_positions ? `(${bin.stock_positions} items)` : "(Empty)"}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
               {/* Quick Empty Bins */}
               {suggestedDestinationBins.length ? (
                 <div className="space-y-1">
-                  <p className="text-[11px] text-muted-foreground font-semibold">Suggested Empty Bin:</p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] text-muted-foreground font-semibold">Suggested Empty Bins:</p>
+                    <span className="text-[10px] text-muted-foreground">
+                      {suggestedDestinationBins.length} available
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                     {suggestedDestinationBins
                       .filter((b) => (b.bin_code || "").toUpperCase() !== (sourceBinCode || "").trim().toUpperCase())
-                      .slice(0, 6)
+                      .slice(0, 10)
                       .map((bin) => (
                         <Button
                           key={bin.bin_code}
                           type="button"
                           variant={destinationBinCode === bin.bin_code ? "default" : "outline"}
                           size="xs"
-                          className="font-mono text-[11px] h-7"
+                          className="font-mono text-[11px] h-7 gap-1"
                           disabled={!isListLocked}
                           onClick={() => onSelectDestinationBin(bin.bin_code)}
                         >
-                          {bin.bin_code}
+                          <span>{bin.bin_code}</span>
+                          {bin.storage_location_code ? (
+                            <span className="opacity-60 text-[9px]">[{bin.storage_location_code}]</span>
+                          ) : null}
                         </Button>
                       ))}
                   </div>

@@ -109,7 +109,6 @@ export function buildLabelQrPayload(item: PendingLabelPrintItem): string {
     `QUANTITY: ${formatLabelQuantity(quantity, item.uom)}`,
     `SUPPLIER: -`,
     `GR DATE: ${dateStr}`,
-    `GR NO: ${item.document_no || '-'}`,
   ];
 
   if (isSerial && serial) {

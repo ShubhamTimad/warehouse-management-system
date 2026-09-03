@@ -48,6 +48,8 @@ export const EMPTY_USER_FORM = {
   email: "",
   role_id: "",
   org_unit_id: "",
+  warehouse_id: "",
+  warehouse_code: "",
   is_active: true,
 };
 

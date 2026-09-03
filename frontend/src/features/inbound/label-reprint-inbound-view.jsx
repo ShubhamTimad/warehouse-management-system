@@ -59,6 +59,7 @@ export function LabelReprintInboundView({
   reprintReason,
   printerName,
   labelSize = "large",
+  codeType = "qr",
   canReprintLabels,
   working,
   onSelectLabel,
@@ -66,6 +67,7 @@ export function LabelReprintInboundView({
   onReprintReasonChange,
   onSelectPrinterName,
   onSelectLabelSize,
+  onSelectCodeType,
   onOpenReprintPreview,
   onViewChange,
 }) {
@@ -287,6 +289,19 @@ export function LabelReprintInboundView({
                   <option value="small">Small</option>
                   <option value="medium">Medium</option>
                   <option value="large">Large</option>
+                </select>
+              </label>
+              <label className="block space-y-1.5 text-xs">
+                <span className="text-xs font-bold text-black dark:text-white">
+                  Code Format
+                </span>
+                <select
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
+                  value={codeType}
+                  onChange={(event) => onSelectCodeType?.(event.target.value)}
+                >
+                  <option value="qr">QR Code (2D)</option>
+                  <option value="barcode">Barcode (1D / Code 128)</option>
                 </select>
               </label>
               {!canReprintLabels ? (

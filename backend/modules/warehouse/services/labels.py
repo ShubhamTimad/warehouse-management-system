@@ -102,7 +102,6 @@ def _build_label_payload(
         f"QUANTITY: {qty_str}",
         "SUPPLIER: -",
         "GR DATE: -",
-        f"GR NO: {document_no or '-'}",
     ]
     if serial_no:
         qr_lines.append(f"SERIAL NO: {serial_no.strip()}")

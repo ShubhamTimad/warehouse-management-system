@@ -240,7 +240,6 @@ def _build_label_qr_value(label: WarehouseLabel) -> str:
         f"QUANTITY: {f'{qty} {uom}'.strip() if qty else '-'}",
         f"SUPPLIER: {supplier_name or '-'}",
         f"GR DATE: {gr_date or '-'}",
-        f"GR NO: {doc_no or '-'}",
     ]
     if serial_no:
         lines.append(f"SERIAL NO: {serial_no}")

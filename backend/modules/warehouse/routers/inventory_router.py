@@ -50,9 +50,10 @@ def list_empty_bins(
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    limit: int = Query(default=500, ge=1, le=1000),
 ) -> list[EmptyBinPublic]:
     return svc.list_empty_bins(
         warehouse_id=warehouse_id,
         storage_location_id=storage_location_id,
+        limit=limit,
     )

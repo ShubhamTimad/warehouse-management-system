@@ -27,13 +27,7 @@ import {
   AdminDataTable,
   AdminTableBodyRow,
 } from "@/components/layout/list-page-ui";
-import {
-  WorkspaceTabs,
-  WorkspaceTabsList,
-  WorkspaceTabsTrigger,
-} from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
-import { TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
@@ -51,19 +45,6 @@ function formatQty(value) {
   return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
-function formatLineQuantity(line) {
-  return formatQuantityWithUom(line.quantity, line.uom);
-}
-
-function formatMasterLabel(line) {
-  if (!line.master_number) return "—";
-  if (line.master_type === "WAREHOUSE_ORDER")
-    return `Order ${line.master_number}`;
-  if (line.master_type === "WAREHOUSE_RESERVATION")
-    return `Reservation ${line.master_number}`;
-  return line.master_number;
-}
-
 function ProfileRow({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-3 last:border-b-0">
@@ -77,224 +58,7 @@ function ProfileRow({ label, value }) {
   );
 }
 
-function MovementHistoryTable({ lines, loading, emptyLabel, variant }) {
-  const colSpan = variant === "storage-location" ? 7 : 6;
 
-  return (
-    <Table>
-      <TableHeader>
-        <AdminTableHeaderRow>
-          <AdminTableHeadCell>Posted</AdminTableHeadCell>
-          <AdminTableHeadCell>Transaction</AdminTableHeadCell>
-          {variant === "storage-location" ? (
-            <>
-              <AdminTableHeadCell>From SL / bin</AdminTableHeadCell>
-              <AdminTableHeadCell>To SL / bin</AdminTableHeadCell>
-            </>
-          ) : variant === "issue" ? (
-            <AdminTableHeadCell>From bin</AdminTableHeadCell>
-          ) : variant === "return" ? (
-            <AdminTableHeadCell>To bin</AdminTableHeadCell>
-          ) : (
-            <>
-              <AdminTableHeadCell>From bin</AdminTableHeadCell>
-              <AdminTableHeadCell>To bin</AdminTableHeadCell>
-            </>
-          )}
-          <AdminTableHeadCell>Master</AdminTableHeadCell>
-          <AdminTableHeadCell>Batch</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-right">
-            Quantity
-          </AdminTableHeadCell>
-        </AdminTableHeaderRow>
-      </TableHeader>
-      <TableBody>
-        {loading ? (
-          <AdminTableEmptyRow colSpan={colSpan}>
-            Loading movement history…
-          </AdminTableEmptyRow>
-        ) : lines.length ? (
-          lines.map((line) => (
-            <AdminTableBodyRow key={line.id} interactive={false}>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "text-sm text-black dark:text-white font-medium",
-                )}
-              >
-                {formatDateTime(line.posted_at)}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "font-mono text-xs font-normal",
-                )}
-              >
-                {line.transaction_no}
-              </AdminTableCell>
-              {variant === "storage-location" ? (
-                <>
-                  <AdminTableCell className={compactCellClass}>
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs text-black dark:text-white">
-                        {line.from_storage_location_code ?? "—"}
-                      </p>
-                      <p className="mt-0.5 font-mono text-xs text-black dark:text-white">
-                        {line.from_bin_code ?? "—"}
-                      </p>
-                    </div>
-                  </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs text-black dark:text-white">
-                        {line.to_storage_location_code ?? "—"}
-                      </p>
-                      <p className="mt-0.5 font-mono text-xs text-black dark:text-white">
-                        {line.to_bin_code ?? "—"}
-                      </p>
-                    </div>
-                  </AdminTableCell>
-                </>
-              ) : variant === "issue" ? (
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-xs text-black dark:text-white font-medium",
-                  )}
-                >
-                  {line.from_bin_code ?? "—"}
-                </AdminTableCell>
-              ) : variant === "return" ? (
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-xs text-black dark:text-white font-medium",
-                  )}
-                >
-                  {line.to_bin_code ?? "—"}
-                </AdminTableCell>
-              ) : (
-                <>
-                  <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      "font-mono text-xs text-black dark:text-white font-medium",
-                    )}
-                  >
-                    {line.from_bin_code ?? "—"}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      "font-mono text-xs text-black dark:text-white font-medium",
-                    )}
-                  >
-                    {line.to_bin_code ?? "—"}
-                  </AdminTableCell>
-                </>
-              )}
-              <AdminTableCell className={cn(compactCellClass, "text-sm")}>
-                {formatMasterLabel(line)}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "font-mono text-xs text-black dark:text-white font-medium",
-                )}
-              >
-                {line.batch_code ?? "—"}
-              </AdminTableCell>
-              <AdminTableCell className={cn(compactCellClass, "text-right")}>
-                <span className="text-base font-semibold tabular-nums text-foreground">
-                  {formatLineQuantity(line)}
-                </span>
-              </AdminTableCell>
-            </AdminTableBodyRow>
-          ))
-        ) : (
-          <AdminTableEmptyRow colSpan={colSpan}>
-            {emptyLabel}
-          </AdminTableEmptyRow>
-        )}
-      </TableBody>
-    </Table>
-  );
-}
-
-function GoodsReceiptHistoryTable({ goodsReceipts, loading, emptyLabel }) {
-  return (
-    <Table>
-      <TableHeader>
-        <AdminTableHeaderRow>
-          <AdminTableHeadCell className="text-[13px]">GR no.</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-[13px]">Posting date</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-[13px]">Reference</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-[13px]">Line</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-[13px]">Batch</AdminTableHeadCell>
-          <AdminTableHeadCell className="text-[13px] text-right">
-            Quantity
-          </AdminTableHeadCell>
-        </AdminTableHeaderRow>
-      </TableHeader>
-      <TableBody>
-        {loading ? (
-          <AdminTableEmptyRow colSpan={6}>
-            Loading good receipts…
-          </AdminTableEmptyRow>
-        ) : goodsReceipts.length ? (
-          goodsReceipts.map((line) => (
-            <AdminTableBodyRow key={line.id} interactive={false}>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "font-mono text-sm font-normal",
-                )}
-              >
-                {line.document_no}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "text-sm font-normal",
-                )}
-              >
-                {line.posting_date ? formatDate(line.posting_date) : "—"}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "font-mono text-xs font-normal",
-                )}
-              >
-                {line.external_reference_no ?? "—"}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(compactCellClass, "tabular-nums text-sm")}
-              >
-                {line.line_no}
-              </AdminTableCell>
-              <AdminTableCell
-                className={cn(
-                  compactCellClass,
-                  "font-mono text-xs font-normal",
-                )}
-              >
-                {line.batch_code ?? "—"}
-              </AdminTableCell>
-              <AdminTableCell className={cn(compactCellClass, "text-right")}>
-                <span className="text-base font-semibold tabular-nums text-foreground">
-                  {formatLineQuantity(line)}
-                </span>
-              </AdminTableCell>
-            </AdminTableBodyRow>
-          ))
-        ) : (
-          <AdminTableEmptyRow colSpan={6}>{emptyLabel}</AdminTableEmptyRow>
-        )}
-      </TableBody>
-    </Table>
-  );
-}
 
 export function MaterialMasterDetailView({
   material,
@@ -323,21 +87,6 @@ export function MaterialMasterDetailView({
     goodsReceipts.map((line) => line.document_id),
   ).size;
   const uomLabel = formatUomDisplay(material.base_uom);
-  const historyLoading = goodsReceiptsLoading || movementHistoryLoading;
-
-  const historyCounts = {
-    "goods-receipts": goodsReceipts.length,
-    "bin-transfers": movementHistory?.bin_transfers.length ?? 0,
-    "storage-location": movementHistory?.storage_location_transfers.length ?? 0,
-    "issue-orders": movementHistory?.issue_orders.length ?? 0,
-    "issue-reservations": movementHistory?.issue_reservations.length ?? 0,
-    "return-orders": movementHistory?.return_orders.length ?? 0,
-    "return-reservations": movementHistory?.return_reservations.length ?? 0,
-  };
-
-  const defaultTab =
-    Object.entries(historyCounts).find(([, count]) => count > 0)?.[0] ??
-    "goods-receipts";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -464,7 +213,7 @@ export function MaterialMasterDetailView({
 
       <KpiGrid>
         <KpiCard
-          label="Stock Position"
+          label="BIN STOCK"
           value={loading ? "…" : quants.length}
           icon={Layers3}
           accent
@@ -477,13 +226,13 @@ export function MaterialMasterDetailView({
         />
 
         <KpiCard
-          label="Shelf Life / Expiry"
+          label="Expiry"
           value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
           icon={Boxes}
         />
 
         <KpiCard
-          label="Reorder Value"
+          label="Min. Stock Level"
           value={material.reorder_level != null ? `${material.reorder_level} ${uomLabel}` : "—"}
           icon={Warehouse}
         />
@@ -509,11 +258,11 @@ export function MaterialMasterDetailView({
               value={material.material_group ?? "—"}
             />
             <ProfileRow
-              label="Expiry / Shelf Life"
+              label="Expiry"
               value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
             />
             <ProfileRow
-              label="Reorder Value / Point"
+              label="Min. Stock Level"
               value={material.reorder_level != null ? `${material.reorder_level} ${uomLabel}` : "—"}
             />
             <ProfileRow
@@ -541,11 +290,11 @@ export function MaterialMasterDetailView({
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell>Location</AdminTableHeadCell>
-                <AdminTableHeadCell>Bin</AdminTableHeadCell>
-                <AdminTableHeadCell>Batch</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">
-                  Available qty
+                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">LOCATION</AdminTableHeadCell>
+                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">BIN</AdminTableHeadCell>
+                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">BATCH</AdminTableHeadCell>
+                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px] text-right">
+                  AVAILABLE QTY
                 </AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -607,123 +356,6 @@ export function MaterialMasterDetailView({
           </Table>
         </AdminDataTable>
       </div>
-
-      <AdminDataTable
-        title="Material Lifecycle"
-        description={
-          historyLoading
-            ? "Loading movement history for this material…"
-            : ""
-        }
-        className="min-h-[18rem]"
-        contentClassName="flex min-h-0 flex-1 flex-col"
-      >
-        <WorkspaceTabs
-          defaultValue={defaultTab}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <WorkspaceTabsList className="px-4 pt-3">
-            <WorkspaceTabsTrigger value="goods-receipts">
-              Goods Receipt ({historyCounts["goods-receipts"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="bin-transfers">
-              Bin Transfer ({historyCounts["bin-transfers"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="storage-location">
-              Storage Location ({historyCounts["storage-location"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="issue-orders">
-              Issue Order ({historyCounts["issue-orders"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="issue-reservations">
-              Issue Reservation ({historyCounts["issue-reservations"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="return-orders">
-              Return Order ({historyCounts["return-orders"]})
-            </WorkspaceTabsTrigger>
-            <WorkspaceTabsTrigger value="return-reservations">
-              Return Reservation ({historyCounts["return-reservations"]})
-            </WorkspaceTabsTrigger>
-          </WorkspaceTabsList>
-
-          <TabsContent
-            value="goods-receipts"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <GoodsReceiptHistoryTable
-              goodsReceipts={goodsReceipts}
-              loading={goodsReceiptsLoading}
-              emptyLabel="No goods receipt lines for this material."
-            />
-          </TabsContent>
-          <TabsContent
-            value="bin-transfers"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.bin_transfers ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No bin-to-bin transfers for this material."
-              variant="transfer"
-            />
-          </TabsContent>
-          <TabsContent
-            value="storage-location"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.storage_location_transfers ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No storage location transfers for this material."
-              variant="storage-location"
-            />
-          </TabsContent>
-          <TabsContent
-            value="issue-orders"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.issue_orders ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No issue order picks for this material."
-              variant="issue"
-            />
-          </TabsContent>
-          <TabsContent
-            value="issue-reservations"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.issue_reservations ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No issue reservation picks for this material."
-              variant="issue"
-            />
-          </TabsContent>
-          <TabsContent
-            value="return-orders"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.return_orders ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No return order confirmations for this material."
-              variant="return"
-            />
-          </TabsContent>
-          <TabsContent
-            value="return-reservations"
-            className="mt-0 min-h-0 flex-1 overflow-auto px-0 pb-0"
-          >
-            <MovementHistoryTable
-              lines={movementHistory?.return_reservations ?? []}
-              loading={movementHistoryLoading}
-              emptyLabel="No return reservation confirmations for this material."
-              variant="return"
-            />
-          </TabsContent>
-        </WorkspaceTabs>
-      </AdminDataTable>
 
       <ImageLightboxModal
         isOpen={isImageOpen}

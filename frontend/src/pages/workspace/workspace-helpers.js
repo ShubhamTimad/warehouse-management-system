@@ -215,10 +215,12 @@ export function workspaceNavIconName(pageKey) {
       return "empty-bin";
     case "bin-transfer":
       return "bin-transfer";
-    case "plant-transfer":
-      return "plant-transfer";
     case "storage-location-transfer":
       return "storage-transfer";
+    case "warehouse-transfer":
+      return "warehouse-transfer";
+    case "plant-transfer":
+      return "plant-transfer";
     case "issue-documents":
       return "issue-document";
     case "issue-order":
@@ -258,6 +260,7 @@ export function findOpenIssueDocumentForOrder(order, documents) {
   if (!order || !Array.isArray(documents)) return null;
   const orderNo = order.order_number?.trim()?.toLowerCase();
   const orderId = String(order.id);
+
   return (
     documents.find(
       (doc) =>
@@ -275,6 +278,7 @@ export function findOpenIssueDocumentForReservation(reservation, documents) {
   if (!reservation || !Array.isArray(documents)) return null;
   const resNo = reservation.reservation_number?.trim()?.toLowerCase();
   const resId = String(reservation.id);
+
   return (
     documents.find(
       (doc) =>
@@ -296,11 +300,15 @@ const WORKSPACE_PAGE_KEYS = [
   "putaway",
   "stock-view",
   "empty-bins",
+  "empty-bin",
   "bin-transfer",
-  "plant-transfer",
   "storage-location-transfer",
+  "warehouse-transfer",
+  "plant-transfer",
   "warehouse-orders",
+  "warehouse-order",
   "warehouse-reservations",
+  "warehouse-reservation",
   "issue-documents",
   "issue-order",
   "issue-reservation",

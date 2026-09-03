@@ -26,6 +26,7 @@ import {
   Truck,
   Undo2,
   Users,
+  Warehouse,
   Waypoints,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ const ICONS = {
   "bin-transfer": ArrowLeftRight,
   "plant-transfer": Truck,
   "storage-location-transfer": Waypoints,
+  "warehouse-transfer": Warehouse,
   "warehouse-orders": ShoppingCart,
   "warehouse-reservations": CalendarClock,
   "issue-documents": FileText,

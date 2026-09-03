@@ -1046,6 +1046,8 @@ export function AdminPortalPage({
       email: user.email ?? "",
       role_id: user.role ? String(user.role.id) : "",
       org_unit_id: user.org_unit ? String(user.org_unit.id) : "",
+      warehouse_id: user.warehouse_id ? String(user.warehouse_id) : "",
+      warehouse_code: user.warehouse_code ?? "",
       is_active: user.is_active,
     });
   }
@@ -1463,6 +1465,7 @@ export function AdminPortalPage({
           users={users}
           roles={roles}
           plants={plants}
+          warehouses={warehouses}
           userForm={userForm}
           emptyUserForm={EMPTY_USER_FORM}
           setUserForm={setUserForm}

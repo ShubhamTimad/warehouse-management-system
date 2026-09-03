@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LabelQrPreview } from "@/components/labels/label-qr-preview";
+import { LabelBarcodePreview } from "@/components/labels/label-barcode-preview";
 import { Calendar, Clock, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatLabelQuantity } from "@/pages/workspace/workspace-helpers";
 
@@ -7,11 +8,13 @@ export function LabelPreviewModal({
   printTarget,
   labelPreviewAction,
   labelSize: propLabelSize,
+  codeType: propCodeType,
   working,
   canPrintLabels,
   canReprintLabels,
   onClose,
   onSelectLabelSize,
+  onSelectCodeType,
   onPrintAction,
   onReprintAction,
 }) {
@@ -20,13 +23,23 @@ export function LabelPreviewModal({
   const [localLabelSize, setLocalLabelSize] = useState(() => {
     return localStorage.getItem("wms_label_size") || "large";
   });
+  const [localCodeType, setLocalCodeType] = useState(() => {
+    return localStorage.getItem("wms_label_code_type") || "qr";
+  });
 
   const labelSize = propLabelSize ?? localLabelSize;
+  const codeType = propCodeType ?? localCodeType;
 
   function handleSizeChange(size) {
     setLocalLabelSize(size);
     localStorage.setItem("wms_label_size", size);
     onSelectLabelSize?.(size);
+  }
+
+  function handleCodeTypeChange(type) {
+    setLocalCodeType(type);
+    localStorage.setItem("wms_label_code_type", type);
+    onSelectCodeType?.(type);
   }
 
   const serialLabels = printTarget?.serialLabels;
@@ -47,15 +60,237 @@ export function LabelPreviewModal({
         : [];
 
   function renderLabelSheet(target, index) {
-    const key = `${target.serialNumber ?? target.qrPayload ?? index}`;
+    const key = `${target.serialNumber ?? target.qrPayload ?? index}-${codeType}`;
 
+    // ==========================================
+    // 1D BARCODE DEDICATED FULL-WIDTH FORMAT
+    // ==========================================
+    if (codeType === "barcode") {
+      if (labelSize === "micro") {
+        return (
+          <article
+            key={key}
+            className="label-preview-sheet-print w-[300px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 p-4 flex flex-col items-center justify-center text-center shadow-sm"
+          >
+            <div className="p-2 border border-black/20 rounded-xl bg-white flex items-center justify-center w-full">
+              <LabelBarcodePreview
+                value={target.qrPayload}
+                target={target}
+                width={1.4}
+                height={60}
+                fontSize={12}
+              />
+            </div>
+          </article>
+        );
+      }
+
+      if (labelSize === "small") {
+        return (
+          <article
+            key={key}
+            className="label-preview-sheet-print w-[400px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
+          >
+            {/* Top Full-Width Barcode Header */}
+            <div className="border-b-2 border-black p-3.5 flex flex-col items-center justify-center bg-white">
+              <LabelBarcodePreview
+                value={target.qrPayload}
+                target={target}
+                width={1.3}
+                height={55}
+                fontSize={11}
+              />
+            </div>
+
+            {/* Bottom Info Grid */}
+            <div className="grid grid-cols-2 bg-slate-50/50">
+              <div className="border-r-2 border-black p-3">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  MATERIAL CODE
+                </div>
+                <div className="text-base font-semibold text-black truncate">
+                  {target.materialCode}
+                </div>
+              </div>
+
+              <div className="p-3">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                </div>
+                <div className="text-sm font-semibold font-mono text-black truncate">
+                  {target.serialNumber || target.batchCode || "-"}
+                </div>
+              </div>
+            </div>
+          </article>
+        );
+      }
+
+      if (labelSize === "medium") {
+        return (
+          <article
+            key={key}
+            className="label-preview-sheet-print w-[500px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
+          >
+            {/* Top Full-Width Barcode Header */}
+            <div className="border-b-2 border-black p-4 flex flex-col items-center justify-center bg-white">
+              <LabelBarcodePreview
+                value={target.qrPayload}
+                target={target}
+                width={1.4}
+                height={65}
+                fontSize={12}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 border-b-2 border-black">
+              <div className="border-r-2 border-black p-3.5">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  MATERIAL CODE
+                </div>
+                <div className="text-lg font-normal text-black truncate">
+                  {target.materialCode}
+                </div>
+              </div>
+
+              <div className="p-3.5">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  MATERIAL DESCRIPTION
+                </div>
+                <div className="text-xs font-normal text-black line-clamp-2 leading-snug">
+                  {target.materialName}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2">
+              <div className="border-r-2 border-black p-3.5">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                </div>
+                <div className="text-sm font-bold text-black font-mono truncate">
+                  {target.serialNumber || target.batchCode || "-"}
+                </div>
+              </div>
+
+              <div className="p-3.5">
+                <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                  QUANTITY
+                </div>
+                <div className="text-sm font-bold text-black truncate">
+                  {formatLabelQuantity(target.quantity, target.uom)}
+                </div>
+              </div>
+            </div>
+          </article>
+        );
+      }
+
+      // Large Barcode Label (Full Details with Full Width Barcode)
+      return (
+        <article
+          key={key}
+          className="label-preview-sheet-print w-[640px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 shadow-sm"
+        >
+          {/* Top Full-Width Barcode Band */}
+          <div className="border-b-2 border-black p-4 flex flex-col items-center justify-center bg-white">
+            <LabelBarcodePreview
+              value={target.qrPayload}
+              target={target}
+              width={1.6}
+              height={75}
+              fontSize={12}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 border-b-2 border-black">
+            <div className="border-r-2 border-black p-4">
+              <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+                MATERIAL CODE
+              </div>
+              <div className="text-xl font-normal text-black truncate">
+                {target.materialCode}
+              </div>
+            </div>
+
+            <div className="p-4">
+              <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+                MATERIAL DESCRIPTION
+              </div>
+              <div className="text-lg font-normal text-black leading-snug">
+                {target.materialName}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 border-b-2 border-black">
+            <div className="border-r-2 border-black p-4">
+              <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+                QUANTITY
+              </div>
+              <div className="text-lg font-normal text-black">
+                {formatLabelQuantity(target.quantity, target.uom)}
+              </div>
+            </div>
+
+            <div className="p-4">
+              <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+                SUPPLIER
+              </div>
+              <div className="text-lg font-normal text-black truncate">
+                {target.supplierName || "-"}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3">
+            <div className="border-r-2 border-black p-4">
+              <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+              </div>
+              <div className="text-lg font-normal text-black font-mono">
+                {target.serialNumber || target.batchCode || "-"}
+              </div>
+            </div>
+
+            <div className="border-r-2 border-black p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Calendar className="w-4 h-4 text-black" strokeWidth={2.5} />
+                <span className="text-[11px] uppercase font-bold text-black tracking-wider">
+                  DATE
+                </span>
+              </div>
+              <div className="text-lg font-normal text-black">
+                {target.labelDate || "-"}
+              </div>
+            </div>
+
+            <div className="p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Clock className="w-4 h-4 text-black" strokeWidth={2.5} />
+                <span className="text-[11px] uppercase font-bold text-black tracking-wider">
+                  TIME
+                </span>
+              </div>
+              <div className="text-lg font-normal text-black">
+                {target.labelTime || "-"}
+              </div>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    // ==========================================
+    // 2D QR CODE SIDE-BY-SIDE FORMAT
+    // ==========================================
     if (labelSize === "micro") {
       return (
         <article
           key={key}
           className="label-preview-sheet-print w-[240px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 p-4 flex flex-col items-center justify-center text-center shadow-sm"
         >
-          <div className="p-2 border border-black/20 rounded-xl bg-white flex items-center justify-center">
+          <div className="p-2 border border-black/20 rounded-xl bg-white flex items-center justify-center w-full">
             <LabelQrPreview value={target.qrPayload} size={160} />
           </div>
         </article>
@@ -148,7 +383,7 @@ export function LabelPreviewModal({
       );
     }
 
-    // Default: "large" (Full Details with Customizable Fields)
+    // Default: "large" (Full Details with Square QR Code)
     return (
       <article
         key={key}
@@ -307,31 +542,61 @@ export function LabelPreviewModal({
           </div>
         </div>
 
-        {/* Label Format / Size Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/30 px-6 py-2 text-xs font-medium label-size-toolbar">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px]">
-              Size:
-            </span>
-            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
-              {[
-                { key: "micro", label: "Micro" },
-                { key: "small", label: "Small" },
-                { key: "medium", label: "Medium" },
-                { key: "large", label: "Large" },
-              ].map((sizeOpt) => (
-                <button
-                  key={sizeOpt.key}
-                  type="button"
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${labelSize === sizeOpt.key
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+        {/* Label Format / Size & Code Type Selector Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/30 px-6 py-2.5 text-xs font-medium label-size-toolbar">
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Size Selector */}
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
+                Size:
+              </span>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
+                {[
+                  { key: "micro", label: "Micro" },
+                  { key: "small", label: "Small" },
+                  { key: "medium", label: "Medium" },
+                  { key: "large", label: "Large" },
+                ].map((sizeOpt) => (
+                  <button
+                    key={sizeOpt.key}
+                    type="button"
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                      labelSize === sizeOpt.key
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     }`}
-                  onClick={() => handleSizeChange(sizeOpt.key)}
-                >
-                  {sizeOpt.label}
-                </button>
-              ))}
+                    onClick={() => handleSizeChange(sizeOpt.key)}
+                  >
+                    {sizeOpt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Code Type Selector */}
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
+                Code Format:
+              </span>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
+                {[
+                  { key: "qr", label: "QR Code" },
+                  { key: "barcode", label: "Barcode (1D)" },
+                ].map((typeOpt) => (
+                  <button
+                    key={typeOpt.key}
+                    type="button"
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                      codeType === typeOpt.key
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    }`}
+                    onClick={() => handleCodeTypeChange(typeOpt.key)}
+                  >
+                    {typeOpt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

@@ -80,8 +80,9 @@ const WORKSPACE_PAGE_KEYS = [
   "empty-bins",
   "empty-bin",
   "bin-transfer",
-  "plant-transfer",
   "storage-location-transfer",
+  "warehouse-transfer",
+  "plant-transfer",
   "warehouse-orders",
   "warehouse-order",
   "warehouse-reservations",
@@ -105,7 +106,6 @@ const WORKSPACE_PAGE_KEYS = [
 ];
 
 const HIDDEN_WEB_UI_WORKSPACE_PAGES = [
-  "plant-transfer",
   "physical-documents",
   "physical-counts",
 ];
@@ -182,6 +182,12 @@ const WORKSPACE_PAGE_META = {
     title: "Storage Location Transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
+  },
+  "warehouse-transfer": {
+    groupKey: "transfer",
+    title: "Warehouse Transfer",
+    description:
+      "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
   },
   "warehouse-orders": {
     groupKey: "orders",
@@ -616,6 +622,25 @@ export function WarehouseWorkspacePage() {
   const workspaceOrgUnit = auth.user?.org_unit ?? "TAKEDA";
   const workspacePlantName = titleCaseWords(workspaceOrgUnit);
 
+  const [activeWarehouseCode, setActiveWarehouseCode] = useState(
+    () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || ""
+  );
+
+  useEffect(() => {
+    if (!activeWarehouseCode && goodsReceiptFormOptions?.warehouses?.length > 0) {
+      const defaultWh = goodsReceiptFormOptions.warehouses[0].warehouse_code || goodsReceiptFormOptions.warehouses[0].code;
+      if (defaultWh) {
+        setActiveWarehouseCode(defaultWh);
+        localStorage.setItem("wms_active_warehouse", defaultWh);
+      }
+    }
+  }, [goodsReceiptFormOptions?.warehouses, activeWarehouseCode]);
+
+  function handleSelectActiveWarehouse(whCode) {
+    setActiveWarehouseCode(whCode);
+    localStorage.setItem("wms_active_warehouse", whCode);
+    toast.success(`Active working warehouse set to ${whCode}`);
+  }
 
   // Load Material Master List
   useEffect(() => {
@@ -1185,6 +1210,9 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
+          { key: "storage-location-transfer", label: "Storage Location Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          { key: "warehouse-transfer", label: "Warehouse Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
         ].filter(i => i.visible),
       },
       {
@@ -1242,6 +1270,10 @@ export function WarehouseWorkspacePage() {
       if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
       return "Putaway";
     }
+    if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
+    if (activePage === "storage-location-transfer") return "Storage Location Transfer";
+    if (activePage === "warehouse-transfer") return "Warehouse-to-Warehouse Transfer";
+    if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
       if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
       if (warehouseOrderView === "create") return "Create Order";
@@ -1307,6 +1339,9 @@ export function WarehouseWorkspacePage() {
       userName={workspaceUserName}
       userRole={workspaceUserRole}
       userContact={workspacePlantName}
+      activeWarehouseCode={activeWarehouseCode}
+      availableWarehouses={goodsReceiptFormOptions?.warehouses ?? []}
+      onSelectWarehouse={handleSelectActiveWarehouse}
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
@@ -1411,6 +1446,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "transfer" ? (
           <WorkspaceTransferSection
             activePage={activePage}
+            activeWarehouseCode={activeWarehouseCode}
             navResetKey={navResetKey}
             onViewChange={(view, title) => {
               setTransferSectionView(view);

@@ -60,10 +60,18 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
   const [labelSize, setLabelSize] = useState(() => {
     return localStorage.getItem("wms_label_size") || "large";
   });
+  const [codeType, setCodeType] = useState(() => {
+    return localStorage.getItem("wms_label_code_type") || "qr";
+  });
 
   function handleLabelSizeChange(size) {
     setLabelSize(size);
     localStorage.setItem("wms_label_size", size);
+  }
+
+  function handleCodeTypeChange(type) {
+    setCodeType(type);
+    localStorage.setItem("wms_label_code_type", type);
   }
 
   const [isLabelPreviewOpen, setIsLabelPreviewOpen] = useState(false);
@@ -885,6 +893,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           printTarget={printTarget}
           printerName={printerName}
           labelSize={labelSize}
+          codeType={codeType}
           canPrintLabels={canPrintLabels}
           working={working}
           onOpenDocument={openLabelPrintForDocument}
@@ -892,6 +901,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           onSelectPrintCopies={setPrintCopies}
           onSelectPrinterName={setPrinterName}
           onSelectLabelSize={handleLabelSizeChange}
+          onSelectCodeType={handleCodeTypeChange}
           onPrintAllDocumentLabels={() => void handlePrintAllDocumentLabels()}
           onOpenLabelPreview={(stamp) => {
             setLabelPreviewAction("print");
@@ -915,6 +925,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           reprintReason={reprintReason}
           printerName={printerName}
           labelSize={labelSize}
+          codeType={codeType}
           canReprintLabels={canReprintLabels}
           working={working}
           onSelectLabel={setSelectedLabel}
@@ -922,6 +933,7 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           onReprintReasonChange={setReprintReason}
           onSelectPrinterName={setPrinterName}
           onSelectLabelSize={handleLabelSizeChange}
+          onSelectCodeType={handleCodeTypeChange}
           onOpenReprintPreview={() => {
             setLabelPreviewAction("reprint");
             setIsLabelPreviewOpen(true);
@@ -966,11 +978,13 @@ export function WorkspaceInboundSection({ activePage, onViewChange, onCloseDocum
           printTarget={printTarget}
           labelPreviewAction={labelPreviewAction}
           labelSize={labelSize}
+          codeType={codeType}
           working={working}
           canPrintLabels={canPrintLabels}
           canReprintLabels={canReprintLabels}
           onClose={() => setIsLabelPreviewOpen(false)}
           onSelectLabelSize={handleLabelSizeChange}
+          onSelectCodeType={handleCodeTypeChange}
           onPrintAction={() => void handlePrintPreviewAction()}
           onReprintAction={() => void handleReprintPreviewAction()}
         />

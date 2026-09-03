@@ -2184,7 +2184,7 @@ class WarehouseOpsService:
         *,
         warehouse_id: uuid.UUID | None = None,
         storage_location_id: uuid.UUID | None = None,
-        limit: int = 200,
+        limit: int = 500,
     ) -> list[EmptyBinPublic]:
         occupied_bin_ids = (
             select(InventoryQuant.bin_id)

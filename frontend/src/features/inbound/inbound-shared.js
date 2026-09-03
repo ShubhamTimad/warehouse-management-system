@@ -99,7 +99,6 @@ export function buildLabelPrintTarget(item, document, options) {
       `QUANTITY: ${t.quantity ? `${formatQuantityWithUom(t.quantity, t.uom)}` : "-"}`,
       `SUPPLIER: ${t.supplierName !== "-" ? t.supplierName : t.supplierCode || "-"}`,
       `GR DATE: ${t.grDate || "-"}`,
-      `GR NO: ${t.documentNo || "-"}`,
     ];
     if (t.serialNumber) {
       lines.push(`SERIAL NO: ${t.serialNumber}`);
@@ -215,7 +214,6 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
     `QUANTITY: ${target.quantity ? `${formatQuantityWithUom(target.quantity, target.uom)}` : "-"}`,
     `SUPPLIER: ${target.supplierName !== "-" ? target.supplierName : target.supplierCode || "-"}`,
     `GR DATE: ${target.grDate || "-"}`,
-    `GR NO: ${target.documentNo || "-"}`,
   ];
   if (target.serialNumber) {
     lines.push(`SERIAL NO.: ${target.serialNumber}`);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from "lucide-react";
 import {
   AdminPillBadge,
   AdminStatusBadge,
@@ -32,7 +32,8 @@ function matchesUserSearch(user, query) {
     user.email?.toLowerCase().includes(norm) ||
     user.phone?.toLowerCase().includes(norm) ||
     user.role?.name?.toLowerCase().includes(norm) ||
-    user.org_unit?.name?.toLowerCase().includes(norm)
+    user.org_unit?.name?.toLowerCase().includes(norm) ||
+    user.warehouse_code?.toLowerCase().includes(norm)
   );
 }
 
@@ -59,11 +60,21 @@ function getPlantName(plantId, user, plants) {
   return matched ? matched.name : "Plant";
 }
 
+function getWarehouseName(warehouseCodeOrId, user, warehouses) {
+  if (user?.warehouse_code) return `${user.warehouse_name || user.warehouse_code} (${user.warehouse_code})`;
+  if (!warehouseCodeOrId) return "No Warehouse Assigned";
+  const matched = warehouses?.find(
+    (w) => String(w.id) === String(warehouseCodeOrId) || w.warehouse_code === warehouseCodeOrId || w.code === warehouseCodeOrId
+  );
+  return matched ? `${matched.warehouse_name || matched.name} (${matched.warehouse_code || matched.code})` : warehouseCodeOrId;
+}
+
 export function UsersSection({
   working,
   users,
   roles,
   plants,
+  warehouses = [],
   userForm,
   emptyUserForm,
   setUserForm,
@@ -75,6 +86,13 @@ export function UsersSection({
   const [search, setSearch] = useState("");
   const [auditSummary, setAuditSummary] = useState(null);
   const [loadingAudit, setLoadingAudit] = useState(false);
+
+  const availableWarehousesForPlant = useMemo(() => {
+    if (!userForm.org_unit_id) return warehouses || [];
+    return (warehouses || []).filter(
+      (w) => String(w.plant_id) === String(userForm.org_unit_id),
+    );
+  }, [warehouses, userForm.org_unit_id]);
 
   const filteredUsers = useMemo(() => {
     return (users || []).filter((user) => matchesUserSearch(user, search));
@@ -266,6 +284,16 @@ export function UsersSection({
               </div>
               <p className="text-base font-medium text-foreground">
                 {plantName}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Warehouse className="size-4 text-primary" aria-hidden />
+                Assigned Warehouse
+              </div>
+              <p className="text-base font-medium text-foreground">
+                {getWarehouseName(userForm.warehouse_code || userForm.warehouse_id, userForm, warehouses)}
               </p>
             </div>
           </div>
@@ -497,17 +525,51 @@ export function UsersSection({
               <select
                 className={adminSelectClass}
                 value={userForm.org_unit_id}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const newPlantId = event.target.value;
                   setUserForm((current) => ({
                     ...current,
-                    org_unit_id: event.target.value,
-                  }))
-                }
+                    org_unit_id: newPlantId,
+                    warehouse_id: "",
+                    warehouse_code: "",
+                  }));
+                }}
               >
                 <option value="">Select a plant</option>
                 {plants.map((plant) => (
                   <option key={plant.id} value={plant.id}>
                     {plant.name} ({plant.code})
+                  </option>
+                ))}
+              </select>
+            </MasterField>
+
+            <MasterField label="Warehouse (Inside Plant)" description="Select the specific warehouse inside this plant where this user operates.">
+              <select
+                className={adminSelectClass}
+                value={userForm.warehouse_code || userForm.warehouse_id || ""}
+                onChange={(event) => {
+                  const val = event.target.value;
+                  const selectedWh = availableWarehousesForPlant.find(
+                    (w) => (w.warehouse_code || w.code) === val || String(w.id) === val,
+                  );
+                  setUserForm((current) => ({
+                    ...current,
+                    warehouse_id: selectedWh ? String(selectedWh.id) : val,
+                    warehouse_code: selectedWh ? (selectedWh.warehouse_code || selectedWh.code) : val,
+                  }));
+                }}
+              >
+                <option value="">
+                  {userForm.org_unit_id
+                    ? availableWarehousesForPlant.length > 0
+                      ? "Select a warehouse"
+                      : "No warehouses in this plant"
+                    : "Select a plant first"}
+                </option>
+                {availableWarehousesForPlant.map((wh) => (
+                  <option key={wh.id || wh.warehouse_code} value={wh.warehouse_code || wh.code}>
+                    {wh.warehouse_name || wh.name} ({wh.warehouse_code || wh.code})
                   </option>
                 ))}
               </select>
@@ -635,7 +697,7 @@ export function UsersSection({
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Username</AdminTableHeadCell>
               <AdminTableHeadCell>Role</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant & Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell className="text-right">
                 Actions
@@ -669,13 +731,21 @@ export function UsersSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell>
-                    {user.org_unit?.name ? (
-                      <span className="text-foreground">
-                        {user.org_unit.name}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                    <div className="flex flex-col gap-0.5">
+                      {user.org_unit?.name ? (
+                        <span className="font-medium text-xs text-foreground">
+                          {user.org_unit.name}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground text-xs">—</span>
+                      )}
+                      {user.warehouse_code ? (
+                        <span className="flex items-center gap-1 font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                          <Warehouse className="size-3" />
+                          {user.warehouse_code}
+                        </span>
+                      ) : null}
+                    </div>
                   </AdminTableCell>
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />

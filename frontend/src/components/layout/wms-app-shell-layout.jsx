@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, LogOut, Menu, User, ShieldCheck, Building2 } from "lucide-react";
+import { ChevronDown, LogOut, Menu, User, ShieldCheck, Building2, Warehouse } from "lucide-react";
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { IdleTimeoutHeaderBadge } from "@/components/idle-timeout-header-badge";
@@ -32,6 +32,9 @@ export function WmsAppShellLayout({
   userName,
   userRole,
   userContact,
+  activeWarehouseCode = "",
+  availableWarehouses = [],
+  onSelectWarehouse,
   onSignOut,
   className,
 }) {
@@ -82,25 +85,73 @@ export function WmsAppShellLayout({
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {/* Active Warehouse Switcher */}
+            {availableWarehouses && availableWarehouses.length > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 rounded-full border-blue-200 bg-blue-50/70 px-2.5 font-semibold text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                  >
+                    <Warehouse className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <span className="hidden sm:inline font-medium text-slate-500">WH:</span>
+                    <span className="font-bold">{activeWarehouseCode || "All Warehouses"}</span>
+                    <ChevronDown className="size-3 opacity-60" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56 p-1.5">
+                  <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Assigned Warehouses
+                  </DropdownMenuLabel>
+                  {availableWarehouses.map((wh) => {
+                    const code = wh.warehouse_code || wh.code;
+                    const isSelected = code === activeWarehouseCode;
+                    return (
+                      <DropdownMenuItem
+                        key={code}
+                        onClick={() => onSelectWarehouse?.(code)}
+                        className={cn(
+                          "flex items-center justify-between py-1.5 text-xs cursor-pointer rounded-md",
+                          isSelected ? "bg-blue-50 font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300" : ""
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Warehouse className="size-3.5 text-slate-500" />
+                          <span>{code}</span>
+                          {wh.plant_code ? (
+                            <span className="text-[10px] text-muted-foreground">({wh.plant_code})</span>
+                          ) : null}
+                        </div>
+                        {isSelected ? <span className="text-blue-600">✓</span> : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+
             <IdleTimeoutHeaderBadge />
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 gap-2.5 rounded-full border-border bg-card py-1.5 pr-3 pl-1.5 shadow-sm hover:bg-muted/40"
+                  className="h-9 gap-2 rounded-full border-border bg-card py-1 pr-2.5 pl-1 shadow-sm hover:bg-muted/40"
                 >
-                  <Avatar className="size-9 ring-2 ring-primary/15">
-                    <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
+                  <Avatar className="size-7 ring-2 ring-primary/15">
+                    <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
                       {initials}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="hidden max-w-[160px] truncate text-sm font-medium md:inline">
+                  <span className="hidden max-w-[140px] truncate text-xs font-medium md:inline">
                     {userName}
                   </span>
                   <ChevronDown
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="size-3.5 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
                 </Button>
@@ -130,7 +181,7 @@ export function WmsAppShellLayout({
                   </div>
                 </div>
 
-                {/* Structured Details: Name, Role & Plant */}
+                {/* Structured Details: Name, Role, Plant & Warehouse */}
                 <div className="my-3 space-y-2 rounded-xl bg-muted/40 p-3 border border-border/50 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
@@ -163,6 +214,21 @@ export function WmsAppShellLayout({
                         title={userContact}
                       >
                         {userContact}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {activeWarehouseCode ? (
+                    <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
+                      <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
+                        <Warehouse className="size-3.5 text-primary" />
+                        Mapped WH:
+                      </span>
+                      <span
+                        className="font-bold text-blue-600 dark:text-blue-400 text-right truncate max-w-[160px]"
+                        title={activeWarehouseCode}
+                      >
+                        {activeWarehouseCode}
                       </span>
                     </div>
                   ) : null}
