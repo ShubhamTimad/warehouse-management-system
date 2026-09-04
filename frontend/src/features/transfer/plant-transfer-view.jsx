@@ -44,6 +44,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { cn } from "@/lib/utils";
@@ -973,25 +974,24 @@ export function PlantTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     1. Origin Warehouse (WH)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={selectedSourceWarehouse}
                     disabled={isListLocked}
-                    onChange={(e) => {
-                      setSelectedSourceWarehouse(e.target.value);
+                    placeholder="-- Choose Origin Warehouse --"
+                    searchPlaceholder="Type to search…"
+                    onChange={(next) => {
+                      setSelectedSourceWarehouse(next);
                       setSelectedSourceSLoc("");
                       setSelectedSourceBin("");
                       setSourceQuants([]);
                       setLockedTransferItems([]);
                     }}
-                  >
-                    <option value="">-- Choose Origin Warehouse --</option>
-                    {sourceWarehouseOptions.map((wh) => (
-                      <option key={wh.warehouse_code} value={wh.warehouse_code}>
-                        {wh.warehouse_code} {wh.warehouse_name ? `(${wh.warehouse_name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={sourceWarehouseOptions.map((wh) => ({
+                      value: wh.warehouse_code,
+                      label: `${wh.warehouse_code}${wh.warehouse_name ? ` (${wh.warehouse_name})` : ""}`,
+                      searchText: `${wh.warehouse_code} ${wh.warehouse_name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 2. Storage Location Select */}
@@ -999,26 +999,27 @@ export function PlantTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     2. Storage Location (SL)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={selectedSourceSLoc}
                     disabled={!selectedSourceWarehouse || isListLocked}
-                    onChange={(e) => {
-                      setSelectedSourceSLoc(e.target.value);
+                    placeholder={
+                      !selectedSourceWarehouse
+                        ? "Select Origin Warehouse first..."
+                        : "-- Choose Storage Location --"
+                    }
+                    searchPlaceholder="Type to search…"
+                    onChange={(next) => {
+                      setSelectedSourceSLoc(next);
                       setSelectedSourceBin("");
                       setSourceQuants([]);
                       setLockedTransferItems([]);
                     }}
-                  >
-                    <option value="">
-                      {!selectedSourceWarehouse ? "Select Origin Warehouse first..." : "-- Choose Storage Location --"}
-                    </option>
-                    {sourceStorageLocationOptions.map((sl) => (
-                      <option key={sl.code} value={sl.code}>
-                        {sl.code} {sl.name && sl.name !== sl.code ? `(${sl.name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={sourceStorageLocationOptions.map((sl) => ({
+                      value: sl.code,
+                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` : ""}`,
+                      searchText: `${sl.code} ${sl.name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 3. Source Bin Select & Barcode Scanner */}
@@ -1047,27 +1048,27 @@ export function PlantTransferInboundView({
                     />
                   </div>
 
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-mono shadow-xs mt-1.5"
+                  <SearchableSelect
                     value={selectedSourceBin}
                     disabled={sourceQuantsLoading || isListLocked || (!selectedSourceSLoc && sourceBinOptions.length === 0)}
-                    onChange={(e) => {
-                      if (e.target.value) handleSourceBinSelect(e.target.value);
-                    }}
-                  >
-                    <option value="">
-                      {!selectedSourceSLoc
+                    placeholder={
+                      !selectedSourceSLoc
                         ? "Select Storage Location to view bins..."
                         : sourceBinOptions.length === 0
-                        ? "No active stock in this Storage Location"
-                        : `Select source bin (${sourceBinOptions.length} available)...`}
-                    </option>
-                    {sourceBinOptions.map((bin) => (
-                      <option key={bin.bin_code} value={bin.bin_code}>
-                        {bin.bin_code} ({bin.item_count} items with stock)
-                      </option>
-                    ))}
-                  </select>
+                          ? "No active stock in this Storage Location"
+                          : `Select source bin (${sourceBinOptions.length} available)...`
+                    }
+                    searchPlaceholder="Type to search…"
+                    mono={true}
+                    onChange={(next) => {
+                      if (next) handleSourceBinSelect(next);
+                    }}
+                    options={sourceBinOptions.map((bin) => ({
+                      value: bin.bin_code,
+                      label: `${bin.bin_code} (${bin.item_count} items with stock)`,
+                      searchText: bin.bin_code,
+                    }))}
+                  />
                 </div>
 
                 {/* SR No. Location Finder */}
@@ -1266,7 +1267,7 @@ export function PlantTransferInboundView({
                         className="text-xs font-bold gap-1"
                       >
                         <Lock className="h-3 w-3" />
-                        {isListLocked ? "Unlock Manifest" : "Lock & Proceed"}
+                        {isListLocked ? "Unlock" : "Lock"}
                       </Button>
                     )}
                   </div>
@@ -1333,22 +1334,18 @@ export function PlantTransferInboundView({
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">
                     Destination Plant
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={selectedDestinationPlant}
                     disabled={!isListLocked}
-                    onChange={(e) => setSelectedDestinationPlant(e.target.value)}
-                  >
-                    <option value="">-- Choose destination plant --</option>
-                    {availableTargetPlants.map((plant) => (
-                      <option
-                        key={plant.plant_code || plant.code || plant.id}
-                        value={plant.plant_code || plant.code}
-                      >
-                        {plant.plant_code || plant.code} - {plant.plant_name || plant.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="-- Choose destination plant --"
+                    searchPlaceholder="Type to search…"
+                    onChange={(next) => setSelectedDestinationPlant(next)}
+                    options={availableTargetPlants.map((plant) => ({
+                      value: plant.plant_code || plant.code,
+                      label: `${plant.plant_code || plant.code} - ${plant.plant_name || plant.name}`,
+                      searchText: `${plant.plant_code || plant.code} ${plant.plant_name || plant.name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -1519,22 +1516,21 @@ export function PlantTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     1. Destination Warehouse (WH)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={receivingDestinationWarehouse}
-                    onChange={(e) => {
-                      setReceivingDestinationWarehouse(e.target.value);
+                    placeholder="-- Choose Destination Warehouse --"
+                    searchPlaceholder="Type to search…"
+                    onChange={(next) => {
+                      setReceivingDestinationWarehouse(next);
                       setReceivingDestinationSLoc("");
                       setDestinationBinInput("");
                     }}
-                  >
-                    <option value="">-- Choose Destination Warehouse --</option>
-                    {receivingDestinationWarehouseOptions.map((wh) => (
-                      <option key={wh.warehouse_code} value={wh.warehouse_code}>
-                        {wh.warehouse_code} ({wh.warehouse_name})
-                      </option>
-                    ))}
-                  </select>
+                    options={receivingDestinationWarehouseOptions.map((wh) => ({
+                      value: wh.warehouse_code,
+                      label: `${wh.warehouse_code} (${wh.warehouse_name})`,
+                      searchText: `${wh.warehouse_code} ${wh.warehouse_name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 2. Destination Storage Location Select */}
@@ -1542,26 +1538,25 @@ export function PlantTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     2. Destination Storage Location (SL)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={receivingDestinationSLoc}
                     disabled={!receivingDestinationWarehouse}
-                    onChange={(e) => {
-                      setReceivingDestinationSLoc(e.target.value);
+                    placeholder={
+                      !receivingDestinationWarehouse
+                        ? "Select Destination Warehouse first..."
+                        : "-- Choose Destination Storage Location --"
+                    }
+                    searchPlaceholder="Type to search…"
+                    onChange={(next) => {
+                      setReceivingDestinationSLoc(next);
                       setDestinationBinInput("");
                     }}
-                  >
-                    <option value="">
-                      {!receivingDestinationWarehouse
-                        ? "Select Destination Warehouse first..."
-                        : "-- Choose Destination Storage Location --"}
-                    </option>
-                    {receivingDestinationSLocOptions.map((sl) => (
-                      <option key={sl.code} value={sl.code}>
-                        {sl.code} {sl.name && sl.name !== sl.code ? `(${sl.name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={receivingDestinationSLocOptions.map((sl) => ({
+                      value: sl.code,
+                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` : ""}`,
+                      searchText: `${sl.code} ${sl.name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 3. Destination Putaway Bin Select & Barcode Scanner */}
@@ -1580,27 +1575,27 @@ export function PlantTransferInboundView({
                     <ScanPillButton onClick={() => setCameraScanTarget("dest-bin")} />
                   </div>
 
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-mono shadow-xs mt-1.5"
+                  <SearchableSelect
                     value={destinationBinInput}
                     disabled={!receivingDestinationSLoc && destinationWarehouseEmptyBins.length === 0}
-                    onChange={(e) => {
-                      if (e.target.value) setDestinationBinInput(e.target.value);
-                    }}
-                  >
-                    <option value="">
-                      {!receivingDestinationSLoc
+                    placeholder={
+                      !receivingDestinationSLoc
                         ? "Select Storage Location to view empty bins..."
                         : destinationWarehouseEmptyBins.length === 0
-                        ? "No empty bins registered in this Storage Location"
-                        : `Select empty putaway bin (${destinationWarehouseEmptyBins.length} available)...`}
-                    </option>
-                    {destinationWarehouseEmptyBins.map((bin) => (
-                      <option key={bin.bin_code} value={bin.bin_code}>
-                        {bin.bin_code} [{bin.storage_location_code || receivingDestinationSLoc}]
-                      </option>
-                    ))}
-                  </select>
+                          ? "No empty bins registered in this Storage Location"
+                          : `Select empty putaway bin (${destinationWarehouseEmptyBins.length} available)...`
+                    }
+                    searchPlaceholder="Type to search…"
+                    mono={true}
+                    onChange={(next) => {
+                      if (next) setDestinationBinInput(next);
+                    }}
+                    options={destinationWarehouseEmptyBins.map((bin) => ({
+                      value: bin.bin_code,
+                      label: `${bin.bin_code} [${bin.storage_location_code || receivingDestinationSLoc}]`,
+                      searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* Suggested Empty Bins in Destination Warehouse */}

@@ -22,6 +22,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
@@ -365,43 +366,41 @@ export function WarehouseOrderSection({
                 <span className="text-xs font-medium text-muted-foreground">
                   Plant
                 </span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                <SearchableSelect
                   value={form.plant_code}
-                  onChange={(e) =>
+                  placeholder="Select plant"
+                  searchPlaceholder="Search plant…"
+                  onChange={(next) =>
                     setForm((c) => ({
                       ...c,
-                      plant_code: e.target.value,
+                      plant_code: next,
                       warehouse_code: "",
                     }))
                   }
-                >
-                  <option value="">Select plant</option>
-                  {(formOptions?.plants ?? []).map((plant) => (
-                    <option key={plant.id} value={plant.code}>
-                      {plant.code} — {plant.name}
-                    </option>
-                  ))}
-                </select>
+                  options={(formOptions?.plants ?? []).map((plant) => ({
+                    value: plant.code,
+                    label: `${plant.code} — ${plant.name}`,
+                    searchText: `${plant.code} ${plant.name}`,
+                  }))}
+                />
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
                   Warehouse
                 </span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                <SearchableSelect
                   value={form.warehouse_code}
-                  onChange={(e) =>
-                    setForm((c) => ({ ...c, warehouse_code: e.target.value }))
+                  placeholder="Select warehouse"
+                  searchPlaceholder="Search warehouse…"
+                  onChange={(next) =>
+                    setForm((c) => ({ ...c, warehouse_code: next }))
                   }
-                >
-                  <option value="">Select warehouse</option>
-                  {warehousesForPlant.map((warehouse) => (
-                    <option key={warehouse.id} value={warehouse.warehouse_code}>
-                      {warehouse.warehouse_code}
-                    </option>
-                  ))}
-                </select>
+                  options={warehousesForPlant.map((warehouse) => ({
+                    value: warehouse.warehouse_code,
+                    label: warehouse.warehouse_code,
+                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name || ""}`,
+                  }))}
+                />
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">

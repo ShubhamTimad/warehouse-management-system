@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { ScanPillButton } from "@/components/ui/scan-button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
@@ -835,25 +836,24 @@ export function WarehouseTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     1. Origin Warehouse (WH)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={selectedSourceWarehouse}
                     disabled={isListLocked}
-                    onChange={(e) => {
-                      setSelectedSourceWarehouse(e.target.value);
+                    placeholder="-- Choose Origin Warehouse --"
+                    searchPlaceholder="Search warehouse…"
+                    onChange={(next) => {
+                      setSelectedSourceWarehouse(next);
                       setSelectedSourceSLoc("");
                       setSelectedSourceBin("");
                       setSourceQuants([]);
                       setLockedTransferItems([]);
                     }}
-                  >
-                    <option value="">-- Choose Origin Warehouse --</option>
-                    {sourceWarehouseOptions.map((wh) => (
-                      <option key={wh.warehouse_code} value={wh.warehouse_code}>
-                        {wh.warehouse_code} {wh.warehouse_name ? `(${wh.warehouse_name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={sourceWarehouseOptions.map((wh) => ({
+                      value: wh.warehouse_code,
+                      label: `${wh.warehouse_code}${wh.warehouse_name ? ` (${wh.warehouse_name})` : ""}`,
+                      searchText: `${wh.warehouse_code} ${wh.warehouse_name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 2. Storage Location Select */}
@@ -861,26 +861,27 @@ export function WarehouseTransferInboundView({
                   <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
                     2. Storage Location (SL)
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-semibold shadow-xs"
+                  <SearchableSelect
                     value={selectedSourceSLoc}
                     disabled={!selectedSourceWarehouse || isListLocked}
-                    onChange={(e) => {
-                      setSelectedSourceSLoc(e.target.value);
+                    placeholder={
+                      !selectedSourceWarehouse
+                        ? "Select Origin Warehouse first..."
+                        : "-- Choose Storage Location --"
+                    }
+                    searchPlaceholder="Search storage location…"
+                    onChange={(next) => {
+                      setSelectedSourceSLoc(next);
                       setSelectedSourceBin("");
                       setSourceQuants([]);
                       setLockedTransferItems([]);
                     }}
-                  >
-                    <option value="">
-                      {!selectedSourceWarehouse ? "Select Origin Warehouse first..." : "-- Choose Storage Location --"}
-                    </option>
-                    {sourceStorageLocationOptions.map((sl) => (
-                      <option key={sl.code} value={sl.code}>
-                        {sl.code} {sl.name && sl.name !== sl.code ? `(${sl.name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    options={sourceStorageLocationOptions.map((sl) => ({
+                      value: sl.code,
+                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` : ""}`,
+                      searchText: `${sl.code} ${sl.name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 {/* 3. Source Bin Select & Barcode Scanner */}
@@ -909,27 +910,27 @@ export function WarehouseTransferInboundView({
                     />
                   </div>
 
-                  <select
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-mono shadow-xs mt-1.5"
+                  <SearchableSelect
                     value={selectedSourceBin}
                     disabled={sourceQuantsLoading || isListLocked || (!selectedSourceSLoc && sourceBinOptions.length === 0)}
-                    onChange={(e) => {
-                      if (e.target.value) handleSourceBinSelect(e.target.value);
-                    }}
-                  >
-                    <option value="">
-                      {!selectedSourceSLoc
+                    placeholder={
+                      !selectedSourceSLoc
                         ? "Select Storage Location to view bins..."
                         : sourceBinOptions.length === 0
-                        ? "No active stock in this Storage Location"
-                        : `Select source bin (${sourceBinOptions.length} available)...`}
-                    </option>
-                    {sourceBinOptions.map((bin) => (
-                      <option key={bin.bin_code} value={bin.bin_code}>
-                        {bin.bin_code} ({bin.item_count} items with stock)
-                      </option>
-                    ))}
-                  </select>
+                          ? "No active stock in this Storage Location"
+                          : `Select source bin (${sourceBinOptions.length} available)...`
+                    }
+                    searchPlaceholder="Search source bin…"
+                    mono
+                    onChange={(next) => {
+                      if (next) handleSourceBinSelect(next);
+                    }}
+                    options={sourceBinOptions.map((bin) => ({
+                      value: bin.bin_code,
+                      label: `${bin.bin_code} (${bin.item_count} items with stock)`,
+                      searchText: bin.bin_code,
+                    }))}
+                  />
                 </div>
 
                 {/* Source Context Summary */}
@@ -1153,7 +1154,7 @@ export function WarehouseTransferInboundView({
                           });
                         }}
                       >
-                        <Lock className="h-3 w-3" /> Lock Manifest
+                        <Lock className="h-3 w-3" /> Lock
                       </Button>
                     ) : null}
                   </div>
@@ -1221,19 +1222,18 @@ export function WarehouseTransferInboundView({
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">
                     Destination Warehouse (Different from {sourceWarehouseCode || "Source WH"})
                   </label>
-                  <select
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs font-bold text-blue-700 dark:text-blue-300"
+                  <SearchableSelect
                     value={selectedDestinationWarehouse}
                     disabled={!isListLocked}
-                    onChange={(e) => setSelectedDestinationWarehouse(e.target.value)}
-                  >
-                    <option value="">-- Choose destination warehouse --</option>
-                    {availableTargetWarehouses.map((wh) => (
-                      <option key={wh.warehouse_code || wh.code} value={wh.warehouse_code || wh.code}>
-                        {wh.warehouse_code || wh.code} {wh.name || wh.warehouse_name ? `(${wh.name || wh.warehouse_name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="-- Choose destination warehouse --"
+                    searchPlaceholder="Search destination warehouse…"
+                    onChange={(next) => setSelectedDestinationWarehouse(next)}
+                    options={availableTargetWarehouses.map((wh) => ({
+                      value: wh.warehouse_code || wh.code,
+                      label: `${wh.warehouse_code || wh.code}${wh.name || wh.warehouse_name ? ` (${wh.name || wh.warehouse_name})` : ""}`,
+                      searchText: `${wh.warehouse_code || wh.code} ${wh.name || wh.warehouse_name || ""}`,
+                    }))}
+                  />
                 </div>
 
                 <div className="space-y-1">

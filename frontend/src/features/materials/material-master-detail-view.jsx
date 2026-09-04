@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import {
-  HeroStatCard,
   KpiCard,
   KpiGrid,
 } from "@/components/dashboard/dashboard-kpi";
@@ -77,12 +76,6 @@ export function MaterialMasterDetailView({
     (sum, quant) => sum + Number(quant.available_qty),
     0,
   );
-  const warehouseCount = new Set(
-    quants.map((quant) => quant.warehouse_code).filter(Boolean),
-  ).size;
-  const binCount = new Set(
-    quants.map((quant) => quant.bin_code).filter(Boolean),
-  ).size;
   const goodsReceiptDocumentCount = new Set(
     goodsReceipts.map((line) => line.document_id),
   ).size;
@@ -125,28 +118,7 @@ export function MaterialMasterDetailView({
         ) : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] text-black">
-        <HeroStatCard
-          theme={{
-            tag: "Inventory on hand",
-            icon: Package,
-            surface:
-              "border-emerald-200/70 bg-gradient-to-br from-emerald-50/90 via-background to-background dark:border-emerald-900/40 dark:from-emerald-950/30",
-            iconWrap:
-              "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300",
-            accentBar: "from-emerald-500 to-emerald-400",
-            pattern:
-              "bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_55%)]",
-          }}
-          label="Total Available Stock"
-          value={loading ? "…" : formatQty(totalInventoryQty)}
-          hint={
-            loading
-              ? "Loading stock…"
-              : `${uomLabel}${totalInventoryQty > 0 ? ` across ${quants.length} bin position${quants.length === 1 ? "" : "s"}` : ""}`
-          }
-        />
-
+      <div className="text-black">
         <div className="app-panel flex flex-col justify-between overflow-hidden p-5 text-black">
           <div className="flex items-start gap-4">
             {material.image_url ? (

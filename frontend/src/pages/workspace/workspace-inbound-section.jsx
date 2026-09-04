@@ -54,6 +54,19 @@ export function WorkspaceInboundSection({
     return null;
   }, [auth.user]);
 
+  function isWarehouseInUserScope(warehouseCode) {
+    const code = String(warehouseCode || "").trim().toUpperCase();
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(allowedWarehouseCodes)
+      : null;
+    // No scope restriction configured
+    if (!active && !(allowed && allowed.size > 0)) return true;
+    if (!code) return false;
+    if (active) return code === active;
+    return allowed.has(code);
+  }
+
   // Permissions
   const canViewLabels = hasPermission(permissions, "warehouse_ops.labels.view");
   const canPrintLabels = hasPermission(permissions, "warehouse_ops.labels.print");
@@ -93,11 +106,20 @@ export function WorkspaceInboundSection({
       const fromLabel = String(label.warehouse_code || "").trim().toUpperCase();
       const fromDoc = receiptWhById.get(String(label.document_id)) || "";
       const code = fromLabel || fromDoc;
-      if (!code) return false;
-      if (active) return code === active;
-      return allowed.has(code);
+      return isWarehouseInUserScope(code);
     });
   }, [activeWarehouseCode, allowedWarehouseCodes, goodsReceipts, labels]);
+
+  const scopedGoodsReceipts = useMemo(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(allowedWarehouseCodes)
+      : null;
+    if (!active && !(allowed && allowed.size > 0)) return goodsReceipts;
+    return (goodsReceipts || []).filter((doc) =>
+      isWarehouseInUserScope(doc.warehouse_code),
+    );
+  }, [activeWarehouseCode, allowedWarehouseCodes, goodsReceipts]);
 
   const [printCopies, setPrintCopies] = useState(1);
   const [printerName, setPrinterName] = useState("");
@@ -137,6 +159,17 @@ export function WorkspaceInboundSection({
 
   const [emptyBins, setEmptyBins] = useState([]);
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
+
+  const scopedEmptyBins = useMemo(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(allowedWarehouseCodes)
+      : null;
+    if (!active && !(allowed && allowed.size > 0)) return emptyBins;
+    return (emptyBins || []).filter((bin) =>
+      isWarehouseInUserScope(bin.warehouse_code),
+    );
+  }, [activeWarehouseCode, allowedWarehouseCodes, emptyBins]);
 
   function getPutawayDraftReference(task) {
     return String(task?.id ?? task?.task_no ?? "");
@@ -358,20 +391,29 @@ export function WorkspaceInboundSection({
     }
   }, [activePage, backendDrafts, draftId, tasks]);
 
-  // Mapped Tasks
+  // Mapped Tasks — only putaway for printed lines in the user's WH scope
   const putawayTasks = useMemo(() => {
+    const receiptWhById = new Map(
+      (goodsReceipts || []).map((doc) => [
+        String(doc.id),
+        String(doc.warehouse_code || "").trim().toUpperCase(),
+      ]),
+    );
     const printedItemIds = new Set(
-      labels
+      scopedLabels
         .filter((label) => label.status === "ACTIVE" && label.document_item_id)
         .map((label) => label.document_item_id),
     );
     return tasks
-      .filter(
-        (task) =>
-          task.task_type === "PUTAWAY" &&
-          Boolean(task.document_item_id) &&
-          printedItemIds.has(task.document_item_id),
-      )
+      .filter((task) => {
+        if (task.task_type !== "PUTAWAY") return false;
+        if (!task.document_item_id || !printedItemIds.has(task.document_item_id)) {
+          return false;
+        }
+        const fromTask = String(task.warehouse_code || "").trim().toUpperCase();
+        const fromDoc = receiptWhById.get(String(task.document_id)) || "";
+        return isWarehouseInUserScope(fromTask || fromDoc);
+      })
       .map((task) => {
         const backendMatch = findPutawayBackendDraft(task);
         const isDraft =
@@ -396,7 +438,23 @@ export function WorkspaceInboundSection({
         }
         return task;
       });
-  }, [labels, tasks, backendDrafts]);
+  }, [
+    scopedLabels,
+    tasks,
+    backendDrafts,
+    goodsReceipts,
+    activeWarehouseCode,
+    allowedWarehouseCodes,
+  ]);
+
+  // Drop selection if active putaway task is outside current WH scope
+  useEffect(() => {
+    if (!selectedTask || selectedTask.task_type !== "PUTAWAY") return;
+    const stillVisible = putawayTasks.some((task) => task.id === selectedTask.id);
+    if (!stillVisible) {
+      setSelectedTask(null);
+    }
+  }, [putawayTasks, selectedTask]);
 
   useEffect(() => {
     setSelectedTask(null);
@@ -675,6 +733,14 @@ export function WorkspaceInboundSection({
   }
 
   function selectPutawayBin(bin, feedbackText) {
+    const binWh = String(bin?.warehouse_code || "").trim().toUpperCase();
+    if (binWh && !isWarehouseInUserScope(binWh)) {
+      setPutawayFeedback({
+        type: "error",
+        text: `Bin ${bin.bin_code} belongs to warehouse ${binWh}, which is outside your WH scope.`,
+      });
+      return;
+    }
     setPutawayDestinationBinId(bin.bin_id);
     setPutawayDestinationBinCode(bin.bin_code);
     setPutawayDestinationBinInput(bin.bin_code);
@@ -688,6 +754,22 @@ export function WorkspaceInboundSection({
   async function handleValidatePutawayBin(candidateCode) {
     if (!activePutawayTask) return;
 
+    const taskWh =
+      String(activePutawayTask.warehouse_code || "").trim().toUpperCase() ||
+      String(
+        (goodsReceipts || []).find((doc) => String(doc.id) === String(activePutawayTask.document_id))
+          ?.warehouse_code || "",
+      )
+        .trim()
+        .toUpperCase();
+    if (taskWh && !isWarehouseInUserScope(taskWh)) {
+      setPutawayFeedback({
+        type: "error",
+        text: `This putaway belongs to warehouse ${taskWh}, which is outside your WH scope.`,
+      });
+      return;
+    }
+
     const normalizedCode = (candidateCode ?? putawayDestinationBinInput).trim().toUpperCase();
     if (!normalizedCode) {
       setPutawayFeedback({
@@ -697,8 +779,15 @@ export function WorkspaceInboundSection({
       return;
     }
 
-    const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
+    const safeEmpty = Array.isArray(scopedEmptyBins) ? scopedEmptyBins : [];
     const knownBin = safeEmpty.find((bin) => bin.bin_code === normalizedCode);
+    if (knownBin && !isWarehouseInUserScope(knownBin.warehouse_code)) {
+      setPutawayFeedback({
+        type: "error",
+        text: `Bin ${knownBin.bin_code} is outside your assigned warehouse scope.`,
+      });
+      return;
+    }
     if (!canScanTasks) {
       if (knownBin) {
         selectPutawayBin(
@@ -744,6 +833,11 @@ export function WorkspaceInboundSection({
         null;
 
       if (matchedBin) {
+        if (!isWarehouseInUserScope(matchedBin.warehouse_code)) {
+          throw new Error(
+            `Bin ${matchedBin.bin_code} belongs to warehouse ${matchedBin.warehouse_code}, which is outside your WH scope.`,
+          );
+        }
         selectPutawayBin(
           matchedBin,
           `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
@@ -821,8 +915,39 @@ export function WorkspaceInboundSection({
   async function handleConfirmPutawayTask() {
     if (!activePutawayTask) return;
 
+    const taskWh =
+      String(activePutawayTask.warehouse_code || "").trim().toUpperCase() ||
+      String(
+        (goodsReceipts || []).find((doc) => String(doc.id) === String(activePutawayTask.document_id))
+          ?.warehouse_code || "",
+      )
+        .trim()
+        .toUpperCase();
+    if (taskWh && !isWarehouseInUserScope(taskWh)) {
+      setPutawayFeedback({
+        type: "error",
+        text: `This putaway belongs to warehouse ${taskWh}, which is outside your WH scope.`,
+      });
+      return;
+    }
+
     const normalizedQty = Number(putawayConfirmQty);
     const targetBinCode = putawayDestinationBinCode || activePutawayTask.to_bin_code || activePutawayTask.to_bin?.bin_code || "";
+    const targetBin =
+      (Array.isArray(scopedEmptyBins) ? scopedEmptyBins : []).find(
+        (bin) => bin.bin_code === String(targetBinCode || "").trim().toUpperCase(),
+      ) ||
+      (Array.isArray(emptyBins) ? emptyBins : []).find(
+        (bin) => bin.bin_code === String(targetBinCode || "").trim().toUpperCase(),
+      );
+    if (targetBin && !isWarehouseInUserScope(targetBin.warehouse_code)) {
+      setPutawayFeedback({
+        type: "error",
+        text: `Destination bin ${targetBin.bin_code} is outside your assigned warehouse scope.`,
+      });
+      return;
+    }
+
     setWorking("confirm-putaway");
     setPutawayFeedback(null);
 
@@ -990,7 +1115,7 @@ export function WorkspaceInboundSection({
 
       {canViewTasks && activePage === "putaway" ? (
         <PutawayInboundView
-          goodsReceipts={goodsReceipts}
+          goodsReceipts={scopedGoodsReceipts}
           putawayTasks={putawayTasks}
           activePutawayTask={activePutawayTask}
           putawayConfirmQty={putawayConfirmQty}

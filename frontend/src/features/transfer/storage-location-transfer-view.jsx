@@ -26,6 +26,7 @@ import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScanPillButton } from "@/components/ui/scan-button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
@@ -742,21 +743,21 @@ export function StorageLocationTransferView({
                 />
               </div>
 
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs font-mono shadow-xs"
+              <SearchableSelect
                 value={sourceBinCode}
                 disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
-                onChange={(e) => {
-                  if (e.target.value) onSelectSourceBin(e.target.value);
+                placeholder="Select source bin from list…"
+                searchPlaceholder="Search bin code…"
+                mono
+                onChange={(next) => {
+                  if (next) onSelectSourceBin(next);
                 }}
-              >
-                <option value="">Select source bin from list…</option>
-                {filteredSourceBinOptions.map((bin) => (
-                  <option key={bin.bin_code} value={bin.bin_code}>
-                    {bin.bin_code} {bin.storage_location_code ? `[${bin.storage_location_code}]` : ""} {bin.stock_positions ? `(${bin.stock_positions} items)` : ""}
-                  </option>
-                ))}
-              </select>
+                options={filteredSourceBinOptions.map((bin) => ({
+                  value: bin.bin_code,
+                  label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
+                  searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
+                }))}
+              />
 
               {/* Source Context */}
               {selectedSourceBin || normalizedSourceSLoc ? (
@@ -996,7 +997,7 @@ export function StorageLocationTransferView({
                         });
                       }}
                     >
-                      <Lock className="h-3 w-3" /> Lock Transfer List
+                      <Lock className="h-3 w-3" /> Lock
                     </Button>
                   ) : null}
                 </div>
@@ -1111,19 +1112,18 @@ export function StorageLocationTransferView({
                   ) : null}
                 </div>
                 {derivedStorageLocations.length > 0 ? (
-                  <select
-                    className="flex h-8 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs font-bold text-blue-700 dark:text-blue-300"
+                  <SearchableSelect
                     value={destinationStorageLocationCode}
                     disabled={!isListLocked}
-                    onChange={(e) => onDestinationStorageLocationCodeChange?.(e.target.value)}
-                  >
-                    <option value="">-- Choose target storage location --</option>
-                    {derivedStorageLocations.map((loc) => (
-                      <option key={loc.code} value={loc.code}>
-                        {loc.code} {loc.name && loc.name !== loc.code ? `(${loc.name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="-- Choose target storage location --"
+                    searchPlaceholder="Search storage location…"
+                    onChange={(next) => onDestinationStorageLocationCodeChange?.(next)}
+                    options={derivedStorageLocations.map((loc) => ({
+                      value: loc.code,
+                      label: `${loc.code}${loc.name && loc.name !== loc.code ? ` (${loc.name})` : ""}`,
+                      searchText: `${loc.code} ${loc.name || ""}`,
+                    }))}
+                  />
                 ) : (
                   <Input
                     value={destinationStorageLocationCode}
@@ -1166,28 +1166,26 @@ export function StorageLocationTransferView({
                 </div>
 
                 {filteredDestinationBinOptions.length > 0 ? (
-                  <select
-                    className="mt-1 flex h-8 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs font-mono shadow-xs"
+                  <SearchableSelect
                     value={destinationBinCode}
                     disabled={!isListLocked}
-                    onChange={(e) => {
-                      const chosen = e.target.value;
-                      if (chosen) {
-                        const matched = filteredDestinationBinOptions.find((b) => b.bin_code === chosen);
-                        if (matched?.storage_location_code) {
-                          onDestinationStorageLocationCodeChange?.(matched.storage_location_code);
-                        }
-                        onSelectDestinationBin(chosen);
+                    placeholder="-- Or select destination bin from list --"
+                    searchPlaceholder="Search destination bin…"
+                    mono
+                    onChange={(chosen) => {
+                      if (!chosen) return;
+                      const matched = filteredDestinationBinOptions.find((b) => b.bin_code === chosen);
+                      if (matched?.storage_location_code) {
+                        onDestinationStorageLocationCodeChange?.(matched.storage_location_code);
                       }
+                      onSelectDestinationBin(chosen);
                     }}
-                  >
-                    <option value="">-- Or select destination bin from list --</option>
-                    {filteredDestinationBinOptions.map((bin) => (
-                      <option key={bin.bin_code} value={bin.bin_code}>
-                        {bin.bin_code} {bin.storage_location_code ? `[${bin.storage_location_code}]` : ""} {bin.stock_positions ? `(${bin.stock_positions} items)` : "(Empty)"}
-                      </option>
-                    ))}
-                  </select>
+                    options={filteredDestinationBinOptions.map((bin) => ({
+                      value: bin.bin_code,
+                      label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : " (Empty)"}`,
+                      searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
+                    }))}
+                  />
                 ) : null}
               </div>
 

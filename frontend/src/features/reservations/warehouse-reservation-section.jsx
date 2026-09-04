@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
@@ -466,54 +467,52 @@ export function WarehouseReservationSection({
                 <span className="text-xs font-medium text-muted-foreground">
                   Plant <span className="text-destructive">*</span>
                 </span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                <SearchableSelect
                   value={form.plant_code}
                   disabled={scopedPlants.length === 1}
-                  onChange={(e) =>
+                  placeholder="Select plant"
+                  searchPlaceholder="Search plant…"
+                  allowClear={scopedPlants.length !== 1}
+                  onChange={(next) =>
                     setForm((c) => ({
                       ...c,
-                      plant_code: e.target.value,
+                      plant_code: next,
                       warehouse_code: "",
                       lines: [createWarehouseReservationLine()],
                     }))
                   }
-                >
-                  {scopedPlants.length !== 1 ? (
-                    <option value="">Select plant</option>
-                  ) : null}
-                  {scopedPlants.map((plant) => (
-                    <option key={plant.id} value={plant.code}>
-                      {plant.code} — {plant.name}
-                    </option>
-                  ))}
-                </select>
+                  options={scopedPlants.map((plant) => ({
+                    value: plant.code,
+                    label: `${plant.code} — ${plant.name}`,
+                    searchText: `${plant.code} ${plant.name}`,
+                  }))}
+                />
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">
                   Warehouse <span className="text-destructive">*</span>
                 </span>
-                <select
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                <SearchableSelect
                   value={form.warehouse_code}
                   disabled={!form.plant_code || warehousesForPlant.length === 1}
-                  onChange={(e) =>
+                  placeholder={
+                    !form.plant_code ? "Select plant first" : "Select warehouse"
+                  }
+                  searchPlaceholder="Search warehouse…"
+                  allowClear={warehousesForPlant.length !== 1}
+                  onChange={(next) =>
                     setForm((c) => ({
                       ...c,
-                      warehouse_code: e.target.value,
+                      warehouse_code: next,
                       lines: [createWarehouseReservationLine()],
                     }))
                   }
-                >
-                  <option value="">
-                    {!form.plant_code ? "Select plant first" : "Select warehouse"}
-                  </option>
-                  {warehousesForPlant.map((warehouse) => (
-                    <option key={warehouse.id} value={warehouse.warehouse_code}>
-                      {warehouse.warehouse_code}
-                    </option>
-                  ))}
-                </select>
+                  options={warehousesForPlant.map((warehouse) => ({
+                    value: warehouse.warehouse_code,
+                    label: warehouse.warehouse_code,
+                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name || ""}`,
+                  }))}
+                />
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">

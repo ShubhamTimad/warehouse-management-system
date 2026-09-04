@@ -6,6 +6,7 @@ import {
 } from "@/pages/workspace/workspace-shared";
 import { Search, ChevronDown, Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fuzzyMatch, SearchableSelect } from "@/components/ui/searchable-select";
 
 export const WAREHOUSE_PROCESS_TYPE_OPTIONS = [
   { value: "ISSUE", label: "Issue" },
@@ -53,38 +54,8 @@ export function formatMasterLineUom(uom, materialCode) {
 }
 
 /**
- * Fuzzy search matching:
- * 1. Exact substring
- * 2. Token/word matching (all words in search exist in target)
- * 3. Subsequence matching (characters appear in order)
+ * Fuzzy search matching is shared via SearchableSelect.fuzzyMatch
  */
-function fuzzyMatch(query, text) {
-  if (!query) return true;
-  if (!text) return false;
-  const q = query.toLowerCase().trim();
-  const t = text.toLowerCase();
-
-  // 1. Direct substring
-  if (t.includes(q)) return true;
-
-  // 2. All tokens present
-  const tokens = q.split(/\s+/).filter(Boolean);
-  if (tokens.length > 1 && tokens.every((token) => t.includes(token))) {
-    return true;
-  }
-
-  // 3. Subsequence
-  let qIdx = 0;
-  for (let i = 0; i < t.length && qIdx < q.length; i++) {
-    if (t[i] === q[qIdx]) {
-      qIdx++;
-    }
-  }
-  return qIdx === q.length;
-}
-
-const selectClassName =
-  "flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm";
 
 export function MasterMaterialSelect({
   value,
@@ -398,16 +369,17 @@ export function MasterMaterialSelect({
 
 export function MasterProcessTypeSelect({ value, onChange }) {
   return (
-    <select
-      className={selectClassName}
+    <SearchableSelect
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {WAREHOUSE_PROCESS_TYPE_OPTIONS.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      allowClear={false}
+      placeholder="Select process type"
+      searchPlaceholder="Search…"
+      onChange={onChange}
+      options={WAREHOUSE_PROCESS_TYPE_OPTIONS.map((option) => ({
+        value: option.value,
+        label: option.label,
+        searchText: `${option.value} ${option.label}`,
+      }))}
+    />
   );
 }

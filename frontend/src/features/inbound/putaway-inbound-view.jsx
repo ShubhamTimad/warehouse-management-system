@@ -79,6 +79,13 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
     existing.totalLines += 1;
     existing.pendingQuantity += remainingQty;
     existing.tasks.push(task);
+    if (!existing.warehouseCode) {
+      existing.warehouseCode =
+        receipt?.warehouse_code ?? task.warehouse_code ?? "";
+    }
+    if (!existing.plantCode) {
+      existing.plantCode = receipt?.plant_code ?? "";
+    }
     if (existing.pendingQuantityUom !== task.uom) {
       existing.pendingQuantityUom = null;
     }
@@ -231,11 +238,13 @@ export function PutawayInboundView({
   function exportList() {
     downloadCsv(
       "putaway-gr-list.csv",
-      ["GR no.", "GR date", "Supplier", "Lines", "Pending qty", "Status"],
+      ["GR no.", "GR date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
       filteredSummaries.map((summary) => [
         summary.documentNo,
         formatDate(summary.postingDate),
         summary.supplierName || summary.supplierCode || "",
+        summary.warehouseCode || "",
+        summary.plantCode || "",
         summary.totalLines,
         summary.pendingQuantityDisplay,
         summary.status,
@@ -819,7 +828,7 @@ export function PutawayInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredSummaries.length}
           totalCount={statusFilteredSummaries.length}
-          placeholder="Search GR no., supplier, plant, or material"
+          placeholder="Search GR no., supplier, plant, warehouse, or material"
           onExport={exportList}
         />
 
@@ -836,6 +845,10 @@ export function PutawayInboundView({
 
               <AdminTableHeadCell className="text-[15px]">
                 Supplier
+              </AdminTableHeadCell>
+
+              <AdminTableHeadCell className="text-[15px]">
+                Warehouse
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="text-right text-[15px]">
@@ -884,6 +897,14 @@ export function PutawayInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
+                      "font-mono text-sm font-semibold",
+                    )}
+                  >
+                    {summary.warehouseCode || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(
+                      inboundCompactCellClass,
                       "text-right tabular-nums",
                     )}
                   >
@@ -911,7 +932,7 @@ export function PutawayInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {summaries.length
                   ? "No matching GR documents."
                   : "No printed GR documents are waiting for putaway."}

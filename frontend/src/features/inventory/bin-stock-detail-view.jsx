@@ -1,11 +1,6 @@
 import { useState, useMemo } from "react";
-import { Barcode, Boxes, CheckCircle2, ClipboardList, Clock, History, MapPin, Package, ShieldCheck, Warehouse } from "lucide-react";
+import { Barcode, CheckCircle2, Clock, History, MapPin, Package } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
-import {
-  HeroStatCard,
-  KpiCard,
-  KpiGrid,
-} from "@/components/dashboard/dashboard-kpi";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -133,65 +128,46 @@ export function BinStockDetailView({ summary, lines, onBack }) {
         </Button>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <HeroStatCard
-          theme={{
-            tag: "Stock in bin",
-            icon: Boxes,
-            surface:
-              "border-emerald-200/70 bg-gradient-to-br from-emerald-50/90 via-background to-background dark:border-emerald-900/40 dark:from-emerald-950/30",
-            iconWrap:
-              "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300",
-            accentBar: "from-emerald-500 to-emerald-400",
-            pattern:
-              "bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_55%)]",
-          }}
-          label="Total Available Quantity"
-          value={formatQty(summary.totalAvailableQty)}
-          hint={`${summary.positionCount} stock position${summary.positionCount === 1 ? "" : "s"} in this bin`}
-        />
-
-        <div className="app-panel flex flex-col justify-between overflow-hidden p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-              <MapPin className="size-6" aria-hidden />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
-                  {summary.binCode}
-                </span>
-                {rackCode ? (
-                  <AdminPillBadge tone="neutral">
-                    Rack: {rackCode}
-                  </AdminPillBadge>
-                ) : null}
-                {summary.storageTypeCode ? (
-                  <AdminPillBadge tone="info">
-                    {summary.storageTypeCode}
-                  </AdminPillBadge>
-                ) : null}
-              </div>
-              <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-                {summary.warehouseCode}
-              </h2>
-              <p className="mt-1 text-sm text-black font-semibold dark:text-white">
-                {[summary.plantCode, rackCode ? `Rack ${rackCode}` : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
+      <div className="app-panel flex flex-col justify-between overflow-hidden p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
+            <MapPin className="size-6" aria-hidden />
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <AdminPillBadge tone="neutral">
-              {summary.materialCount} materials
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                {summary.binCode}
+              </span>
+              {rackCode ? (
+                <AdminPillBadge tone="neutral">
+                  Rack: {rackCode}
+                </AdminPillBadge>
+              ) : null}
+              {summary.storageTypeCode ? (
+                <AdminPillBadge tone="info">
+                  {summary.storageTypeCode}
+                </AdminPillBadge>
+              ) : null}
+            </div>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
+              {summary.warehouseCode}
+            </h2>
+            <p className="mt-1 text-sm text-black font-semibold dark:text-white">
+              {[summary.plantCode, rackCode ? `Rack ${rackCode}` : null]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <AdminPillBadge tone="neutral">
+            {summary.materialCount} materials
+          </AdminPillBadge>
+          {goodsReceiptCount > 0 ? (
+            <AdminPillBadge tone="primary">
+              {goodsReceiptCount} goods receipts
             </AdminPillBadge>
-            {goodsReceiptCount > 0 ? (
-              <AdminPillBadge tone="primary">
-                {goodsReceiptCount} goods receipts
-              </AdminPillBadge>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </div>
 
