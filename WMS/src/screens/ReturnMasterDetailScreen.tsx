@@ -398,6 +398,11 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
             ? 'Scan Material QR'
             : 'Scan Return Bin'
         }
+        hint={
+          scannerTarget === 'material'
+            ? 'Point at the material or serial QR on the label.'
+            : 'Point at the return destination bin QR / barcode.'
+        }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
       />

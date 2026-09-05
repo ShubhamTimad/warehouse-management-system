@@ -45,7 +45,7 @@ function hasReturnableLines(item: SourceMaster): boolean {
 
 export default function ReturnMasterListScreen({navigation, route}: any) {
   const sourceType: MasterSourceType =
-    route.params?.sourceType ?? 'order';
+    route.params?.sourceType ?? 'reservation';
 
   const title =
     sourceType === 'order'
@@ -67,10 +67,10 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         ? await ReturnService.listOrders(200)
         : await ReturnService.listReservations(200);
 
+    // Same as web: any master with issued qty that can still be returned
+    // (not only process_type === RETURN).
     const filtered = rows
-      .filter(
-        row => row.process_type === 'RETURN' && hasReturnableLines(row),
-      )
+      .filter(row => hasReturnableLines(row))
       .sort(
         (left, right) =>
           getDisplayDate(sourceType, right).localeCompare(

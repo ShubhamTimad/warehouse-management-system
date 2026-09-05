@@ -2,32 +2,34 @@ import React, {useLayoutEffect} from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
+  ScrollView,
   Text,
   StatusBar,
+  Pressable,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import DashboardHeader from '../components/common/DashboardHeader';
-import DashboardCard from '../components/common/DashboardCard';
 import IssueIcon from '../assets/icons/documents-outline.svg';
-import InventoryIcon from '../assets/icons/clipboard-outline.svg';
+import ReturnIcon from '../assets/icons/swap-horizontal-outline.svg';
 import {useUserProfile} from '../hooks/useUserProfile';
 import {Colors, Spacing} from '../constants';
 
 const ISSUE_OPTIONS = [
   {
-    id: 'issue-master',
-    title: 'Issue Reservation',
+    id: 'issue-reservation',
+    title: 'Issue Against Reservation',
     screen: 'IssueMasterList',
+    params: {sourceType: 'reservation'},
     icon: IssueIcon,
     accentColor: '#ED6C02',
   },
   {
-    id: 'return-master',
-    title: 'Issue Return',
+    id: 'return-reservation',
+    title: 'Return Against Reservation',
     screen: 'ReturnMasterList',
-    icon: InventoryIcon,
+    params: {sourceType: 'reservation'},
+    icon: ReturnIcon,
     accentColor: '#C62828',
   },
 ];
@@ -58,23 +60,41 @@ export default function IssueScreen({navigation}: any) {
 
         <View style={styles.content}>
           <Text style={styles.heading}>Issue</Text>
-          <Text style={styles.subheading}>Issue stock or process returns</Text>
+          <Text style={styles.subheading}>
+            Issue or return stock against reservations
+          </Text>
 
-          <FlatList
-            data={ISSUE_OPTIONS}
-            keyExtractor={item => item.id}
-            numColumns={2}
-            columnWrapperStyle={styles.row}
+          <ScrollView
             showsVerticalScrollIndicator={false}
-            renderItem={({item}) => (
-              <DashboardCard
-                title={item.title}
-                icon={item.icon}
-                accentColor={item.accentColor}
-                onPress={() => navigation.navigate(item.screen)}
-              />
-            )}
-          />
+            contentContainerStyle={styles.list}>
+            {ISSUE_OPTIONS.map(item => {
+              const Icon = item.icon;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() =>
+                    navigation.navigate(item.screen, item.params)
+                  }
+                  style={({pressed}) => [
+                    styles.rowItem,
+                    pressed && styles.rowItemPressed,
+                  ]}>
+                  <View
+                    style={[
+                      styles.iconWrap,
+                      {backgroundColor: `${item.accentColor}14`},
+                    ]}>
+                    <Icon
+                      width={22}
+                      height={22}
+                      color={item.accentColor}
+                    />
+                  </View>
+                  <Text style={styles.rowTitle}>{item.title}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
       </View>
     </SafeAreaView>
@@ -110,12 +130,45 @@ const styles = StyleSheet.create({
 
   subheading: {
     marginTop: 4,
-    marginBottom: 20,
+    marginBottom: 16,
     fontSize: 13,
     color: Colors.textSecondary,
   },
 
-  row: {
-    justifyContent: 'space-between',
+  list: {
+    paddingBottom: 32,
+  },
+
+  rowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+
+  rowItemPressed: {
+    opacity: 0.88,
+    transform: [{scale: 0.99}],
+  },
+
+  iconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+
+  rowTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.text,
   },
 });

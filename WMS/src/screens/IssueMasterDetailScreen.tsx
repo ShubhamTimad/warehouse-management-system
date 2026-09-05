@@ -102,7 +102,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   }, [candidates, selectedLine]);
 
   const resetScanState = () => {
-    setSelectedLine(null);
     setMaterialScanValue('');
     setMaterialScanned(false);
     setSourceBinCode('');
@@ -111,6 +110,15 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     setBinScanned(false);
     setConfirmQty('');
     setInventoryQuants([]);
+  };
+
+  const handleSelectLine = (line: MasterLineItem) => {
+    setSelectedLine(line);
+    resetScanState();
+    setFeedback({
+      type: 'success',
+      text: `${line.material_code} selected. Scan source bin first.`,
+    });
   };
 
   const refreshSource = useCallback(async () => {
@@ -136,6 +144,13 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setIssueDocumentId(result.issueDocument.id);
       setTasks(result.tasks);
       setCandidates(result.candidates);
+
+      const nextOpen = (loadedSource.items ?? []).filter(
+        item => lineOpenQuantity(item) > 0,
+      );
+      if (nextOpen.length === 1) {
+        setSelectedLine(nextOpen[0]);
+      }
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -153,47 +168,11 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     prepareExecution();
   }, [prepareExecution]);
 
-  const applyMaterialScan = (scanValue: string) => {
-    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
-    if (!normalized) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan a material QR code.',
-      });
-      return;
-    }
-
-    const line = matchMaterialScanToLine(scanValue, openLines);
-    if (!line) {
-      resetScanState();
-      setFeedback({
-        type: 'error',
-        text: `Scanned material (${normalized}) does not match any open line on this source.`,
-      });
-      return;
-    }
-
-    setSelectedLine(line);
-    setMaterialScanValue(normalized);
-    setMaterialScanned(true);
-    setSourceBinCode('');
-    setSourceBinId('');
-    setStorageUnitId(null);
-    setBinScanned(false);
-    setConfirmQty('');
-    setInventoryQuants([]);
-
-    setFeedback({
-      type: 'success',
-      text: `${line.material_code} selected. Scan source bin next.`,
-    });
-  };
-
   const applyBinScan = async (scanValue: string) => {
     if (!selectedLine) {
       setFeedback({
         type: 'error',
-        text: 'Scan material QR before scanning source bin.',
+        text: 'Select an open line before scanning the source bin.',
       });
       return;
     }
@@ -218,6 +197,8 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         setSourceBinId('');
         setStorageUnitId(null);
         setBinScanned(false);
+        setMaterialScanValue('');
+        setMaterialScanned(false);
         setConfirmQty('');
         setFeedback({type: 'error', text: resolution.error});
         return;
@@ -233,11 +214,13 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setSourceBinId(binId);
       setStorageUnitId(resolution.storageUnitId);
       setBinScanned(true);
+      setMaterialScanValue('');
+      setMaterialScanned(false);
       setConfirmQty(String(resolution.suggestedQty));
 
       setFeedback({
         type: 'success',
-        text: resolution.message,
+        text: `${resolution.message} Scan material / serial QR next.`,
       });
     } catch (error: any) {
       setFeedback({
@@ -249,17 +232,64 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     }
   };
 
+  const applyMaterialScan = (scanValue: string) => {
+    if (!selectedLine) {
+      setFeedback({
+        type: 'error',
+        text: 'Select an open line first.',
+      });
+      return;
+    }
+    if (!binScanned) {
+      setFeedback({
+        type: 'error',
+        text: 'Validate the source bin first (same as web).',
+      });
+      return;
+    }
+
+    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
+    const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
+    const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
+
+    // Web: material QR must match line; serial QR is also accepted after bin validate.
+    if (!matched) {
+      const looksLikeSerial =
+        Boolean(serialNormalized) &&
+        (/^SN[-_]/i.test(serialNormalized) ||
+          serialNormalized !== selectedLine.material_code.toUpperCase());
+      if (!(looksLikeSerial && serialNormalized)) {
+        setFeedback({
+          type: 'error',
+          text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+        });
+        return;
+      }
+    }
+
+    const displayValue =
+      matched
+        ? normalized || selectedLine.material_code
+        : serialNormalized || normalized || scanValue.trim().toUpperCase();
+    setMaterialScanValue(displayValue);
+    setMaterialScanned(true);
+    setFeedback({
+      type: 'success',
+      text: `${displayValue} verified. Enter qty and confirm pick.`,
+    });
+  };
+
   const handleScannerResult = (value: string) => {
     const target = scannerTarget;
     setScannerTarget(null);
 
-    if (target === 'material') {
-      applyMaterialScan(value);
+    if (target === 'bin') {
+      void applyBinScan(value);
       return;
     }
 
-    if (target === 'bin') {
-      applyBinScan(value);
+    if (target === 'material') {
+      applyMaterialScan(value);
     }
   };
 
@@ -328,7 +358,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setFeedback({
         type: 'success',
         text: stillOpen
-          ? 'Pick confirmed. Scan next material to continue.'
+          ? 'Pick confirmed. Select next line or continue scanning.'
           : 'All lines issued. Source is complete.',
       });
 
@@ -406,15 +436,91 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.stepTitle}>Step 1 · Material QR</Text>
+        <Text style={styles.stepTitle}>Open Line</Text>
+        <Text style={styles.scannedValueLabel}>
+          Select line first (same as web)
+        </Text>
+        <View style={styles.lineChipRow}>
+          {openLines.map(line => {
+            const active = selectedLine?.id === line.id;
+            return (
+              <TouchableOpacity
+                key={line.id}
+                style={[styles.lineChip, active && styles.lineChipActive]}
+                onPress={() => handleSelectLine(line)}>
+                <Text
+                  style={[
+                    styles.lineChipCode,
+                    active && styles.lineChipTextActive,
+                  ]}>
+                  {line.material_code}
+                </Text>
+                <Text
+                  style={[
+                    styles.lineChipMeta,
+                    active && styles.lineChipTextActive,
+                  ]}>
+                  Line {line.line_no} · Open {lineOpenQuantity(line)}{' '}
+                  {line.uom}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={[styles.card, !selectedLine && styles.cardDisabled]}>
+        <Text style={styles.stepTitle}>Step 1 · Source Bin Scan</Text>
         <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>Scanned material</Text>
+          <Text style={styles.scannedValueLabel}>Source bin</Text>
+          <Text style={styles.scannedValue}>
+            {sourceBinCode || 'Not scanned yet'}
+          </Text>
+        </View>
+
+        {selectedLine && lineCandidates.length ? (
+          <View style={styles.suggestionsBox}>
+            <Text style={styles.suggestionsTitle}>Suggested bins</Text>
+            {lineCandidates.slice(0, 5).map(candidate => (
+              <TouchableOpacity
+                key={`${candidate.bin_id}-${candidate.storage_unit_id}`}
+                onPress={() => {
+                  if (candidate.bin_code) {
+                    void applyBinScan(candidate.bin_code);
+                  }
+                }}>
+                <Text style={styles.suggestionRow}>
+                  {candidate.bin_code ?? '—'}
+                  {candidate.su_no ? ` · ${candidate.su_no}` : ''} ·{' '}
+                  {candidate.available_qty}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          style={styles.scanButton}
+          disabled={!selectedLine || binLoading}
+          onPress={() => setScannerTarget('bin')}>
+          {binLoading ? (
+            <ActivityIndicator color="#FFF" />
+          ) : (
+            <Text style={styles.scanButtonText}>Scan Source Bin</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.card, !binScanned && styles.cardDisabled]}>
+        <Text style={styles.stepTitle}>Step 2 · Material / Serial QR</Text>
+        <View style={styles.scannedValueBox}>
+          <Text style={styles.scannedValueLabel}>Scanned material / serial</Text>
           <Text style={styles.scannedValue}>
             {materialScanValue || 'Not scanned yet'}
           </Text>
         </View>
 
-        {materialScanned && selectedLine ? (
+        {selectedLine ? (
           <View style={styles.summaryBox}>
             <Text style={styles.summaryRow}>
               {selectedLine.material_code} · Line {selectedLine.line_no}
@@ -430,49 +536,16 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
 
         <TouchableOpacity
           style={styles.scanButton}
+          disabled={!binScanned}
           onPress={() => setScannerTarget('material')}>
-          <Text style={styles.scanButtonText}>Scan Material QR</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={[styles.card, !materialScanned && styles.cardDisabled]}>
-        <Text style={styles.stepTitle}>Step 2 · Source bin</Text>
-        <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>Source bin</Text>
-          <Text style={styles.scannedValue}>
-            {sourceBinCode || 'Not scanned yet'}
-          </Text>
-        </View>
-
-        {lineCandidates.length ? (
-          <View style={styles.suggestionsBox}>
-            <Text style={styles.suggestionsTitle}>Suggested bins</Text>
-            {lineCandidates.slice(0, 5).map(candidate => (
-              <Text key={`${candidate.bin_id}-${candidate.storage_unit_id}`} style={styles.suggestionRow}>
-                {candidate.bin_code ?? '—'}
-                {candidate.su_no ? ` · ${candidate.su_no}` : ''} ·{' '}
-                {candidate.available_qty}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={!materialScanned || binLoading}
-          onPress={() => setScannerTarget('bin')}>
-          {binLoading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.scanButtonText}>Scan Source Bin</Text>
-          )}
+          <Text style={styles.scanButtonText}>Scan Material / Serial QR</Text>
         </TouchableOpacity>
       </View>
 
       <View
         style={[
           styles.card,
-          (!materialScanned || !binScanned) && styles.cardDisabled,
+          (!binScanned || !materialScanned) && styles.cardDisabled,
         ]}>
         <Text style={styles.stepTitle}>Step 3 · Confirm issue</Text>
 
@@ -483,16 +556,16 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           value={confirmQty}
           onChangeText={setConfirmQty}
           placeholder="Enter quantity"
-          editable={materialScanned && binScanned}
+          editable={binScanned && materialScanned}
         />
 
         <TouchableOpacity
           style={[
             styles.confirmButton,
-            (confirming || !materialScanned || !binScanned) &&
+            (confirming || !binScanned || !materialScanned) &&
               styles.confirmButtonDisabled,
           ]}
-          disabled={confirming || !materialScanned || !binScanned}
+          disabled={confirming || !binScanned || !materialScanned}
           onPress={handleConfirmPick}>
           {confirming ? (
             <ActivityIndicator color="#FFF" />
@@ -507,9 +580,14 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       <BarcodeScannerModal
         visible={scannerTarget !== null}
         title={
-          scannerTarget === 'material'
-            ? 'Scan Material QR'
-            : 'Scan Source Bin'
+          scannerTarget === 'bin'
+            ? 'Scan Source Bin'
+            : 'Scan Material / Serial QR'
+        }
+        hint={
+          scannerTarget === 'bin'
+            ? 'Point at the source bin QR / barcode.'
+            : 'Point at the material or serial QR on the label.'
         }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
@@ -601,6 +679,39 @@ const styles = StyleSheet.create({
   },
   cardDisabled: {
     opacity: 0.55,
+  },
+  lineChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  lineChip: {
+    borderWidth: 1,
+    borderColor: '#D0D5DD',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#F8FAFC',
+    minWidth: '46%',
+    flexGrow: 1,
+  },
+  lineChipActive: {
+    borderColor: '#1976D2',
+    backgroundColor: '#E3F2FD',
+  },
+  lineChipCode: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  lineChipMeta: {
+    marginTop: 4,
+    fontSize: 12,
+    color: '#667085',
+  },
+  lineChipTextActive: {
+    color: '#0D47A1',
   },
   stepTitle: {
     fontSize: 16,

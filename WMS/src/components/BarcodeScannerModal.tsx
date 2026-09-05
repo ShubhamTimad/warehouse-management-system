@@ -15,6 +15,8 @@ type BarcodeScannerModalProps = {
   visible: boolean;
   title: string;
   subtitle?: string;
+  /** Bottom hint under the camera. Defaults by scan mode. */
+  hint?: string;
   isContinuous?: boolean;
   /** Re-arm delay after a continuous scan. Keep low for rapid material/serial picking. */
   continuousCooldownMs?: number;
@@ -57,6 +59,7 @@ export function BarcodeScannerModal({
   visible,
   title,
   subtitle,
+  hint,
   isContinuous = false,
   continuousCooldownMs = 250,
   onClose,
@@ -198,6 +201,11 @@ export function BarcodeScannerModal({
 
   // Native library defaults to 2000ms if unset / -1.
   const nativeScanThrottleMs = isContinuous ? Math.max(continuousCooldownMs, 100) : 100;
+  const bottomHint =
+    hint ||
+    (isContinuous
+      ? 'Continuous mode: scan serial or material barcodes quickly.'
+      : 'Align the QR / barcode in view — closes after one scan.');
 
   return (
     <Modal
@@ -264,11 +272,7 @@ export function BarcodeScannerModal({
         </View>
 
         <View style={styles.bottomBar}>
-          <Text style={styles.hint}>
-            {isContinuous
-              ? 'Continuous mode: scan serial or material barcodes quickly.'
-              : 'Point at bin QR anywhere in view — closes after one scan.'}
-          </Text>
+          <Text style={styles.hint}>{bottomHint}</Text>
         </View>
       </View>
     </Modal>
