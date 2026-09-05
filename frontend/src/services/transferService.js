@@ -7,6 +7,24 @@ export const transferService = {
   getPlantTransferItems: async (documentId) => {
     return api.get(`/warehouse/transfers/plant-to-plant/${documentId}/items`, { auth: true });
   },
+  getBinTransfers: async (limit = 200) => {
+    return api.get(`/warehouse/transfers/bin-to-bin?limit=${limit}`, { auth: true });
+  },
+  getBinTransferItems: async (documentId) => {
+    return api.get(`/warehouse/transfers/bin-to-bin/${documentId}/items`, { auth: true });
+  },
+  getStorageLocationTransfers: async (limit = 200) => {
+    return api.get(
+      `/warehouse/transfers/storage-location-to-storage-location?limit=${limit}`,
+      { auth: true },
+    );
+  },
+  getStorageLocationTransferItems: async (documentId) => {
+    return api.get(
+      `/warehouse/transfers/storage-location-to-storage-location/${documentId}/items`,
+      { auth: true },
+    );
+  },
   executeBinTransfer: async (payload) => {
     return api.post("/warehouse/transfers/bin-to-bin/execute", payload, { auth: true });
   },

@@ -62,11 +62,19 @@ export default function LoginScreen({navigation}: any) {
 
       try {
         const me = await AuthService.getMe();
+        const plant =
+          me.org_unit?.trim() ||
+          me.plants?.[0]?.name?.trim() ||
+          me.plants?.[0]?.code?.trim() ||
+          null;
+        const warehouse_code = me.warehouses?.[0]?.warehouse_code?.trim() || null;
         await AsyncStorage.setItem(
           'user_profile',
           JSON.stringify({
             full_name: me.full_name,
             role: me.role,
+            plant,
+            warehouse_code,
             email: me.email,
             is_superuser: me.is_superuser,
           }),
@@ -77,6 +85,8 @@ export default function LoginScreen({navigation}: any) {
           JSON.stringify({
             full_name: username.trim(),
             role: null,
+            plant: null,
+            warehouse_code: null,
             email: null,
             is_superuser: false,
           }),

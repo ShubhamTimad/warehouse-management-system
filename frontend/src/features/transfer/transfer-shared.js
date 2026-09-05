@@ -85,18 +85,72 @@ export function buildTransferStorageLocationOptions(bins, options) {
 export function matchesTransferDocumentSearch(document, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
+  const meta = document?.meta_json || {};
+  const materials = Array.isArray(document?.material_codes)
+    ? document.material_codes.join(" ")
+    : "";
   return [
-    document.document_no,
-    document.external_reference_no ?? "",
-    document.plant_code ?? "",
-    document.warehouse_code ?? "",
-    document.status,
-    document.material_codes.join(" "),
+    document?.document_no,
+    document?.external_reference_no ?? "",
+    document?.plant_code ?? "",
+    document?.warehouse_code ?? "",
+    document?.status,
+    materials,
+    meta.source_storage_location_code ?? "",
+    meta.destination_storage_location_code ?? "",
+    meta.from_bin_code ?? "",
+    meta.to_bin_code ?? "",
   ]
     .join(" ")
     .toLowerCase()
     .includes(normalized);
 }
+
+export function transferDisplayStatus(status) {
+  const normalized = String(status || "")
+    .trim()
+    .toUpperCase();
+  if (
+    normalized === "POSTED" ||
+    normalized === "CLOSED" ||
+    normalized === "COMPLETED" ||
+    normalized === "CONFIRMED"
+  ) {
+    return "COMPLETED";
+  }
+  if (normalized === "IN_PROGRESS" || normalized === "PARTIAL") {
+    return "IN PROGRESS";
+  }
+  if (!normalized) return "Unknown";
+  return normalized.replace(/_/g, " ");
+}
+
+export function transferStatusBucket(status) {
+  const normalized = String(status || "")
+    .trim()
+    .toUpperCase();
+  if (
+    normalized === "POSTED" ||
+    normalized === "CLOSED" ||
+    normalized === "COMPLETED" ||
+    normalized === "CONFIRMED"
+  ) {
+    return "completed";
+  }
+  if (normalized === "IN_PROGRESS" || normalized === "PARTIAL") {
+    return "in_progress";
+  }
+  if (
+    normalized === "OPEN" ||
+    normalized === "DRAFT" ||
+    normalized === "CREATED"
+  ) {
+    return "open";
+  }
+  return "open";
+}
+
+export const transferCompactCellClass = "py-2.5";
 
 export function matchesTransferSourceSearch(quant, query) {
   const normalized = query.trim().toLowerCase();
@@ -115,5 +169,3 @@ export function matchesTransferSourceSearch(quant, query) {
     .toLowerCase()
     .includes(normalized);
 }
-
-export const transferCompactCellClass = "py-2.5";

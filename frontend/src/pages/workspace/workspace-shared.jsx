@@ -8,7 +8,8 @@ function statusTone(status) {
     normalized.includes("verified") ||
     normalized.includes("stored") ||
     normalized.includes("counted") ||
-    normalized.includes("active")
+    normalized.includes("active") ||
+    normalized.includes("posted")
   ) {
     return "success";
   }

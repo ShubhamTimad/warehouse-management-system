@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Building2,
   Check,
@@ -30,12 +31,183 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
+import { TransferDocumentListPanel } from "@/features/transfer/transfer-document-list";
+import { TransferDocumentDetailPanel } from "@/features/transfer/transfer-document-detail";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import { scannerAudio } from "@/utils/audio-feedback";
 import { formatQuantityWithUom } from "@/pages/workspace/workspace-shared";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+import { transferService } from "@/services";
 
 export function StorageLocationTransferView({
+  sourceStorageLocationCode = "",
+  sourceBinCode = "",
+  sourceBinOptions = [],
+  sourceQuants = [],
+  sourceQuantsLoading = false,
+  availableSerials = [],
+
+  destinationStorageLocationCode = "",
+  destinationBinCode = "",
+  destinationBinOptions = [],
+  suggestedDestinationBins = [],
+  availableStorageLocations = [],
+  activeWarehouseCode = "",
+  activePlantCode = "",
+
+  selectedSourceBin = null,
+  selectedDestinationBin = null,
+
+  feedback = null,
+  lastTransferResult = null,
+  canViewInventory = true,
+  canConfirmTasks = true,
+  working = null,
+
+  onSourceBinCodeChange,
+  onSelectSourceBin,
+  onCommitSourceBin,
+  onOpenSourceBinScanner,
+
+  onDestinationStorageLocationCodeChange,
+  onDestinationBinCodeChange,
+  onSelectDestinationBin,
+  onCommitDestinationBin,
+  onOpenDestinationBinScanner,
+
+  onExecuteTransfer,
+  onReset,
+  onViewChange,
+
+  documents = [],
+  documentsLoading = false,
+  onRefreshDocuments,
+  resetKey = 0,
+}) {
+  const [stage, setStage] = useState("list");
+  const [selectedDocument, setSelectedDocument] = useState(null);
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [itemsLoading, setItemsLoading] = useState(false);
+
+  useEffect(() => {
+    setStage("list");
+    setSelectedDocument(null);
+    setSelectedItems([]);
+    onViewChange?.("list", null);
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (!lastTransferResult) return;
+    void onRefreshDocuments?.();
+    setStage("list");
+    onViewChange?.("list", null);
+  }, [lastTransferResult]);
+
+  async function openDocument(document) {
+    setSelectedDocument(document);
+    setSelectedItems([]);
+    setItemsLoading(true);
+    setStage("detail");
+    onViewChange?.("detail", document.document_no);
+    try {
+      const items = await transferService.getStorageLocationTransferItems(document.id);
+      setSelectedItems(Array.isArray(items) ? items : []);
+    } catch {
+      setSelectedItems([]);
+    } finally {
+      setItemsLoading(false);
+    }
+  }
+
+  function startCreate() {
+    onReset?.();
+    setStage("create");
+    onViewChange?.("create", "New SL transfer");
+  }
+
+  function backToList() {
+    setSelectedDocument(null);
+    setSelectedItems([]);
+    setStage("list");
+    onViewChange?.("list", null);
+  }
+
+  if (stage === "list") {
+    return (
+      <TransferDocumentListPanel
+        documents={documents}
+        loading={documentsLoading}
+        columns="sl"
+        searchPlaceholder="Search SL transfer by transfer no (SLT-...), SLoc, warehouse, or material..."
+        emptyMessage="No storage-location transfer documents yet. Create a new transfer to get started."
+        exportFileName="sl-to-sl-transfers.csv"
+        canCreate={canConfirmTasks}
+        createLabel="New SL transfer"
+        onCreate={startCreate}
+        onOpenDocument={(document) => void openDocument(document)}
+      />
+    );
+  }
+
+  if (stage === "detail") {
+    return (
+      <TransferDocumentDetailPanel
+        title="Storage-location transfer"
+        document={selectedDocument}
+        items={selectedItems}
+        itemsLoading={itemsLoading}
+        columns="sl"
+        onBack={backToList}
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5" onClick={backToList}>
+          <ArrowLeft className="size-3.5" aria-hidden />
+          Back to list
+        </Button>
+      </div>
+      <StorageLocationTransferCreateForm
+        sourceStorageLocationCode={sourceStorageLocationCode}
+        sourceBinCode={sourceBinCode}
+        sourceBinOptions={sourceBinOptions}
+        sourceQuants={sourceQuants}
+        sourceQuantsLoading={sourceQuantsLoading}
+        availableSerials={availableSerials}
+        destinationStorageLocationCode={destinationStorageLocationCode}
+        destinationBinCode={destinationBinCode}
+        destinationBinOptions={destinationBinOptions}
+        suggestedDestinationBins={suggestedDestinationBins}
+        availableStorageLocations={availableStorageLocations}
+        activeWarehouseCode={activeWarehouseCode}
+        activePlantCode={activePlantCode}
+        selectedSourceBin={selectedSourceBin}
+        selectedDestinationBin={selectedDestinationBin}
+        feedback={feedback}
+        lastTransferResult={lastTransferResult}
+        canViewInventory={canViewInventory}
+        canConfirmTasks={canConfirmTasks}
+        working={working}
+        onSourceBinCodeChange={onSourceBinCodeChange}
+        onSelectSourceBin={onSelectSourceBin}
+        onCommitSourceBin={onCommitSourceBin}
+        onOpenSourceBinScanner={onOpenSourceBinScanner}
+        onDestinationStorageLocationCodeChange={onDestinationStorageLocationCodeChange}
+        onDestinationBinCodeChange={onDestinationBinCodeChange}
+        onSelectDestinationBin={onSelectDestinationBin}
+        onCommitDestinationBin={onCommitDestinationBin}
+        onOpenDestinationBinScanner={onOpenDestinationBinScanner}
+        onExecuteTransfer={onExecuteTransfer}
+        onReset={onReset}
+      />
+    </div>
+  );
+}
+
+function StorageLocationTransferCreateForm({
   sourceStorageLocationCode = "",
   sourceBinCode = "",
   sourceBinOptions = [],

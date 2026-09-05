@@ -12,7 +12,10 @@ export function setCachedAccessToken(token: string | null) {
 
 export async function clearCachedAccessToken() {
   cachedAccessToken = null;
-  await AsyncStorage.multiRemove(['access_token', 'refresh_token']);
+  await Promise.all([
+    AsyncStorage.removeItem('access_token'),
+    AsyncStorage.removeItem('refresh_token'),
+  ]);
 }
 
 export const api = axios.create({

@@ -276,8 +276,7 @@ export function WmsAdminLayout({
                 {/* Sign Out Button */}
                 <DropdownMenuItem
                   className="h-10 cursor-pointer justify-center gap-2 rounded-xl text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive hover:bg-destructive/10"
-                  onSelect={(event) => {
-                    event.preventDefault();
+                  onSelect={() => {
                     onSignOut?.();
                   }}
                 >

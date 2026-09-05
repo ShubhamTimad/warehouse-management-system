@@ -12,6 +12,20 @@ export interface LoginResponse {
   token_type: string;
 }
 
+export interface ScopedPlant {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface ScopedWarehouse {
+  id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  plant_id: number;
+  plant_code?: string | null;
+}
+
 export interface UserMe {
   id: number;
   full_name: string;
@@ -22,6 +36,10 @@ export interface UserMe {
   role: string | null;
   org_unit: string | null;
   permissions: string[];
+  plant_scope_all?: boolean;
+  plants?: ScopedPlant[];
+  warehouse_scope_all?: boolean;
+  warehouses?: ScopedWarehouse[];
 }
 
 class AuthService {

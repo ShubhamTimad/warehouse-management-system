@@ -77,6 +77,10 @@ export function WorkspaceTransferSection({
   const [lastStorageLocationTransferResult, setLastStorageLocationTransferResult] = useState(null);
 
   const [plantTransfers, setPlantTransfers] = useState([]);
+  const [binTransfers, setBinTransfers] = useState([]);
+  const [storageLocationTransfers, setStorageLocationTransfers] = useState([]);
+  const [binTransfersLoading, setBinTransfersLoading] = useState(false);
+  const [storageLocationTransfersLoading, setStorageLocationTransfersLoading] = useState(false);
   const [selectedPlantTransfer, setSelectedPlantTransfer] = useState(null);
   const [selectedPlantTransferItems, setSelectedPlantTransferItems] = useState([]);
   const [plantTransferMaterialQuery, setPlantTransferMaterialQuery] = useState("");
@@ -130,7 +134,7 @@ export function WorkspaceTransferSection({
 
   async function loadReferenceData() {
     try {
-      const [quants, empty, plantsRes, draftsRes, whTransfersRes, warehousesRes, grOptionsRes, storageLocsRes] = await Promise.all([
+      const [quants, empty, plantsRes, draftsRes, whTransfersRes, warehousesRes, grOptionsRes, storageLocsRes, binTransfersRes, slTransfersRes] = await Promise.all([
         inventoryService.getInventoryQuants(2000),
         inventoryService.getEmptyBins(2000),
         transferService.getPlantTransfers(100),
@@ -139,11 +143,21 @@ export function WorkspaceTransferSection({
         api.get("/admin/warehouses?limit=200", { auth: true }).catch(() => []),
         api.get("/warehouse/goods-receipts/form-options", { auth: true }).catch(() => null),
         api.get("/admin/storage-locations?limit=200", { auth: true }).catch(() => []),
+        transferService.getBinTransfers(200).catch((err) => {
+          console.error("Failed to load bin transfers", err);
+          return [];
+        }),
+        transferService.getStorageLocationTransfers(200).catch((err) => {
+          console.error("Failed to load storage-location transfers", err);
+          return [];
+        }),
       ]);
       setInventoryQuants(quants);
       setEmptyBins(empty);
       setPlantTransfers(plantsRes);
       setWarehouseTransfers(whTransfersRes || plantsRes || []);
+      setBinTransfers(Array.isArray(binTransfersRes) ? binTransfersRes : []);
+      setStorageLocationTransfers(Array.isArray(slTransfersRes) ? slTransfersRes : []);
       const whList = Array.isArray(warehousesRes?.items)
         ? warehousesRes.items
         : Array.isArray(warehousesRes)
@@ -158,6 +172,31 @@ export function WorkspaceTransferSection({
       setBackendDrafts(draftsRes || []);
     } catch (err) {
       toast.error(renderError(err, "Failed to load reference data"));
+    }
+  }
+
+  async function refreshBinTransfers() {
+    setBinTransfersLoading(true);
+    try {
+      const rows = await transferService.getBinTransfers(200);
+      setBinTransfers(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      console.error(err);
+      toast.error(renderError(err, "Failed to refresh bin transfers"));
+    } finally {
+      setBinTransfersLoading(false);
+    }
+  }
+
+  async function refreshStorageLocationTransfers() {
+    setStorageLocationTransfersLoading(true);
+    try {
+      const rows = await transferService.getStorageLocationTransfers(200);
+      setStorageLocationTransfers(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to refresh storage-location transfers"));
+    } finally {
+      setStorageLocationTransfersLoading(false);
     }
   }
 
@@ -1011,12 +1050,14 @@ export function WorkspaceTransferSection({
     try {
       const result = await api.post("/warehouse/transfers/bin-to-bin/batch-execute", batchPayload, { auth: true });
       setLastBinTransferResult(result);
+      await refreshBinTransfers();
       await loadReferenceData();
       await clearBinTransferDraft();
-      toast.success(`Successfully transferred ${result.total_transferred_items || 1} item(s) to bin ${batchPayload.to_bin_code}`);
-      if (batchPayload.to_bin_code && onNavigateToBinStock) {
-        onNavigateToBinStock(batchPayload.to_bin_code);
-      }
+      const docLabel = result?.document_no ? ` (${result.document_no})` : "";
+      toast.success(
+        `Successfully transferred ${result.total_transferred_items || 1} item(s) to bin ${batchPayload.to_bin_code}${docLabel}`,
+      );
+      resetBinTransfer();
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
@@ -1638,6 +1679,7 @@ export function WorkspaceTransferSection({
     <div className="flex min-h-0 flex-1 flex-col">
       {activePage === "bin-transfer" ? (
         <BinTransferInboundView
+          key={`bin-transfer-${navResetKey}`}
           sourceStorageLocationCode={selectedBinTransferSourceBin?.storage_location_code || ""}
           sourceBinCode={binTransferSourceBinCode}
           sourceBinOptions={binTransferSourceBinOptions}
@@ -1681,11 +1723,16 @@ export function WorkspaceTransferSection({
           onExecuteBatchTransfer={(batchPayload) => void handleExecuteBatchBinTransfer(batchPayload)}
           onReset={resetBinTransfer}
           onViewChange={handleTransferViewChange}
+          documents={binTransfers}
+          documentsLoading={binTransfersLoading || loading}
+          onRefreshDocuments={() => void refreshBinTransfers()}
+          resetKey={navResetKey}
         />
       ) : null}
 
       {activePage === "storage-location-transfer" ? (
         <StorageLocationTransferView
+          key={`sl-transfer-${navResetKey}`}
           sourceStorageLocationCode={selectedStorageLocationTransferSourceBin?.storage_location_code || storageLocationTransferSourceStorageLocationCode || ""}
           sourceBinCode={storageLocationTransferSourceBinCode}
           sourceBinOptions={storageLocationTransferSourceBinOptions}
@@ -1723,6 +1770,10 @@ export function WorkspaceTransferSection({
           onExecuteTransfer={(payload) => void onSubmitStorageLocationTransfer(payload)}
           onReset={resetStorageLocationTransfer}
           onViewChange={handleTransferViewChange}
+          documents={storageLocationTransfers}
+          documentsLoading={storageLocationTransfersLoading || loading}
+          onRefreshDocuments={() => void refreshStorageLocationTransfers()}
+          resetKey={navResetKey}
         />
       ) : null}
 

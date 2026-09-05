@@ -56,7 +56,11 @@ export default function TransferScreen({navigation}: any) {
         <DashboardHeader
           username={profile.full_name}
           role={profile.role}
-          onLogout={() => logout(navigation)}
+          plant={profile.plant}
+          warehouseCode={profile.warehouse_code}
+          onLogout={() => {
+            void logout(navigation);
+          }}
         />
 
         <View style={styles.content}>

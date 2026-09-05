@@ -28,6 +28,7 @@ from modules.warehouse.schema import (
     BinTransferExecuteResult,
     BinTransferBatchExecuteRequest,
     BinTransferBatchExecuteResult,
+    BinTransferBatchItemRequest,
     PlantTransferConfirmRequest,
     PlantTransferCreateRequest,
     StorageLocationTransferConfirmRequest,
@@ -82,6 +83,7 @@ def execute_bin_transfer(
     payload: BinTransferExecuteRequest,
     *,
     actor_user_id: int,
+    record_document: bool = True,
 ) -> BinTransferExecuteResult:
     movement_code = payload.movement_code or "WMSD-311"
     movement_type = service._get_movement_type_by_code(movement_code)
@@ -277,7 +279,7 @@ def execute_bin_transfer(
         if su_row is not None:
             su_no_value = su_row.su_no
 
-    return BinTransferExecuteResult(
+    result = BinTransferExecuteResult(
         transaction_no=transaction_no,
         from_bin_code=source_context.bin.bin_code,
         to_bin_code=destination_context.bin.bin_code,
@@ -291,6 +293,35 @@ def execute_bin_transfer(
         plant_code=source_context.plant.code,
         posted_at=posted_at,
     )
+
+    if record_document:
+        batch_payload = BinTransferBatchExecuteRequest(
+            from_bin_code=payload.from_bin_code,
+            to_bin_code=payload.to_bin_code,
+            movement_code=payload.movement_code or "WMSD-311",
+            remarks=payload.remarks or "Completed operation",
+            items=[
+                BinTransferBatchItemRequest(
+                    material_code=payload.material_code,
+                    quantity=payload.quantity,
+                    uom=resolved_uom,
+                    batch_code=payload.batch_code,
+                    su_no=payload.su_no,
+                    quant_id=payload.quant_id,
+                    serial_number=payload.serial_number,
+                    serial_numbers=payload.serial_numbers,
+                )
+            ],
+        )
+        _create_posted_bin_transfer_document(
+            service,
+            payload=batch_payload,
+            results=[result],
+            actor_user_id=actor_user_id,
+        )
+        service._db.commit()
+
+    return result
 
 
 def execute_bin_transfer_batch(
@@ -316,8 +347,20 @@ def execute_bin_transfer_batch(
                 movement_code=payload.movement_code or "WMSD-311",
                 remarks=payload.remarks,
             )
-            res = execute_bin_transfer(service, exec_req, actor_user_id=actor_user_id)
+            res = execute_bin_transfer(
+                service,
+                exec_req,
+                actor_user_id=actor_user_id,
+                record_document=False,
+            )
             results.append(res)
+
+        document = _create_posted_bin_transfer_document(
+            service,
+            payload=payload,
+            results=results,
+            actor_user_id=actor_user_id,
+        )
 
     service._db.commit()
 
@@ -325,8 +368,102 @@ def execute_bin_transfer_batch(
         total_transferred_items=len(results),
         from_bin_code=payload.from_bin_code,
         to_bin_code=payload.to_bin_code,
+        document_no=document.document_no if document is not None else None,
+        document_id=document.id if document is not None else None,
         transactions=results,
     )
+
+
+def _create_posted_bin_transfer_document(
+    service: WarehouseOpsService,
+    *,
+    payload: BinTransferBatchExecuteRequest,
+    results: list[BinTransferExecuteResult],
+    actor_user_id: int,
+) -> WarehouseDocument | None:
+    """Persist a posted BIN_TRANSFER document so execute/batch-execute rows appear in list APIs."""
+    if not results:
+        return None
+
+    from_bin = service._get_bin_by_code(payload.from_bin_code)
+    to_bin = service._get_bin_by_code(payload.to_bin_code)
+    source_context = service._get_bin_context(from_bin.id)
+    destination_context = service._get_bin_context(to_bin.id)
+    movement_code = payload.movement_code or "WMSD-311"
+    movement_type = service._get_movement_type_by_code(movement_code)
+
+    document_no = service._generate_number("BTR")
+    posting_date = date.today()
+    document = WarehouseDocument(
+        document_no=document_no,
+        document_type="BIN_TRANSFER",
+        status="POSTED",
+        plant_id=source_context.plant.id,
+        warehouse_id=source_context.warehouse.id,
+        source_system="INTERNAL",
+        posting_date=posting_date,
+        document_date=posting_date,
+        requested_by_user_id=actor_user_id,
+        approved_by_user_id=actor_user_id,
+        remarks=payload.remarks or "Completed operation",
+        meta_json={
+            "operation": "bin_to_bin_transfer",
+            "from_bin_code": source_context.bin.bin_code,
+            "from_bin_name": getattr(source_context.bin, "bin_name", None),
+            "to_bin_code": destination_context.bin.bin_code,
+            "to_bin_name": getattr(destination_context.bin, "bin_name", None),
+            "source_storage_location_code": source_context.storage_location.storage_location_code,
+            "destination_storage_location_code": destination_context.storage_location.storage_location_code,
+            "created_via": "bin_transfer_batch_execute",
+        },
+    )
+    service._db.add(document)
+    service._db.flush()
+
+    for line_no, (item, result) in enumerate(zip(payload.items, results, strict=False), start=1):
+        material = service._get_material_by_code(item.material_code)
+        batch = (
+            service._get_material_batch_by_code(
+                material_id=material.id,
+                batch_code=item.batch_code or result.batch_code,
+            )
+            if (item.batch_code or result.batch_code)
+            else None
+        )
+        storage_unit = (
+            service._get_storage_unit_by_no(item.su_no or result.su_no)
+            if (item.su_no or result.su_no)
+            else None
+        )
+        qty = item.quantity
+        uom = item.uom or result.uom
+        service._db.add(
+            WarehouseDocumentItem(
+                document_id=document.id,
+                line_no=line_no,
+                material_id=material.id,
+                batch_id=batch.id if batch is not None else None,
+                storage_unit_id=storage_unit.id if storage_unit is not None else None,
+                from_bin_id=source_context.bin.id,
+                to_bin_id=destination_context.bin.id,
+                from_plant_id=source_context.plant.id,
+                to_plant_id=destination_context.plant.id,
+                quantity=qty,
+                open_quantity=Decimal("0"),
+                processed_quantity=qty,
+                uom=uom,
+                movement_type_id=movement_type.id,
+                status="COMPLETED",
+                meta_json={
+                    "created_via": "bin_transfer_batch_execute",
+                    "transaction_no": result.transaction_no,
+                    "serial_number": item.serial_number,
+                },
+            )
+        )
+
+    service._db.flush()
+    return document
 
 
 def create_bin_transfer_document(

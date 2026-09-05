@@ -975,6 +975,8 @@ class BinTransferBatchExecuteResult(BaseModel):
     total_transferred_items: int
     from_bin_code: str
     to_bin_code: str
+    document_no: str | None = None
+    document_id: uuid.UUID | None = None
     transactions: list[BinTransferExecuteResult]
 
 
