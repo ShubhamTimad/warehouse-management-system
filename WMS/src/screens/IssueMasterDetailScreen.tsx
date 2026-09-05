@@ -30,6 +30,7 @@ import {
   resolveIssueBinFromScan,
   taskRemainingQuantity,
 } from '../utils/issue-return-shared';
+import {parseScannedQrText} from '../utils/qr-scan-parser';
 
 type ScannerTarget = 'material' | 'bin' | null;
 
@@ -153,7 +154,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   }, [prepareExecution]);
 
   const applyMaterialScan = (scanValue: string) => {
-    const normalized = scanValue.trim();
+    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
     if (!normalized) {
       setFeedback({
         type: 'error',
@@ -162,12 +163,12 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       return;
     }
 
-    const line = matchMaterialScanToLine(normalized, openLines);
+    const line = matchMaterialScanToLine(scanValue, openLines);
     if (!line) {
       resetScanState();
       setFeedback({
         type: 'error',
-        text: 'Scanned material does not match any open line on this source.',
+        text: `Scanned material (${normalized}) does not match any open line on this source.`,
       });
       return;
     }

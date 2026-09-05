@@ -6,12 +6,15 @@ import {
 } from 'react-native';
 
 import DashboardHeader from '../components/common/DashboardHeader';
+import {useUserProfile} from '../hooks/useUserProfile';
 import {
   Colors,
   Spacing,
 } from '../constants';
 
 export default function IssueOrderScreen({navigation}: any) {
+  const {profile, logout} = useUserProfile();
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: false,
@@ -21,8 +24,9 @@ export default function IssueOrderScreen({navigation}: any) {
   return (
     <View style={styles.container}>
       <DashboardHeader
-        username="Admin"
-        onLogout={() => navigation.replace('Login')}
+        username={profile.full_name}
+        role={profile.role}
+        onLogout={() => logout(navigation)}
       />
 
       <View style={styles.content}>

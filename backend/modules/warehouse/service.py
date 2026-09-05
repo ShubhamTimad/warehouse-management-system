@@ -746,22 +746,25 @@ class WarehouseOpsService:
     def build_goods_receipt_import_template(self) -> bytes:
         return goods_receipts.build_goods_receipt_import_template(self)
 
-    def _get_task(self, task_id: uuid.UUID) -> WarehouseTask:
+    def _get_task(self, task_id: uuid.UUID, *, load_scans: bool = True) -> WarehouseTask:
+        options = [
+            joinedload(WarehouseTask.document),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
+            joinedload(WarehouseTask.warehouse),
+            joinedload(WarehouseTask.from_bin),
+            joinedload(WarehouseTask.to_bin),
+            joinedload(WarehouseTask.material),
+            joinedload(WarehouseTask.batch),
+            joinedload(WarehouseTask.storage_unit),
+        ]
+        if load_scans:
+            # Only load when callers need task.scans; scan summary queries the table directly.
+            options.append(selectinload(WarehouseTask.scans))
         stmt = (
             select(WarehouseTask)
-            .options(
-                joinedload(WarehouseTask.document),
-                joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
-                joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
-                joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
-                joinedload(WarehouseTask.warehouse),
-                joinedload(WarehouseTask.from_bin),
-                joinedload(WarehouseTask.to_bin),
-                joinedload(WarehouseTask.material),
-                joinedload(WarehouseTask.batch),
-                joinedload(WarehouseTask.storage_unit),
-                selectinload(WarehouseTask.scans),
-            )
+            .options(*options)
             .where(WarehouseTask.id == task_id)
         )
         task = self._db.scalar(stmt)

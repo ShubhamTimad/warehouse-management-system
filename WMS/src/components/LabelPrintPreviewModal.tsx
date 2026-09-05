@@ -16,6 +16,7 @@ import LabelService from '../api/labelService';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
+  formatLabelSizeLabel,
   isItemSerialManaged,
   type PendingLabelPrintItem,
 } from '../utils/label-print';
@@ -125,11 +126,12 @@ export function LabelPrintPreviewModal({
               suNo={item.su_no}
               qrPayload={qrPayload}
               isSerialManaged={isItemSerialManaged(item)}
+              labelSize={labelSize}
             />
 
             <View style={styles.previewMetaCard}>
               <Text style={styles.previewMetaText}>
-                Label size: {labelSize.replace('x', ' x ')} mm
+                Label size: {formatLabelSizeLabel(labelSize)}
               </Text>
               <Text style={styles.previewMetaText}>
                 Label copies: {copyCount}

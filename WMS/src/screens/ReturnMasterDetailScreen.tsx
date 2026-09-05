@@ -23,6 +23,7 @@ import {
   matchMaterialScanToLine,
   returnableQuantity,
 } from '../utils/issue-return-shared';
+import {parseScannedQrText} from '../utils/qr-scan-parser';
 import {extractBinCode} from '../utils/warehouse-qr';
 
 type ScannerTarget = 'material' | 'bin' | null;
@@ -105,7 +106,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
   };
 
   const applyMaterialScan = (scanValue: string) => {
-    const normalized = scanValue.trim();
+    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
     if (!normalized) {
       setFeedback({
         type: 'error',
@@ -114,12 +115,12 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
       return;
     }
 
-    const line = matchMaterialScanToLine(normalized, returnableLines);
+    const line = matchMaterialScanToLine(scanValue, returnableLines);
     if (!line) {
       resetScanState();
       setFeedback({
         type: 'error',
-        text: 'Scanned material does not match any returnable line.',
+        text: `Scanned material (${normalized}) does not match any returnable line.`,
       });
       return;
     }

@@ -23,6 +23,7 @@ import {
   deleteBin,
   loadAdminMasterData,
   loadAdminPortalData,
+  loadBinsForWarehouse,
   loadAllInventoryQuants,
   loadMaterialGoodsReceiptHistory,
   loadMaterialMovementHistory,
@@ -103,6 +104,8 @@ export function AdminPortalPage({
   const [storageLocations, setStorageLocations] = useState([]);
   const [racks, setRacks] = useState([]);
   const [bins, setBins] = useState([]);
+  const [binWarehouseFilter, setBinWarehouseFilter] = useState("");
+  const [binFilterLoading, setBinFilterLoading] = useState(false);
   const [suppliers, setSuppliers] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [inventoryQuants, setInventoryQuants] = useState([]);
@@ -425,10 +428,38 @@ export function AdminPortalPage({
     const data = await loadAdminMasterData();
     setPlants(data.plants);
     setWarehouses(data.warehouses);
-    setStorageLocations(data.storageLocations);
-    setRacks(data.racks);
-    setBins(data.bins);
     setSuppliers(data.suppliers || []);
+
+    if (binWarehouseFilter) {
+      const scoped = await loadBinsForWarehouse(binWarehouseFilter);
+      setStorageLocations(scoped.storageLocations);
+      setRacks(scoped.racks);
+      setBins(scoped.bins);
+    } else {
+      setStorageLocations(data.storageLocations);
+      setRacks(data.racks);
+      setBins(data.bins);
+    }
+  }
+
+  async function handleBinWarehouseFilterChange(warehouseId) {
+    const nextFilter = warehouseId || "";
+    setBinWarehouseFilter(nextFilter);
+    setBinFilterLoading(true);
+    setFlash(null);
+    try {
+      const scoped = await loadBinsForWarehouse(nextFilter || null);
+      setStorageLocations(scoped.storageLocations);
+      setRacks(scoped.racks);
+      setBins(scoped.bins);
+    } catch (caught) {
+      setFlash({
+        type: "error",
+        text: renderAdminError(caught, "Unable to load bins for the selected warehouse."),
+      });
+    } finally {
+      setBinFilterLoading(false);
+    }
   }
 
   async function refreshMaterialsData() {
@@ -1446,6 +1477,9 @@ export function AdminPortalPage({
           setMasterFormMode={setMasterFormMode}
           setEditingEntityId={setEditingEntityId}
           flash={flash}
+          binWarehouseFilter={binWarehouseFilter}
+          onBinWarehouseFilterChange={handleBinWarehouseFilterChange}
+          binFilterLoading={binFilterLoading}
         />
       ) : null}
 

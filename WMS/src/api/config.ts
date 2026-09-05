@@ -3,6 +3,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BASE_URL = 'http://185.209.229.33:9006';
 
+/** In-memory token cache — AsyncStorage on every request was slowing putaway scans. */
+let cachedAccessToken: string | null | undefined;
+
+export function setCachedAccessToken(token: string | null) {
+  cachedAccessToken = token;
+}
+
+export async function clearCachedAccessToken() {
+  cachedAccessToken = null;
+  await AsyncStorage.multiRemove(['access_token', 'refresh_token']);
+}
+
 export const api = axios.create({
   baseURL: BASE_URL,
   timeout: 30000,
@@ -14,10 +26,12 @@ export const api = axios.create({
 
 api.interceptors.request.use(
   async config => {
-    const token = await AsyncStorage.getItem('access_token');
+    if (cachedAccessToken === undefined) {
+      cachedAccessToken = await AsyncStorage.getItem('access_token');
+    }
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (cachedAccessToken) {
+      config.headers.Authorization = `Bearer ${cachedAccessToken}`;
     }
 
     return config;

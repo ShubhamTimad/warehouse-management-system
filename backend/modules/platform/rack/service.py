@@ -135,11 +135,14 @@ class RackService:
         skip: int = 0,
         limit: int = 50,
         storage_location_id: uuid.UUID | None = None,
+        warehouse_id: uuid.UUID | None = None,
         is_active: bool | None = None,
     ) -> tuple[Sequence[Rack], int]:
         filters = []
         if storage_location_id is not None:
             filters.append(Rack.storage_location_id == storage_location_id)
+        if warehouse_id is not None:
+            filters.append(StorageLocation.warehouse_id == warehouse_id)
         if is_active is not None:
             filters.append(Rack.is_active.is_(is_active))
 
@@ -154,12 +157,22 @@ class RackService:
             .order_by(Rack.rack_code.asc())
         )
 
+        if warehouse_id is not None:
+            count_stmt = count_stmt.join(
+                StorageLocation,
+                StorageLocation.id == Rack.storage_location_id,
+            )
+            list_stmt = list_stmt.join(
+                StorageLocation,
+                StorageLocation.id == Rack.storage_location_id,
+            )
+
         if filters:
             count_stmt = count_stmt.where(*filters)
             list_stmt = list_stmt.where(*filters)
 
         total = self._db.scalar(count_stmt) or 0
-        items = self._db.scalars(list_stmt.offset(skip).limit(limit)).all()
+        items = self._db.scalars(list_stmt.offset(skip).limit(limit)).unique().all()
         return items, total
 
     def get_racks_by_storage_location(self, storage_location_id: uuid.UUID) -> Sequence[Rack]:

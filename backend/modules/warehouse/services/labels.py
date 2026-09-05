@@ -229,57 +229,58 @@ def print_labels(
                     },
                 )
         else:
-            for _ in range(copies):
-                label_no = _next_label_no()
-                payload = _build_label_payload(
-                    label_no=label_no,
-                    document_no=document.document_no,
-                    line_no=item.line_no,
-                    material_code=item.material.material_code,
-                    material_name=item.material.material_name,
-                    quantity=item.quantity,
-                    uom=item.uom,
-                    batch_code=item.batch.batch_code if item.batch else None,
-                    su_no=item.storage_unit.su_no if item.storage_unit else None,
-                    printer_name=printer_name,
-                    label_technology=resolved_label_technology,
-                )
-                label = WarehouseLabel(
-                    label_no=label_no,
-                    document_id=document.id,
-                    document_item_id=item.id,
-                    storage_unit_id=item.storage_unit_id,
-                    material_id=item.material_id,
-                    batch_id=item.batch_id,
-                    quantity=item.quantity,
-                    uom=item.uom,
-                    print_count=1,
-                    status=ACTIVE_LABEL_STATUS,
-                    last_printed_at=timestamp,
-                    last_printed_by_user_id=actor_user_id,
-                    qr_payload=payload,
-                )
-                printed_labels.append(label)
-                service._db.add(label)
-                service._record_label_event(
-                    label=label,
-                    event_type="PRINT",
-                    created_by_user_id=actor_user_id,
-                    label_technology=resolved_label_technology,
-                    print_format=settings.print_format,
-                    printer_name=printer_name,
-                    barcode_value=payload.get("barcode_value"),
-                    qr_value=payload.get("qr_value"),
-                    details_json={
-                        "document_no": document.document_no,
-                        "line_no": item.line_no,
-                        "material_code": item.material.material_code,
-                        "batch_code": item.batch.batch_code if item.batch else None,
-                        "su_no": item.storage_unit.su_no if item.storage_unit else None,
-                        "quantity": _format_label_quantity(item.quantity),
-                        "uom": item.uom,
-                    },
-                )
+            # One label record per GR line; copies only means how many times to print it.
+            label_no = _next_label_no()
+            payload = _build_label_payload(
+                label_no=label_no,
+                document_no=document.document_no,
+                line_no=item.line_no,
+                material_code=item.material.material_code,
+                material_name=item.material.material_name,
+                quantity=item.quantity,
+                uom=item.uom,
+                batch_code=item.batch.batch_code if item.batch else None,
+                su_no=item.storage_unit.su_no if item.storage_unit else None,
+                printer_name=printer_name,
+                label_technology=resolved_label_technology,
+            )
+            label = WarehouseLabel(
+                label_no=label_no,
+                document_id=document.id,
+                document_item_id=item.id,
+                storage_unit_id=item.storage_unit_id,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+                quantity=item.quantity,
+                uom=item.uom,
+                print_count=max(1, int(copies)),
+                status=ACTIVE_LABEL_STATUS,
+                last_printed_at=timestamp,
+                last_printed_by_user_id=actor_user_id,
+                qr_payload=payload,
+            )
+            printed_labels.append(label)
+            service._db.add(label)
+            service._record_label_event(
+                label=label,
+                event_type="PRINT",
+                created_by_user_id=actor_user_id,
+                label_technology=resolved_label_technology,
+                print_format=settings.print_format,
+                printer_name=printer_name,
+                barcode_value=payload.get("barcode_value"),
+                qr_value=payload.get("qr_value"),
+                details_json={
+                    "document_no": document.document_no,
+                    "line_no": item.line_no,
+                    "material_code": item.material.material_code,
+                    "batch_code": item.batch.batch_code if item.batch else None,
+                    "su_no": item.storage_unit.su_no if item.storage_unit else None,
+                    "quantity": _format_label_quantity(item.quantity),
+                    "uom": item.uom,
+                    "copies": max(1, int(copies)),
+                },
+            )
 
         service._ensure_putaway_task(
             document=document,

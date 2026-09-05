@@ -18,9 +18,12 @@ export function MasterEntityToolbar({
   totalCount,
   createLabel,
   onCreate,
+  filters = null,
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
+      {filters}
+
       <div className="relative min-w-[14rem] flex-1">
         <Search
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground/70"

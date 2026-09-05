@@ -96,14 +96,16 @@ def list_bins(
         Depends(require_permission("bin.view")),
     ],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=1, le=5000),
     storage_location_id: uuid.UUID | None = Query(default=None),
+    warehouse_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),
 ) -> BinListResponse:
     items, total = svc.list_bins(
         skip=skip,
         limit=limit,
         storage_location_id=storage_location_id,
+        warehouse_id=warehouse_id,
         is_active=is_active,
     )
 

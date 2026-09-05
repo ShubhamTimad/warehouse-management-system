@@ -16,7 +16,10 @@ import {
   buildLabelQrPayload,
   formatLabelQuantity,
   isItemSerialManaged,
+  LABEL_SIZE_OPTIONS,
+  LABEL_SIZE_STORAGE_KEY,
   PRINTER_NAME_STORAGE_KEY,
+  type LabelSizeKey,
 } from '../utils/label-print';
 
 export default function PrintDetailScreen({
@@ -26,18 +29,29 @@ export default function PrintDetailScreen({
   const {item: initialItem} = route.params;
 
   const [item, setItem] = useState(initialItem);
-  const [labelSize, setLabelSize] = useState('75x50');
+  const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [labelCount, setLabelCount] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(PRINTER_NAME_STORAGE_KEY).then(storedPrinter => {
-      if (storedPrinter) {
-        setPrinterName(storedPrinter);
+    Promise.all([
+      AsyncStorage.getItem(PRINTER_NAME_STORAGE_KEY),
+      AsyncStorage.getItem(LABEL_SIZE_STORAGE_KEY),
+    ]).then(([printer, size]) => {
+      if (printer) {
+        setPrinterName(printer);
+      }
+      if (size && LABEL_SIZE_OPTIONS.some(option => option.key === size)) {
+        setLabelSize(size as LabelSizeKey);
       }
     });
   }, []);
+
+  const selectLabelSize = async (size: LabelSizeKey) => {
+    setLabelSize(size);
+    await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
+  };
 
   const qrPayload = useMemo(() => buildLabelQrPayload(item), [item]);
   const quantityLabel = formatLabelQuantity(
@@ -150,20 +164,20 @@ export default function PrintDetailScreen({
           <Text style={styles.sectionTitle}>Label Size</Text>
 
           <View style={styles.radioContainer}>
-            {['50x25', '75x50', '100x75'].map(size => (
+            {LABEL_SIZE_OPTIONS.map(option => (
               <TouchableOpacity
-                key={size}
+                key={option.key}
                 style={[
                   styles.radioButton,
-                  labelSize === size && styles.selectedButton,
+                  labelSize === option.key && styles.selectedButton,
                 ]}
-                onPress={() => setLabelSize(size)}>
+                onPress={() => selectLabelSize(option.key)}>
                 <Text
                   style={[
                     styles.radioText,
-                    labelSize === size && styles.selectedText,
+                    labelSize === option.key && styles.selectedText,
                   ]}>
-                  {size.replace('x', ' x ')} mm
+                  {option.label}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -183,6 +197,7 @@ export default function PrintDetailScreen({
             suNo={item.su_no}
             qrPayload={qrPayload}
             isSerialManaged={isItemSerialManaged(item)}
+            labelSize={labelSize}
           />
         </View>
 

@@ -36,6 +36,33 @@ export type WarehouseLabelItem = {
 };
 
 export const PRINTER_NAME_STORAGE_KEY = 'wms_label_printer_name';
+export const LABEL_SIZE_STORAGE_KEY = 'wms_label_size';
+
+/** Same options as web Label Print / Reprint. */
+export const LABEL_SIZE_OPTIONS = [
+  {key: 'micro', label: 'Micro'},
+  {key: 'small', label: 'Small'},
+  {key: 'medium', label: 'Medium'},
+  {key: 'large', label: 'Large'},
+] as const;
+
+export type LabelSizeKey = (typeof LABEL_SIZE_OPTIONS)[number]['key'];
+
+export function formatLabelSizeLabel(size: string): string {
+  const match = LABEL_SIZE_OPTIONS.find(option => option.key === size);
+  return match?.label ?? size;
+}
+
+/** Same options as web Label Reprint (label-reprint-inbound-view.jsx). */
+export const REPRINT_REASON_OPTIONS = [
+  'Damaged Label',
+  'Barcode Not Scanning',
+  'Lost Label',
+  'Incorrect Label Information',
+  'Printer Error',
+  'Duplicate Label Required',
+  'Other',
+] as const;
 
 export function isItemSerialManaged(
   item?: PendingLabelPrintItem | WarehouseLabelItem | any,

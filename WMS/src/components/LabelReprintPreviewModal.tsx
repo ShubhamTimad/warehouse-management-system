@@ -25,6 +25,7 @@ type LabelReprintPreviewModalProps = {
   visible: boolean;
   label: WarehouseLabelItem;
   reason: string;
+  labelSize?: string;
   initialCopies?: number;
   initialPrinterName?: string;
   onClose: () => void;
@@ -35,6 +36,7 @@ export function LabelReprintPreviewModal({
   visible,
   label,
   reason,
+  labelSize = 'large',
   initialCopies = 1,
   initialPrinterName = '',
   onClose,
@@ -124,6 +126,7 @@ export function LabelReprintPreviewModal({
               suNo={label.su_no}
               qrPayload={qrPayload}
               isSerialManaged={isItemSerialManaged(label)}
+              labelSize={labelSize}
             />
 
             <View style={styles.previewMetaCard}>

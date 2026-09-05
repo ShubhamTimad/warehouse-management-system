@@ -1,5 +1,6 @@
 import {formatLabelDate, formatLabelQuantity, isItemSerialManaged} from './label-print';
 import type {WarehouseLabelItem} from './label-print';
+import {parseScannedQrText} from './qr-scan-parser';
 
 export type TaskScanRecord = {
   id?: string;
@@ -100,110 +101,19 @@ export function getMaterialTrackingType(task: PutawayTaskItem): 'SERIAL' | 'BATC
 }
 
 export function parseScannedSerial(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-
-  // 1. Check if contains SERIAL NO: ... in rich QR
-  const serialMatch =
-    trimmed.match(/SERIAL\s*NO\.?\s*:\s*([^\n\r|]+)/i) ||
-    trimmed.match(/SERIAL\s*:\s*([^\n\r|]+)/i) ||
-    trimmed.match(/SR\s*NO\.?\s*:\s*([^\n\r|]+)/i);
-  if (serialMatch && serialMatch[1]) {
-    return serialMatch[1].trim();
-  }
-
-  // 2. Check if text contains a standalone SN-xxxxxx anywhere
-  const snRegex = /\b(SN-[A-Za-z0-9_-]+)\b/i;
-  const snMatch = trimmed.match(snRegex);
-  if (snMatch && snMatch[1]) {
-    return snMatch[1].trim();
-  }
-
-  // 3. Check pipe syntax MAT-SER-01|SN-000237 or SER|SN-000237
-  if (trimmed.includes('|')) {
-    const parts = trimmed.split('|').map(p => p.trim());
-    if (parts[0].toUpperCase() === 'SER' && parts[1]) {
-      return parts[1];
-    }
-    const snPart = parts.find(p => p.toUpperCase().startsWith('SN-'));
-    if (snPart) return snPart;
-    if (parts.length === 2 && parts[1]) return parts[1];
-  }
-
-  return trimmed;
+  return parseScannedQrText(value, 'SERIAL');
 }
 
 export function parseScannedBin(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-
-  // 1. Check if contains BIN: ... or BIN CODE: ... (e.g. "BIN: BIN-COLD-01-B01 Name: ...")
-  const binLabelMatch =
-    trimmed.match(/BIN\s*CODE\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/BIN\s*:\s*([^\s\n\r|]+)/i);
-  if (binLabelMatch && binLabelMatch[1]) {
-    return binLabelMatch[1].trim().toUpperCase();
-  }
-
-  // 2. Check if text contains a standalone BIN-xxxxxx code
-  const binRegex = /\b(BIN-[A-Za-z0-9_-]+)\b/i;
-  const binMatch = trimmed.match(binRegex);
-  if (binMatch && binMatch[1]) {
-    return binMatch[1].trim().toUpperCase();
-  }
-
-  // 3. Handle pipe syntax BIN|BIN-A1-01
-  if (trimmed.includes('|')) {
-    const parts = trimmed.split('|').map(p => p.trim());
-    if (parts[0].toUpperCase() === 'BIN' && parts[1]) {
-      return parts[1].toUpperCase();
-    }
-    const partWithBin = parts.find(p => p.toUpperCase().startsWith('BIN-'));
-    if (partWithBin) return partWithBin.toUpperCase();
-  }
-
-  // 4. If space separated text, extract first word if starts with BIN
-  const firstWord = trimmed.split(/\s+/)[0];
-  if (firstWord && firstWord.toUpperCase().startsWith('BIN')) {
-    return firstWord.toUpperCase();
-  }
-
-  return trimmed.toUpperCase();
+  return parseScannedQrText(value, 'BIN') || value.trim().toUpperCase();
 }
 
 export function parseScannedBatchOrMaterial(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-
-  // 1. Check MATERIAL CODE: ... in rich QR
-  const matMatch =
-    trimmed.match(/MATERIAL\s*CODE\s*:\s*([^\n\r|]+)/i) ||
-    trimmed.match(/MATERIAL\s*:\s*([^\n\r|]+)/i);
-  if (matMatch && matMatch[1]) {
-    const rawMat = matMatch[1].trim();
-    // If text continues on same line with spaces (e.g. "MAT-01 Description: ..."), take first token
-    return rawMat.split(/\s+/)[0] || rawMat;
+  const preferred = parseScannedQrText(value, 'MATERIAL');
+  if (preferred) {
+    return preferred;
   }
-
-  // 2. Check BATCH: ... or BATCH NO: ... in rich QR
-  const batchMatch =
-    trimmed.match(/BATCH\s*NO\.?\s*:\s*([^\n\r|]+)/i) ||
-    trimmed.match(/BATCH\s*:\s*([^\n\r|]+)/i);
-  if (batchMatch && batchMatch[1]) {
-    const rawBatch = batchMatch[1].trim();
-    return rawBatch.split(/\s+/)[0] || rawBatch;
-  }
-
-  // 3. Pipe syntax
-  if (trimmed.includes('|')) {
-    const parts = trimmed.split('|').map(p => p.trim());
-    if (['MAT', 'BAT', 'BATCH'].includes(parts[0].toUpperCase()) && parts[1]) {
-      return parts[1];
-    }
-    return parts[0];
-  }
-
-  return trimmed;
+  return parseScannedQrText(value, 'BATCH');
 }
 
 export function summarizePutawayDocumentStatus(

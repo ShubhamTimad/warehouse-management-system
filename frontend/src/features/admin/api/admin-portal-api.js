@@ -97,6 +97,43 @@ export async function loadAdminMasterData() {
   };
 }
 
+/** Load bins (and related masters) scoped to a warehouse — bypasses the global 200 cap. */
+export async function loadBinsForWarehouse(warehouseId) {
+  if (!warehouseId) {
+    const [bins, storageLocations, racks] = await Promise.all([
+      safeGet("/admin/bins?limit=200", { items: [] }),
+      safeGet("/admin/storage-locations?limit=200", { items: [] }),
+      safeGet("/admin/racks?limit=200", { items: [] }),
+    ]);
+    return {
+      bins: Array.isArray(bins?.items) ? bins.items : [],
+      storageLocations: Array.isArray(storageLocations?.items) ? storageLocations.items : [],
+      racks: Array.isArray(racks?.items) ? racks.items : [],
+      total: Number(bins?.total) || 0,
+    };
+  }
+
+  const params = new URLSearchParams({
+    warehouse_id: warehouseId,
+    limit: "5000",
+  });
+
+  const [bins, storageLocations, racks] = await Promise.all([
+    safeGet(`/admin/bins?${params}`, { items: [], total: 0 }),
+    safeGet(`/admin/storage-locations?${params}`, { items: [], total: 0 }),
+    safeGet(`/admin/racks?${params}`, { items: [], total: 0 }),
+  ]);
+
+  return {
+    bins: Array.isArray(bins?.items) ? bins.items : [],
+    storageLocations: Array.isArray(storageLocations?.items)
+      ? storageLocations.items
+      : [],
+    racks: Array.isArray(racks?.items) ? racks.items : [],
+    total: Number(bins?.total) || 0,
+  };
+}
+
 export function saveSupplier(form) {
   const payload = {
     supplier_code: form.supplier_code.trim(),

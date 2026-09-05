@@ -230,6 +230,7 @@ class BinService:
         skip: int = 0,
         limit: int = 50,
         storage_location_id: uuid.UUID | None = None,
+        warehouse_id: uuid.UUID | None = None,
         is_active: bool | None = None,
     ) -> tuple[list[Bin], int]:
         filters = []
@@ -237,11 +238,24 @@ class BinService:
         if storage_location_id is not None:
             filters.append(Bin.storage_location_id == storage_location_id)
 
+        if warehouse_id is not None:
+            filters.append(StorageLocation.warehouse_id == warehouse_id)
+
         if is_active is not None:
             filters.append(Bin.is_active.is_(is_active))
 
         count_stmt = select(func.count()).select_from(Bin)
         list_stmt = self._base_query()
+
+        if warehouse_id is not None:
+            count_stmt = count_stmt.join(
+                StorageLocation,
+                StorageLocation.id == Bin.storage_location_id,
+            )
+            list_stmt = list_stmt.join(
+                StorageLocation,
+                StorageLocation.id == Bin.storage_location_id,
+            )
 
         if filters:
             count_stmt = count_stmt.where(*filters)
@@ -257,7 +271,7 @@ class BinService:
         )
 
         total = int(self._db.scalar(count_stmt) or 0)
-        return list(self._db.scalars(list_stmt).all()), total
+        return list(self._db.scalars(list_stmt).unique().all()), total
 
     def get_bins_by_storage_location(
         self,

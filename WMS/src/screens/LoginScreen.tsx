@@ -12,6 +12,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AuthService from '../api/authService';
+import {setCachedAccessToken} from '../api/config';
 
 import Screen from '../components/common/Screen';
 import AppCard from '../components/common/AppCard';
@@ -52,11 +53,35 @@ export default function LoginScreen({navigation}: any) {
         'access_token',
         response.access_token,
       );
+      setCachedAccessToken(response.access_token);
 
       await AsyncStorage.setItem(
         'refresh_token',
         response.refresh_token,
       );
+
+      try {
+        const me = await AuthService.getMe();
+        await AsyncStorage.setItem(
+          'user_profile',
+          JSON.stringify({
+            full_name: me.full_name,
+            role: me.role,
+            email: me.email,
+            is_superuser: me.is_superuser,
+          }),
+        );
+      } catch {
+        await AsyncStorage.setItem(
+          'user_profile',
+          JSON.stringify({
+            full_name: username.trim(),
+            role: null,
+            email: null,
+            is_superuser: false,
+          }),
+        );
+      }
 
       navigation.replace('Dashboard');
     } catch (error: any) {

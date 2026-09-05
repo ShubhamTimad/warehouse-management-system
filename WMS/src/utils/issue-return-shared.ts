@@ -8,6 +8,7 @@ import type {
   WarehouseTask,
 } from '../types/warehouse-masters';
 import {extractBinCode} from './warehouse-qr';
+import {parseScannedQrText} from './qr-scan-parser';
 
 export function parseQuantity(
   value: string | number | null | undefined,
@@ -115,20 +116,26 @@ export function matchMaterialScanToLine<T extends MasterLineItem>(
     return null;
   }
 
+  const materialCode = parseScannedQrText(normalized, 'MATERIAL');
+  if (!materialCode) {
+    return null;
+  }
+
   if (normalized.includes('|')) {
-    const parts = normalized.split('|');
+    const parts = normalized.split('|').map(part => part.trim());
     if (parts.length >= 4) {
-      const materialCode = parts[1]?.trim().toUpperCase() ?? '';
+      const pipeMaterial = (parts[1] || materialCode).toUpperCase();
       const matches = lines.filter(
-        line => line.material_code.toUpperCase() === materialCode,
+        line => line.material_code.toUpperCase() === pipeMaterial,
       );
-      return matches[0] ?? null;
+      if (matches[0]) {
+        return matches[0];
+      }
     }
   }
 
-  const upper = normalized.toUpperCase();
   const matches = lines.filter(
-    line => line.material_code.toUpperCase() === upper,
+    line => line.material_code.toUpperCase() === materialCode,
   );
   return matches[0] ?? null;
 }

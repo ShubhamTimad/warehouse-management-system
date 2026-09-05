@@ -1,3 +1,4 @@
+// @refresh reset
 import React, {useLayoutEffect} from 'react';
 import {
   View,
@@ -10,10 +11,11 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import DashboardCard from '../components/common/DashboardCard';
 import DashboardHeader from '../components/common/DashboardHeader';
+import {useUserProfile} from '../hooks/useUserProfile';
 import {DASHBOARD_MODULES, Colors, Spacing} from '../constants';
 
-export default function DashboardScreen({navigation}: any) {
-  const username = 'Admin';
+export default function DashboardScreen({navigation}: {navigation: any}) {
+  const {profile, logout} = useUserProfile();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -27,8 +29,9 @@ export default function DashboardScreen({navigation}: any) {
 
       <View style={styles.container}>
         <DashboardHeader
-          username={username}
-          onLogout={() => navigation.replace('Login')}
+          username={profile.full_name}
+          role={profile.role}
+          onLogout={() => logout(navigation)}
         />
 
         <View style={styles.content}>

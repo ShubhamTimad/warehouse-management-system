@@ -12,6 +12,18 @@ export interface LoginResponse {
   token_type: string;
 }
 
+export interface UserMe {
+  id: number;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  is_superuser: boolean;
+  is_active: boolean;
+  role: string | null;
+  org_unit: string | null;
+  permissions: string[];
+}
+
 class AuthService {
   async login(data: LoginRequest): Promise<LoginResponse> {
     const response = await api.post<LoginResponse>(
@@ -19,6 +31,11 @@ class AuthService {
       data
     );
 
+    return response.data;
+  }
+
+  async getMe(): Promise<UserMe> {
+    const response = await api.get<UserMe>(ENDPOINTS.AUTH.ME);
     return response.data;
   }
 }

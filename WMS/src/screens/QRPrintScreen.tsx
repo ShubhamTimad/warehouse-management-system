@@ -14,6 +14,7 @@ import LabelService from '../api/labelService';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
+  formatLabelSizeLabel,
   isItemSerialManaged,
 } from '../utils/label-print';
 
@@ -96,6 +97,7 @@ export default function QRPrintScreen({route, navigation}: any) {
           suNo={item.su_no}
           qrPayload={qrPayload}
           isSerialManaged={isItemSerialManaged(item)}
+          labelSize={labelSize || 'large'}
         />
       )}
 
@@ -125,7 +127,7 @@ export default function QRPrintScreen({route, navigation}: any) {
 
         <Text style={styles.label}>Label Size</Text>
         <Text style={styles.value}>
-          {labelSize ? labelSize.replace('x', ' x ') + ' mm' : '-'}
+          {labelSize ? formatLabelSizeLabel(labelSize) : '-'}
         </Text>
       </View>
 

@@ -379,6 +379,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
   const handleScannerResult = async (scannedValue: string) => {
     const target = scannerTarget;
     if (target === 'bin') {
+      // Close camera first so the operator is not blocked while the API runs.
       setScannerTarget(null);
       await handleValidateBin(scannedValue);
     } else if (target === 'material') {

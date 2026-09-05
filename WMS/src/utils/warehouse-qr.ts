@@ -1,3 +1,5 @@
+import {parseScannedQrText} from './qr-scan-parser';
+
 export type ParsedWarehouseScan = {
   raw: string;
   storageLocationCode?: string;
@@ -18,6 +20,11 @@ export function parseWarehouseScan(value: string): ParsedWarehouseScan {
   if (!raw) {
     return {raw};
   }
+
+  const materialCode = parseScannedQrText(raw, 'MATERIAL');
+  const binCode = parseScannedQrText(raw, 'BIN');
+  const storageLocationCode = parseScannedQrText(raw, 'SLOC');
+  const batchCode = parseScannedQrText(raw, 'BATCH');
 
   const parts = raw.split('|').map(part => part.trim());
   const head = parts[0]?.toUpperCase() ?? '';
@@ -50,7 +57,12 @@ export function parseWarehouseScan(value: string): ParsedWarehouseScan {
     };
   }
 
-  if (parts.length >= 4 && !['BIN', 'SLOC', 'STYPE', 'MAT', 'GR', 'LBL', 'SU', 'BAT', 'SER'].includes(head)) {
+  if (
+    parts.length >= 4 &&
+    !['BIN', 'SLOC', 'STYPE', 'MAT', 'GR', 'LBL', 'SU', 'BAT', 'SER'].includes(
+      head,
+    )
+  ) {
     return {
       raw,
       materialCode: normalizeCode(parts[1]),
@@ -61,15 +73,31 @@ export function parseWarehouseScan(value: string): ParsedWarehouseScan {
     };
   }
 
-  return {raw};
+  return {
+    raw,
+    materialCode: materialCode || undefined,
+    binCode: binCode && binCode !== materialCode ? binCode : undefined,
+    storageLocationCode:
+      storageLocationCode && storageLocationCode !== materialCode
+        ? storageLocationCode
+        : undefined,
+    batchCode:
+      batchCode && batchCode !== materialCode ? batchCode : undefined,
+  };
 }
 
 export function extractStorageLocationCode(value: string): string {
   const parsed = parseWarehouseScan(value);
-  return parsed.storageLocationCode ?? value.trim().toUpperCase();
+  return (
+    parsed.storageLocationCode ??
+    parseScannedQrText(value, 'SLOC') ??
+    value.trim().toUpperCase()
+  );
 }
 
 export function extractBinCode(value: string): string {
   const parsed = parseWarehouseScan(value);
-  return parsed.binCode ?? value.trim().toUpperCase();
+  return (
+    parsed.binCode ?? parseScannedQrText(value, 'BIN') ?? value.trim().toUpperCase()
+  );
 }

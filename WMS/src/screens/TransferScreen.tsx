@@ -12,6 +12,7 @@ import DashboardHeader from '../components/common/DashboardHeader';
 import DashboardCard from '../components/common/DashboardCard';
 import TransferIcon from '../assets/icons/swap-horizontal-outline.svg';
 import EmptyBinIcon from '../assets/icons/archive-outline.svg';
+import {useUserProfile} from '../hooks/useUserProfile';
 import {Colors, Spacing} from '../constants';
 
 const TRANSFER_OPTIONS = [
@@ -39,6 +40,8 @@ const TRANSFER_OPTIONS = [
 ];
 
 export default function TransferScreen({navigation}: any) {
+  const {profile, logout} = useUserProfile();
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: false,
@@ -51,8 +54,9 @@ export default function TransferScreen({navigation}: any) {
 
       <View style={styles.container}>
         <DashboardHeader
-          username="Admin"
-          onLogout={() => navigation.replace('Login')}
+          username={profile.full_name}
+          role={profile.role}
+          onLogout={() => logout(navigation)}
         />
 
         <View style={styles.content}>

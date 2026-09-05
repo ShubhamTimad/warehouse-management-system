@@ -132,7 +132,13 @@ export function BarcodeScannerModal({
           setLastScannedFeedback(null);
         }, continuousCooldownMs);
       } else {
-        onScan(value);
+        // Do not await — parent closes the modal immediately; waiting on API
+        // kept the camera open during slow putaway bin validation.
+        Promise.resolve(onScan(value)).finally(() => {
+          setTimeout(() => {
+            scannedRef.current = false;
+          }, 900);
+        });
       }
     },
     [onScan, isContinuous, continuousCooldownMs],

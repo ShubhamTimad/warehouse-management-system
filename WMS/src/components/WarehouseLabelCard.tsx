@@ -4,6 +4,7 @@ import {LabelQrPreview} from './LabelQrPreview';
 import {
   formatLabelQuantity,
   isItemSerialManaged,
+  type LabelSizeKey,
 } from '../utils/label-print';
 
 type WarehouseLabelCardProps = {
@@ -17,12 +18,48 @@ type WarehouseLabelCardProps = {
   suNo?: string | null;
   qrPayload: string;
   isSerialManaged?: boolean;
+  labelSize?: LabelSizeKey | string;
+};
+
+const SIZE_LAYOUT: Record<
+  string,
+  {
+    qrSize: number;
+    showDescription: boolean;
+    showQuantity: boolean;
+    qrOnly: boolean;
+  }
+> = {
+  micro: {
+    qrSize: 150,
+    showDescription: false,
+    showQuantity: false,
+    qrOnly: true,
+  },
+  small: {
+    qrSize: 100,
+    showDescription: false,
+    showQuantity: false,
+    qrOnly: false,
+  },
+  medium: {
+    qrSize: 105,
+    showDescription: true,
+    showQuantity: true,
+    qrOnly: false,
+  },
+  large: {
+    qrSize: 110,
+    showDescription: true,
+    showQuantity: true,
+    qrOnly: false,
+  },
 };
 
 export function WarehouseLabelCard({
   materialCode,
   materialName,
-  documentNo,
+  documentNo: _documentNo,
   quantity,
   uom,
   serialNumber,
@@ -30,6 +67,7 @@ export function WarehouseLabelCard({
   suNo,
   qrPayload,
   isSerialManaged: propIsSerial,
+  labelSize = 'large',
 }: WarehouseLabelCardProps) {
   const isSerial =
     propIsSerial ??
@@ -39,58 +77,77 @@ export function WarehouseLabelCard({
       is_serial_managed: propIsSerial,
     });
 
+  const layout = SIZE_LAYOUT[labelSize] ?? SIZE_LAYOUT.large;
   const displayQuantity = isSerial ? 1 : quantity;
   const quantityFormatted = formatLabelQuantity(displayQuantity, uom);
-
   const displaySerialOrBatch = isSerial
     ? serialNumber || 'SN-000237'
     : batchCode || suNo || '-';
 
+  if (layout.qrOnly) {
+    return (
+      <View style={[styles.cardContainer, styles.microCard]}>
+        <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.cardContainer}>
-      {/* Top Section */}
       <View style={styles.topSection}>
-        {/* QR Code */}
         <View style={styles.qrWrapper}>
-          <LabelQrPreview value={qrPayload} size={110} />
+          <LabelQrPreview value={qrPayload} size={layout.qrSize} />
         </View>
 
-        {/* Material Details */}
         <View style={styles.materialDetails}>
           <Text style={styles.fieldLabel}>MATERIAL CODE</Text>
           <Text style={styles.materialCodeText} numberOfLines={1}>
             {materialCode}
           </Text>
 
-          <Text style={[styles.fieldLabel, {marginTop: 6}]}>
-            MATERIAL DESCRIPTION
-          </Text>
-          <Text style={styles.materialDescText} numberOfLines={2}>
-            {materialName || '-'}
-          </Text>
+          {layout.showDescription ? (
+            <>
+              <Text style={[styles.fieldLabel, {marginTop: 6}]}>
+                MATERIAL DESCRIPTION
+              </Text>
+              <Text style={styles.materialDescText} numberOfLines={2}>
+                {materialName || '-'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.fieldLabel, {marginTop: 10}]}>
+                {isSerial ? 'SERIAL NO.' : 'BATCH'}
+              </Text>
+              <Text style={styles.materialDescText} numberOfLines={1}>
+                {displaySerialOrBatch}
+              </Text>
+            </>
+          )}
         </View>
       </View>
 
-      {/* Bottom Section */}
-      <View style={styles.bottomSection}>
-        {/* Serial No. or Batch */}
-        <View style={styles.bottomLeftCol}>
-          <Text style={styles.fieldLabel}>
-            {isSerial ? 'SERIAL NO.' : 'BATCH'}
-          </Text>
-          <Text style={styles.bottomValueText} numberOfLines={1}>
-            {displaySerialOrBatch}
-          </Text>
-        </View>
+      {layout.showQuantity || layout.showDescription ? (
+        <View style={styles.bottomSection}>
+          <View style={styles.bottomLeftCol}>
+            <Text style={styles.fieldLabel}>
+              {isSerial ? 'SERIAL NO.' : 'BATCH'}
+            </Text>
+            <Text style={styles.bottomValueText} numberOfLines={1}>
+              {displaySerialOrBatch}
+            </Text>
+          </View>
 
-        {/* Quantity */}
-        <View style={styles.bottomRightCol}>
-          <Text style={styles.fieldLabel}>QUANTITY</Text>
-          <Text style={styles.bottomValueText} numberOfLines={1}>
-            {quantityFormatted}
-          </Text>
+          {layout.showQuantity ? (
+            <View style={styles.bottomRightCol}>
+              <Text style={styles.fieldLabel}>QUANTITY</Text>
+              <Text style={styles.bottomValueText} numberOfLines={1}>
+                {quantityFormatted}
+              </Text>
+            </View>
+          ) : null}
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -99,74 +156,71 @@ const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: '#FFFFFF',
     borderWidth: 2,
-    borderColor: '#000000',
+    borderColor: '#111827',
     borderRadius: 16,
     overflow: 'hidden',
-    alignSelf: 'stretch',
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 3,
-    marginBottom: 8,
+  },
+  microCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignSelf: 'center',
+    minWidth: 200,
   },
   topSection: {
     flexDirection: 'row',
     borderBottomWidth: 2,
-    borderBottomColor: '#000000',
+    borderBottomColor: '#111827',
   },
   qrWrapper: {
-    padding: 10,
-    borderRightWidth: 2,
-    borderRightColor: '#000000',
+    width: 130,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 10,
+    borderRightWidth: 2,
+    borderRightColor: '#111827',
   },
   materialDetails: {
     flex: 1,
-    padding: 10,
+    padding: 12,
     justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
   },
   fieldLabel: {
     fontSize: 10,
-    fontWeight: '800',
-    color: '#000000',
-    letterSpacing: 0.8,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
-    marginBottom: 2,
   },
   materialCodeText: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#000000',
-    lineHeight: 22,
+    fontWeight: '700',
+    color: '#111827',
   },
   materialDescText: {
-    fontSize: 13,
-    fontWeight: '400',
+    fontSize: 12,
     color: '#111827',
-    lineHeight: 17,
+    lineHeight: 16,
   },
   bottomSection: {
     flexDirection: 'row',
   },
   bottomLeftCol: {
     flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    padding: 12,
     borderRightWidth: 2,
-    borderRightColor: '#000000',
+    borderRightColor: '#111827',
   },
   bottomRightCol: {
     flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    padding: 12,
   },
   bottomValueText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#000000',
-    fontFamily: 'monospace',
     marginTop: 2,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
   },
 });

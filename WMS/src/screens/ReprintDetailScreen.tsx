@@ -7,6 +7,8 @@ import {
   ScrollView,
   TextInput,
   Alert,
+  Modal,
+  Pressable,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -16,8 +18,13 @@ import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
   formatLabelQuantity,
+  formatLabelSizeLabel,
   isItemSerialManaged,
+  LABEL_SIZE_OPTIONS,
+  LABEL_SIZE_STORAGE_KEY,
   PRINTER_NAME_STORAGE_KEY,
+  REPRINT_REASON_OPTIONS,
+  type LabelSizeKey,
   type WarehouseLabelItem,
 } from '../utils/label-print';
 
@@ -26,17 +33,34 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
   const [label, setLabel] = useState<WarehouseLabelItem>(initialLabel);
   const [reprintReason, setReprintReason] = useState('');
+  const [otherReason, setOtherReason] = useState('');
+  const [reasonPickerOpen, setReasonPickerOpen] = useState(false);
+  const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [reprintCopies, setReprintCopies] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(PRINTER_NAME_STORAGE_KEY).then(storedPrinter => {
+    Promise.all([
+      AsyncStorage.getItem(PRINTER_NAME_STORAGE_KEY),
+      AsyncStorage.getItem(LABEL_SIZE_STORAGE_KEY),
+    ]).then(([storedPrinter, storedSize]) => {
       if (storedPrinter) {
         setPrinterName(storedPrinter);
       }
+      if (
+        storedSize &&
+        LABEL_SIZE_OPTIONS.some(option => option.key === storedSize)
+      ) {
+        setLabelSize(storedSize as LabelSizeKey);
+      }
     });
   }, []);
+
+  const selectLabelSize = async (size: LabelSizeKey) => {
+    setLabelSize(size);
+    await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
+  };
 
   const qrPayload = useMemo(
     () => buildLabelQrPayloadFromLabel(label),
@@ -44,13 +68,22 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   );
   const quantityLabel = formatLabelQuantity(label.quantity, label.uom);
   const copyCount = Math.max(1, Number(reprintCopies) || 1);
-  const canSubmit = reprintReason.trim().length > 0;
+  const effectiveReason =
+    reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
+  const canSubmit = effectiveReason.length > 0;
 
   const openReprintPreview = () => {
-    if (!canSubmit) {
+    if (!reprintReason) {
       Alert.alert(
         'Validation',
-        'Please enter a reason before reprinting the label.',
+        'Please select a reason before reprinting the label.',
+      );
+      return;
+    }
+    if (reprintReason === 'Other' && !otherReason.trim()) {
+      Alert.alert(
+        'Validation',
+        'Please enter details for the Other reason.',
       );
       return;
     }
@@ -124,14 +157,35 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             unreadable, or otherwise unusable.
           </Text>
 
-          <Text style={styles.fieldLabel}>Reason</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            value={reprintReason}
-            onChangeText={setReprintReason}
-            placeholder="State why the label needs to be reprinted"
-            multiline
-          />
+          <Text style={styles.fieldLabel}>
+            Reason <Text style={styles.required}>*</Text>
+          </Text>
+          <TouchableOpacity
+            style={styles.selectButton}
+            onPress={() => setReasonPickerOpen(true)}
+            activeOpacity={0.85}>
+            <Text
+              style={[
+                styles.selectButtonText,
+                !reprintReason && styles.selectPlaceholder,
+              ]}>
+              {reprintReason || 'Select Reason *'}
+            </Text>
+            <Text style={styles.selectChevron}>▾</Text>
+          </TouchableOpacity>
+
+          {reprintReason === 'Other' ? (
+            <>
+              <Text style={styles.fieldLabel}>Other details</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                value={otherReason}
+                onChangeText={setOtherReason}
+                placeholder="Describe why the label needs to be reprinted"
+                multiline
+              />
+            </>
+          ) : null}
 
           <Text style={styles.fieldLabel}>Copies</Text>
           <TextInput
@@ -151,10 +205,34 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             placeholder="Optional printer mapping"
             autoCapitalize="none"
           />
+
+          <Text style={styles.fieldLabel}>Label Size</Text>
+          <View style={styles.sizeRow}>
+            {LABEL_SIZE_OPTIONS.map(option => (
+              <TouchableOpacity
+                key={option.key}
+                style={[
+                  styles.sizeChip,
+                  labelSize === option.key && styles.sizeChipSelected,
+                ]}
+                onPress={() => selectLabelSize(option.key)}>
+                <Text
+                  style={[
+                    styles.sizeChipText,
+                    labelSize === option.key && styles.sizeChipTextSelected,
+                  ]}>
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Label preview</Text>
+          <Text style={styles.hint}>
+            Size: {formatLabelSizeLabel(labelSize)}
+          </Text>
           <WarehouseLabelCard
             materialCode={label.material_code}
             materialName={label.material_name}
@@ -166,6 +244,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             suNo={label.su_no}
             qrPayload={qrPayload}
             isSerialManaged={isItemSerialManaged(label)}
+            labelSize={labelSize}
           />
         </View>
 
@@ -181,10 +260,51 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
       </ScrollView>
 
+      <Modal
+        visible={reasonPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReasonPickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setReasonPickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <Text style={styles.pickerTitle}>Select Reason</Text>
+            {REPRINT_REASON_OPTIONS.map(option => {
+              const selected = reprintReason === option;
+              return (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.pickerOption,
+                    selected && styles.pickerOptionSelected,
+                  ]}
+                  onPress={() => {
+                    setReprintReason(option);
+                    if (option !== 'Other') {
+                      setOtherReason('');
+                    }
+                    setReasonPickerOpen(false);
+                  }}>
+                  <Text
+                    style={[
+                      styles.pickerOptionText,
+                      selected && styles.pickerOptionTextSelected,
+                    ]}>
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <LabelReprintPreviewModal
         visible={previewOpen}
         label={label}
-        reason={reprintReason}
+        reason={effectiveReason}
+        labelSize={labelSize}
         initialCopies={copyCount}
         initialPrinterName={printerName}
         onClose={() => setPreviewOpen(false)}
@@ -259,6 +379,34 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     marginTop: 10,
   },
+  required: {
+    color: '#DC2626',
+    fontWeight: '700',
+  },
+  selectButton: {
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectButtonText: {
+    flex: 1,
+    fontSize: 16,
+    color: '#111827',
+  },
+  selectPlaceholder: {
+    color: '#9CA3AF',
+  },
+  selectChevron: {
+    fontSize: 16,
+    color: '#6B7280',
+    marginLeft: 8,
+  },
   input: {
     borderWidth: 1,
     borderColor: '#D1D5DB',
@@ -272,16 +420,6 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 90,
     textAlignVertical: 'top',
-  },
-  previewSheet: {
-    alignItems: 'center',
-    gap: 10,
-    paddingTop: 8,
-  },
-  previewText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
   },
   reprintButton: {
     backgroundColor: '#2E7D32',
@@ -297,5 +435,67 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  pickerSheet: {
+    backgroundColor: '#FFF',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 28,
+  },
+  pickerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 10,
+  },
+  pickerOption: {
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E7EB',
+  },
+  pickerOptionSelected: {
+    backgroundColor: '#E8F5E9',
+  },
+  pickerOptionText: {
+    fontSize: 16,
+    color: '#111827',
+  },
+  pickerOptionTextSelected: {
+    fontWeight: '700',
+    color: '#2E7D32',
+  },
+  sizeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  sizeChip: {
+    borderWidth: 1,
+    borderColor: '#1976D2',
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    minWidth: '45%',
+    alignItems: 'center',
+  },
+  sizeChipSelected: {
+    backgroundColor: '#1976D2',
+  },
+  sizeChipText: {
+    color: '#1976D2',
+    fontWeight: '600',
+  },
+  sizeChipTextSelected: {
+    color: '#FFF',
   },
 });

@@ -27,6 +27,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 import { useAuth } from "@/context/auth-context";
 import { MasterEntityToolbar } from "../components/master-entity-ui";
@@ -120,6 +121,9 @@ export function MasterSetupSection({
   setMasterFormMode,
   setEditingEntityId,
   flash,
+  binWarehouseFilter = "",
+  onBinWarehouseFilterChange,
+  binFilterLoading = false,
 }) {
   const auth = useAuth();
   const isSuperAdmin = Boolean(
@@ -138,6 +142,25 @@ export function MasterSetupSection({
   const [qrTarget, setQrTarget] = useState(null);
 
   const normalizedSearch = search.trim().toLowerCase();
+
+  const warehouseFilterOptions = useMemo(
+    () => [
+      {
+        value: "",
+        label: "All warehouses (first 200)",
+        searchText: "all warehouses",
+      },
+      ...sortedWarehouses.map((warehouse) => {
+        const plant = plantsById.get(warehouse.plant_id);
+        return {
+          value: String(warehouse.id),
+          label: `${warehouse.warehouse_code}${plant?.code ? ` · ${plant.code}` : ""}`,
+          searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name} ${plant?.code || ""} ${plant?.name || ""}`,
+        };
+      }),
+    ],
+    [plantsById, sortedWarehouses],
+  );
 
   const filteredPlants = useMemo(
     () =>
@@ -956,6 +979,22 @@ export function MasterSetupSection({
               totalCount={entityMeta["destination-bins"].total}
               createLabel={entityMeta["destination-bins"].createLabel}
               onCreate={() => openCreateDialog("destination-bins")}
+              filters={
+                <div className="w-full min-w-[14rem] sm:w-56 sm:flex-none">
+                  <SearchableSelect
+                    value={binWarehouseFilter}
+                    onChange={(value) => {
+                      if (typeof onBinWarehouseFilterChange === "function") {
+                        onBinWarehouseFilterChange(value || "");
+                      }
+                    }}
+                    options={warehouseFilterOptions}
+                    placeholder="Filter by warehouse"
+                    searchPlaceholder="Search warehouse…"
+                    disabled={binFilterLoading}
+                  />
+                </div>
+              }
             />
 
             <Table>
@@ -1064,9 +1103,13 @@ export function MasterSetupSection({
                   })
                 ) : (
                   <AdminTableEmptyRow colSpan={9}>
-                    {sortedBins.length
+                    {binFilterLoading
+                      ? "Loading bins for selected warehouse…"
+                      : sortedBins.length
                       ? "No bins match your search."
-                      : "No bins created yet."}
+                      : binWarehouseFilter
+                        ? "No bins found for this warehouse."
+                        : "No bins created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>

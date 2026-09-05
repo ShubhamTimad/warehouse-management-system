@@ -12,6 +12,7 @@ import DashboardHeader from '../components/common/DashboardHeader';
 import DashboardCard from '../components/common/DashboardCard';
 import PrintIcon from '../assets/icons/print-outline.svg';
 import ReprintIcon from '../assets/icons/reprint-outline.svg';
+import {useUserProfile} from '../hooks/useUserProfile';
 import {Colors, Spacing} from '../constants';
 
 const LABEL_OPTIONS = [
@@ -32,6 +33,8 @@ const LABEL_OPTIONS = [
 ];
 
 export default function LabelScreen({navigation}: any) {
+  const {profile, logout} = useUserProfile();
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: false,
@@ -44,8 +47,9 @@ export default function LabelScreen({navigation}: any) {
 
       <View style={styles.container}>
         <DashboardHeader
-          username="Admin"
-          onLogout={() => navigation.replace('Login')}
+          username={profile.full_name}
+          role={profile.role}
+          onLogout={() => logout(navigation)}
         />
 
         <View style={styles.content}>

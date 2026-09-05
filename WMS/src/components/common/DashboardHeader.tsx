@@ -13,11 +13,13 @@ import {Colors} from '../../constants';
 
 interface Props {
   username: string;
+  role?: string | null;
   onLogout: () => void;
 }
 
-const DashboardHeader: React.FC<Props> = ({username, onLogout}) => {
+const DashboardHeader: React.FC<Props> = ({username, role, onLogout}) => {
   const [showMenu, setShowMenu] = useState(false);
+  const initial = (username || 'U').trim().charAt(0).toUpperCase() || 'U';
 
   function closeMenu() {
     setShowMenu(false);
@@ -36,6 +38,7 @@ const DashboardHeader: React.FC<Props> = ({username, onLogout}) => {
         <View style={styles.titleBlock}>
           <Text style={styles.welcome}>Welcome back</Text>
           <Text style={styles.username}>{username}</Text>
+          {role ? <Text style={styles.role}>{role}</Text> : null}
         </View>
 
         <View style={styles.avatarSection}>
@@ -43,9 +46,7 @@ const DashboardHeader: React.FC<Props> = ({username, onLogout}) => {
             style={[styles.avatar, showMenu && styles.avatarActive]}
             activeOpacity={0.85}
             onPress={() => setShowMenu(current => !current)}>
-            <Text style={styles.avatarText}>
-              {username.charAt(0).toUpperCase()}
-            </Text>
+            <Text style={styles.avatarText}>{initial}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -115,6 +116,13 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
     marginTop: 4,
+  },
+
+  role: {
+    marginTop: 4,
+    color: '#BBDEFB',
+    fontSize: 13,
+    fontWeight: '600',
   },
 
   avatar: {

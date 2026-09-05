@@ -10,6 +10,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
+from modules.platform.storage_location.model import StorageLocation
 from modules.warehouse.model import (
     InventoryQuant,
     InventoryTransaction,
@@ -181,7 +182,8 @@ def scan_task(
 ) -> tuple[bool, MatchedEntityPublic | None, str, WarehouseTaskPublic]:
     from modules.warehouse.services.code_generation import _parse_scan_value
 
-    task = service._get_task(task_id)
+    # Skip loading historical scans here — serialize queries them directly when needed.
+    task = service._get_task(task_id, load_scans=False)
     normalized_type = scan_type.strip().upper()
     
     parsed_type, parsed_code = _parse_scan_value(scan_value)
@@ -212,11 +214,16 @@ def scan_task(
                 description=storage_unit.status,
             )
     elif normalized_type == "BIN":
-        stmt = select(Bin).where(Bin.bin_code == normalized_value.upper())
-        bin_ = service._db.scalar(stmt)
-        if bin_ is not None:
+        # Single query with warehouse id — avoid lazy-loading storage_location.
+        bin_row = service._db.execute(
+            select(Bin, StorageLocation.warehouse_id)
+            .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
+            .where(Bin.bin_code == normalized_value.upper())
+        ).first()
+        if bin_row is not None:
+            bin_, bin_warehouse_id = bin_row
             if task.task_type == "PUTAWAY" and task.warehouse_id is not None:
-                if bin_.storage_location.warehouse_id != task.warehouse_id:
+                if bin_warehouse_id != task.warehouse_id:
                     message = "Destination bin must belong to the same warehouse as the selected GR."
                 else:
                     is_valid = True
@@ -268,8 +275,11 @@ def scan_task(
         scanned_by_user_id=actor_user_id,
     )
     service._db.add(scan)
+    # Flush so scan summary can see this row without a second full task reload.
+    service._db.flush()
+    serialized = service._serialize_task(task)
     service._db.commit()
-    return is_valid, matched, message, service._serialize_task(service._get_task(task.id))
+    return is_valid, matched, message, serialized
 
 
 def unscan_task_serial(

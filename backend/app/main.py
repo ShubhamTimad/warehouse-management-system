@@ -32,11 +32,18 @@ def _normalized_forwarded_prefix(header: str | None) -> str:
 async def lifespan(_: FastAPI):
     db = SessionLocal()
     try:
-        sync_rbac(db)
-        ensure_default_movement_types(db)
-    except Exception as exc:
-        print(f"WARN: Failed to sync RBAC / MovementTypes at startup: {exc}")
-        db.rollback()
+        try:
+            sync_rbac(db)
+        except Exception as exc:
+            print(f"WARN: Failed to sync RBAC at startup: {exc}")
+            db.rollback()
+        try:
+            created = ensure_default_movement_types(db)
+            if created:
+                print(f"Seeded {created} default movement type(s).")
+        except Exception as exc:
+            print(f"WARN: Failed to sync MovementTypes at startup: {exc}")
+            db.rollback()
     finally:
         db.close()
     yield
