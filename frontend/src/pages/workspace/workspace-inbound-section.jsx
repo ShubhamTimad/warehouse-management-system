@@ -328,24 +328,37 @@ export function WorkspaceInboundSection({
     }
   }
 
-  /** Putaway queue: sync creates tasks only for ACTIVE printed lines (server-side). */
+  /** Putaway queue: sync open/printed lines; also load completed for Closed tab. */
   async function loadPutawayData() {
     if (!canViewTasks) return;
     try {
       const warehouseCode =
         String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const [syncedTasks, draftRes, empty, receiptRows] = await Promise.all([
-        api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-        draftService.getDrafts("PUTAWAY").catch(() => []),
-        inventoryService
-          .getEmptyBins({ limit: 100, warehouse_code: warehouseCode })
-          .catch(() => []),
-        goodsReceiptService.getGoodsReceipts({ limit: 150 }).catch(() => []),
-      ]);
-      const taskRows = Array.isArray(syncedTasks)
+      const [syncedTasks, completedTasks, draftRes, empty, receiptRows] =
+        await Promise.all([
+          api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
+          api
+            .get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=100", {
+              auth: true,
+            })
+            .catch(() => []),
+          draftService.getDrafts("PUTAWAY").catch(() => []),
+          inventoryService
+            .getEmptyBins({ limit: 100, warehouse_code: warehouseCode })
+            .catch(() => []),
+          goodsReceiptService.getGoodsReceipts({ limit: 150 }).catch(() => []),
+        ]);
+      const openRows = Array.isArray(syncedTasks)
         ? syncedTasks
         : syncedTasks?.items ?? [];
-      setTasks(taskRows);
+      const closedRows = Array.isArray(completedTasks)
+        ? completedTasks
+        : completedTasks?.items ?? [];
+      const byId = new Map();
+      [...openRows, ...closedRows].forEach((task) => {
+        if (task?.id) byId.set(String(task.id), task);
+      });
+      setTasks(Array.from(byId.values()));
       setBackendDrafts(draftRes || []);
       setEmptyBins(Array.isArray(empty) ? empty : []);
       setGoodsReceipts(Array.isArray(receiptRows) ? receiptRows : []);
@@ -482,7 +495,7 @@ export function WorkspaceInboundSection({
     }
   }, [activePage, backendDrafts, draftId, tasks]);
 
-  // Mapped Tasks — sync endpoint already returns only printed putaway lines
+  // Mapped Tasks — sync returns printed putaway lines (open + in progress + completed)
   const putawayTasks = useMemo(() => {
     const receiptWhById = new Map(
       (goodsReceipts || []).map((doc) => [
@@ -493,8 +506,6 @@ export function WorkspaceInboundSection({
     return tasks
       .filter((task) => {
         if (task.task_type !== "PUTAWAY") return false;
-        const status = String(task.status || "").toUpperCase();
-        if (status && !["OPEN", "IN_PROGRESS"].includes(status)) return false;
         const fromTask = String(task.warehouse_code || "").trim().toUpperCase();
         const fromDoc = receiptWhById.get(String(task.document_id)) || "";
         const code = fromTask || fromDoc;
@@ -504,11 +515,16 @@ export function WorkspaceInboundSection({
       })
       .map((task) => {
         const backendMatch = findPutawayBackendDraft(task);
+        const status = String(task.status || "").toUpperCase();
+        // Keep completed/closed tasks as-is for the Closed tab.
+        if (status === "COMPLETED" || status === "CLOSED" || status === "CANCELLED") {
+          return task;
+        }
         const isDraft =
           Boolean(backendMatch) ||
           task.valid_material_scan_count > 0 ||
           task.valid_bin_scan_count > 0 ||
-          task.status === "IN_PROGRESS";
+          status === "IN_PROGRESS";
 
         if (isDraft) {
           return {
