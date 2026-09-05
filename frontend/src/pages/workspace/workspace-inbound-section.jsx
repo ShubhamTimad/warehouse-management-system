@@ -321,10 +321,36 @@ export function WorkspaceInboundSection({
         api.get("/warehouse/tasks?limit=100", { auth: true }),
         draftService.getDrafts("PUTAWAY").catch(() => []),
       ]);
-      setTasks(taskRes);
+      setTasks(Array.isArray(taskRes) ? taskRes : taskRes?.items ?? []);
       setBackendDrafts(draftRes || []);
     } catch (err) {
       toast.error(renderError(err, "Failed to load tasks"));
+    }
+  }
+
+  /** Putaway queue: sync creates tasks only for ACTIVE printed lines (server-side). */
+  async function loadPutawayData() {
+    if (!canViewTasks) return;
+    try {
+      const warehouseCode =
+        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+      const [syncedTasks, draftRes, empty, receiptRows] = await Promise.all([
+        api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
+        draftService.getDrafts("PUTAWAY").catch(() => []),
+        inventoryService
+          .getEmptyBins({ limit: 100, warehouse_code: warehouseCode })
+          .catch(() => []),
+        goodsReceiptService.getGoodsReceipts({ limit: 150 }).catch(() => []),
+      ]);
+      const taskRows = Array.isArray(syncedTasks)
+        ? syncedTasks
+        : syncedTasks?.items ?? [];
+      setTasks(taskRows);
+      setBackendDrafts(draftRes || []);
+      setEmptyBins(Array.isArray(empty) ? empty : []);
+      setGoodsReceipts(Array.isArray(receiptRows) ? receiptRows : []);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to load putaway queue"));
     }
   }
 
@@ -361,7 +387,7 @@ export function WorkspaceInboundSection({
       } else if (page === "label-print") {
         await loadLabelData({ includePending: true, includeReceipts: true });
       } else if (page === "putaway") {
-        await Promise.all([loadTaskData(), loadInventoryData()]);
+        await loadPutawayData();
       } else if (page === "quality-inspection") {
         await loadQualityInspectionData();
       } else {
@@ -401,13 +427,15 @@ export function WorkspaceInboundSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Reload reprint/print queues when active warehouse changes (server scope).
+  // Reload scoped data when active warehouse changes.
   useEffect(() => {
     if (activePage === "label-print" || activePage === "reprint") {
       void loadLabelData({
         includePending: activePage === "label-print",
         includeReceipts: activePage === "label-print",
       });
+    } else if (activePage === "putaway") {
+      void loadPutawayData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWarehouseCode]);
@@ -454,7 +482,7 @@ export function WorkspaceInboundSection({
     }
   }, [activePage, backendDrafts, draftId, tasks]);
 
-  // Mapped Tasks — only putaway for printed lines in the user's WH scope
+  // Mapped Tasks — sync endpoint already returns only printed putaway lines
   const putawayTasks = useMemo(() => {
     const receiptWhById = new Map(
       (goodsReceipts || []).map((doc) => [
@@ -462,20 +490,17 @@ export function WorkspaceInboundSection({
         String(doc.warehouse_code || "").trim().toUpperCase(),
       ]),
     );
-    const printedItemIds = new Set(
-      scopedLabels
-        .filter((label) => label.status === "ACTIVE" && label.document_item_id)
-        .map((label) => label.document_item_id),
-    );
     return tasks
       .filter((task) => {
         if (task.task_type !== "PUTAWAY") return false;
-        if (!task.document_item_id || !printedItemIds.has(task.document_item_id)) {
-          return false;
-        }
+        const status = String(task.status || "").toUpperCase();
+        if (status && !["OPEN", "IN_PROGRESS"].includes(status)) return false;
         const fromTask = String(task.warehouse_code || "").trim().toUpperCase();
         const fromDoc = receiptWhById.get(String(task.document_id)) || "";
-        return isWarehouseInUserScope(fromTask || fromDoc);
+        const code = fromTask || fromDoc;
+        // Don't hide rows when WH is missing on the task — header scope still applies when known.
+        if (!code) return true;
+        return isWarehouseInUserScope(code);
       })
       .map((task) => {
         const backendMatch = findPutawayBackendDraft(task);
@@ -502,7 +527,6 @@ export function WorkspaceInboundSection({
         return task;
       });
   }, [
-    scopedLabels,
     tasks,
     backendDrafts,
     goodsReceipts,
