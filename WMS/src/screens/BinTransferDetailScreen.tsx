@@ -17,6 +17,7 @@ import BinTransferService, {
   type TransferItem,
 } from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,
@@ -57,6 +58,7 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
   // Re-scan & Verification State
   const [rescanInput, setRescanInput] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const {rfidEnabled} = useRfidMode();
 
   // Transfer execution state
   const [transferring, setTransferring] = useState(false);
@@ -77,6 +79,12 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
       loadEmptyBins();
     }, [loadEmptyBins]),
   );
+
+  useEffect(() => {
+    if (rfidEnabled) {
+      setScannerTarget(null);
+    }
+  }, [rfidEnabled]);
 
   const verifiedCount = useMemo(() => {
     return items.filter(i => i.is_verified).length;
@@ -290,7 +298,9 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
             <View style={styles.cardBadge}>
               <Text style={styles.cardBadgeText}>3</Text>
             </View>
-            <Text style={styles.cardTitle}>Scan Destination Bin</Text>
+            <Text style={styles.cardTitle}>
+              {rfidEnabled ? 'RFID Destination Bin' : 'Scan Destination Bin'}
+            </Text>
             {isDestValid ? (
               <View style={styles.verifiedTag}>
                 <Text style={styles.verifiedTagText}>✓ Destination Set</Text>
@@ -302,22 +312,30 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
             )}
           </View>
 
+          {rfidEnabled ? (
+            <Text style={styles.rfidFieldLabel}>RFID</Text>
+          ) : null}
           <View style={styles.inputWithScannerRow}>
             <TextInput
               style={[
                 styles.textInput,
+                rfidEnabled && styles.rfidTextInput,
                 isDestValid && styles.validatedInput,
               ]}
               value={destinationBinInput}
               onChangeText={text => handleSelectDestinationBin(text)}
-              placeholder="e.g. BIN-COLD-01-B04"
+              placeholder={
+                rfidEnabled ? 'RFID destination bin tag' : 'e.g. BIN-COLD-01-B04'
+              }
               autoCapitalize="characters"
             />
-            <TouchableOpacity
-              style={styles.scannerIconBtn}
-              onPress={() => setScannerTarget('destination_bin')}>
-              <Text style={styles.scannerIconText}>📷 SCAN</Text>
-            </TouchableOpacity>
+            {!rfidEnabled ? (
+              <TouchableOpacity
+                style={styles.scannerIconBtn}
+                onPress={() => setScannerTarget('destination_bin')}>
+                <Text style={styles.scannerIconText}>📷 SCAN</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {/* Suggested Empty Bins */}
@@ -360,7 +378,11 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
             <View style={styles.cardBadge}>
               <Text style={styles.cardBadgeText}>4</Text>
             </View>
-            <Text style={styles.cardTitle}>Re-scan & Verify at Destination</Text>
+            <Text style={styles.cardTitle}>
+              {rfidEnabled
+                ? 'RFID Verify at Destination'
+                : 'Re-scan & Verify at Destination'}
+            </Text>
             {isAllVerified ? (
               <View style={styles.verifiedTag}>
                 <Text style={styles.verifiedTagText}>✓ All Verified</Text>
@@ -369,7 +391,9 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
           </View>
 
           <Text style={styles.stepDescription}>
-            Re-scan each serial or material barcode at destination bin to ensure correct physical placement.
+            {rfidEnabled
+              ? 'Read each serial or material RFID tag at the destination bin to confirm placement.'
+              : 'Re-scan each serial or material barcode at destination bin to ensure correct physical placement.'}
           </Text>
 
           {/* Verification Progress Bar */}
@@ -395,33 +419,47 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
             </View>
           </View>
 
+          {rfidEnabled ? (
+            <Text style={styles.rfidFieldLabel}>RFID</Text>
+          ) : null}
           <View style={styles.inputWithScannerRow}>
             <TextInput
-              style={styles.textInput}
+              style={[styles.textInput, rfidEnabled && styles.rfidTextInput]}
               value={rescanInput}
               onChangeText={setRescanInput}
-              placeholder="Re-scan serial / material barcode"
+              placeholder={
+                rfidEnabled
+                  ? 'RFID serial or material tag'
+                  : 'Re-scan serial / material barcode'
+              }
               autoCapitalize="characters"
             />
-            <TouchableOpacity
-              style={styles.scannerIconBtn}
-              onPress={() => setScannerTarget('rescan_continuous')}>
-              <Text style={styles.scannerIconText}>📷 SCAN</Text>
-            </TouchableOpacity>
+            {!rfidEnabled ? (
+              <TouchableOpacity
+                style={styles.scannerIconBtn}
+                onPress={() => setScannerTarget('rescan_continuous')}>
+                <Text style={styles.scannerIconText}>📷 SCAN</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <View style={styles.verifyActionsRow}>
-            <TouchableOpacity
-              style={styles.continuousScanBtn}
-              onPress={() => setScannerTarget('rescan_continuous')}>
-              <Text style={styles.continuousScanBtnText}>
-                ⚡ Continuous Re-scan at Destination
-              </Text>
-            </TouchableOpacity>
+            {!rfidEnabled ? (
+              <TouchableOpacity
+                style={styles.continuousScanBtn}
+                onPress={() => setScannerTarget('rescan_continuous')}>
+                <Text style={styles.continuousScanBtnText}>
+                  ⚡ Continuous Re-scan at Destination
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             {rescanInput.trim().length > 0 && (
               <TouchableOpacity
-                style={styles.verifySingleBtn}
+                style={[
+                  styles.verifySingleBtn,
+                  rfidEnabled && styles.verifySingleBtnFull,
+                ]}
                 onPress={() => handleVerifyItem(rescanInput)}>
                 <Text style={styles.verifySingleBtnText}>Verify</Text>
               </TouchableOpacity>
@@ -472,7 +510,11 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
                       ? styles.statusTagTextVerified
                       : styles.statusTagTextPending,
                   ]}>
-                  {item.is_verified ? 'Verified' : 'Pending Scan'}
+                  {item.is_verified
+                    ? 'Verified'
+                    : rfidEnabled
+                    ? 'Pending RFID'
+                    : 'Pending Scan'}
                 </Text>
               </View>
             </View>
@@ -507,26 +549,27 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
         </View>
       </ScrollView>
 
-      {/* Barcode Scanner Modal */}
-      <BarcodeScannerModal
-        visible={scannerTarget !== null}
-        isContinuous={scannerTarget === 'rescan_continuous'}
-        continuousCooldownMs={250}
-        title={
-          scannerTarget === 'destination_bin'
-            ? 'Scan Destination Bin'
-            : scannerTarget === 'rescan_continuous'
-            ? 'Continuous Re-scan at Destination'
-            : 'Re-scan Item'
-        }
-        subtitle={
-          scannerTarget === 'rescan_continuous'
-            ? `Verified: ${verifiedCount} / ${totalRequiredCount} Units`
-            : undefined
-        }
-        onClose={() => setScannerTarget(null)}
-        onScan={handleScannerResult}
-      />
+      {!rfidEnabled ? (
+        <BarcodeScannerModal
+          visible={scannerTarget !== null}
+          isContinuous={scannerTarget === 'rescan_continuous'}
+          continuousCooldownMs={250}
+          title={
+            scannerTarget === 'destination_bin'
+              ? 'Scan Destination Bin'
+              : scannerTarget === 'rescan_continuous'
+              ? 'Continuous Re-scan at Destination'
+              : 'Re-scan Item'
+          }
+          subtitle={
+            scannerTarget === 'rescan_continuous'
+              ? `Verified: ${verifiedCount} / ${totalRequiredCount} Units`
+              : undefined
+          }
+          onClose={() => setScannerTarget(null)}
+          onScan={handleScannerResult}
+        />
+      ) : null}
 
       {/* Success Modal */}
       {transferSuccess && (
@@ -735,6 +778,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#111827',
   },
+  rfidFieldLabel: {
+    marginBottom: 6,
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  rfidTextInput: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
+  },
   validatedInput: {
     borderColor: '#10B981',
     backgroundColor: '#ECFDF5',
@@ -843,6 +897,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  verifySingleBtnFull: {
+    flex: 1,
+    minHeight: 44,
   },
   verifySingleBtnText: {
     color: '#FFFFFF',

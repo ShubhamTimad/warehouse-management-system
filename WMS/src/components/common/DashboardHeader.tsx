@@ -7,6 +7,7 @@ import {
   Modal,
   Pressable,
   Platform,
+  Switch,
 } from 'react-native';
 import Svg, {Path, Circle} from 'react-native-svg';
 
@@ -17,6 +18,8 @@ interface Props {
   role?: string | null;
   plant?: string | null;
   warehouseCode?: string | null;
+  rfidEnabled?: boolean;
+  onRfidToggle?: (enabled: boolean) => void;
   onLogout: () => void;
 }
 
@@ -92,6 +95,26 @@ function WarehouseIcon({color = Colors.primary}: {color?: string}) {
   );
 }
 
+function RfidIcon({color = Colors.white}: {color?: string}) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={2.2} fill={color} />
+      <Path
+        d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M5.4 5.4a9.4 9.4 0 0 0 0 13.2M18.6 5.4a9.4 9.4 0 0 1 0 13.2"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 function LogoutIcon({color = Colors.danger}: {color?: string}) {
   return (
     <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
@@ -144,6 +167,8 @@ const DashboardHeader: React.FC<Props> = ({
   role,
   plant,
   warehouseCode,
+  rfidEnabled,
+  onRfidToggle,
   onLogout,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
@@ -188,13 +213,46 @@ const DashboardHeader: React.FC<Props> = ({
         </View>
       </View>
 
+      {onRfidToggle ? (
+        <View
+          style={[
+            styles.rfidBar,
+            rfidEnabled ? styles.rfidBarOn : styles.rfidBarOff,
+          ]}>
+          <View style={styles.rfidIconWrap}>
+            <RfidIcon color={Colors.white} />
+          </View>
+          <View style={styles.rfidCopy}>
+            <Text style={styles.rfidTitle}>RFID</Text>
+            <Text style={styles.rfidHint}>
+              {rfidEnabled
+                ? 'Handheld tag scanning on'
+                : 'Camera barcode scanning'}
+            </Text>
+          </View>
+          <Text style={[styles.rfidState, rfidEnabled && styles.rfidStateOn]}>
+            {rfidEnabled ? 'ON' : 'OFF'}
+          </Text>
+          <Switch
+            value={Boolean(rfidEnabled)}
+            onValueChange={onRfidToggle}
+            trackColor={{false: 'rgba(255,255,255,0.28)', true: '#86EFAC'}}
+            thumbColor={rfidEnabled ? '#16A34A' : '#F8FAFC'}
+            ios_backgroundColor="rgba(255,255,255,0.28)"
+            accessibilityLabel="RFID scanning"
+            accessibilityRole="switch"
+            accessibilityState={{checked: Boolean(rfidEnabled)}}
+          />
+        </View>
+      ) : null}
+
       <Modal
         visible={showMenu}
         transparent
         animationType="fade"
         onRequestClose={closeMenu}>
         <View style={styles.menuBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={closeMenu} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeMenu} />
           <View style={styles.menuAnchor} pointerEvents="box-none">
             <View style={styles.profileCard}>
               <View style={styles.profileHeader}>
@@ -289,6 +347,67 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+  },
+
+  rfidBar: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+  },
+
+  rfidBarOff: {
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+
+  rfidBarOn: {
+    backgroundColor: 'rgba(22, 163, 74, 0.28)',
+    borderColor: 'rgba(187, 247, 208, 0.45)',
+  },
+
+  rfidIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  rfidCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  rfidTitle: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  rfidHint: {
+    marginTop: 2,
+    color: '#BBDEFB',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+
+  rfidState: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    minWidth: 28,
+    textAlign: 'right',
+  },
+
+  rfidStateOn: {
+    color: '#BBF7D0',
   },
 
   titleBlock: {

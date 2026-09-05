@@ -14,6 +14,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {api} from '../api/config';
 import type {EmptyBin, InventoryQuant, SerialLookupResult, TransferItem} from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,
@@ -108,6 +109,8 @@ export default function WarehouseTransferScreen({
   mode = 'warehouse',
 }: WarehouseTransferScreenProps) {
   const isPlantMode = mode === 'plant';
+  const {rfidEnabled} = useRfidMode();
+  const showRfidFields = rfidEnabled;
   const [activeTab, setActiveTab] = useState<'dispatch' | 'receive'>('dispatch');
 
   // ==========================================
@@ -203,6 +206,12 @@ export default function WarehouseTransferScreen({
       loadReferenceData();
     }, [loadReferenceData]),
   );
+
+  useEffect(() => {
+    if (showRfidFields) {
+      setScannerTarget(null);
+    }
+  }, [showRfidFields]);
 
   // Available target warehouses (excluding source warehouse)
   const availableTargetWarehouses = useMemo(() => {
@@ -883,7 +892,9 @@ export default function WarehouseTransferScreen({
                 <View style={styles.cardBadge}>
                   <Text style={styles.cardBadgeText}>1</Text>
                 </View>
-                <Text style={styles.cardTitle}>Scan Source Bin</Text>
+                <Text style={styles.cardTitle}>
+                  {showRfidFields ? 'RFID Source Bin' : 'Scan Source Bin'}
+                </Text>
                 {validatedSourceBin ? (
                   <View style={styles.verifiedTag}>
                     <Text style={styles.verifiedTagText}>✓ Bin Loaded</Text>
@@ -891,21 +902,30 @@ export default function WarehouseTransferScreen({
                 ) : null}
               </View>
 
+              {showRfidFields ? (
+                <Text style={styles.rfidFieldLabel}>RFID</Text>
+              ) : null}
               <View style={styles.inputRow}>
                 <TextInput
-                  style={styles.input}
-                  placeholder="Enter / Scan Source Bin..."
+                  style={[styles.input, showRfidFields && styles.rfidInput]}
+                  placeholder={
+                    showRfidFields
+                      ? 'RFID source bin tag'
+                      : 'Enter / Scan Source Bin...'
+                  }
                   value={sourceBinInput}
                   onChangeText={setSourceBinInput}
                   autoCapitalize="characters"
                   editable={!isListLocked}
                 />
-                <TouchableOpacity
-                  style={[styles.scanBtn, isListLocked && styles.disabledBtn]}
-                  disabled={isListLocked}
-                  onPress={() => setScannerTarget('source_bin')}>
-                  <Text style={styles.scanBtnText}>📷</Text>
-                </TouchableOpacity>
+                {!showRfidFields ? (
+                  <TouchableOpacity
+                    style={[styles.scanBtn, isListLocked && styles.disabledBtn]}
+                    disabled={isListLocked}
+                    onPress={() => setScannerTarget('source_bin')}>
+                    <Text style={styles.scanBtnText}>📷</Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity
                   style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
                   disabled={loadingSource || isListLocked}
@@ -940,7 +960,11 @@ export default function WarehouseTransferScreen({
                   <View style={styles.cardBadge}>
                     <Text style={styles.cardBadgeText}>2</Text>
                   </View>
-                  <Text style={styles.cardTitle}>Pick / Scan Items from Bin</Text>
+                  <Text style={styles.cardTitle}>
+                    {showRfidFields
+                      ? 'Pick / RFID Items from Bin'
+                      : 'Pick / Scan Items from Bin'}
+                  </Text>
                   {isListLocked ? (
                     <View style={styles.lockedTag}>
                       <Text style={styles.lockedTagText}>🔒 Locked</Text>
@@ -950,31 +974,48 @@ export default function WarehouseTransferScreen({
 
                 {!isListLocked && (
                   <View style={styles.serialScanWrap}>
-                    <Text style={styles.serialScanLabel}>Scan Serial Barcode (SR No.):</Text>
+                    <Text style={styles.serialScanLabel}>
+                      {showRfidFields
+                        ? 'RFID Serial / Material Tag:'
+                        : 'Scan Serial Barcode (SR No.):'}
+                    </Text>
+                    {showRfidFields ? (
+                      <Text style={styles.rfidFieldLabel}>RFID</Text>
+                    ) : null}
                     <View style={styles.inputRow}>
                       <TextInput
-                        style={styles.input}
-                        placeholder="Scan / Type Serial No..."
+                        style={[styles.input, showRfidFields && styles.rfidInput]}
+                        placeholder={
+                          showRfidFields
+                            ? 'RFID serial or material tag'
+                            : 'Scan / Type Serial No...'
+                        }
                         value={serialScanInput}
                         onChangeText={setSerialScanInput}
                         autoCapitalize="characters"
                       />
-                      <TouchableOpacity
-                        style={styles.scanBtn}
-                        onPress={() => setScannerTarget('serial_single')}>
-                        <Text style={styles.scanBtnText}>📷</Text>
-                      </TouchableOpacity>
+                      {!showRfidFields ? (
+                        <TouchableOpacity
+                          style={styles.scanBtn}
+                          onPress={() => setScannerTarget('serial_single')}>
+                          <Text style={styles.scanBtnText}>📷</Text>
+                        </TouchableOpacity>
+                      ) : null}
                       <TouchableOpacity
                         style={styles.addQuantBtn}
                         onPress={() => handleScanItem(serialScanInput)}>
                         <Text style={styles.addQuantBtnText}>+ Add</Text>
                       </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                      style={styles.continuousScanBtn}
-                      onPress={() => setScannerTarget('serial_continuous')}>
-                      <Text style={styles.continuousScanBtnText}>⚡ Continuous Barcode Scanner</Text>
-                    </TouchableOpacity>
+                    {!showRfidFields ? (
+                      <TouchableOpacity
+                        style={styles.continuousScanBtn}
+                        onPress={() => setScannerTarget('serial_continuous')}>
+                        <Text style={styles.continuousScanBtnText}>
+                          ⚡ Continuous Barcode Scanner
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 )}
 
@@ -1021,7 +1062,9 @@ export default function WarehouseTransferScreen({
                             </View>
                           ) : (
                             <Text style={styles.serialManagedHint}>
-                              Serial-Managed Item — Scan SR No barcode above
+                              {showRfidFields
+                                ? 'Serial-Managed Item — Enter RFID SR tag above'
+                                : 'Serial-Managed Item — Scan SR No barcode above'}
                             </Text>
                           )}
                         </View>
@@ -1352,7 +1395,11 @@ export default function WarehouseTransferScreen({
                     <View style={styles.cardBadge}>
                       <Text style={styles.cardBadgeText}>4</Text>
                     </View>
-                    <Text style={styles.cardTitle}>Scan Destination Putaway Bin</Text>
+                    <Text style={styles.cardTitle}>
+                      {showRfidFields
+                        ? 'RFID Destination Putaway Bin'
+                        : 'Scan Destination Putaway Bin'}
+                    </Text>
                     {validatedDestinationBin ? (
                       <View style={styles.verifiedTag}>
                         <Text style={styles.verifiedTagText}>✓ Bin Set</Text>
@@ -1360,22 +1407,35 @@ export default function WarehouseTransferScreen({
                     ) : null}
                   </View>
 
+                  {showRfidFields ? (
+                    <Text style={styles.rfidFieldLabel}>RFID</Text>
+                  ) : null}
                   <View style={styles.inputRow}>
                     <TextInput
-                      style={styles.input}
-                      placeholder="Scan Destination Bin..."
+                      style={[styles.input, showRfidFields && styles.rfidInput]}
+                      placeholder={
+                        showRfidFields
+                          ? 'RFID destination bin tag'
+                          : 'Scan Destination Bin...'
+                      }
                       value={destinationBinInput}
                       onChangeText={setDestinationBinInput}
                       autoCapitalize="characters"
                     />
-                    <TouchableOpacity
-                      style={styles.scanBtn}
-                      onPress={() => setScannerTarget('dest_bin')}>
-                      <Text style={styles.scanBtnText}>📷</Text>
-                    </TouchableOpacity>
+                    {!showRfidFields ? (
+                      <TouchableOpacity
+                        style={styles.scanBtn}
+                        onPress={() => setScannerTarget('dest_bin')}>
+                        <Text style={styles.scanBtnText}>📷</Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
                       style={styles.loadBtn}
-                      onPress={() => setValidatedDestinationBin(destinationBinInput.trim().toUpperCase())}>
+                      onPress={() =>
+                        setValidatedDestinationBin(
+                          destinationBinInput.trim().toUpperCase(),
+                        )
+                      }>
                       <Text style={styles.loadBtnText}>Set</Text>
                     </TouchableOpacity>
                   </View>
@@ -1416,7 +1476,11 @@ export default function WarehouseTransferScreen({
                       <View style={[styles.cardBadge, {backgroundColor: '#10B981'}]}>
                         <Text style={styles.cardBadgeText}>5</Text>
                       </View>
-                      <Text style={styles.cardTitle}>Re-scan & Verify at Destination</Text>
+                      <Text style={styles.cardTitle}>
+                        {showRfidFields
+                          ? 'RFID Verify at Destination'
+                          : 'Re-scan & Verify at Destination'}
+                      </Text>
                       <View style={styles.progressTag}>
                         <Text style={styles.progressTagText}>
                           {verifiedReceivingCount}/{totalReceivingCount} Verified
@@ -1424,19 +1488,28 @@ export default function WarehouseTransferScreen({
                       </View>
                     </View>
 
+                    {showRfidFields ? (
+                      <Text style={styles.rfidFieldLabel}>RFID</Text>
+                    ) : null}
                     <View style={styles.inputRow}>
                       <TextInput
-                        style={styles.input}
-                        placeholder="Scan Serial / Material QR..."
+                        style={[styles.input, showRfidFields && styles.rfidInput]}
+                        placeholder={
+                          showRfidFields
+                            ? 'RFID serial or material tag'
+                            : 'Scan Serial / Material QR...'
+                        }
                         value={rescanInput}
                         onChangeText={setRescanInput}
                         autoCapitalize="characters"
                       />
-                      <TouchableOpacity
-                        style={styles.scanBtn}
-                        onPress={() => setScannerTarget('rescan_single')}>
-                        <Text style={styles.scanBtnText}>📷</Text>
-                      </TouchableOpacity>
+                      {!showRfidFields ? (
+                        <TouchableOpacity
+                          style={styles.scanBtn}
+                          onPress={() => setScannerTarget('rescan_single')}>
+                          <Text style={styles.scanBtnText}>📷</Text>
+                        </TouchableOpacity>
+                      ) : null}
                       <TouchableOpacity
                         style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
                         onPress={() => handleVerifyInboundItem(rescanInput)}>
@@ -1444,11 +1517,15 @@ export default function WarehouseTransferScreen({
                       </TouchableOpacity>
                     </View>
 
-                    <TouchableOpacity
-                      style={[styles.continuousScanBtn, {backgroundColor: '#10B981'}]}
-                      onPress={() => setScannerTarget('rescan_continuous')}>
-                      <Text style={styles.continuousScanBtnText}>⚡ Continuous Verification Scanner</Text>
-                    </TouchableOpacity>
+                    {!showRfidFields ? (
+                      <TouchableOpacity
+                        style={[styles.continuousScanBtn, {backgroundColor: '#10B981'}]}
+                        onPress={() => setScannerTarget('rescan_continuous')}>
+                        <Text style={styles.continuousScanBtnText}>
+                          ⚡ Continuous Verification Scanner
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
 
                     {/* Step 6: Confirm Button */}
                     <TouchableOpacity
@@ -1476,27 +1553,29 @@ export default function WarehouseTransferScreen({
         )}
       </ScrollView>
 
-      {/* Barcode Scanner Modal */}
-      <BarcodeScannerModal
-        visible={scannerTarget !== null}
-        isContinuous={
-          scannerTarget === 'serial_continuous' || scannerTarget === 'rescan_continuous'
-        }
-        continuousCooldownMs={250}
-        title={
-          scannerTarget === 'source_bin'
-            ? 'Scan Source Bin'
-            : scannerTarget === 'dest_bin'
-            ? 'Scan Destination Bin'
-            : scannerTarget === 'serial_continuous'
-            ? 'Continuous Scan Serial / Material'
-            : scannerTarget === 'rescan_continuous'
-            ? 'Continuous Verification Scanner'
-            : 'Scan Barcode'
-        }
-        onClose={() => setScannerTarget(null)}
-        onScan={handleScannerResult}
-      />
+      {!showRfidFields ? (
+        <BarcodeScannerModal
+          visible={scannerTarget !== null}
+          isContinuous={
+            scannerTarget === 'serial_continuous' ||
+            scannerTarget === 'rescan_continuous'
+          }
+          continuousCooldownMs={250}
+          title={
+            scannerTarget === 'source_bin'
+              ? 'Scan Source Bin'
+              : scannerTarget === 'dest_bin'
+              ? 'Scan Destination Bin'
+              : scannerTarget === 'serial_continuous'
+              ? 'Continuous Scan Serial / Material'
+              : scannerTarget === 'rescan_continuous'
+              ? 'Continuous Verification Scanner'
+              : 'Scan Barcode'
+          }
+          onClose={() => setScannerTarget(null)}
+          onScan={handleScannerResult}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1708,6 +1787,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'monospace',
     color: '#0F172A',
+  },
+  rfidFieldLabel: {
+    marginBottom: 6,
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  rfidInput: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
   },
   inputSingle: {
     height: 40,
