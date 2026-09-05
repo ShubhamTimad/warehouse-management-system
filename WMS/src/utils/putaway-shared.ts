@@ -105,7 +105,21 @@ export function parseScannedSerial(value: string): string {
 }
 
 export function parseScannedBin(value: string): string {
-  return parseScannedQrText(value, 'BIN') || value.trim().toUpperCase();
+  const preferred = parseScannedQrText(value, 'BIN');
+  if (preferred) {
+    return preferred;
+  }
+  // Last resort: first line that is not a serial/material label header.
+  const firstUsefulLine = value
+    .split(/[\n\r]+/)
+    .map(line => line.trim())
+    .find(
+      line =>
+        line &&
+        !/^(SERIAL|MATERIAL|BATCH|SR\s*NO|GR\s*NO)/i.test(line) &&
+        !/^SN[-_]/i.test(line),
+    );
+  return (firstUsefulLine || value).trim().toUpperCase();
 }
 
 export function parseScannedBatchOrMaterial(value: string): string {

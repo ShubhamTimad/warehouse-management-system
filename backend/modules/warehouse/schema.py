@@ -991,6 +991,8 @@ class PlantTransferItemCreateRequest(BaseModel):
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
     item_text: str | None = Field(default=None, max_length=2_000)
+    serial_number: str | None = Field(default=None, max_length=128)
+    serial_numbers: list[str] | None = Field(default=None)
 
     @field_validator("material_code", "from_bin_code", "to_bin_code", "batch_code", "su_no")
     @classmethod
@@ -998,6 +1000,29 @@ class PlantTransferItemCreateRequest(BaseModel):
         if value is None:
             return None
         return _required_text(value, info.field_name).upper()
+
+    @field_validator("serial_number")
+    @classmethod
+    def normalize_serial_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        return normalized or None
+
+    @field_validator("serial_numbers")
+    @classmethod
+    def normalize_serial_numbers(cls, value: list[str] | None) -> list[str] | None:
+        if not value:
+            return None
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            sn = str(raw or "").strip().upper()
+            if not sn or sn in seen:
+                continue
+            seen.add(sn)
+            cleaned.append(sn)
+        return cleaned or None
 
     @field_validator("uom")
     @classmethod
@@ -1023,6 +1048,8 @@ class PlantTransferCreateRequest(BaseModel):
     movement_code: str | None = Field(default="WMSD-351", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2_000)
+    # Mobile / WH UI send scanned SNs at document level
+    serial_numbers: list[str] | None = Field(default=None)
     items: list[PlantTransferItemCreateRequest] = Field(min_length=1)
 
     @field_validator("document_no", "source_warehouse_code", "destination_warehouse_code", "destination_plant_code", "movement_code")
@@ -1031,6 +1058,21 @@ class PlantTransferCreateRequest(BaseModel):
         if value is None:
             return None
         return _required_text(value, info.field_name).upper()
+
+    @field_validator("serial_numbers")
+    @classmethod
+    def normalize_serial_numbers(cls, value: list[str] | None) -> list[str] | None:
+        if not value:
+            return None
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            sn = str(raw or "").strip().upper()
+            if not sn or sn in seen:
+                continue
+            seen.add(sn)
+            cleaned.append(sn)
+        return cleaned or None
 
     @field_validator("external_reference_no", "remarks")
     @classmethod

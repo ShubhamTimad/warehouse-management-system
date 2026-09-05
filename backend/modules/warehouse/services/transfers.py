@@ -1113,6 +1113,105 @@ def confirm_storage_location_transfer_document(
     )
 
 
+def _normalize_serial_set(*groups) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for group in groups:
+        if not group:
+            continue
+        values = group if isinstance(group, (list, tuple, set)) else [group]
+        for raw in values:
+            sn = str(raw or "").strip().upper()
+            if not sn or sn in seen:
+                continue
+            seen.add(sn)
+            out.append(sn)
+    return out
+
+
+def _lookup_material_serial(service: WarehouseOpsService, serial_number: str) -> MaterialSerial | None:
+    sn = serial_number.strip().upper()
+    return service._db.scalar(
+        select(MaterialSerial).where(func.upper(MaterialSerial.serial_number) == sn)
+    )
+
+
+def _sync_label_bin_for_serial(
+    service: WarehouseOpsService,
+    serial_number: str,
+    *,
+    bin_id: uuid.UUID | None,
+) -> None:
+    sn = serial_number.strip().upper()
+    lbl_row = service._db.scalar(
+        select(WarehouseLabel).where(func.upper(WarehouseLabel.label_no) == sn)
+    )
+    if lbl_row is not None:
+        lbl_row.current_bin_id = bin_id
+
+
+def _mark_serials_in_transit_from_bin(
+    service: WarehouseOpsService,
+    serial_numbers: list[str],
+    *,
+    source_bin_id: uuid.UUID,
+    material_id: uuid.UUID | None = None,
+) -> list[str]:
+    """Remove serials from source bin at plant/WH transfer dispatch."""
+    applied: list[str] = []
+    for sn_clean in serial_numbers:
+        mat_serial = _lookup_material_serial(service, sn_clean)
+        if mat_serial is None:
+            continue
+        if material_id is not None and mat_serial.material_id != material_id:
+            continue
+        if mat_serial.bin_id is not None and mat_serial.bin_id != source_bin_id:
+            raise InvalidWarehouseOperationError(
+                f"Serial {sn_clean} is not in the source bin for this transfer line."
+            )
+        mat_serial.bin_id = None
+        mat_serial.status = "IN_TRANSIT"
+        _sync_label_bin_for_serial(service, sn_clean, bin_id=None)
+        applied.append(sn_clean)
+    return applied
+
+
+def _mark_serials_received_to_bin(
+    service: WarehouseOpsService,
+    serial_numbers: list[str],
+    *,
+    destination_context,
+    material_id: uuid.UUID | None = None,
+    batch_id: uuid.UUID | None = None,
+) -> None:
+    """Place in-transit serials into destination bin on plant/WH transfer confirm."""
+    for sn_clean in serial_numbers:
+        mat_serial = _lookup_material_serial(service, sn_clean)
+        if mat_serial is None:
+            if material_id is None:
+                continue
+            mat_serial = MaterialSerial(
+                material_id=material_id,
+                serial_number=sn_clean,
+                batch_id=batch_id,
+                warehouse_id=destination_context.warehouse.id,
+                storage_location_id=destination_context.storage_location.id,
+                bin_id=destination_context.bin.id,
+                status="STORED",
+            )
+            service._db.add(mat_serial)
+        else:
+            if material_id is not None and mat_serial.material_id != material_id:
+                continue
+            mat_serial.bin_id = destination_context.bin.id
+            mat_serial.storage_location_id = destination_context.storage_location.id
+            mat_serial.warehouse_id = destination_context.warehouse.id
+            mat_serial.status = "STORED"
+        _sync_label_bin_for_serial(
+            service, sn_clean, bin_id=destination_context.bin.id
+        )
+
+
 def create_plant_transfer_document(
     service: WarehouseOpsService,
     payload: PlantTransferCreateRequest,
@@ -1164,6 +1263,8 @@ def create_plant_transfer_document(
     source_warehouse_id: uuid.UUID | None = None
     destination_plant_id: int | None = None
     destination_warehouse_id: uuid.UUID | None = None
+    pending_top_serials = set(_normalize_serial_set(payload.serial_numbers))
+    document_serials: list[str] = []
 
     for line_no, row in enumerate(payload.items, start=1):
         material = service._get_material_by_code(row.material_code)
@@ -1243,6 +1344,37 @@ def create_plant_transfer_document(
         # The destination quant is credited only when the receiver confirms receipt.
         source_quant.available_qty = Decimal(source_quant.available_qty) - row.quantity
         source_quant.last_inventory_date = date.today()
+
+        # Claim top-level serials that belong to this material + source bin
+        claimed_top: list[str] = []
+        for sn in list(pending_top_serials):
+            mat_serial = _lookup_material_serial(service, sn)
+            if mat_serial is None:
+                continue
+            if mat_serial.material_id != material.id:
+                continue
+            if mat_serial.bin_id is not None and mat_serial.bin_id != source_context.bin.id:
+                continue
+            claimed_top.append(sn)
+            pending_top_serials.discard(sn)
+
+        item_serials = _normalize_serial_set(
+            row.serial_number,
+            row.serial_numbers,
+            claimed_top,
+        )
+        for sn in item_serials:
+            if _lookup_material_serial(service, sn) is None:
+                raise InvalidWarehouseOperationError(
+                    f"Serial {sn} was not found in material serial master."
+                )
+        applied_serials = _mark_serials_in_transit_from_bin(
+            service,
+            item_serials,
+            source_bin_id=source_context.bin.id,
+            material_id=material.id,
+        )
+        document_serials.extend(applied_serials)
 
         # Record the outbound leg as an inventory transaction so the movement history
         # in the source bin stock view shows the dispatch event immediately.
@@ -1351,11 +1483,24 @@ def create_plant_transfer_document(
                 meta_json={
                     "created_via": "plant_transfer_api",
                     "destination_warehouse_code": target_wh.warehouse_code if target_wh else None,
+                    "serial_numbers": applied_serials,
                 },
             )
         )
 
     assert document is not None
+
+    if pending_top_serials:
+        raise InvalidWarehouseOperationError(
+            "Serial(s) could not be matched to transfer materials/source bins: "
+            + ", ".join(sorted(pending_top_serials))
+        )
+
+    if document_serials:
+        meta = dict(document.meta_json or {})
+        meta["serial_numbers"] = _normalize_serial_set(document_serials)
+        document.meta_json = meta
+
     service._db.commit()
     return service.get_document_public(
         document.id,
@@ -1429,6 +1574,27 @@ def confirm_plant_transfer_document(
         destination_quant.available_qty = Decimal(destination_quant.available_qty) + remaining_qty
         destination_quant.last_inventory_date = date.today()
 
+        item_meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+        item_serials = _normalize_serial_set(item_meta.get("serial_numbers"))
+        if not item_serials:
+            doc_meta = document.meta_json if isinstance(document.meta_json, dict) else {}
+            # Fallback: document-level serials that match this material
+            for sn in _normalize_serial_set(doc_meta.get("serial_numbers")):
+                mat_serial = _lookup_material_serial(service, sn)
+                if mat_serial is not None and mat_serial.material_id == item.material_id:
+                    item_serials.append(sn)
+        if item_serials:
+            _mark_serials_received_to_bin(
+                service,
+                item_serials,
+                destination_context=destination_context,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+            )
+            # Persist destination bin on the line when confirmed via override
+            if item.to_bin_id is None:
+                item.to_bin_id = destination_context.bin.id
+
         service._db.add(
             InventoryTransaction(
                 transaction_no=service._generate_number("WHTXN"),
@@ -1440,7 +1606,7 @@ def confirm_plant_transfer_document(
                 plant_id=source_context.plant.id,
                 warehouse_id=source_context.warehouse.id,
                 from_bin_id=item.from_bin_id,
-                to_bin_id=item.to_bin_id,
+                to_bin_id=destination_context.bin.id,
                 from_storage_unit_id=item.storage_unit_id,
                 to_storage_unit_id=item.storage_unit_id,
                 material_id=item.material_id,

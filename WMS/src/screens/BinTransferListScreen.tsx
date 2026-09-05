@@ -85,10 +85,8 @@ export default function BinTransferScreen({navigation}: any) {
       setLoadingSource(true);
       setSourceBinInput(cleanBin);
 
-      const [quants, serials] = await Promise.all([
-        BinTransferService.loadSourceQuants(cleanBin),
-        BinTransferService.loadSourceSerials(cleanBin),
-      ]);
+      // Quants first so UI unlocks fast; serials load in background.
+      const quants = await BinTransferService.loadSourceQuants(cleanBin);
 
       if (!quants || quants.length === 0) {
         setValidatedSourceBin('');
@@ -103,14 +101,18 @@ export default function BinTransferScreen({navigation}: any) {
 
       setValidatedSourceBin(cleanBin);
       setSourceQuants(quants);
-      setAvailableSerials(serials || []);
+      setAvailableSerials([]);
 
-      // Initialize draft qty map
       const initialQtyMap: {[quantId: string]: string} = {};
       quants.forEach(q => {
         initialQtyMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialQtyMap);
+      setLoadingSource(false);
+
+      void BinTransferService.loadSourceSerials(cleanBin)
+        .then(serials => setAvailableSerials(serials || []))
+        .catch(() => setAvailableSerials([]));
     } catch (err: any) {
       setValidatedSourceBin('');
       setSourceQuants([]);
@@ -120,7 +122,6 @@ export default function BinTransferScreen({navigation}: any) {
         'Failed to load source bin stock.',
       );
       Alert.alert('Error', msg);
-    } finally {
       setLoadingSource(false);
     }
   };
@@ -346,8 +347,12 @@ export default function BinTransferScreen({navigation}: any) {
   const handleScannerResult = async (scannedValue: string): Promise<boolean | void> => {
     const target = scannerTarget;
     if (target === 'source_bin') {
+      const clean = parseScannedBin(scannedValue);
+      if (clean) {
+        setSourceBinInput(clean);
+      }
       setScannerTarget(null);
-      await handleLoadSourceBin(scannedValue);
+      void handleLoadSourceBin(scannedValue);
       return true;
     }
     if (target === 'serial_continuous') {
@@ -635,7 +640,7 @@ export default function BinTransferScreen({navigation}: any) {
       <BarcodeScannerModal
         visible={scannerTarget !== null}
         isContinuous={scannerTarget === 'serial_continuous'}
-        continuousCooldownMs={300}
+        continuousCooldownMs={250}
         title={
           scannerTarget === 'source_bin'
             ? 'Scan Source Bin'

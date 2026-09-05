@@ -36,7 +36,16 @@ export type WarehouseItem = {
   warehouse_code?: string;
   name?: string;
   warehouse_name?: string;
+  plant_id?: number | null;
   plant_code?: string | null;
+};
+
+export type PlantItem = {
+  id?: number;
+  code?: string;
+  plant_code?: string;
+  name?: string;
+  plant_name?: string;
 };
 
 export type WarehouseTransferDoc = {
@@ -44,14 +53,36 @@ export type WarehouseTransferDoc = {
   document_no: string;
   status: string;
   warehouse_code?: string;
+  plant_code?: string;
   external_reference_no?: string;
   meta_json?: {
     destination_warehouse_code?: string;
     destination_warehouse_name?: string;
+    destination_plant_code?: string;
+    destination_plant_name?: string;
   };
   item_count?: number;
   items?: any[];
 };
+
+type TransferMode = 'warehouse' | 'plant';
+
+type WarehouseTransferScreenProps = {
+  mode?: TransferMode;
+};
+
+function asList<T>(payload: any): T[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
+function plantCodeOf(plant: PlantItem): string {
+  return String(plant.plant_code || plant.code || '')
+    .trim()
+    .toUpperCase();
+}
 
 function toAlertString(val: any, defaultMsg = ''): string {
   if (!val) return defaultMsg;
@@ -73,7 +104,10 @@ function toAlertString(val: any, defaultMsg = ''): string {
   return String(val);
 }
 
-export default function WarehouseTransferScreen() {
+export default function WarehouseTransferScreen({
+  mode = 'warehouse',
+}: WarehouseTransferScreenProps) {
+  const isPlantMode = mode === 'plant';
   const [activeTab, setActiveTab] = useState<'dispatch' | 'receive'>('dispatch');
 
   // ==========================================
@@ -82,6 +116,7 @@ export default function WarehouseTransferScreen() {
   const [sourceBinInput, setSourceBinInput] = useState('');
   const [validatedSourceBin, setValidatedSourceBin] = useState('');
   const [sourceWarehouseCode, setSourceWarehouseCode] = useState('');
+  const [sourcePlantCode, setSourcePlantCode] = useState('');
   const [sourceQuants, setSourceQuants] = useState<InventoryQuant[]>([]);
   const [availableSerials, setAvailableSerials] = useState<any[]>([]);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -96,8 +131,10 @@ export default function WarehouseTransferScreen() {
   const [transferItems, setTransferItems] = useState<TransferItem[]>([]);
   const [isListLocked, setIsListLocked] = useState(false);
 
-  // Step 3: Destination WH & Dispatch
+  // Step 3: Destination plant / WH & Dispatch
   const [allWarehouses, setAllWarehouses] = useState<WarehouseItem[]>([]);
+  const [allPlants, setAllPlants] = useState<PlantItem[]>([]);
+  const [selectedDestinationPlant, setSelectedDestinationPlant] = useState('');
   const [selectedDestinationWarehouse, setSelectedDestinationWarehouse] = useState('');
   const [referenceNo, setReferenceNo] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -124,16 +161,34 @@ export default function WarehouseTransferScreen() {
   // Load Reference Data
   const loadReferenceData = useCallback(async () => {
     try {
-      const [whRes, eBinsRes, docsRes] = await Promise.all([
+      const [whRes, eBinsRes, docsRes, formOptsRes] = await Promise.all([
         api.get('/admin/warehouses?limit=200').catch(() => ({data: []})),
         api.get('/warehouse/inventory/empty-bins?limit=500').catch(() => ({data: []})),
         api.get('/warehouse/transfers/plant-to-plant?limit=100').catch(() => ({data: []})),
+        api
+          .get('/warehouse/goods-receipts/form-options')
+          .catch(() => ({data: null})),
       ]);
 
-      setAllWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
-      setEmptyBins(Array.isArray(eBinsRes.data) ? eBinsRes.data : []);
+      setAllWarehouses(asList<WarehouseItem>(whRes.data));
+      setEmptyBins(asList<EmptyBin>(eBinsRes.data));
 
-      const docs = Array.isArray(docsRes.data) ? docsRes.data : [];
+      const formPlants = asList<PlantItem>(formOptsRes.data?.plants);
+      const formWarehouses = asList<WarehouseItem>(formOptsRes.data?.warehouses);
+      if (formWarehouses.length > 0) {
+        // Prefer form-options warehouses — includes plant_id / plant_code.
+        setAllWarehouses(formWarehouses);
+      }
+      if (formPlants.length > 0) {
+        setAllPlants(formPlants);
+      } else {
+        const orgRes = await api
+          .get('/admin/org-units?type=PLANT')
+          .catch(() => ({data: []}));
+        setAllPlants(asList<PlantItem>(orgRes.data));
+      }
+
+      const docs = asList<any>(docsRes.data);
       const inTransit = docs.filter(
         (d: any) => !['POSTED', 'CONFIRMED', 'COMPLETED', 'CLOSED'].includes((d.status || '').toUpperCase()),
       );
@@ -158,6 +213,31 @@ export default function WarehouseTransferScreen() {
     });
   }, [allWarehouses, sourceWarehouseCode]);
 
+  // Destination plants excluding source plant (plant-to-plant)
+  const availableTargetPlants = useMemo(() => {
+    const src = sourcePlantCode.trim().toUpperCase();
+    return allPlants.filter(p => {
+      const code = plantCodeOf(p);
+      return code && (!src || code !== src);
+    });
+  }, [allPlants, sourcePlantCode]);
+
+  // Warehouses under selected destination plant (optional for plant mode)
+  const destinationPlantWarehouses = useMemo(() => {
+    if (!selectedDestinationPlant) return [];
+    const plant = selectedDestinationPlant.trim().toUpperCase();
+    const plantRow = allPlants.find(p => plantCodeOf(p) === plant);
+    const plantId = plantRow?.id != null ? String(plantRow.id) : null;
+
+    return allWarehouses.filter(w => {
+      const whPlant = String(w.plant_code || '').trim().toUpperCase();
+      const whPlantId = w.plant_id != null ? String(w.plant_id) : null;
+      return (
+        (whPlant && whPlant === plant) ||
+        (plantId && whPlantId === plantId)
+      );
+    });
+  }, [selectedDestinationPlant, allPlants, allWarehouses]);
   // Destination Empty Bins
   const destinationEmptyBins = useMemo(() => {
     const targetWh = (selectedDoc?.meta_json?.destination_warehouse_code || '').trim().toUpperCase();
@@ -180,25 +260,29 @@ export default function WarehouseTransferScreen() {
       setLoadingSource(true);
       setSourceBinInput(clean);
 
-      const [quantsRes, serialsRes, binLookupRes] = await Promise.all([
+      const [quantsRes, binLookupRes] = await Promise.all([
         api.get('/warehouse/inventory/quants', {
           params: {bin_code: clean, only_positive: true, limit: 200},
         }),
-        api.get('/warehouse/serials', {
-          params: {bin_code: clean, limit: 200},
-        }).catch(() => ({data: []})),
-        api.get(`/warehouse/bins/${encodeURIComponent(clean)}`).catch(() => ({data: null})),
+        api
+          .get(`/warehouse/bins/${encodeURIComponent(clean)}`)
+          .catch(() => ({data: null})),
       ]);
 
-      const quants: InventoryQuant[] = Array.isArray(quantsRes.data) ? quantsRes.data : [];
-      const serials: any[] = Array.isArray(serialsRes.data) ? serialsRes.data : [];
+      const quants: InventoryQuant[] = Array.isArray(quantsRes.data)
+        ? quantsRes.data
+        : [];
 
       if (!quants || quants.length === 0) {
         setValidatedSourceBin('');
         setSourceWarehouseCode('');
+        setSourcePlantCode('');
         setSourceQuants([]);
         setAvailableSerials([]);
-        Alert.alert('Empty Bin', `No available stock found in source bin '${clean}'.`);
+        Alert.alert(
+          'Empty Bin',
+          `No available stock found in source bin '${clean}'.`,
+        );
         return;
       }
 
@@ -206,15 +290,21 @@ export default function WarehouseTransferScreen() {
         binLookupRes.data?.warehouse_code ||
         quants[0]?.warehouse_code ||
         'WH-MAIN';
+      const plantCode = String(
+        binLookupRes.data?.plant_code || quants[0]?.plant_code || '',
+      )
+        .trim()
+        .toUpperCase();
 
       setValidatedSourceBin(clean);
       setSourceWarehouseCode(whCode);
+      setSourcePlantCode(plantCode);
       setSourceQuants(quants);
-      setAvailableSerials(serials);
+      setAvailableSerials([]);
 
-      // Reset Downstream
       setTransferItems([]);
       setIsListLocked(false);
+      setSelectedDestinationPlant('');
       setSelectedDestinationWarehouse('');
 
       const initialMap: {[quantId: string]: string} = {};
@@ -222,14 +312,28 @@ export default function WarehouseTransferScreen() {
         initialMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialMap);
+      setLoadingSource(false);
+
+      void api
+        .get('/warehouse/serials', {params: {bin_code: clean, limit: 200}})
+        .then(serialsRes => {
+          const serials: any[] = Array.isArray(serialsRes.data)
+            ? serialsRes.data
+            : [];
+          setAvailableSerials(serials);
+        })
+        .catch(() => setAvailableSerials([]));
     } catch (err: any) {
       setValidatedSourceBin('');
       setSourceWarehouseCode('');
+      setSourcePlantCode('');
       setSourceQuants([]);
       setAvailableSerials([]);
-      const msg = toAlertString(err?.response?.data?.detail, 'Failed to load source bin stock.');
+      const msg = toAlertString(
+        err?.response?.data?.detail,
+        'Failed to load source bin stock.',
+      );
       Alert.alert('Error', msg);
-    } finally {
       setLoadingSource(false);
     }
   };
@@ -461,7 +565,12 @@ export default function WarehouseTransferScreen() {
       Alert.alert('Validation', 'Please add at least one item/serial to transfer.');
       return;
     }
-    if (!selectedDestinationWarehouse) {
+    if (isPlantMode) {
+      if (!selectedDestinationPlant) {
+        Alert.alert('Validation', 'Please select a destination plant.');
+        return;
+      }
+    } else if (!selectedDestinationWarehouse) {
       Alert.alert('Validation', 'Please select a destination warehouse.');
       return;
     }
@@ -483,29 +592,49 @@ export default function WarehouseTransferScreen() {
           from_bin_code: validatedSourceBin,
           batch_code: item.batch_code || undefined,
           su_no: item.su_no || undefined,
+          serial_numbers: item.serial_number ? [item.serial_number] : [],
         });
       } else {
         const existing = aggregatedMap.get(key);
         existing.quantity += qty;
+        if (item.serial_number) {
+          existing.serial_numbers = existing.serial_numbers || [];
+          existing.serial_numbers.push(item.serial_number);
+        }
       }
     });
 
     try {
       setDispatching(true);
+      const items = Array.from(aggregatedMap.values()).map(row => ({
+        ...row,
+        serial_numbers:
+          Array.isArray(row.serial_numbers) && row.serial_numbers.length > 0
+            ? row.serial_numbers
+            : undefined,
+      }));
       const payload = {
         from_bin_code: validatedSourceBin,
-        destination_warehouse_code: selectedDestinationWarehouse,
-        items: Array.from(aggregatedMap.values()),
-        serial_numbers: allSerials,
+        source_warehouse_code: sourceWarehouseCode || undefined,
+        destination_plant_code: isPlantMode
+          ? selectedDestinationPlant
+          : undefined,
+        destination_warehouse_code: selectedDestinationWarehouse || undefined,
+        items,
+        serial_numbers: allSerials.length > 0 ? allSerials : undefined,
         reference_no: referenceNo.trim() || undefined,
+        external_reference_no: referenceNo.trim() || undefined,
         remarks: remarks.trim() || undefined,
       };
 
       const res = await api.post('/warehouse/transfers/plant-to-plant', payload);
+      const destLabel = isPlantMode
+        ? selectedDestinationPlant
+        : selectedDestinationWarehouse;
 
       Alert.alert(
         '✓ Order Dispatched',
-        `Transfer Order ${res.data?.document_no || ''} dispatched in-transit to ${selectedDestinationWarehouse}!`,
+        `Transfer Order ${res.data?.document_no || ''} dispatched in-transit to ${destLabel}!`,
         [
           {
             text: 'OK',
@@ -514,6 +643,7 @@ export default function WarehouseTransferScreen() {
               setSourceBinInput('');
               setTransferItems([]);
               setIsListLocked(false);
+              setSelectedDestinationPlant('');
               setSelectedDestinationWarehouse('');
               setReferenceNo('');
               setRemarks('');
@@ -523,7 +653,12 @@ export default function WarehouseTransferScreen() {
         ],
       );
     } catch (err: any) {
-      const msg = toAlertString(err?.response?.data?.detail, 'Failed to dispatch warehouse transfer order.');
+      const msg = toAlertString(
+        err?.response?.data?.detail,
+        isPlantMode
+          ? 'Failed to dispatch plant transfer order.'
+          : 'Failed to dispatch warehouse transfer order.',
+      );
       Alert.alert('Dispatch Failed', msg);
     } finally {
       setDispatching(false);
@@ -645,9 +780,11 @@ export default function WarehouseTransferScreen() {
     const target = scannerTarget;
     if (target === 'source_bin') {
       const clean = parseScannedBin(scannedValue);
-      setSourceBinInput(clean);
+      if (clean) {
+        setSourceBinInput(clean);
+      }
       setScannerTarget(null);
-      handleLoadSourceBin(clean);
+      void handleLoadSourceBin(scannedValue);
       return true;
     }
     if (target === 'dest_bin') {
@@ -703,10 +840,16 @@ export default function WarehouseTransferScreen() {
                 <View style={[styles.stepDot, styles.stepDotActive]}>
                   <Text style={styles.stepDotText}>1</Text>
                 </View>
-                <Text style={styles.stepHeaderTitle}>Dispatch Warehouse Transfer (3 Steps)</Text>
+                <Text style={styles.stepHeaderTitle}>
+                  {isPlantMode
+                    ? 'Dispatch Plant Transfer (3 Steps)'
+                    : 'Dispatch Warehouse Transfer (3 Steps)'}
+                </Text>
               </View>
               <Text style={styles.stepSubtitle}>
-                Scan source bin, pick multi-item manifest, and dispatch order in-transit.
+                {isPlantMode
+                  ? 'Scan source bin, pick items, then choose destination plant and dispatch.'
+                  : 'Scan source bin, pick multi-item manifest, and dispatch order in-transit.'}
               </Text>
             </View>
 
@@ -780,7 +923,10 @@ export default function WarehouseTransferScreen() {
                   <View style={styles.metaRow}>
                     <Text style={styles.metaLabel}>Source Warehouse:</Text>
                     <View style={styles.whBadge}>
-                      <Text style={styles.whBadgeText}>{sourceWarehouseCode || 'WH-MAIN'}</Text>
+                      <Text style={styles.whBadgeText}>
+                        {sourceWarehouseCode || 'WH-MAIN'}
+                        {sourcePlantCode ? ` · ${sourcePlantCode}` : ''}
+                      </Text>
                     </View>
                   </View>
                 </View>
@@ -920,7 +1066,12 @@ export default function WarehouseTransferScreen() {
                         style={styles.lockListBtn}
                         onPress={() => {
                           setIsListLocked(true);
-                          Alert.alert('✓ Manifest Locked', `Locked ${transferItems.length} item(s). Now choose target warehouse.`);
+                          Alert.alert(
+                            '✓ Manifest Locked',
+                            isPlantMode
+                              ? `Locked ${transferItems.length} item(s). Now choose destination plant.`
+                              : `Locked ${transferItems.length} item(s). Now choose target warehouse.`,
+                          );
                         }}>
                         <Text style={styles.lockListBtnText}>🔒 LOCK MANIFEST & PROCEED</Text>
                       </TouchableOpacity>
@@ -930,35 +1081,154 @@ export default function WarehouseTransferScreen() {
               </View>
             ) : null}
 
-            {/* STEP 3: DESTINATION WAREHOUSE & DISPATCH */}
+            {/* STEP 3: DESTINATION PLANT / WAREHOUSE & DISPATCH */}
             {isListLocked && (
               <View style={styles.card}>
                 <View style={styles.cardHeaderRow}>
                   <View style={styles.cardBadge}>
                     <Text style={styles.cardBadgeText}>3</Text>
                   </View>
-                  <Text style={styles.cardTitle}>Target Warehouse & Dispatch</Text>
+                  <Text style={styles.cardTitle}>
+                    {isPlantMode
+                      ? 'Target Plant & Dispatch'
+                      : 'Target Warehouse & Dispatch'}
+                  </Text>
                 </View>
 
-                <Text style={styles.sectionSublabel}>
-                  Destination Warehouse (Different from {sourceWarehouseCode}):
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.slocChipScroll}>
-                  {availableTargetWarehouses.map(wh => {
-                    const code = wh.warehouse_code || wh.code || '';
-                    const isSelected = selectedDestinationWarehouse === code;
-                    return (
-                      <TouchableOpacity
-                        key={code}
-                        style={[styles.slocFilterChip, isSelected && styles.slocFilterChipSelected]}
-                        onPress={() => setSelectedDestinationWarehouse(code)}>
-                        <Text style={[styles.slocFilterChipText, isSelected && styles.slocFilterChipTextSelected]}>
-                          {code}
+                {isPlantMode ? (
+                  <>
+                    <Text style={styles.sectionSublabel}>
+                      Destination Plant
+                      {sourcePlantCode ? ` (Different from ${sourcePlantCode})` : ''}:
+                    </Text>
+                    {availableTargetPlants.length === 0 ? (
+                      <Text style={styles.emptyText}>
+                        No other plants available. Check plant master / access.
+                      </Text>
+                    ) : (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.slocChipScroll}>
+                        {availableTargetPlants.map(plant => {
+                          const code = plantCodeOf(plant);
+                          const label =
+                            plant.plant_name || plant.name
+                              ? `${code} — ${plant.plant_name || plant.name}`
+                              : code;
+                          const isSelected = selectedDestinationPlant === code;
+                          return (
+                            <TouchableOpacity
+                              key={code}
+                              style={[
+                                styles.slocFilterChip,
+                                isSelected && styles.slocFilterChipSelected,
+                              ]}
+                              onPress={() => {
+                                setSelectedDestinationPlant(code);
+                                setSelectedDestinationWarehouse('');
+                              }}>
+                              <Text
+                                style={[
+                                  styles.slocFilterChipText,
+                                  isSelected && styles.slocFilterChipTextSelected,
+                                ]}>
+                                {label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
+
+                    {selectedDestinationPlant ? (
+                      <>
+                        <Text style={[styles.sectionSublabel, {marginTop: 10}]}>
+                          Destination Warehouse (optional):
                         </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                        {destinationPlantWarehouses.length === 0 ? (
+                          <Text style={styles.emptyText}>
+                            No warehouses listed for this plant — dispatch will use plant only.
+                          </Text>
+                        ) : (
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            style={styles.slocChipScroll}>
+                            {destinationPlantWarehouses.map(wh => {
+                              const code = wh.warehouse_code || wh.code || '';
+                              const isSelected =
+                                selectedDestinationWarehouse === code;
+                              return (
+                                <TouchableOpacity
+                                  key={code}
+                                  style={[
+                                    styles.slocFilterChip,
+                                    isSelected && styles.slocFilterChipSelected,
+                                  ]}
+                                  onPress={() =>
+                                    setSelectedDestinationWarehouse(
+                                      isSelected ? '' : code,
+                                    )
+                                  }>
+                                  <Text
+                                    style={[
+                                      styles.slocFilterChipText,
+                                      isSelected &&
+                                        styles.slocFilterChipTextSelected,
+                                    ]}>
+                                    {code}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        )}
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.sectionSublabel}>
+                      Destination Warehouse (Different from {sourceWarehouseCode}):
+                    </Text>
+                    {availableTargetWarehouses.length === 0 ? (
+                      <Text style={styles.emptyText}>
+                        No other warehouses available to select.
+                      </Text>
+                    ) : (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.slocChipScroll}>
+                        {availableTargetWarehouses.map(wh => {
+                          const code = wh.warehouse_code || wh.code || '';
+                          const isSelected =
+                            selectedDestinationWarehouse === code;
+                          return (
+                            <TouchableOpacity
+                              key={code}
+                              style={[
+                                styles.slocFilterChip,
+                                isSelected && styles.slocFilterChipSelected,
+                              ]}
+                              onPress={() =>
+                                setSelectedDestinationWarehouse(code)
+                              }>
+                              <Text
+                                style={[
+                                  styles.slocFilterChipText,
+                                  isSelected && styles.slocFilterChipTextSelected,
+                                ]}>
+                                {code}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
+                  </>
+                )}
 
                 <Text style={[styles.sectionSublabel, {marginTop: 10}]}>Waybill / Reference No:</Text>
                 <TextInput
@@ -979,15 +1249,25 @@ export default function WarehouseTransferScreen() {
                 <TouchableOpacity
                   style={[
                     styles.confirmTransferBtn,
-                    (!selectedDestinationWarehouse || dispatching) && styles.disabledConfirmBtn,
+                    ((isPlantMode
+                      ? !selectedDestinationPlant
+                      : !selectedDestinationWarehouse) ||
+                      dispatching) &&
+                      styles.disabledConfirmBtn,
                   ]}
-                  disabled={!selectedDestinationWarehouse || dispatching}
+                  disabled={
+                    (isPlantMode
+                      ? !selectedDestinationPlant
+                      : !selectedDestinationWarehouse) || dispatching
+                  }
                   onPress={handleDispatchOrder}>
                   {dispatching ? (
                     <ActivityIndicator color="#FFF" size="small" />
                   ) : (
                     <Text style={styles.confirmTransferBtnText}>
-                      🚚 CREATE & DISPATCH TRANSFER ORDER
+                      {isPlantMode
+                        ? '🚚 CREATE & DISPATCH PLANT TRANSFER'
+                        : '🚚 CREATE & DISPATCH TRANSFER ORDER'}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -1015,7 +1295,11 @@ export default function WarehouseTransferScreen() {
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Select In-Transit Transfer Order:</Text>
                 {inTransitDocs.length === 0 ? (
-                  <Text style={styles.emptyText}>No active in-transit warehouse transfers found.</Text>
+                  <Text style={styles.emptyText}>
+                    {isPlantMode
+                      ? 'No active in-transit plant transfers found.'
+                      : 'No active in-transit warehouse transfers found.'}
+                  </Text>
                 ) : (
                   inTransitDocs.map(doc => (
                     <TouchableOpacity
@@ -1029,7 +1313,15 @@ export default function WarehouseTransferScreen() {
                         </View>
                       </View>
                       <Text style={styles.docRoute}>
-                        {doc.warehouse_code || 'WH-MAIN'} ➔ {doc.meta_json?.destination_warehouse_code || 'WH-DEST'}
+                        {isPlantMode
+                          ? `${doc.plant_code || doc.warehouse_code || 'SRC'} ➔ ${
+                              doc.meta_json?.destination_plant_code ||
+                              doc.meta_json?.destination_warehouse_code ||
+                              'DEST'
+                            }`
+                          : `${doc.warehouse_code || 'WH-MAIN'} ➔ ${
+                              doc.meta_json?.destination_warehouse_code || 'WH-DEST'
+                            }`}
                       </Text>
                       {doc.external_reference_no ? (
                         <Text style={styles.docRef}>Ref: {doc.external_reference_no}</Text>
@@ -1190,7 +1482,7 @@ export default function WarehouseTransferScreen() {
         isContinuous={
           scannerTarget === 'serial_continuous' || scannerTarget === 'rescan_continuous'
         }
-        continuousCooldownMs={300}
+        continuousCooldownMs={250}
         title={
           scannerTarget === 'source_bin'
             ? 'Scan Source Bin'

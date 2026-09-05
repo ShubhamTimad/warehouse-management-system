@@ -158,12 +158,13 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
     const target = scannerTarget;
     if (target === 'destination_bin') {
       setScannerTarget(null);
-      handleSelectDestinationBin(scannedValue);
+      void handleSelectDestinationBin(scannedValue);
+      return true;
     } else if (target === 'rescan_continuous') {
-      await handleVerifyItem(scannedValue, true);
+      return handleVerifyItem(scannedValue, true);
     } else if (target === 'rescan_single') {
       setScannerTarget(null);
-      await handleVerifyItem(scannedValue, false);
+      return handleVerifyItem(scannedValue, false);
     }
   };
 
@@ -510,7 +511,7 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
       <BarcodeScannerModal
         visible={scannerTarget !== null}
         isContinuous={scannerTarget === 'rescan_continuous'}
-        continuousCooldownMs={300}
+        continuousCooldownMs={250}
         title={
           scannerTarget === 'destination_bin'
             ? 'Scan Destination Bin'

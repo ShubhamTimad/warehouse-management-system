@@ -58,7 +58,7 @@ export function BarcodeScannerModal({
   title,
   subtitle,
   isContinuous = false,
-  continuousCooldownMs = 350,
+  continuousCooldownMs = 250,
   onClose,
   onScan,
 }: BarcodeScannerModalProps) {
@@ -67,29 +67,55 @@ export function BarcodeScannerModal({
   const [lastScannedFeedback, setLastScannedFeedback] = useState<string | null>(
     null,
   );
+  /** Bumps every open so Camera fully remounts — stale sessions stopped scanning. */
+  const [cameraSession, setCameraSession] = useState(0);
+
   const scannedRef = useRef(false);
   const lastValueRef = useRef<string | null>(null);
+  const visibleRef = useRef(visible);
+  const rearmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onScanRef = useRef(onScan);
+  onScanRef.current = onScan;
+  visibleRef.current = visible;
+
+  const clearRearmTimer = () => {
+    if (rearmTimerRef.current) {
+      clearTimeout(rearmTimerRef.current);
+      rearmTimerRef.current = null;
+    }
+  };
+
+  const resetScanLock = () => {
+    scannedRef.current = false;
+    lastValueRef.current = null;
+  };
 
   useEffect(() => {
     if (!visible) {
-      setReady(cachedCameraPermission === true);
-      setPermissionDenied(false);
+      clearRearmTimer();
+      resetScanLock();
       setLastScannedFeedback(null);
-      scannedRef.current = false;
-      lastValueRef.current = null;
+      setPermissionDenied(false);
+      // Drop ready briefly so Camera unmounts while closed (see render).
+      setReady(false);
       return;
     }
 
-    scannedRef.current = false;
-    lastValueRef.current = null;
+    clearRearmTimer();
+    resetScanLock();
+    setLastScannedFeedback(null);
+    setCameraSession(prev => prev + 1);
+
     let cancelled = false;
 
-    if (cachedCameraPermission === true) {
-      setReady(true);
-      return;
-    }
-
     const prepareCamera = async () => {
+      if (cachedCameraPermission === true) {
+        if (!cancelled) {
+          setReady(true);
+        }
+        return;
+      }
+
       const allowed = await requestCameraPermission();
       if (cancelled) {
         return;
@@ -109,11 +135,17 @@ export function BarcodeScannerModal({
 
     return () => {
       cancelled = true;
+      clearRearmTimer();
     };
   }, [visible]);
 
   const handleReadCode = useCallback(
     (event: {nativeEvent: {codeStringValue?: string}}) => {
+      // Ignore ghost events while modal is closing / closed (kept Camera alive before).
+      if (!visibleRef.current) {
+        return;
+      }
+
       if (scannedRef.current) {
         return;
       }
@@ -123,7 +155,7 @@ export function BarcodeScannerModal({
         return;
       }
 
-      // Ignore immediate duplicate camera frames of the same code.
+      // Same code only blocked until re-arm — different codes always accepted.
       if (lastValueRef.current === value) {
         return;
       }
@@ -133,38 +165,44 @@ export function BarcodeScannerModal({
 
       if (isContinuous) {
         setLastScannedFeedback('…');
-        // Do not await — awaiting API/Alert blocked the next scan.
-        Promise.resolve(onScan(value))
+        Promise.resolve(onScanRef.current(value))
           .then(result => {
+            if (!visibleRef.current) {
+              return;
+            }
             setLastScannedFeedback(
               result === false ? '✗ Not matched — try next' : '✓ OK — next',
             );
           })
           .catch(() => {
-            setLastScannedFeedback('✗ Scan error');
+            if (visibleRef.current) {
+              setLastScannedFeedback('✗ Scan error');
+            }
           });
 
-        setTimeout(() => {
-          scannedRef.current = false;
-          lastValueRef.current = null;
-          setLastScannedFeedback(null);
+        clearRearmTimer();
+        rearmTimerRef.current = setTimeout(() => {
+          resetScanLock();
+          if (visibleRef.current) {
+            setLastScannedFeedback(null);
+          }
         }, continuousCooldownMs);
       } else {
-        Promise.resolve(onScan(value)).finally(() => {
-          setTimeout(() => {
-            scannedRef.current = false;
-            lastValueRef.current = null;
-          }, 400);
-        });
+        // Bin / single: fire once, parent closes modal. Do not wait for API.
+        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
+        // Lock until modal closes; next open starts a new cameraSession.
       }
     },
-    [onScan, isContinuous, continuousCooldownMs],
+    [isContinuous, continuousCooldownMs],
   );
+
+  // Native library defaults to 2000ms if unset / -1.
+  const nativeScanThrottleMs = isContinuous ? Math.max(continuousCooldownMs, 100) : 100;
 
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="none"
       onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
@@ -189,18 +227,22 @@ export function BarcodeScannerModal({
                 <Text style={styles.retryButtonText}>Go Back</Text>
               </TouchableOpacity>
             </View>
-          ) : ready ? (
+          ) : visible && ready ? (
             <>
               <Camera
+                key={`cam-${cameraSession}`}
                 style={styles.camera}
                 cameraType={CameraType.Back}
                 scanBarcode
-                showFrame
-                laserColor="#10B981"
-                frameColor="#FFFFFF"
+                // showFrame=true requires QR fully inside the box — often blocks 2nd scan.
+                showFrame={false}
+                scanThrottleDelay={nativeScanThrottleMs}
                 onReadCode={handleReadCode}
               />
-              {lastScannedFeedback && (
+              <View pointerEvents="none" style={styles.guideOverlay}>
+                <View style={styles.guideFrame} />
+              </View>
+              {lastScannedFeedback ? (
                 <View
                   style={[
                     styles.feedbackBanner,
@@ -211,7 +253,7 @@ export function BarcodeScannerModal({
                     {lastScannedFeedback}
                   </Text>
                 </View>
-              )}
+              ) : null}
             </>
           ) : (
             <View style={styles.centered}>
@@ -225,7 +267,7 @@ export function BarcodeScannerModal({
           <Text style={styles.hint}>
             {isContinuous
               ? 'Continuous mode: scan serial or material barcodes quickly.'
-              : 'Align the QR code or barcode within the frame.'}
+              : 'Point at bin QR anywhere in view — closes after one scan.'}
           </Text>
         </View>
       </View>
@@ -276,6 +318,19 @@ const styles = StyleSheet.create({
   },
   camera: {
     flex: 1,
+  },
+  guideOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideFrame: {
+    width: 280,
+    height: 180,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 12,
+    backgroundColor: 'transparent',
   },
   feedbackBanner: {
     position: 'absolute',

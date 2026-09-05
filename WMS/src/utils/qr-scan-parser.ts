@@ -14,6 +14,49 @@ export type QrPreferredTarget =
   | 'GR'
   | null;
 
+function extractLabeledValue(
+  trimmed: string,
+  patterns: RegExp[],
+): string | null {
+  for (const pattern of patterns) {
+    const match = trimmed.match(pattern);
+    if (match?.[1]) {
+      return match[1].trim().toUpperCase();
+    }
+  }
+  return null;
+}
+
+function extractPipeValue(trimmed: string, heads: string[]): string | null {
+  if (!trimmed.includes('|')) {
+    return null;
+  }
+  const parts = trimmed.split('|').map(part => part.trim()).filter(Boolean);
+  if (parts.length < 2) {
+    return null;
+  }
+  const head = parts[0].toUpperCase();
+  if (heads.includes(head)) {
+    return parts[1].toUpperCase();
+  }
+  return null;
+}
+
+/** Bin-like token: PUN-RM-SL02-R01-B01 / BIN-RAW-01-A01 */
+function extractBinLikeToken(trimmed: string): string | null {
+  const token =
+    trimmed.match(/\b([A-Z0-9]+(?:-[A-Z0-9]+){2,})\b/i) ||
+    trimmed.match(/\b(BIN[-_][A-Z0-9_-]+)\b/i);
+  if (!token?.[1]) {
+    return null;
+  }
+  const value = token[1].toUpperCase();
+  if (/^SN[-_]/i.test(value) || /^LBL[-_]/i.test(value) || /^GR[-_]/i.test(value)) {
+    return null;
+  }
+  return value;
+}
+
 export function parseScannedQrText(
   raw: string | null | undefined,
   preferredTargetType: QrPreferredTarget = null,
@@ -27,90 +70,131 @@ export function parseScannedQrText(
     return '';
   }
 
-  const serialMatch =
-    trimmed.match(/SERIAL\s*NO\.?\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/SERIAL\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/SR\s*NO\.?\s*:\s*([^\s\n\r|]+)/i);
+  const serialMatch = extractLabeledValue(trimmed, [
+    /SERIAL\s*NO\.?\s*:\s*([^\s\n\r|]+)/i,
+    /SERIAL\s*:\s*([^\s\n\r|]+)/i,
+    /SR\s*NO\.?\s*:\s*([^\s\n\r|]+)/i,
+  ]);
 
-  const matMatch =
-    trimmed.match(/MATERIAL\s*CODE\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/MATERIAL\s*:\s*([^\s\n\r|]+)/i);
+  const matMatch = extractLabeledValue(trimmed, [
+    /MATERIAL\s*CODE\s*:\s*([^\s\n\r|]+)/i,
+    /MATERIAL\s*:\s*([^\s\n\r|]+)/i,
+  ]);
 
   const binMatch =
-    trimmed.match(/BIN\s*CODE\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/BIN\s*:\s*([^\s\n\r|]+)/i);
+    extractLabeledValue(trimmed, [
+      /BIN\s*CODE\s*:\s*([^\s\n\r|]+)/i,
+      /STORAGE\s*BIN\s*:\s*([^\s\n\r|]+)/i,
+      /BIN\s*:\s*([^\s\n\r|]+)/i,
+      /DEST(?:INATION)?\s*BIN\s*:\s*([^\s\n\r|]+)/i,
+      /SOURCE\s*BIN\s*:\s*([^\s\n\r|]+)/i,
+    ]) || extractPipeValue(trimmed, ['BIN']);
 
   const slocMatch =
-    trimmed.match(/STORAGE\s*LOCATION\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/SLOC\s*:\s*([^\s\n\r|]+)/i);
+    extractLabeledValue(trimmed, [
+      /STORAGE\s*LOCATION\s*:\s*([^\s\n\r|]+)/i,
+      /SLOC\s*:\s*([^\s\n\r|]+)/i,
+    ]) || extractPipeValue(trimmed, ['SLOC']);
 
-  const rackMatch = trimmed.match(/RACK\s*:\s*([^\s\n\r|]+)/i);
-  const labelMatch = trimmed.match(/LABEL\s*:\s*([^\s\n\r|]+)/i);
+  const rackMatch = extractLabeledValue(trimmed, [/RACK\s*:\s*([^\s\n\r|]+)/i]);
+  const labelMatch =
+    extractLabeledValue(trimmed, [/LABEL\s*:\s*([^\s\n\r|]+)/i]) ||
+    extractPipeValue(trimmed, ['LBL', 'LABEL']);
   const batchMatch =
-    trimmed.match(/BATCH\s*NO\.?\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/BATCH\s*:\s*([^\s\n\r|]+)/i);
-  const grMatch =
-    trimmed.match(/GR\s*NO\.?\s*:\s*([^\s\n\r|]+)/i) ||
-    trimmed.match(/GR\s*DOCUMENT\s*:\s*([^\s\n\r|]+)/i);
+    extractLabeledValue(trimmed, [
+      /BATCH\s*NO\.?\s*:\s*([^\s\n\r|]+)/i,
+      /BATCH\s*:\s*([^\s\n\r|]+)/i,
+    ]) || extractPipeValue(trimmed, ['BAT', 'BATCH']);
+  const grMatch = extractLabeledValue(trimmed, [
+    /GR\s*NO\.?\s*:\s*([^\s\n\r|]+)/i,
+    /GR\s*DOCUMENT\s*:\s*([^\s\n\r|]+)/i,
+  ]);
 
-  if (preferredTargetType === 'SERIAL' && serialMatch?.[1]) {
-    return serialMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'MATERIAL' && matMatch?.[1]) {
-    return matMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'BATCH' && batchMatch?.[1]) {
-    return batchMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'BIN' && binMatch?.[1]) {
-    return binMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'SLOC' && slocMatch?.[1]) {
-    return slocMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'RACK' && rackMatch?.[1]) {
-    return rackMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'LABEL' && labelMatch?.[1]) {
-    return labelMatch[1].trim().toUpperCase();
-  }
-  if (preferredTargetType === 'GR' && grMatch?.[1]) {
-    return grMatch[1].trim().toUpperCase();
+  // When scanning bins, never return serial/material — that made bin lookup fail.
+  if (preferredTargetType === 'BIN') {
+    if (binMatch) {
+      return binMatch;
+    }
+    const pipeBin = extractPipeValue(trimmed, ['BIN']);
+    if (pipeBin) {
+      return pipeBin;
+    }
+    const binLike = extractBinLikeToken(trimmed);
+    if (binLike) {
+      return binLike;
+    }
+    // Plain single-line bin barcode (not a serial label)
+    if (!/[\n\r]/.test(trimmed) && !/^SN[-_]/i.test(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+    return '';
   }
 
-  // Preferred material scan: if QR is a serial label, still fall back to material code.
+  if (preferredTargetType === 'SERIAL' && serialMatch) {
+    return serialMatch;
+  }
+  if (preferredTargetType === 'MATERIAL' && matMatch) {
+    return matMatch;
+  }
+  if (preferredTargetType === 'BATCH' && batchMatch) {
+    return batchMatch;
+  }
+  if (preferredTargetType === 'SLOC' && slocMatch) {
+    return slocMatch;
+  }
+  if (preferredTargetType === 'RACK' && rackMatch) {
+    return rackMatch;
+  }
+  if (preferredTargetType === 'LABEL' && labelMatch) {
+    return labelMatch;
+  }
+  if (preferredTargetType === 'GR' && grMatch) {
+    return grMatch;
+  }
+
   if (preferredTargetType === 'MATERIAL') {
-    if (matMatch?.[1]) {
-      return matMatch[1].trim().toUpperCase();
+    if (matMatch) {
+      return matMatch;
     }
-    if (batchMatch?.[1]) {
-      return batchMatch[1].trim().toUpperCase();
+    if (batchMatch) {
+      return batchMatch;
     }
   }
 
-  if (serialMatch?.[1]) {
-    return serialMatch[1].trim().toUpperCase();
+  if (preferredTargetType === 'SERIAL') {
+    const snToken = trimmed.match(/\b(SN-[A-Za-z0-9_-]+)\b/i);
+    if (snToken?.[1]) {
+      return snToken[1].toUpperCase();
+    }
+    const pipeSer = extractPipeValue(trimmed, ['SER', 'SN']);
+    if (pipeSer) {
+      return pipeSer;
+    }
   }
-  if (matMatch?.[1]) {
-    return matMatch[1].trim().toUpperCase();
+
+  if (serialMatch) {
+    return serialMatch;
   }
-  if (binMatch?.[1]) {
-    return binMatch[1].trim().toUpperCase();
+  if (matMatch) {
+    return matMatch;
   }
-  if (slocMatch?.[1]) {
-    return slocMatch[1].trim().toUpperCase();
+  if (binMatch) {
+    return binMatch;
   }
-  if (rackMatch?.[1]) {
-    return rackMatch[1].trim().toUpperCase();
+  if (slocMatch) {
+    return slocMatch;
   }
-  if (labelMatch?.[1]) {
-    return labelMatch[1].trim().toUpperCase();
+  if (rackMatch) {
+    return rackMatch;
   }
-  if (batchMatch?.[1]) {
-    return batchMatch[1].trim().toUpperCase();
+  if (labelMatch) {
+    return labelMatch;
   }
-  if (grMatch?.[1]) {
-    return grMatch[1].trim().toUpperCase();
+  if (batchMatch) {
+    return batchMatch;
+  }
+  if (grMatch) {
+    return grMatch;
   }
 
   if (trimmed.includes('|')) {
@@ -140,12 +224,6 @@ export function parseScannedQrText(
       }
       return parts[parts.length - 1].toUpperCase();
     }
-  }
-
-  // Plain code / SN token fallback
-  const snToken = trimmed.match(/\b(SN-[A-Za-z0-9_-]+)\b/i);
-  if (preferredTargetType === 'SERIAL' && snToken?.[1]) {
-    return snToken[1].toUpperCase();
   }
 
   return trimmed.toUpperCase();

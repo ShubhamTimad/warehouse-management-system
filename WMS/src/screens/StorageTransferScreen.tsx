@@ -191,9 +191,8 @@ export default function StorageTransferScreen() {
       setSourceBinInput(cleanBin);
       setTransferSuccess(null);
 
-      const [quants, serials, binDetails] = await Promise.all([
+      const [quants, binDetails] = await Promise.all([
         StorageLocationTransferService.loadStock(cleanBin),
-        StorageLocationTransferService.loadSourceSerials(cleanBin),
         StorageLocationTransferService.lookupBin(cleanBin).catch(() => null),
       ]);
 
@@ -211,9 +210,8 @@ export default function StorageTransferScreen() {
       setSourceStorageLocationCode(sloc);
       setSourceBinDetails(binDetails);
       setSourceQuants(quants);
-      setAvailableSerials(serials || []);
+      setAvailableSerials([]);
 
-      // Reset downstream
       setSelectedDestinationSLoc('');
       setDestinationBinInput('');
       setValidatedDestinationBin('');
@@ -225,6 +223,11 @@ export default function StorageTransferScreen() {
         initialQtyMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialQtyMap);
+      setLoadingSource(false);
+
+      void StorageLocationTransferService.loadSourceSerials(cleanBin)
+        .then(serials => setAvailableSerials(serials || []))
+        .catch(() => setAvailableSerials([]));
     } catch (err: any) {
       setValidatedSourceBin('');
       setSourceStorageLocationCode('');
@@ -232,7 +235,6 @@ export default function StorageTransferScreen() {
       setAvailableSerials([]);
       const msg = toAlertString(err?.response?.data?.detail, 'Failed to load source bin stock.');
       Alert.alert('Error', msg);
-    } finally {
       setLoadingSource(false);
     }
   };
@@ -676,15 +678,16 @@ export default function StorageTransferScreen() {
     const target = scannerTarget;
     if (target === 'source_bin') {
       const clean = parseScannedBin(scannedValue);
-      setSourceBinInput(clean);
+      if (clean) {
+        setSourceBinInput(clean);
+      }
       setScannerTarget(null);
-      handleLoadSourceBin(clean);
+      void handleLoadSourceBin(scannedValue);
       return true;
     }
     if (target === 'dest_bin') {
-      const clean = parseScannedBin(scannedValue);
       setScannerTarget(null);
-      handleSelectDestinationBin(clean);
+      void handleSelectDestinationBin(scannedValue);
       return true;
     }
     if (target === 'serial_single') {
@@ -1157,7 +1160,7 @@ export default function StorageTransferScreen() {
         isContinuous={
           scannerTarget === 'serial_continuous' || scannerTarget === 'rescan_continuous'
         }
-        continuousCooldownMs={300}
+        continuousCooldownMs={250}
         title={
           scannerTarget === 'source_bin'
             ? 'Scan Source Bin'
