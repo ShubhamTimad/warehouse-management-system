@@ -34,37 +34,46 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const [activeTasks, setActiveTasks] = useState(tasks || []);
 
   useEffect(() => {
-    if (open) {
-      // 1. Fetch MaterialSerial records (transfer/putaway scanned unit serials)
-      api.get("/warehouse/serials?limit=500", { auth: true })
+    if (open && materialLine) {
+      const matCode = String(materialLine.material_code || "").trim().toUpperCase();
+      const targetBinCode = String(
+        binSummary?.binCode || materialLine.bin_code || "",
+      ).trim().toUpperCase();
+      const query = new URLSearchParams({ limit: "500" });
+      if (matCode) query.set("material_code", matCode);
+      if (targetBinCode) query.set("bin_code", targetBinCode);
+
+      api
+        .get(`/warehouse/serials?${query.toString()}`, { auth: true })
         .then((res) => {
           const rows = Array.isArray(res) ? res : res?.items ?? [];
           setDbSerials(rows);
         })
-        .catch(() => { });
+        .catch(() => {});
 
-      // 2. Fetch labels if not passed
-      if (!labels || labels.length === 0) {
-        labelService.getLabels(500)
-          .then((rows) => setActiveLabels(rows))
-          .catch(() => { });
-      } else {
-        setActiveLabels(labels);
-      }
+      labelService
+        .getLabels({
+          limit: 500,
+          material_code: matCode || undefined,
+        })
+        .then((rows) => setActiveLabels(rows))
+        .catch(() => {
+          if (labels?.length) setActiveLabels(labels);
+        });
 
-      // 3. Fetch warehouse tasks (for transfer / putaway scanned serials) if not passed
       if (!tasks || tasks.length === 0) {
-        api.get("/warehouse/tasks?limit=500", { auth: true })
+        api
+          .get("/warehouse/tasks?limit=500", { auth: true })
           .then((res) => {
             const rows = Array.isArray(res) ? res : res?.items ?? [];
             setActiveTasks(rows);
           })
-          .catch(() => { });
+          .catch(() => {});
       } else {
         setActiveTasks(tasks);
       }
     }
-  }, [open, labels, tasks]);
+  }, [open, materialLine, binSummary, labels, tasks]);
 
   const isSerialManaged = useMemo(() => {
     if (!materialLine) return false;
@@ -215,26 +224,9 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
 
     const compiled = Array.from(foundSerialsMap.values());
 
-    if (compiled.length > 0) {
-      return compiled.slice(0, Math.max(qty, compiled.length));
-    }
-
-    // SOURCE 5: Fallback only if no scanned, printed, or quant serial exists
-    const generated = [];
-    for (let i = 1; i <= qty; i++) {
-      const numStr = String(i).padStart(6, "0");
-      generated.push({
-        id: `sn-auto-${i}`,
-        srNo: `SN-${numStr}`,
-        status: "Available",
-        grNo: grNo || "—",
-        batchCode: materialLine.batch_code || "N/A",
-        uom: materialLine.uom || "PCS",
-        putawayDate: materialLine.putawayDate ? formatDate(materialLine.putawayDate) : "—",
-        source: "GENERIC",
-      });
-    }
-    return generated;
+    // Do not invent SN-000001..N placeholders — that mismatched Label Reprint
+    // (real printed serials like SN-000024+) and confused operators on server.
+    return compiled.slice(0, Math.max(qty, compiled.length));
   }, [materialLine, isSerialManaged, dbSerials, activeLabels, activeTasks, binSummary]);
 
   const filteredSerials = useMemo(() => {
@@ -352,8 +344,10 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
               </div>
 
               {filteredSerials.length === 0 ? (
-                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border/70 rounded-lg">
-                  No matching serial numbers found for &quot;{search}&quot;.
+                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border/70 rounded-lg px-4">
+                  {search.trim()
+                    ? `No matching serial numbers found for "${search}".`
+                    : "No printed / putaway serials found for this material in this bin. Open Label Reprint and search by material code to see real label serials."}
                 </div>
               ) : (
                 <div className="divide-y divide-border/60 rounded-lg border border-border/70 overflow-hidden bg-background">

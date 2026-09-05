@@ -67,13 +67,17 @@ def list_labels(
     document_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     su_no: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    search: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[WarehouseLabelPublic]:
     return svc.list_labels(
         label_no=label_no,
         document_no=document_no,
         material_code=material_code,
         su_no=su_no,
+        search=search,
+        warehouse_code=warehouse_code,
         limit=limit,
     )
 

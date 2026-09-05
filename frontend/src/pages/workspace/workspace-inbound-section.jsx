@@ -106,6 +106,9 @@ export function WorkspaceInboundSection({
       const fromLabel = String(label.warehouse_code || "").trim().toUpperCase();
       const fromDoc = receiptWhById.get(String(label.document_id)) || "";
       const code = fromLabel || fromDoc;
+      // Keep labels when warehouse cannot be resolved — dropping them hid
+      // valid reprint rows on the server after putaway / GR paging.
+      if (!code) return true;
       return isWarehouseInUserScope(code);
     });
   }, [activeWarehouseCode, allowedWarehouseCodes, goodsReceipts, labels]);
@@ -263,20 +266,39 @@ export function WorkspaceInboundSection({
   }
 
 
-  // Loaders
-  async function loadLabelData() {
+  // Loaders — keep page-scoped so reprint does not wait on putaway/QI/inventory.
+  async function loadLabelData({ includePending = true, includeReceipts = true } = {}) {
     if (!canViewLabels) return;
     try {
-      const [pending, labelRows, receiptRows, matRows] = await Promise.all([
-        labelService.getPendingLabels(500),
-        labelService.getLabelHistory(500),
-        goodsReceiptService.getGoodsReceipts({ limit: 500 }),
-        goodsReceiptService.getMaterials().catch(() => []),
-      ]);
-      setPendingPrintItems(pending);
+      const warehouseCode =
+        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+      const jobs = [
+        labelService.getLabelHistory({
+          limit: 300,
+          warehouse_code: warehouseCode,
+        }),
+      ];
+      if (includePending) {
+        jobs.push(labelService.getPendingLabels(100));
+      }
+      if (includeReceipts) {
+        jobs.push(goodsReceiptService.getGoodsReceipts({ limit: 100 }));
+        jobs.push(goodsReceiptService.getMaterials().catch(() => []));
+      }
+
+      const results = await Promise.all(jobs);
+      let idx = 0;
+      const labelRows = results[idx++] || [];
       setLabels(labelRows);
-      setGoodsReceipts(receiptRows);
-      setMaterials(Array.isArray(matRows) ? matRows : []);
+
+      if (includePending) {
+        setPendingPrintItems(results[idx++] || []);
+      }
+      if (includeReceipts) {
+        setGoodsReceipts(results[idx++] || []);
+        const matRows = results[idx++] || [];
+        setMaterials(Array.isArray(matRows) ? matRows : []);
+      }
 
       setSelectedLabel((current) => {
         if (!current) return labelRows[0] ?? null;
@@ -296,7 +318,7 @@ export function WorkspaceInboundSection({
     if (!canViewTasks) return;
     try {
       const [taskRes, draftRes] = await Promise.all([
-        api.get("/warehouse/tasks?limit=500", { auth: true }),
+        api.get("/warehouse/tasks?limit=100", { auth: true }),
         draftService.getDrafts("PUTAWAY").catch(() => []),
       ]);
       setTasks(taskRes);
@@ -308,7 +330,12 @@ export function WorkspaceInboundSection({
 
   async function loadInventoryData() {
     try {
-      const empty = await inventoryService.getEmptyBins(200);
+      const warehouseCode =
+        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+      const empty = await inventoryService.getEmptyBins({
+        limit: 100,
+        warehouse_code: warehouseCode,
+      });
       setEmptyBins(empty);
     } catch (err) {
       toast.error(renderError(err, "Failed to load empty bins"));
@@ -317,19 +344,51 @@ export function WorkspaceInboundSection({
 
   async function loadQualityInspectionData() {
     try {
-      const res = await api.get("/warehouse/quality-inspections?limit=500", { auth: true });
+      const res = await api.get("/warehouse/quality-inspections?limit=100", {
+        auth: true,
+      });
       setQualityInspections(Array.isArray(res) ? res : []);
     } catch (err) {
       console.error("Failed to load quality inspections", err);
     }
   }
 
+  async function hydrateActivePage(page = activePage) {
+    setLoading(true);
+    try {
+      if (page === "reprint") {
+        await loadLabelData({ includePending: false, includeReceipts: false });
+      } else if (page === "label-print") {
+        await loadLabelData({ includePending: true, includeReceipts: true });
+      } else if (page === "putaway") {
+        await Promise.all([loadTaskData(), loadInventoryData()]);
+      } else if (page === "quality-inspection") {
+        await loadQualityInspectionData();
+      } else {
+        await Promise.all([
+          loadLabelData({ includePending: true, includeReceipts: true }),
+          loadTaskData(),
+        ]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSubmitQualityInspection(inspectionId, payload) {
     setWorking("submit-quality-inspection");
     try {
-      await api.post(`/warehouse/quality-inspections/${inspectionId}/submit`, payload, { auth: true });
+      await api.post(
+        `/warehouse/quality-inspections/${inspectionId}/submit`,
+        payload,
+        { auth: true },
+      );
       toast.success("Quality inspection decision recorded successfully.");
-      await Promise.all([loadQualityInspectionData(), loadLabelData(), loadTaskData()]);
+      await Promise.all([
+        loadQualityInspectionData(),
+        loadLabelData({ includePending: true, includeReceipts: true }),
+        loadTaskData(),
+      ]);
     } catch (caught) {
       toast.error(renderError(caught, "Failed to submit quality inspection."));
     } finally {
@@ -338,16 +397,20 @@ export function WorkspaceInboundSection({
   }
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      loadQualityInspectionData(),
-      loadLabelData(),
-      loadTaskData(),
-      loadInventoryData(),
-    ]).finally(() => {
-      setLoading(false);
-    });
+    void hydrateActivePage(activePage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Reload reprint/print queues when active warehouse changes (server scope).
+  useEffect(() => {
+    if (activePage === "label-print" || activePage === "reprint") {
+      void loadLabelData({
+        includePending: activePage === "label-print",
+        includeReceipts: activePage === "label-print",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeWarehouseCode]);
 
   useEffect(() => {
     setSelectedGoodsReceipt(null);
@@ -363,11 +426,11 @@ export function WorkspaceInboundSection({
     onViewChange?.("list", null);
 
     if (activePage === "quality-inspection") {
-      void loadQualityInspectionData();
+      void hydrateActivePage("quality-inspection");
     } else if (activePage === "label-print" || activePage === "reprint") {
-      void loadLabelData();
+      void hydrateActivePage(activePage);
     } else if (activePage === "putaway") {
-      void loadTaskData();
+      void hydrateActivePage("putaway");
     }
   }, [activePage, navResetKey]);
 
@@ -592,7 +655,10 @@ export function WorkspaceInboundSection({
         printer_name: printerName.trim() || null,
       });
       toast.success("Labels printed successfully. Line(s) updated in print queue.");
-      await Promise.all([loadLabelData(), loadTaskData()]);
+      await Promise.all([
+        loadLabelData({ includePending: true, includeReceipts: true }),
+        loadTaskData(),
+      ]);
       return true;
     } catch (caught) {
       toast.error(renderError(caught, "Unable to print labels."));
@@ -629,7 +695,7 @@ export function WorkspaceInboundSection({
         copies: Number(reprintCopies) || 1,
       });
       toast.success("Label reprinted successfully.");
-      await loadLabelData();
+      await loadLabelData({ includePending: false, includeReceipts: false });
       setReprintReason("");
       return true;
     } catch (caught) {

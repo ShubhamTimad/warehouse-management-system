@@ -525,56 +525,58 @@ export function WarehouseWorkspacePage() {
   }
 
   async function loadInitialData() {
-    // 1. Fast Primary Hydration (renders instantly in ~30ms)
+    // Fast shell only — do not pull 2000-row inventory on login.
     try {
       const primaryResults = await Promise.allSettled([
         api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=100", { auth: true }),
-        api.get("/warehouse/inventory/empty-bins?limit=2000", { auth: true }),
-        api.get("/warehouse/inventory/quants?limit=2000&only_positive=false", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
         api.get("/warehouse/tasks?limit=50", { auth: true }),
+        api.get("/warehouse/labels/pending-print?limit=50", { auth: true }),
       ]);
-      const pVal = (idx) => (primaryResults[idx].status === "fulfilled" ? primaryResults[idx].value : null);
+      const pVal = (idx) =>
+        primaryResults[idx].status === "fulfilled" ? primaryResults[idx].value : null;
       if (pVal(0)) setGoodsReceiptFormOptions(pVal(0));
       if (pVal(1)) setGoodsReceipts(pVal(1));
-      if (pVal(2)) setEmptyBins(pVal(2));
-      if (pVal(3)) setInventoryQuants(pVal(3));
-      if (pVal(4)) setTasks(pVal(4));
+      if (pVal(2)) setTasks(pVal(2));
+      if (pVal(3)) setPendingPrintItems(pVal(3));
     } catch (e) {
       console.error("Fast hydration error", e);
     }
 
-    // 2. Asynchronous Secondary Hydration (runs in background without blocking UI)
+    // Background badge / secondary data (non-blocking).
     try {
       const secondaryResults = await Promise.allSettled([
         api.get("/warehouse/labels?limit=100", { auth: true }),
-        api.get("/warehouse/labels/pending-print?limit=100", { auth: true }),
-        api.get("/warehouse/orders?limit=100", { auth: true }),
-        api.get("/warehouse/reservations?limit=100", { auth: true }),
-        api.get("/warehouse/issues/orders?limit=100", { auth: true }),
-        api.get("/warehouse/issues/reservations?limit=100", { auth: true }),
-        api.get("/warehouse/returns/orders?limit=100", { auth: true }),
-        api.get("/warehouse/returns/reservations?limit=100", { auth: true }),
-        api.get("/warehouse/supplier-returns?limit=100", { auth: true }),
+        api.get("/warehouse/inventory/quants?limit=200&only_positive=true", { auth: true }),
+        api.get("/warehouse/inventory/empty-bins?limit=100", { auth: true }),
+        api.get("/warehouse/orders?limit=50", { auth: true }),
+        api.get("/warehouse/reservations?limit=50", { auth: true }),
+        api.get("/warehouse/issues/orders?limit=50", { auth: true }),
+        api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
+        api.get("/warehouse/returns/orders?limit=50", { auth: true }),
+        api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
+        api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
         api.get("/warehouse/materials?limit=100", { auth: true }),
       ]);
-      const sVal = (idx) => (secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null);
+      const sVal = (idx) =>
+        secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null;
       if (sVal(0)) setLabels(sVal(0));
-      if (sVal(1)) setPendingPrintItems(sVal(1));
-      if (sVal(2)) {
-        const orderData = sVal(2);
+      if (sVal(1)) setInventoryQuants(sVal(1));
+      if (sVal(2)) setEmptyBins(sVal(2));
+      if (sVal(3)) {
+        const orderData = sVal(3);
         setWarehouseOrders(Array.isArray(orderData) ? orderData : (orderData?.items ?? []));
       }
-      if (sVal(3)) {
-        const resData = sVal(3);
+      if (sVal(4)) {
+        const resData = sVal(4);
         setWarehouseReservations(Array.isArray(resData) ? resData : (resData?.items ?? []));
       }
-      if (sVal(4)) setIssueOrders(sVal(4));
-      if (sVal(5)) setIssueReservations(sVal(5));
-      if (sVal(6)) setReturnOrders(sVal(6));
-      if (sVal(7)) setReturnReservations(sVal(7));
-      if (sVal(8)) setSupplierReturns(sVal(8));
-      if (sVal(9)) setMaterials(sVal(9));
+      if (sVal(5)) setIssueOrders(sVal(5));
+      if (sVal(6)) setIssueReservations(sVal(6));
+      if (sVal(7)) setReturnOrders(sVal(7));
+      if (sVal(8)) setReturnReservations(sVal(8));
+      if (sVal(9)) setSupplierReturns(sVal(9));
+      if (sVal(10)) setMaterials(sVal(10));
     } catch (e) {
       console.error("Secondary hydration error", e);
     }

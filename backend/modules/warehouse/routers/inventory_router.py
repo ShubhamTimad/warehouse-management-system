@@ -19,6 +19,7 @@ def list_inventory_quants(
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
     bin_id: uuid.UUID | None = Query(default=None),
     bin_code: str | None = Query(default=None),
@@ -32,6 +33,7 @@ def list_inventory_quants(
     return svc.list_inventory_quants(
         plant_id=plant_id,
         warehouse_id=warehouse_id,
+        warehouse_code=warehouse_code,
         storage_location_id=storage_location_id,
         bin_id=bin_id,
         bin_code=bin_code,
@@ -49,11 +51,13 @@ def list_empty_bins(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
-    limit: int = Query(default=2000, ge=1, le=5000),
+    limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[EmptyBinPublic]:
     return svc.list_empty_bins(
         warehouse_id=warehouse_id,
+        warehouse_code=warehouse_code,
         storage_location_id=storage_location_id,
         limit=limit,
     )

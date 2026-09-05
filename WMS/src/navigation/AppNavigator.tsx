@@ -12,6 +12,7 @@ import BinTransferScreen from '../screens/BinTransferListScreen';
 import BinTransferDetailScreen from '../screens/BinTransferDetailScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import WarehouseTransferScreen from '../screens/WarehouseTransferScreen';
+import PlantTransferScreen from '../screens/PlantTransferScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
 import PhysicalInventoryDetailScreen from '../screens/PhysicalInventoryDetailScreen';
@@ -78,22 +79,27 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Bin Transfer"
         component={BinTransferScreen}
-        options={{title: 'Bin Transfer • Step 1: Pick'}}
+        options={{title: 'Bin to Bin • Step 1: Pick'}}
       />
       <Stack.Screen
         name="BinTransferDetail"
         component={BinTransferDetailScreen}
-        options={{title: 'Bin Transfer • Step 2: Transfer'}}
+        options={{title: 'Bin to Bin • Step 2: Transfer'}}
       />
       <Stack.Screen
         name="Storage Transfer"
         component={StorageTransferScreen}
-        options={{title: 'Storage-to-Storage Transfer'}}
+        options={{title: 'Storage to Storage'}}
       />
       <Stack.Screen
         name="Warehouse Transfer"
         component={WarehouseTransferScreen}
-        options={{title: 'Warehouse Transfer'}}
+        options={{title: 'WH to WH Transfer'}}
+      />
+      <Stack.Screen
+        name="Plant Transfer"
+        component={PlantTransferScreen}
+        options={{title: 'Plant to Plant Transfer'}}
       />
       <Stack.Screen name="Empty Bin" component={EmptyBinScreen} />
       <Stack.Screen

@@ -46,6 +46,10 @@ function matchesLabelSearch(label, query) {
     label.material_name,
     label.batch_code ?? "",
     label.su_no ?? "",
+    label.serial_number ?? "",
+    label.serial_no ?? "",
+    label.qr_payload?.serial_no ?? "",
+    label.warehouse_code ?? "",
   ]
     .join(" ")
     .toLowerCase()

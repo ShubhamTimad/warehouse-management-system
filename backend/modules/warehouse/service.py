@@ -1309,13 +1309,18 @@ class WarehouseOpsService:
 
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
         payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
-        serial_number = getattr(label, "serial_number", None) or payload.get("serial_no")
+        serial_number = getattr(label, "serial_number", None) or payload.get("serial_no") or payload.get("serial_number")
         is_serial_managed = bool(
             (label.material and label.material.is_serial_managed)
             or payload.get("is_serial_managed")
         )
         from modules.warehouse.services.code_generation import _build_label_qr_value
         qr_val = _build_label_qr_value(label)
+        warehouse_code = None
+        if label.document is not None and getattr(label.document, "warehouse", None) is not None:
+            warehouse_code = label.document.warehouse.warehouse_code
+        elif payload.get("warehouse_code"):
+            warehouse_code = str(payload.get("warehouse_code")).strip().upper() or None
 
         return WarehouseLabelPublic(
             id=label.id,
@@ -1344,6 +1349,7 @@ class WarehouseOpsService:
             qrcode_value=qr_val,
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
+            warehouse_code=warehouse_code,
             created_at=label.created_at,
             updated_at=label.updated_at,
             status=label.status,
@@ -2138,6 +2144,7 @@ class WarehouseOpsService:
         *,
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
+        warehouse_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
         bin_id: uuid.UUID | None = None,
         bin_code: str | None = None,
@@ -2168,6 +2175,9 @@ class WarehouseOpsService:
             stmt = stmt.where(InventoryQuant.plant_id == plant_id)
         if warehouse_id is not None:
             stmt = stmt.where(InventoryQuant.warehouse_id == warehouse_id)
+        if warehouse_code is not None:
+            wh = warehouse_code.strip().upper()
+            stmt = stmt.join(InventoryQuant.warehouse).where(Warehouse.warehouse_code == wh)
         if storage_location_id is not None:
             stmt = stmt.where(InventoryQuant.storage_location_id == storage_location_id)
         if bin_id is not None:
@@ -2186,12 +2196,13 @@ class WarehouseOpsService:
         if supplier_code is not None:
             stmt = stmt.join(InventoryQuant.supplier).where(Supplier.supplier_code == supplier_code.strip().upper())
 
-        return [self._serialize_quant(row) for row in self._db.scalars(stmt).all()]
+        return [self._serialize_quant(row) for row in self._db.scalars(stmt).unique().all()]
 
     def list_empty_bins(
         self,
         *,
         warehouse_id: uuid.UUID | None = None,
+        warehouse_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
         limit: int = 500,
     ) -> list[EmptyBinPublic]:
@@ -2216,6 +2227,8 @@ class WarehouseOpsService:
         )
         if warehouse_id is not None:
             stmt = stmt.where(Warehouse.id == warehouse_id)
+        if warehouse_code is not None:
+            stmt = stmt.where(Warehouse.warehouse_code == warehouse_code.strip().upper())
         if storage_location_id is not None:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
 
@@ -2229,9 +2242,6 @@ class WarehouseOpsService:
                     rack_id=rack.id if rack else None,
                     rack_code=rack.rack_code if rack else None,
                     rack_name=rack.rack_name if rack else None,
-                    
-                    
-                    
                     storage_location_id=storage_location.id,
                     storage_location_code=storage_location.storage_location_code,
                     storage_location_name=storage_location.storage_location_name,
@@ -2252,35 +2262,71 @@ class WarehouseOpsService:
         document_no: str | None = None,
         material_code: str | None = None,
         su_no: str | None = None,
+        search: str | None = None,
+        warehouse_code: str | None = None,
         limit: int = 200,
     ) -> list[WarehouseLabelPublic]:
         stmt = (
             select(WarehouseLabel)
             .options(
-                joinedload(WarehouseLabel.document),
+                joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.warehouse),
                 joinedload(WarehouseLabel.document_item),
                 joinedload(WarehouseLabel.storage_unit),
                 joinedload(WarehouseLabel.material),
                 joinedload(WarehouseLabel.batch),
             )
             .order_by(WarehouseLabel.created_at.desc())
-            .limit(limit)
         )
+        joined_document = False
+
         if label_no is not None:
             stmt = stmt.where(WarehouseLabel.label_no.ilike(f"%{label_no.strip()}%"))
         if document_no is not None:
-            stmt = stmt.join(WarehouseLabel.document).where(
+            stmt = stmt.join(WarehouseLabel.document)
+            joined_document = True
+            stmt = stmt.where(
                 WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%")
             )
         if material_code is not None:
-            stmt = stmt.join(WarehouseLabel.material).where(
-                Material.material_code == material_code.strip().upper()
-            )
+            stmt = stmt.join(WarehouseLabel.material)
+            stmt = stmt.where(Material.material_code == material_code.strip().upper())
         if su_no is not None:
-            stmt = stmt.join(WarehouseLabel.storage_unit).where(
-                StorageUnit.su_no == su_no.strip().upper()
+            stmt = stmt.join(WarehouseLabel.storage_unit)
+            stmt = stmt.where(StorageUnit.su_no == su_no.strip().upper())
+        if warehouse_code is not None:
+            wh = warehouse_code.strip().upper()
+            if not joined_document:
+                stmt = stmt.join(WarehouseLabel.document)
+                joined_document = True
+            stmt = stmt.join(WarehouseDocument.warehouse).where(Warehouse.warehouse_code == wh)
+        if search is not None and search.strip():
+            term = f"%{search.strip()}%"
+            serial_expr = WarehouseLabel.qr_payload["serial_no"].as_string()
+            stmt = stmt.where(
+                or_(
+                    WarehouseLabel.label_no.ilike(term),
+                    serial_expr.ilike(term),
+                )
             )
-        return [self._serialize_label(label) for label in self._db.scalars(stmt).all()]
+
+        # Pull a wider window then trim — warehouse/material filters already narrow.
+        fetch_limit = min(max(limit * 3, limit), 2000) if (search or warehouse_code or material_code) else limit
+        stmt = stmt.limit(fetch_limit)
+        rows = [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
+
+        if search is not None and search.strip():
+            needle = search.strip().lower()
+            rows = [
+                row
+                for row in rows
+                if needle in (row.label_no or "").lower()
+                or needle in (row.serial_number or "").lower()
+                or needle in (row.material_code or "").lower()
+                or needle in (row.document_no or "").lower()
+                or needle in (row.material_name or "").lower()
+            ]
+
+        return rows[:limit]
 
     def list_documents(
         self,

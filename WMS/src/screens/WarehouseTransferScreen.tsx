@@ -19,6 +19,7 @@ import {
   parseScannedBin,
   parseScannedSerial,
 } from '../utils/putaway-shared';
+import {matchMaterialScanToQuant} from '../utils/bin-transfer-shared';
 
 type ScannerTarget =
   | 'source_bin'
@@ -277,19 +278,23 @@ export default function WarehouseTransferScreen() {
   };
 
   // ----------------------------------------------------
-  // STEP 2: ADD ITEMS / SCAN SERIALS
+  // STEP 2: ADD ITEMS / SCAN SERIALS OR MATERIAL (LOCAL, FAST)
   // ----------------------------------------------------
-  const handleScanOneSerial = async (rawCode: string, isContinuous = false) => {
+  const handleScanOneSerial = (rawCode: string, isContinuous = false): boolean => {
     const cleanSn = parseScannedSerial(rawCode);
-    if (!cleanSn) return;
+    if (!cleanSn) {
+      return false;
+    }
 
     const isDuplicate = transferItems.some(
       i => i.serial_number && i.serial_number.toUpperCase() === cleanSn.toUpperCase(),
     );
     if (isDuplicate) {
-      Alert.alert('Duplicate', `Serial ${cleanSn} is already in the transfer manifest.`);
+      if (!isContinuous) {
+        Alert.alert('Duplicate', `Serial ${cleanSn} is already in the transfer manifest.`);
+      }
       setSerialScanInput('');
-      return;
+      return false;
     }
 
     const matchedSerial = availableSerials.find(
@@ -298,15 +303,21 @@ export default function WarehouseTransferScreen() {
         (s.serial_number && s.serial_number.toUpperCase() === cleanSn.toUpperCase()),
     );
 
+    if (!matchedSerial) {
+      return false;
+    }
+
     const targetQuant =
-      (matchedSerial && sourceQuants.find(q => q.material_code === matchedSerial.material_code)) ||
+      sourceQuants.find(q => q.material_code === matchedSerial.material_code) ||
       sourceQuants.find(q => q.is_serial_managed) ||
       sourceQuants[0];
 
     if (!targetQuant) {
-      Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to source bin ${validatedSourceBin}.`);
+      if (!isContinuous) {
+        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to source bin ${validatedSourceBin}.`);
+      }
       setSerialScanInput('');
-      return;
+      return false;
     }
 
     const currentAdded = transferItems
@@ -315,12 +326,14 @@ export default function WarehouseTransferScreen() {
 
     const available = Number(targetQuant.available_qty);
     if (currentAdded + 1 > available) {
-      Alert.alert(
-        'Stock Limit Reached',
-        `Cannot add serial ${cleanSn}. Only ${available} ${targetQuant.uom} available in bin for ${targetQuant.material_code}.`,
-      );
+      if (!isContinuous) {
+        Alert.alert(
+          'Stock Limit Reached',
+          `Cannot add serial ${cleanSn}. Only ${available} ${targetQuant.uom} available in bin for ${targetQuant.material_code}.`,
+        );
+      }
       setSerialScanInput('');
-      return;
+      return false;
     }
 
     const newItem: TransferItem = {
@@ -344,21 +357,30 @@ export default function WarehouseTransferScreen() {
     if (!isContinuous) {
       setScannerTarget(null);
     }
+    return true;
   };
 
-  const handleAddQuant = (quant: InventoryQuant) => {
+  const handleAddQuant = (
+    quant: InventoryQuant,
+    options?: {qty?: number; silent?: boolean},
+  ): boolean => {
     const draftQtyStr = quantDraftQty[quant.id] ?? String(quant.available_qty);
-    const qtyNum = Number(draftQtyStr);
+    const qtyNum = Number(options?.qty ?? draftQtyStr);
     const available = Number(quant.available_qty);
+    const silent = Boolean(options?.silent);
 
     if (isNaN(qtyNum) || qtyNum <= 0) {
-      Alert.alert('Validation', 'Please enter a valid transfer quantity.');
-      return;
+      if (!silent) {
+        Alert.alert('Validation', 'Please enter a valid transfer quantity.');
+      }
+      return false;
     }
 
     if (qtyNum > available) {
-      Alert.alert('Insufficient Stock', `Requested ${qtyNum} exceeds available ${available} ${quant.uom}.`);
-      return;
+      if (!silent) {
+        Alert.alert('Insufficient Stock', `Requested ${qtyNum} exceeds available ${available} ${quant.uom}.`);
+      }
+      return false;
     }
 
     const existingIndex = transferItems.findIndex(i => i.quant_id === quant.id && !i.serial_number);
@@ -371,8 +393,10 @@ export default function WarehouseTransferScreen() {
         };
         return copy;
       });
-      Alert.alert('Updated', `Transfer quantity updated to ${qtyNum} ${quant.uom}.`);
-      return;
+      if (!silent) {
+        Alert.alert('Updated', `Transfer quantity updated to ${qtyNum} ${quant.uom}.`);
+      }
+      return true;
     }
 
     const newItem: TransferItem = {
@@ -392,7 +416,37 @@ export default function WarehouseTransferScreen() {
     };
 
     setTransferItems(prev => [...prev, newItem]);
-    Alert.alert('✓ Added', `Added ${qtyNum} ${quant.uom} of ${quant.material_code} to transfer manifest.`);
+    if (!silent) {
+      Alert.alert('✓ Added', `Added ${qtyNum} ${quant.uom} of ${quant.material_code} to transfer manifest.`);
+    }
+    return true;
+  };
+
+  const handleScanItem = (rawCode: string, isContinuous = false): boolean => {
+    if (handleScanOneSerial(rawCode, isContinuous)) {
+      return true;
+    }
+
+    const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
+    if (materialMatch) {
+      const ok = handleAddQuant(materialMatch.quant, {
+        qty: materialMatch.quantity,
+        silent: isContinuous,
+      });
+      if (ok && !isContinuous) {
+        setScannerTarget(null);
+      }
+      return ok;
+    }
+
+    if (!isContinuous) {
+      Alert.alert(
+        'Not Found',
+        `Scanned code does not match a serial or material in bin ${validatedSourceBin || '(none)'}.`,
+      );
+      setScannerTarget(null);
+    }
+    return false;
   };
 
   // ----------------------------------------------------
@@ -496,7 +550,7 @@ export default function WarehouseTransferScreen() {
   };
 
   // Step 5: Verification at Destination
-  const handleVerifyInboundItem = (scannedRaw: string, isContinuous = false) => {
+  const handleVerifyInboundItem = (scannedRaw: string, isContinuous = false): boolean => {
     const cleanSn = parseScannedSerial(scannedRaw);
     const cleanMat = parseScannedBatchOrMaterial(scannedRaw);
 
@@ -519,15 +573,19 @@ export default function WarehouseTransferScreen() {
 
     if (matchId) {
       setVerifiedItemsMap(prev => ({...prev, [matchId!]: true}));
-      Alert.alert('✓ Verified', `Item verified at destination bin.`);
-    } else {
-      Alert.alert('Mismatch', `Scanned code "${scannedRaw}" does not match any unverified item in this order.`);
     }
 
     setRescanInput('');
     if (!isContinuous) {
       setScannerTarget(null);
+      if (matchId) {
+        Alert.alert('✓ Verified', `Item verified at destination bin.`);
+      } else {
+        Alert.alert('Mismatch', `Scanned code "${scannedRaw}" does not match any unverified item in this order.`);
+      }
     }
+
+    return Boolean(matchId);
   };
 
   const verifiedReceivingCount = Object.keys(verifiedItemsMap).filter(k => verifiedItemsMap[k]).length;
@@ -583,26 +641,33 @@ export default function WarehouseTransferScreen() {
   // ----------------------------------------------------
   // SCANNER HANDLER
   // ----------------------------------------------------
-  const handleScannerResult = async (scannedValue: string) => {
+  const handleScannerResult = async (scannedValue: string): Promise<boolean | void> => {
     const target = scannerTarget;
     if (target === 'source_bin') {
       const clean = parseScannedBin(scannedValue);
       setSourceBinInput(clean);
       setScannerTarget(null);
       handleLoadSourceBin(clean);
-    } else if (target === 'dest_bin') {
+      return true;
+    }
+    if (target === 'dest_bin') {
       const clean = parseScannedBin(scannedValue);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
       setScannerTarget(null);
-    } else if (target === 'serial_single') {
-      handleScanOneSerial(scannedValue, false);
-    } else if (target === 'serial_continuous') {
-      handleScanOneSerial(scannedValue, true);
-    } else if (target === 'rescan_single') {
-      handleVerifyInboundItem(scannedValue, false);
-    } else if (target === 'rescan_continuous') {
-      handleVerifyInboundItem(scannedValue, true);
+      return true;
+    }
+    if (target === 'serial_single') {
+      return handleScanItem(scannedValue, false);
+    }
+    if (target === 'serial_continuous') {
+      return handleScanItem(scannedValue, true);
+    }
+    if (target === 'rescan_single') {
+      return handleVerifyInboundItem(scannedValue, false);
+    }
+    if (target === 'rescan_continuous') {
+      return handleVerifyInboundItem(scannedValue, true);
     }
   };
 
@@ -755,7 +820,7 @@ export default function WarehouseTransferScreen() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.addQuantBtn}
-                        onPress={() => handleScanOneSerial(serialScanInput)}>
+                        onPress={() => handleScanItem(serialScanInput)}>
                         <Text style={styles.addQuantBtnText}>+ Add</Text>
                       </TouchableOpacity>
                     </View>
@@ -1125,13 +1190,14 @@ export default function WarehouseTransferScreen() {
         isContinuous={
           scannerTarget === 'serial_continuous' || scannerTarget === 'rescan_continuous'
         }
+        continuousCooldownMs={300}
         title={
           scannerTarget === 'source_bin'
             ? 'Scan Source Bin'
             : scannerTarget === 'dest_bin'
             ? 'Scan Destination Bin'
             : scannerTarget === 'serial_continuous'
-            ? 'Continuous Scan Serials'
+            ? 'Continuous Scan Serial / Material'
             : scannerTarget === 'rescan_continuous'
             ? 'Continuous Verification Scanner'
             : 'Scan Barcode'

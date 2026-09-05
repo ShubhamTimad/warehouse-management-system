@@ -5,13 +5,22 @@ export const labelService = {
     const res = await api.get(`/warehouse/labels/pending-print?limit=${limit}`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];
   },
-  getLabels: async (limit = 100) => {
-    const res = await api.get(`/warehouse/labels?limit=${limit}`, { auth: true });
+  getLabels: async (limitOrParams = 100) => {
+    const params =
+      typeof limitOrParams === "object" && limitOrParams !== null
+        ? { limit: 500, ...limitOrParams }
+        : { limit: limitOrParams };
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value).trim() !== "") {
+        query.set(key, String(value));
+      }
+    });
+    const res = await api.get(`/warehouse/labels?${query.toString()}`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];
   },
-  getLabelHistory: async (limit = 100) => {
-    const res = await api.get(`/warehouse/labels?limit=${limit}`, { auth: true });
-    return Array.isArray(res) ? res : res?.items ?? [];
+  getLabelHistory: async (limitOrParams = 100) => {
+    return labelService.getLabels(limitOrParams);
   },
   printLabels: async (payload) => {
     return api.post("/warehouse/labels/print", payload, { auth: true });

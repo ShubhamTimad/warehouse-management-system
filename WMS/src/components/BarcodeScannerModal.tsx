@@ -16,9 +16,11 @@ type BarcodeScannerModalProps = {
   title: string;
   subtitle?: string;
   isContinuous?: boolean;
+  /** Re-arm delay after a continuous scan. Keep low for rapid material/serial picking. */
   continuousCooldownMs?: number;
   onClose: () => void;
-  onScan: (value: string) => Promise<boolean | void> | void;
+  /** Return false to show a mismatch banner; true/void for success. */
+  onScan: (value: string) => Promise<boolean | void> | boolean | void;
 };
 
 let cachedCameraPermission: boolean | null = null;
@@ -46,7 +48,7 @@ async function requestCameraPermission(): Promise<boolean> {
     const isGranted = granted === PermissionsAndroid.RESULTS.GRANTED;
     cachedCameraPermission = isGranted;
     return isGranted;
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -56,14 +58,17 @@ export function BarcodeScannerModal({
   title,
   subtitle,
   isContinuous = false,
-  continuousCooldownMs = 1000,
+  continuousCooldownMs = 350,
   onClose,
   onScan,
 }: BarcodeScannerModalProps) {
   const [ready, setReady] = useState(cachedCameraPermission === true);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const [lastScannedFeedback, setLastScannedFeedback] = useState<string | null>(null);
+  const [lastScannedFeedback, setLastScannedFeedback] = useState<string | null>(
+    null,
+  );
   const scannedRef = useRef(false);
+  const lastValueRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!visible) {
@@ -71,10 +76,12 @@ export function BarcodeScannerModal({
       setPermissionDenied(false);
       setLastScannedFeedback(null);
       scannedRef.current = false;
+      lastValueRef.current = null;
       return;
     }
 
     scannedRef.current = false;
+    lastValueRef.current = null;
     let cancelled = false;
 
     if (cachedCameraPermission === true) {
@@ -106,7 +113,7 @@ export function BarcodeScannerModal({
   }, [visible]);
 
   const handleReadCode = useCallback(
-    async (event: {nativeEvent: {codeStringValue?: string}}) => {
+    (event: {nativeEvent: {codeStringValue?: string}}) => {
       if (scannedRef.current) {
         return;
       }
@@ -116,28 +123,38 @@ export function BarcodeScannerModal({
         return;
       }
 
+      // Ignore immediate duplicate camera frames of the same code.
+      if (lastValueRef.current === value) {
+        return;
+      }
+
       scannedRef.current = true;
+      lastValueRef.current = value;
 
       if (isContinuous) {
-        setLastScannedFeedback('Processing scan...');
-        try {
-          await onScan(value);
-          setLastScannedFeedback('✓ Scanned! Ready for next unit');
-        } catch (e) {
-          setLastScannedFeedback(null);
-        }
+        setLastScannedFeedback('…');
+        // Do not await — awaiting API/Alert blocked the next scan.
+        Promise.resolve(onScan(value))
+          .then(result => {
+            setLastScannedFeedback(
+              result === false ? '✗ Not matched — try next' : '✓ OK — next',
+            );
+          })
+          .catch(() => {
+            setLastScannedFeedback('✗ Scan error');
+          });
 
         setTimeout(() => {
           scannedRef.current = false;
+          lastValueRef.current = null;
           setLastScannedFeedback(null);
         }, continuousCooldownMs);
       } else {
-        // Do not await — parent closes the modal immediately; waiting on API
-        // kept the camera open during slow putaway bin validation.
         Promise.resolve(onScan(value)).finally(() => {
           setTimeout(() => {
             scannedRef.current = false;
-          }, 900);
+            lastValueRef.current = null;
+          }, 400);
         });
       }
     },
@@ -155,10 +172,10 @@ export function BarcodeScannerModal({
             <Text style={styles.title}>{title}</Text>
             {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           </View>
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}>
-            <Text style={styles.closeButtonText}>{isContinuous ? 'Done' : 'Close'}</Text>
+          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+            <Text style={styles.closeButtonText}>
+              {isContinuous ? 'Done' : 'Close'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -168,9 +185,7 @@ export function BarcodeScannerModal({
               <Text style={styles.message}>
                 Camera permission is required to scan QR codes.
               </Text>
-              <TouchableOpacity
-                style={styles.retryButton}
-                onPress={onClose}>
+              <TouchableOpacity style={styles.retryButton} onPress={onClose}>
                 <Text style={styles.retryButtonText}>Go Back</Text>
               </TouchableOpacity>
             </View>
@@ -186,7 +201,12 @@ export function BarcodeScannerModal({
                 onReadCode={handleReadCode}
               />
               {lastScannedFeedback && (
-                <View style={styles.feedbackBanner}>
+                <View
+                  style={[
+                    styles.feedbackBanner,
+                    lastScannedFeedback.startsWith('✗') &&
+                      styles.feedbackBannerError,
+                  ]}>
                   <Text style={styles.feedbackBannerText}>
                     {lastScannedFeedback}
                   </Text>
@@ -204,7 +224,7 @@ export function BarcodeScannerModal({
         <View style={styles.bottomBar}>
           <Text style={styles.hint}>
             {isContinuous
-              ? 'Continuous Mode: Scan serial barcodes one by one without closing camera.'
+              ? 'Continuous mode: scan serial or material barcodes quickly.'
               : 'Align the QR code or barcode within the frame.'}
           </Text>
         </View>
@@ -266,6 +286,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     elevation: 4,
+  },
+  feedbackBannerError: {
+    backgroundColor: 'rgba(220, 38, 38, 0.95)',
   },
   feedbackBannerText: {
     color: '#FFFFFF',

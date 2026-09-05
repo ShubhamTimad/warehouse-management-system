@@ -33,8 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { inventoryService, labelService } from "@/services";
-import { api } from "@/lib/api";
+import { inventoryService } from "@/services";
 import { renderError } from "./workspace-helpers";
 
 const compactCellClass = "py-2.5";
@@ -244,18 +243,31 @@ export function WorkspaceStockSection({
 
   async function loadStockData() {
     try {
-      const [quants, empty, labelRows, taskRows, grRows] = await Promise.all([
-        inventoryService.getInventoryQuants(2000),
-        inventoryService.getEmptyBins(2000),
-        labelService.getLabelHistory(500),
-        api.get("/warehouse/tasks?limit=500", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=500", { auth: true }).catch(() => []),
+      const warehouseCode =
+        String(selectedWarehouseFilter || activeWarehouseCode || "")
+          .trim()
+          .toUpperCase();
+      const scopedWh =
+        warehouseCode && warehouseCode !== "ALL" ? warehouseCode : undefined;
+
+      // List view needs quants + empty bins only. Labels/tasks/GR enrich on demand
+      // when opening a bin detail (keeps first paint fast).
+      const [quants, empty] = await Promise.all([
+        inventoryService.getInventoryQuants({
+          limit: 400,
+          only_positive: true,
+          warehouse_code: scopedWh,
+        }),
+        inventoryService.getEmptyBins({
+          limit: 200,
+          warehouse_code: scopedWh,
+        }),
       ]);
       setInventoryQuants(quants);
       setEmptyBins(empty);
-      setLabels(labelRows);
-      setTasks(taskRows);
-      setGoodsReceipts(Array.isArray(grRows) ? grRows : grRows?.items ?? []);
+      setLabels([]);
+      setTasks([]);
+      setGoodsReceipts([]);
     } catch (err) {
       toast.error(renderError(err, "Failed to load stock data"));
     }
@@ -266,7 +278,8 @@ export function WorkspaceStockSection({
     loadStockData().finally(() => {
       setLoading(false);
     });
-  }, [activePage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePage, selectedWarehouseFilter]);
 
   const enrichedLines = useMemo(
     () => enrichBinStockLines(inventoryQuants, labels, tasks, goodsReceipts),

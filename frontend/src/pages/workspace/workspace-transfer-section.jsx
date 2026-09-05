@@ -135,7 +135,7 @@ export function WorkspaceTransferSection({
   async function loadReferenceData() {
     try {
       const [quants, empty, plantsRes, draftsRes, whTransfersRes, warehousesRes, grOptionsRes, storageLocsRes, binTransfersRes, slTransfersRes] = await Promise.all([
-        inventoryService.getInventoryQuants(2000),
+        inventoryService.getInventoryQuants({ limit: 400, only_positive: true }),
         inventoryService.getEmptyBins(2000),
         transferService.getPlantTransfers(100),
         draftService.getDrafts("BIN_TRANSFER").catch(() => []),

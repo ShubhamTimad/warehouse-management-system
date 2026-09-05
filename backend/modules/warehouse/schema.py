@@ -298,6 +298,7 @@ class WarehouseLabelPublic(BaseModel):
     qrcode_value: str | None = None
     barcode_image_url: str | None = None
     qrcode_image_url: str | None = None
+    warehouse_code: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     status: str

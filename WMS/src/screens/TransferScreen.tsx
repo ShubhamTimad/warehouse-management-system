@@ -1,8 +1,9 @@
+// @refresh reset
 import React, {useLayoutEffect} from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
+  ScrollView,
   Text,
   StatusBar,
 } from 'react-native';
@@ -12,9 +13,12 @@ import DashboardHeader from '../components/common/DashboardHeader';
 import DashboardCard from '../components/common/DashboardCard';
 import TransferIcon from '../assets/icons/swap-horizontal-outline.svg';
 import EmptyBinIcon from '../assets/icons/archive-outline.svg';
+import CubeIcon from '../assets/icons/cube-outline.svg';
+import ClipboardIcon from '../assets/icons/clipboard-outline.svg';
 import {useUserProfile} from '../hooks/useUserProfile';
 import {Colors, Spacing} from '../constants';
 
+/** Four transfer entry points for the mobile hub. */
 const TRANSFER_OPTIONS = [
   {
     id: 'storage-transfer',
@@ -37,9 +41,16 @@ const TRANSFER_OPTIONS = [
     icon: TransferIcon,
     accentColor: '#2563EB',
   },
+  {
+    id: 'plant-transfer',
+    title: 'Plant to Plant',
+    screen: 'Plant Transfer',
+    icon: ClipboardIcon,
+    accentColor: '#C62828',
+  },
 ];
 
-export default function TransferScreen({navigation}: any) {
+export default function TransferScreen({navigation}: {navigation: any}) {
   const {profile, logout} = useUserProfile();
 
   useLayoutEffect(() => {
@@ -65,23 +76,26 @@ export default function TransferScreen({navigation}: any) {
 
         <View style={styles.content}>
           <Text style={styles.heading}>Transfer</Text>
-          <Text style={styles.subheading}>Move stock between bins or locations</Text>
+          <Text style={styles.subheading}>
+            Move stock between bins, locations, warehouses, or plants
+          </Text>
 
-          <FlatList
-            data={TRANSFER_OPTIONS}
-            keyExtractor={item => item.id}
-            numColumns={2}
-            columnWrapperStyle={styles.row}
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.grid}
             showsVerticalScrollIndicator={false}
-            renderItem={({item}) => (
+            keyboardShouldPersistTaps="handled">
+            {TRANSFER_OPTIONS.map(item => (
               <DashboardCard
+                key={item.id}
                 title={item.title}
                 icon={item.icon}
                 accentColor={item.accentColor}
+                style={styles.card}
                 onPress={() => navigation.navigate(item.screen)}
               />
-            )}
-          />
+            ))}
+          </ScrollView>
         </View>
       </View>
     </SafeAreaView>
@@ -122,7 +136,18 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
 
-  row: {
+  scroll: {
+    flex: 1,
+  },
+
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    paddingBottom: 40,
+  },
+
+  card: {
+    width: '47%',
   },
 });

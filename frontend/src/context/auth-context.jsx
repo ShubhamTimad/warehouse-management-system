@@ -16,16 +16,23 @@ function isTokenPair(payload) {
 }
 
 export function AuthProvider({ children }) {
-  const [status, setStatus] = useState("loading");
+  const [status, setStatus] = useState(() => (getTokens() && getStoredUser() ? "authenticated" : "loading"));
   const [user, setUser] = useState(getStoredUser());
 
   useEffect(() => {
     const storedTokens = getTokens();
+    const cachedUser = getStoredUser();
 
     if (!storedTokens) {
       setStatus("anonymous");
       setUser(null);
       return;
+    }
+
+    // Show cached session immediately so login → workspace is not blocked on /me.
+    if (cachedUser) {
+      setUser(cachedUser);
+      setStatus("authenticated");
     }
 
     void refreshProfile().catch(() => {

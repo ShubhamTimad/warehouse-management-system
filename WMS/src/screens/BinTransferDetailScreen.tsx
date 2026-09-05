@@ -105,7 +105,7 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
   // -------------------------------------------------------------
   // STEP 4: RE-SCAN & VERIFY AT DESTINATION
   // -------------------------------------------------------------
-  const handleVerifyItem = async (scannedRaw: string, isContinuous = false) => {
+  const handleVerifyItem = async (scannedRaw: string, isContinuous = false): Promise<boolean> => {
     const cleanSn = parseScannedSerial(scannedRaw);
     const cleanMat = parseScannedBatchOrMaterial(scannedRaw);
 
@@ -147,6 +147,8 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
         );
       }
     }
+
+    return matchFound;
   };
 
   // -------------------------------------------------------------
@@ -508,6 +510,7 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
       <BarcodeScannerModal
         visible={scannerTarget !== null}
         isContinuous={scannerTarget === 'rescan_continuous'}
+        continuousCooldownMs={300}
         title={
           scannerTarget === 'destination_bin'
             ? 'Scan Destination Bin'

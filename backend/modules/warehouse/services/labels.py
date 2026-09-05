@@ -64,6 +64,15 @@ def _resolve_label_technology(
     return get_default_label_technology()
 
 
+def _ensure_reprintable_label(label: WarehouseLabel, *, action: str) -> None:
+    status = str(label.status).strip().upper()
+    # ACTIVE = printed, not yet put away; STORED = put away — both must be reprintable.
+    if status not in {ACTIVE_LABEL_STATUS, "STORED"}:
+        raise InvalidWarehouseOperationError(
+            f"Only active or stored labels can be {action}. Current status is {label.status}."
+        )
+
+
 def _ensure_active_label(label: WarehouseLabel, *, action: str) -> None:
     if str(label.status).strip().upper() != ACTIVE_LABEL_STATUS:
         raise InvalidWarehouseOperationError(
@@ -302,7 +311,7 @@ def reprint_label(
     reprint_policy: str | None = None,
 ) -> list[WarehouseLabelPublic]:
     label = service._get_label(label_no.strip().upper())
-    _ensure_active_label(label, action="reprinted")
+    _ensure_reprintable_label(label, action="reprinted")
 
     label_technology = _resolve_label_technology(label)
     configured_policy = get_reprint_policy_for_label_technology(label_technology)

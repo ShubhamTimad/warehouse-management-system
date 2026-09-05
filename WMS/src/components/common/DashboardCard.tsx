@@ -18,6 +18,7 @@ type DashboardIconComponent = React.FC<{
 
 interface Props {
   title: string;
+  subtitle?: string;
   onPress: () => void;
   icon?: DashboardIconComponent;
   accentColor?: string;
@@ -28,6 +29,7 @@ const ICON_SIZE = 28;
 
 const DashboardCard: React.FC<Props> = ({
   title,
+  subtitle,
   onPress,
   icon: Icon,
   accentColor = Colors.primary,
@@ -74,6 +76,11 @@ const DashboardCard: React.FC<Props> = ({
           <Text numberOfLines={2} style={styles.title}>
             {title}
           </Text>
+          {subtitle ? (
+            <Text numberOfLines={2} style={styles.subtitle}>
+              {subtitle}
+            </Text>
+          ) : null}
         </>
       )}
     </Pressable>
@@ -90,9 +97,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     justifyContent: 'flex-start',
     alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-    marginBottom: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    marginBottom: 14,
     ...Shadows.card,
   },
 
@@ -116,5 +123,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     lineHeight: 20,
+  },
+
+  subtitle: {
+    marginTop: 4,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '500',
+    lineHeight: 15,
   },
 });
