@@ -29,7 +29,6 @@ import {
   Colors,
   Shadows,
   Spacing,
-  Typography,
 } from '../constants';
 
 export default function LoginScreen({navigation}: any) {
@@ -185,9 +184,8 @@ export default function LoginScreen({navigation}: any) {
                 <Text style={styles.copyright}>
                   © 2026 TiMAD. All rights reserved.
                 </Text>
+                <Text style={styles.version}>Version 1.0.2</Text>
               </View>
-
-              <Text style={styles.version}>Version 1.0.2</Text>
             </ScrollView>
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
@@ -228,7 +226,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     backgroundColor: Colors.white,
     borderRadius: 24,
-    paddingVertical: 28,
+    paddingTop: 28,
+    paddingBottom: 16,
     paddingHorizontal: 22,
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.9)',
@@ -249,8 +248,8 @@ const styles = StyleSheet.create({
 
   copyright: {
     textAlign: 'center',
-    marginTop: 22,
-    paddingTop: 16,
+    marginTop: 12,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: Colors.divider,
     color: Colors.placeholder,
@@ -260,8 +259,8 @@ const styles = StyleSheet.create({
 
   version: {
     textAlign: 'center',
-    marginTop: 16,
-    color: Colors.textSecondary,
-    ...Typography.caption,
+    marginTop: 4,
+    color: Colors.placeholder,
+    fontSize: 12,
   },
 });
