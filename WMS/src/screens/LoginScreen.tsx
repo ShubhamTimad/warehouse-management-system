@@ -1,21 +1,25 @@
-import React, {useState} from 'react';
+import React, {useLayoutEffect, useState} from 'react';
 import {
   StyleSheet,
   Text,
+  View,
   KeyboardAvoidingView,
   Platform,
   TouchableWithoutFeedback,
   Keyboard,
   Alert,
+  StatusBar,
+  ScrollView,
+  Image,
+  ImageBackground,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AuthService from '../api/authService';
 import {setCachedAccessToken} from '../api/config';
 
-import Screen from '../components/common/Screen';
-import AppCard from '../components/common/AppCard';
 import AppInput from '../components/common/AppInput';
 import PasswordInput from '../components/common/PasswordInput';
 import PrimaryButton from '../components/common/PrimaryButton';
@@ -23,6 +27,7 @@ import LoadingOverlay from '../components/common/LoadingOverlay';
 
 import {
   Colors,
+  Shadows,
   Spacing,
   Typography,
 } from '../constants';
@@ -31,6 +36,12 @@ export default function LoginScreen({navigation}: any) {
   const [username, setUsername] = useState('operator@wms.com');
   const [password, setPassword] = useState('operator123');
   const [loading, setLoading] = useState(false);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerShown: false,
+    });
+  }, [navigation]);
 
   const handleLogin = async () => {
     if (!username.trim() || !password.trim()) {
@@ -112,97 +123,144 @@ export default function LoginScreen({navigation}: any) {
   };
 
   return (
-    <Screen>
-      <LoadingOverlay
-        visible={loading}
-        message="Signing In..."
+    <View style={styles.root}>
+      <StatusBar barStyle="dark-content" backgroundColor="#EDF4FF" />
+
+      <ImageBackground
+        source={require('../assets/images/warehouse-bg.jpg')}
+        style={StyleSheet.absoluteFill}
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
       />
+      <View style={styles.wash} />
 
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <KeyboardAvoidingView
-          style={styles.container}
-          behavior={
-            Platform.OS === 'ios'
-              ? 'padding'
-              : undefined
-          }>
+      <SafeAreaView style={styles.flex} edges={['top', 'left', 'right', 'bottom']}>
+        <LoadingOverlay
+          visible={loading}
+          message="Signing in..."
+        />
 
-          <AppCard style={styles.card}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView
+              style={styles.flex}
+              contentContainerStyle={styles.scrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
 
-            <Text style={styles.logo}>
-              WMS
-            </Text>
+              <View style={styles.card}>
+                <Image
+                  source={require('../assets/images/timad-logo.png')}
+                  style={styles.logo}
+                  resizeMode="contain"
+                  accessibilityLabel="TiMAD. Lets Make IT Simple"
+                />
 
-            <AppInput
-              label="Username"
-              placeholder="Enter username"
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+                <AppInput
+                  label="Email or Username"
+                  placeholder="Enter email or username"
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
 
-            <PasswordInput
-              label="Password"
-              placeholder="Enter password"
-              value={password}
-              onChangeText={setPassword}
-              onSubmitEditing={handleLogin}
-            />
+                <PasswordInput
+                  label="Password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChangeText={setPassword}
+                  onSubmitEditing={handleLogin}
+                />
 
-            <PrimaryButton
-              title="LOGIN"
-              onPress={handleLogin}
-              loading={loading}
-            />
+                <PrimaryButton
+                  title="Sign In"
+                  onPress={handleLogin}
+                  loading={loading}
+                  style={styles.loginButton}
+                />
 
-            <Text style={styles.version}>
-              Version 1.0.2
-            </Text>
+                <Text style={styles.copyright}>
+                  © 2026 TiMAD. All rights reserved.
+                </Text>
+              </View>
 
-          </AppCard>
-
-        </KeyboardAvoidingView>
-      </TouchableWithoutFeedback>
-    </Screen>
+              <Text style={styles.version}>Version 1.0.2</Text>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </TouchableWithoutFeedback>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
+    backgroundColor: '#EDF4FF',
+  },
+
+  flex: {
+    flex: 1,
+  },
+
+  backgroundImage: {
+    opacity: 0.42,
+  },
+
+  wash: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(237, 244, 255, 0.62)',
+  },
+
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: 'center',
-    alignItems: 'center',
     paddingHorizontal: Spacing.screenPadding,
-    backgroundColor: Colors.background,
+    paddingVertical: 28,
   },
 
   card: {
-    width: '92%',
+    width: '100%',
     maxWidth: 420,
-    paddingVertical: 32,
-    paddingHorizontal: 24,
+    alignSelf: 'center',
+    backgroundColor: Colors.white,
+    borderRadius: 24,
+    paddingVertical: 28,
+    paddingHorizontal: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.9)',
+    ...Shadows.card,
   },
 
   logo: {
-    textAlign: 'center',
-    fontSize: 42,
-    fontWeight: '800',
-    color: Colors.primary,
-    letterSpacing: 4,
-    marginBottom: 10,
+    width: 196,
+    height: 56,
+    alignSelf: 'center',
+    marginBottom: 24,
   },
 
-  appName: {
+  loginButton: {
+    marginTop: 8,
+    borderRadius: 14,
+  },
+
+  copyright: {
     textAlign: 'center',
-    color: Colors.textSecondary,
-    marginBottom: 32,
-    ...Typography.body,
+    marginTop: 22,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+    color: Colors.placeholder,
+    fontSize: 12,
+    fontWeight: '500',
   },
 
   version: {
     textAlign: 'center',
-    marginTop: 24,
+    marginTop: 16,
     color: Colors.textSecondary,
     ...Typography.caption,
   },
