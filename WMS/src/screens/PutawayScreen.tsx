@@ -19,6 +19,7 @@ import {
   matchesPutawaySearch,
   type PutawayDocumentSummary,
 } from '../utils/putaway-shared';
+import {Colors, Radius, Shadows, Spacing} from '../constants';
 
 export default function PutawayScreen({navigation}: any) {
   const [searchText, setSearchText] = useState('');
@@ -79,25 +80,27 @@ export default function PutawayScreen({navigation}: any) {
   };
 
   const renderItem = ({item}: {item: PutawayDocumentSummary}) => (
-    <TouchableOpacity style={styles.card} onPress={() => openSummary(item)}>
-      <View style={styles.row}>
-        <Text style={styles.grNumber}>{item.documentNo}</Text>
-        <Text style={styles.status}>{item.status.replace('_', ' ')}</Text>
+    <TouchableOpacity
+      style={styles.card}
+      activeOpacity={0.8}
+      onPress={() => openSummary(item)}>
+      <Text style={styles.grNumber} numberOfLines={1}>
+        {item.documentNo}
+      </Text>
+
+      <View style={styles.metaRow}>
+        <View style={styles.chip}>
+          <Text style={styles.chipText}>
+            {item.warehouseCode || '—'}
+          </Text>
+        </View>
+        <Text style={styles.meta}>
+          {item.totalLines} {item.totalLines === 1 ? 'line' : 'lines'}
+        </Text>
       </View>
 
-      <Text style={styles.meta}>
-        Warehouse:{' '}
-        <Text style={styles.metaValue}>
-          {item.warehouseCode || '-'}
-        </Text>
-      </Text>
-
-      <Text style={styles.meta}>
-        Lines: <Text style={styles.metaValue}>{item.totalLines}</Text>
-      </Text>
-
-      <Text style={styles.quantity}>
-        Pending qty: {item.pendingQuantityDisplay}
+      <Text style={styles.quantity} numberOfLines={1}>
+        {item.pendingQuantityDisplay} pending
       </Text>
     </TouchableOpacity>
   );
@@ -105,21 +108,17 @@ export default function PutawayScreen({navigation}: any) {
   if (loading) {
     return (
       <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>Putaway</Text>
-      <Text style={styles.subheader}>
-        Goods receipts with printed labels waiting for putaway.
-      </Text>
-
       <TextInput
         style={styles.searchInput}
-        placeholder="Search GR no., material, plant, or warehouse"
+        placeholder="Search GR, material, plant, or warehouse"
+        placeholderTextColor={Colors.placeholder}
         value={searchText}
         onChangeText={setSearchText}
         autoCapitalize="none"
@@ -130,7 +129,7 @@ export default function PutawayScreen({navigation}: any) {
         renderItem={renderItem}
         keyExtractor={item => item.key}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{paddingBottom: 20}}
+        contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             {summaries.length
@@ -146,77 +145,77 @@ export default function PutawayScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 16,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  header: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 6,
-  },
-  subheader: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 15,
-    lineHeight: 18,
+    backgroundColor: Colors.background,
   },
   searchInput: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#DADADA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 48,
-    marginBottom: 15,
+    backgroundColor: Colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    paddingHorizontal: 14,
+    height: 46,
+    marginBottom: 14,
+    color: Colors.text,
+    fontSize: 14,
+  },
+  listContent: {
+    paddingBottom: 24,
   },
   card: {
-    backgroundColor: '#FFF',
-    padding: 15,
-    marginBottom: 12,
-    borderRadius: 8,
-    elevation: 2,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+    backgroundColor: Colors.white,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    ...Shadows.card,
   },
   grNumber: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1976D2',
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
   },
-  status: {
-    fontSize: 13,
-    color: '#666',
-    fontWeight: '600',
-    textTransform: 'capitalize',
+  metaRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: Colors.divider,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  chipText: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '700',
   },
   meta: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 4,
-  },
-  metaValue: {
-    color: '#222',
-    fontWeight: '600',
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
   quantity: {
-    marginTop: 8,
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1976D2',
+    marginTop: 10,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   emptyText: {
     marginTop: 40,
     textAlign: 'center',
-    color: '#777',
-    fontSize: 16,
+    color: Colors.textSecondary,
+    fontSize: 15,
   },
 });

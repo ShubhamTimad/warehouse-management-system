@@ -62,6 +62,7 @@ export default function DashboardScreen({navigation}: {navigation: any}) {
             renderItem={({item}) => (
               <DashboardCard
                 title={item.title}
+                subtitle={item.subtitle}
                 icon={item.icon}
                 accentColor={item.accentColor}
                 onPress={() => navigation.navigate(item.screen)}
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
   },
 
   sectionHeader: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
 
   sectionTitle: {

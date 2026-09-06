@@ -10,6 +10,7 @@ import InventoryIcon from '../assets/icons/clipboard-outline.svg';
 export interface DashboardModule {
   id: string;
   title: string;
+  subtitle?: string;
   screen: string;
   icon: React.FC<{
     width?: number;
@@ -24,6 +25,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'label',
     title: 'Label',
+    subtitle: 'Print & reprint',
     screen: 'Label',
     icon: LabelIcon,
     accentColor: '#1565C0',
@@ -31,6 +33,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'putaway',
     title: 'Putaway',
+    subtitle: 'Store received stock',
     screen: 'Putaway',
     icon: PutawayIcon,
     accentColor: '#2E7D32',
@@ -38,6 +41,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'issue',
     title: 'Issue',
+    subtitle: 'Issue & returns',
     screen: 'Issue',
     icon: IssueIcon,
     accentColor: '#ED6C02',
@@ -45,6 +49,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'transfer',
     title: 'Transfer',
+    subtitle: 'Move stock',
     screen: 'Transfer',
     icon: TransferIcon,
     accentColor: '#6A1B9A',
@@ -52,6 +57,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'empty-bin',
     title: 'Empty Bin',
+    subtitle: 'Find open bins',
     screen: 'Empty Bin',
     icon: EmptyBinIcon,
     accentColor: '#00838F',
@@ -59,6 +65,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'physical-inventory',
     title: 'Physical Inventory',
+    subtitle: 'Count stock',
     screen: 'Physical Inventory',
     icon: InventoryIcon,
     accentColor: '#C62828',

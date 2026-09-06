@@ -45,6 +45,8 @@ export function RfidTextField({
           editable={editable}
           autoCapitalize="characters"
           autoCorrect={false}
+          multiline
+          textAlignVertical="center"
           accessibilityLabel="RFID tag"
         />
         {right}
@@ -68,15 +70,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minWidth: 0,
   },
   input: {
     flex: 1,
-    height: 46,
+    minWidth: 0,
+    minHeight: 46,
+    maxHeight: 88,
     borderWidth: 1,
     borderColor: '#86EFAC',
     backgroundColor: '#F0FDF4',
     borderRadius: 8,
     paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 14,
     fontWeight: '600',
     color: '#14532D',
