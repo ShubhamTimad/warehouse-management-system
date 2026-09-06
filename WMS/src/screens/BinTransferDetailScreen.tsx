@@ -17,6 +17,8 @@ import BinTransferService, {
   type TransferItem,
 } from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
@@ -313,30 +315,26 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
           </View>
 
           {rfidEnabled ? (
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-          ) : null}
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[
-                styles.textInput,
-                rfidEnabled && styles.rfidTextInput,
-                isDestValid && styles.validatedInput,
-              ]}
+            <RfidTextField
               value={destinationBinInput}
+              placeholder="RFID destination bin tag"
+              validated={isDestValid}
               onChangeText={text => handleSelectDestinationBin(text)}
-              placeholder={
-                rfidEnabled ? 'RFID destination bin tag' : 'e.g. BIN-COLD-01-B04'
-              }
-              autoCapitalize="characters"
             />
-            {!rfidEnabled ? (
-              <TouchableOpacity
-                style={styles.scannerIconBtn}
-                onPress={() => setScannerTarget('destination_bin')}>
-                <Text style={styles.scannerIconText}>📷 SCAN</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          ) : (
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[styles.textInput, isDestValid && styles.validatedInput]}
+                value={destinationBinInput}
+                onChangeText={text => handleSelectDestinationBin(text)}
+                placeholder="e.g. BIN-COLD-01-B04"
+                autoCapitalize="characters"
+              />
+              <CameraScanButton
+                onPress={() => setScannerTarget('destination_bin')}
+              />
+            </View>
+          )}
 
           {/* Suggested Empty Bins */}
           {emptyBins.length > 0 && (
@@ -420,28 +418,25 @@ export default function BinTransferDetailScreen({route, navigation}: any) {
           </View>
 
           {rfidEnabled ? (
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-          ) : null}
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[styles.textInput, rfidEnabled && styles.rfidTextInput]}
+            <RfidTextField
               value={rescanInput}
               onChangeText={setRescanInput}
-              placeholder={
-                rfidEnabled
-                  ? 'RFID serial or material tag'
-                  : 'Re-scan serial / material barcode'
-              }
-              autoCapitalize="characters"
+              placeholder="RFID serial or material tag"
             />
-            {!rfidEnabled ? (
-              <TouchableOpacity
-                style={styles.scannerIconBtn}
-                onPress={() => setScannerTarget('rescan_continuous')}>
-                <Text style={styles.scannerIconText}>📷 SCAN</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          ) : (
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={styles.textInput}
+                value={rescanInput}
+                onChangeText={setRescanInput}
+                placeholder="Re-scan serial / material barcode"
+                autoCapitalize="characters"
+              />
+              <CameraScanButton
+                onPress={() => setScannerTarget('rescan_continuous')}
+              />
+            </View>
+          )}
 
           <View style={styles.verifyActionsRow}>
             {!rfidEnabled ? (
@@ -777,17 +772,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#111827',
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidTextInput: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
   },
   validatedInput: {
     borderColor: '#10B981',

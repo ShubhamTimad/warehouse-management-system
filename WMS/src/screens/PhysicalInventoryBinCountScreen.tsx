@@ -18,6 +18,8 @@ import PhysicalInventoryService, {
   type PhysicalInventoryItem,
 } from '../api/physicalInventoryService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
@@ -517,36 +519,45 @@ export default function PhysicalInventoryBinCountScreen({route, navigation}: any
           </View>
 
           {rfidEnabled ? (
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-          ) : null}
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[styles.binTextInput, rfidEnabled && styles.rfidTextInput]}
-              placeholder={
-                rfidEnabled ? 'RFID bin tag' : 'e.g. BIN-COLD-01-B01'
-              }
+            <RfidTextField
               value={binInput}
               onChangeText={setBinInput}
-              autoCapitalize="characters"
+              placeholder="RFID bin tag"
+              right={
+                <TouchableOpacity
+                  style={styles.validateBinBtn}
+                  disabled={actionLoading === 'validate_bin'}
+                  onPress={() => handleValidateBin()}>
+                  {actionLoading === 'validate_bin' ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <Text style={styles.validateBinBtnText}>Validate Bin</Text>
+                  )}
+                </TouchableOpacity>
+              }
             />
-            {!rfidEnabled ? (
+          ) : (
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={styles.binTextInput}
+                placeholder="e.g. BIN-COLD-01-B01"
+                value={binInput}
+                onChangeText={setBinInput}
+                autoCapitalize="characters"
+              />
+              <CameraScanButton onPress={() => setScannerTarget('bin')} />
               <TouchableOpacity
-                style={styles.cameraBtn}
-                onPress={() => setScannerTarget('bin')}>
-                <Text style={styles.cameraBtnText}>📷 Camera</Text>
+                style={styles.validateBinBtn}
+                disabled={actionLoading === 'validate_bin'}
+                onPress={() => handleValidateBin()}>
+                {actionLoading === 'validate_bin' ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : (
+                  <Text style={styles.validateBinBtnText}>Validate Bin</Text>
+                )}
               </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              style={styles.validateBinBtn}
-              disabled={actionLoading === 'validate_bin'}
-              onPress={() => handleValidateBin()}>
-              {actionLoading === 'validate_bin' ? (
-                <ActivityIndicator size="small" color="#FFF" />
-              ) : (
-                <Text style={styles.validateBinBtnText}>Validate Bin</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+            </View>
+          )}
         </View>
 
         {/* ------------------------------------------------------------- */}
@@ -575,35 +586,35 @@ export default function PhysicalInventoryBinCountScreen({route, navigation}: any
 
             {/* Material Scan / Search input */}
             {rfidEnabled ? (
-              <Text style={styles.rfidFieldLabel}>RFID</Text>
-            ) : null}
-            <View style={styles.inputWithScannerRow}>
-              <TextInput
-                style={[styles.binTextInput, rfidEnabled && styles.rfidTextInput]}
-                placeholder={
-                  rfidEnabled
-                    ? 'RFID material tag'
-                    : 'Scan or enter material code'
-                }
+              <RfidTextField
                 value={materialSearchInput}
                 onChangeText={setMaterialSearchInput}
-                autoCapitalize="characters"
+                placeholder="RFID material tag"
+                right={
+                  <TouchableOpacity
+                    style={styles.scanActionBtn}
+                    onPress={() => handleScanMaterial()}>
+                    <Text style={styles.scanActionBtnText}>Read</Text>
+                  </TouchableOpacity>
+                }
               />
-              {!rfidEnabled ? (
+            ) : (
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={styles.binTextInput}
+                  placeholder="Scan or enter material code"
+                  value={materialSearchInput}
+                  onChangeText={setMaterialSearchInput}
+                  autoCapitalize="characters"
+                />
+                <CameraScanButton onPress={() => setScannerTarget('material')} />
                 <TouchableOpacity
-                  style={styles.cameraBtn}
-                  onPress={() => setScannerTarget('material')}>
-                  <Text style={styles.cameraBtnText}>📷</Text>
+                  style={styles.scanActionBtn}
+                  onPress={() => handleScanMaterial()}>
+                  <Text style={styles.scanActionBtnText}>Scan</Text>
                 </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                style={styles.scanActionBtn}
-                onPress={() => handleScanMaterial()}>
-                <Text style={styles.scanActionBtnText}>
-                  {rfidEnabled ? 'Read' : 'Scan'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+              </View>
+            )}
 
             {/* Materials List Cards */}
             <View style={{gap: 8, marginTop: 6}}>
@@ -749,35 +760,37 @@ export default function PhysicalInventoryBinCountScreen({route, navigation}: any
                 </Text>
 
                 {rfidEnabled ? (
-                  <Text style={styles.rfidFieldLabel}>RFID</Text>
-                ) : null}
-                <View style={styles.inputWithScannerRow}>
-                  <TextInput
-                    style={[
-                      styles.serialScanInput,
-                      rfidEnabled && styles.rfidTextInput,
-                    ]}
-                    placeholder={
-                      rfidEnabled ? 'RFID serial tag' : 'SCAN SERIAL BARCODE'
-                    }
+                  <RfidTextField
                     value={serialScanInput}
                     onChangeText={setSerialScanInput}
-                    autoCapitalize="characters"
+                    placeholder="RFID serial tag"
+                    right={
+                      <TouchableOpacity
+                        style={styles.serialAddBtn}
+                        disabled={!serialScanInput.trim()}
+                        onPress={() => handleAddSerial(serialScanInput)}>
+                        <Text style={styles.serialAddBtnText}>Add</Text>
+                      </TouchableOpacity>
+                    }
                   />
-                  {!rfidEnabled ? (
+                ) : (
+                  <View style={styles.inputWithScannerRow}>
+                    <TextInput
+                      style={styles.serialScanInput}
+                      placeholder="SCAN SERIAL BARCODE"
+                      value={serialScanInput}
+                      onChangeText={setSerialScanInput}
+                      autoCapitalize="characters"
+                    />
+                    <CameraScanButton onPress={() => setScannerTarget('serial')} />
                     <TouchableOpacity
-                      style={styles.serialCameraBtn}
-                      onPress={() => setScannerTarget('serial')}>
-                      <Text style={styles.serialCameraBtnText}>📷</Text>
+                      style={styles.serialAddBtn}
+                      disabled={!serialScanInput.trim()}
+                      onPress={() => handleAddSerial(serialScanInput)}>
+                      <Text style={styles.serialAddBtnText}>Add</Text>
                     </TouchableOpacity>
-                  ) : null}
-                  <TouchableOpacity
-                    style={styles.serialAddBtn}
-                    disabled={!serialScanInput.trim()}
-                    onPress={() => handleAddSerial(serialScanInput)}>
-                    <Text style={styles.serialAddBtnText}>Add</Text>
-                  </TouchableOpacity>
-                </View>
+                  </View>
+                )}
 
                 {/* All Serials Verified Banner or Missing Serials */}
                 {selectedItem.system_serials &&
@@ -1153,17 +1166,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#0F172A',
     backgroundColor: '#FFFFFF',
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidTextInput: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
   },
   cameraBtn: {
     backgroundColor: '#F1F5F9',

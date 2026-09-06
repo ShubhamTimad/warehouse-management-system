@@ -12,6 +12,8 @@ import {
 
 import IssueService from '../api/issueService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import type {InventoryQuant} from '../api/binTransferService';
 import type {
@@ -520,13 +522,10 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
 
         {rfidEnabled ? (
           <>
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-            <TextInput
-              style={styles.rfidInput}
+            <RfidTextField
               placeholder="RFID source bin tag"
               value={rfidBinInput}
               onChangeText={setRfidBinInput}
-              autoCapitalize="characters"
               editable={Boolean(selectedLine)}
             />
             <TouchableOpacity
@@ -541,16 +540,12 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             </TouchableOpacity>
           </>
         ) : (
-          <TouchableOpacity
-            style={styles.scanButton}
+          <CameraScanButton
+            fullWidth
+            label="Scan Source Bin"
             disabled={!selectedLine || binLoading}
-            onPress={() => setScannerTarget('bin')}>
-            {binLoading ? (
-              <ActivityIndicator color="#FFF" />
-            ) : (
-              <Text style={styles.scanButtonText}>Scan Source Bin</Text>
-            )}
-          </TouchableOpacity>
+            onPress={() => setScannerTarget('bin')}
+          />
         )}
       </View>
 
@@ -588,13 +583,10 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
 
         {rfidEnabled ? (
           <>
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-            <TextInput
-              style={styles.rfidInput}
+            <RfidTextField
               placeholder="RFID material or serial tag"
               value={rfidMaterialInput}
               onChangeText={setRfidMaterialInput}
-              autoCapitalize="characters"
               editable={binScanned}
             />
             <TouchableOpacity
@@ -607,12 +599,12 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             </TouchableOpacity>
           </>
         ) : (
-          <TouchableOpacity
-            style={styles.scanButton}
+          <CameraScanButton
+            fullWidth
+            label="Scan Material / Serial QR"
             disabled={!binScanned}
-            onPress={() => setScannerTarget('material')}>
-            <Text style={styles.scanButtonText}>Scan Material / Serial QR</Text>
-          </TouchableOpacity>
+            onPress={() => setScannerTarget('material')}
+          />
         )}
       </View>
 
@@ -834,25 +826,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#444',
     marginBottom: 4,
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidInput: {
-    height: 46,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#111827',
-    marginBottom: 12,
   },
   scanButton: {
     backgroundColor: '#1976D2',

@@ -18,6 +18,8 @@ import BinTransferService, {
   type TransferItem,
 } from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBin,
@@ -449,16 +451,10 @@ export default function BinTransferScreen({navigation}: any) {
           </View>
 
           {rfidEnabled ? (
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-          ) : null}
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[
-                styles.textInput,
-                rfidEnabled && styles.rfidTextInput,
-                Boolean(validatedSourceBin) && styles.validatedInput,
-              ]}
+            <RfidTextField
               value={sourceBinInput}
+              placeholder="RFID source bin tag"
+              validated={Boolean(validatedSourceBin)}
               onChangeText={text => {
                 setSourceBinInput(text);
                 if (validatedSourceBin && text !== validatedSourceBin) {
@@ -466,19 +462,28 @@ export default function BinTransferScreen({navigation}: any) {
                   setSourceQuants([]);
                 }
               }}
-              placeholder={
-                rfidEnabled ? 'RFID source bin tag' : 'e.g. BIN-COLD-01-A01'
-              }
-              autoCapitalize="characters"
             />
-            {!rfidEnabled ? (
-              <TouchableOpacity
-                style={styles.scannerIconBtn}
-                onPress={() => setScannerTarget('source_bin')}>
-                <Text style={styles.scannerIconText}>📷 SCAN</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          ) : (
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  Boolean(validatedSourceBin) && styles.validatedInput,
+                ]}
+                value={sourceBinInput}
+                onChangeText={text => {
+                  setSourceBinInput(text);
+                  if (validatedSourceBin && text !== validatedSourceBin) {
+                    setValidatedSourceBin('');
+                    setSourceQuants([]);
+                  }
+                }}
+                placeholder="e.g. BIN-COLD-01-A01"
+                autoCapitalize="characters"
+              />
+              <CameraScanButton onPress={() => setScannerTarget('source_bin')} />
+            </View>
+          )}
 
           <TouchableOpacity
             style={[
@@ -520,26 +525,25 @@ export default function BinTransferScreen({navigation}: any) {
                   : '⚡ Scan Serial Number (SR No.)'}
               </Text>
               {rfidEnabled ? (
-                <Text style={styles.rfidFieldLabel}>RFID</Text>
-              ) : null}
-              <View style={styles.inputWithScannerRow}>
-                <TextInput
-                  style={[styles.textInput, rfidEnabled && styles.rfidTextInput]}
+                <RfidTextField
                   value={serialScanInput}
                   onChangeText={setSerialScanInput}
-                  placeholder={
-                    rfidEnabled ? 'RFID serial tag' : 'Scan or enter SN-XXXXXX'
-                  }
-                  autoCapitalize="characters"
+                  placeholder="RFID serial tag"
                 />
-                {!rfidEnabled ? (
-                  <TouchableOpacity
-                    style={styles.scannerIconBtn}
-                    onPress={() => setScannerTarget('serial_continuous')}>
-                    <Text style={styles.scannerIconText}>📷 SCAN</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
+              ) : (
+                <View style={styles.inputWithScannerRow}>
+                  <TextInput
+                    style={styles.textInput}
+                    value={serialScanInput}
+                    onChangeText={setSerialScanInput}
+                    placeholder="Scan or enter SN-XXXXXX"
+                    autoCapitalize="characters"
+                  />
+                  <CameraScanButton
+                    onPress={() => setScannerTarget('serial_continuous')}
+                  />
+                </View>
+              )}
 
               <View style={styles.serialBtnsRow}>
                 {!rfidEnabled ? (
@@ -851,17 +855,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#111827',
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidTextInput: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
   },
   validatedInput: {
     borderColor: '#10B981',

@@ -14,6 +14,8 @@ import {useFocusEffect} from '@react-navigation/native';
 
 import PutawayService from '../api/putawayService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import {
   formatPutawayDate,
@@ -53,22 +55,13 @@ function ScanOrRfidField({
 }) {
   if (rfidEnabled) {
     return (
-      <View style={styles.rfidField}>
-        <Text style={styles.rfidFieldLabel}>RFID</Text>
-        <TextInput
-          style={[
-            styles.textInput,
-            styles.rfidTextInput,
-            validated && styles.validatedInput,
-            !editable && styles.disabledInput,
-          ]}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={rfidPlaceholder}
-          editable={editable}
-          autoCapitalize="characters"
-        />
-      </View>
+      <RfidTextField
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={rfidPlaceholder}
+        editable={editable}
+        validated={validated}
+      />
     );
   }
 
@@ -86,12 +79,7 @@ function ScanOrRfidField({
         editable={editable}
         autoCapitalize="characters"
       />
-      <TouchableOpacity
-        style={[styles.scannerIconBtn, cameraDisabled && styles.disabledScannerBtn]}
-        disabled={cameraDisabled}
-        onPress={onOpenCamera}>
-        <Text style={styles.scannerIconText}>📷 SCAN</Text>
-      </TouchableOpacity>
+      <CameraScanButton onPress={onOpenCamera} disabled={cameraDisabled} />
     </View>
   );
 }
@@ -1396,20 +1384,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     marginBottom: 10,
-  },
-  rfidField: {
-    marginBottom: 10,
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidTextInput: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
   },
   textInput: {
     flex: 1,

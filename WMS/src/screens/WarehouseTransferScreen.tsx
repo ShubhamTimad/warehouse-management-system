@@ -14,6 +14,8 @@ import {useFocusEffect} from '@react-navigation/native';
 import {api} from '../api/config';
 import type {EmptyBin, InventoryQuant, SerialLookupResult, TransferItem} from '../api/binTransferService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
@@ -903,40 +905,50 @@ export default function WarehouseTransferScreen({
               </View>
 
               {showRfidFields ? (
-                <Text style={styles.rfidFieldLabel}>RFID</Text>
-              ) : null}
-              <View style={styles.inputRow}>
-                <TextInput
-                  style={[styles.input, showRfidFields && styles.rfidInput]}
-                  placeholder={
-                    showRfidFields
-                      ? 'RFID source bin tag'
-                      : 'Enter / Scan Source Bin...'
-                  }
+                <RfidTextField
                   value={sourceBinInput}
                   onChangeText={setSourceBinInput}
-                  autoCapitalize="characters"
+                  placeholder="RFID source bin tag"
                   editable={!isListLocked}
+                  right={
+                    <TouchableOpacity
+                      style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
+                      disabled={loadingSource || isListLocked}
+                      onPress={() => handleLoadSourceBin()}>
+                      {loadingSource ? (
+                        <ActivityIndicator color="#FFF" size="small" />
+                      ) : (
+                        <Text style={styles.loadBtnText}>Load</Text>
+                      )}
+                    </TouchableOpacity>
+                  }
                 />
-                {!showRfidFields ? (
-                  <TouchableOpacity
-                    style={[styles.scanBtn, isListLocked && styles.disabledBtn]}
+              ) : (
+                <View style={styles.inputRow}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter / Scan Source Bin..."
+                    value={sourceBinInput}
+                    onChangeText={setSourceBinInput}
+                    autoCapitalize="characters"
+                    editable={!isListLocked}
+                  />
+                  <CameraScanButton
                     disabled={isListLocked}
-                    onPress={() => setScannerTarget('source_bin')}>
-                    <Text style={styles.scanBtnText}>📷</Text>
+                    onPress={() => setScannerTarget('source_bin')}
+                  />
+                  <TouchableOpacity
+                    style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
+                    disabled={loadingSource || isListLocked}
+                    onPress={() => handleLoadSourceBin()}>
+                    {loadingSource ? (
+                      <ActivityIndicator color="#FFF" size="small" />
+                    ) : (
+                      <Text style={styles.loadBtnText}>Load</Text>
+                    )}
                   </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity
-                  style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
-                  disabled={loadingSource || isListLocked}
-                  onPress={() => handleLoadSourceBin()}>
-                  {loadingSource ? (
-                    <ActivityIndicator color="#FFF" size="small" />
-                  ) : (
-                    <Text style={styles.loadBtnText}>Load</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
+                </View>
+              )}
 
               {validatedSourceBin ? (
                 <View style={styles.sourceMetaCard}>
@@ -980,33 +992,37 @@ export default function WarehouseTransferScreen({
                         : 'Scan Serial Barcode (SR No.):'}
                     </Text>
                     {showRfidFields ? (
-                      <Text style={styles.rfidFieldLabel}>RFID</Text>
-                    ) : null}
-                    <View style={styles.inputRow}>
-                      <TextInput
-                        style={[styles.input, showRfidFields && styles.rfidInput]}
-                        placeholder={
-                          showRfidFields
-                            ? 'RFID serial or material tag'
-                            : 'Scan / Type Serial No...'
-                        }
+                      <RfidTextField
                         value={serialScanInput}
                         onChangeText={setSerialScanInput}
-                        autoCapitalize="characters"
+                        placeholder="RFID serial or material tag"
+                        right={
+                          <TouchableOpacity
+                            style={styles.addQuantBtn}
+                            onPress={() => handleScanItem(serialScanInput)}>
+                            <Text style={styles.addQuantBtnText}>+ Add</Text>
+                          </TouchableOpacity>
+                        }
                       />
-                      {!showRfidFields ? (
+                    ) : (
+                      <View style={styles.inputRow}>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="Scan / Type Serial No..."
+                          value={serialScanInput}
+                          onChangeText={setSerialScanInput}
+                          autoCapitalize="characters"
+                        />
+                        <CameraScanButton
+                          onPress={() => setScannerTarget('serial_single')}
+                        />
                         <TouchableOpacity
-                          style={styles.scanBtn}
-                          onPress={() => setScannerTarget('serial_single')}>
-                          <Text style={styles.scanBtnText}>📷</Text>
+                          style={styles.addQuantBtn}
+                          onPress={() => handleScanItem(serialScanInput)}>
+                          <Text style={styles.addQuantBtnText}>+ Add</Text>
                         </TouchableOpacity>
-                      ) : null}
-                      <TouchableOpacity
-                        style={styles.addQuantBtn}
-                        onPress={() => handleScanItem(serialScanInput)}>
-                        <Text style={styles.addQuantBtnText}>+ Add</Text>
-                      </TouchableOpacity>
-                    </View>
+                      </View>
+                    )}
                     {!showRfidFields ? (
                       <TouchableOpacity
                         style={styles.continuousScanBtn}
@@ -1408,37 +1424,45 @@ export default function WarehouseTransferScreen({
                   </View>
 
                   {showRfidFields ? (
-                    <Text style={styles.rfidFieldLabel}>RFID</Text>
-                  ) : null}
-                  <View style={styles.inputRow}>
-                    <TextInput
-                      style={[styles.input, showRfidFields && styles.rfidInput]}
-                      placeholder={
-                        showRfidFields
-                          ? 'RFID destination bin tag'
-                          : 'Scan Destination Bin...'
-                      }
+                    <RfidTextField
                       value={destinationBinInput}
                       onChangeText={setDestinationBinInput}
-                      autoCapitalize="characters"
+                      placeholder="RFID destination bin tag"
+                      right={
+                        <TouchableOpacity
+                          style={styles.loadBtn}
+                          onPress={() =>
+                            setValidatedDestinationBin(
+                              destinationBinInput.trim().toUpperCase(),
+                            )
+                          }>
+                          <Text style={styles.loadBtnText}>Set</Text>
+                        </TouchableOpacity>
+                      }
                     />
-                    {!showRfidFields ? (
+                  ) : (
+                    <View style={styles.inputRow}>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Scan Destination Bin..."
+                        value={destinationBinInput}
+                        onChangeText={setDestinationBinInput}
+                        autoCapitalize="characters"
+                      />
+                      <CameraScanButton
+                        onPress={() => setScannerTarget('dest_bin')}
+                      />
                       <TouchableOpacity
-                        style={styles.scanBtn}
-                        onPress={() => setScannerTarget('dest_bin')}>
-                        <Text style={styles.scanBtnText}>📷</Text>
+                        style={styles.loadBtn}
+                        onPress={() =>
+                          setValidatedDestinationBin(
+                            destinationBinInput.trim().toUpperCase(),
+                          )
+                        }>
+                        <Text style={styles.loadBtnText}>Set</Text>
                       </TouchableOpacity>
-                    ) : null}
-                    <TouchableOpacity
-                      style={styles.loadBtn}
-                      onPress={() =>
-                        setValidatedDestinationBin(
-                          destinationBinInput.trim().toUpperCase(),
-                        )
-                      }>
-                      <Text style={styles.loadBtnText}>Set</Text>
-                    </TouchableOpacity>
-                  </View>
+                    </View>
+                  )}
 
                   {destinationEmptyBins.length > 0 && (
                     <View style={styles.emptyBinsWrap}>
@@ -1489,33 +1513,37 @@ export default function WarehouseTransferScreen({
                     </View>
 
                     {showRfidFields ? (
-                      <Text style={styles.rfidFieldLabel}>RFID</Text>
-                    ) : null}
-                    <View style={styles.inputRow}>
-                      <TextInput
-                        style={[styles.input, showRfidFields && styles.rfidInput]}
-                        placeholder={
-                          showRfidFields
-                            ? 'RFID serial or material tag'
-                            : 'Scan Serial / Material QR...'
-                        }
+                      <RfidTextField
                         value={rescanInput}
                         onChangeText={setRescanInput}
-                        autoCapitalize="characters"
+                        placeholder="RFID serial or material tag"
+                        right={
+                          <TouchableOpacity
+                            style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
+                            onPress={() => handleVerifyInboundItem(rescanInput)}>
+                            <Text style={styles.addQuantBtnText}>Verify</Text>
+                          </TouchableOpacity>
+                        }
                       />
-                      {!showRfidFields ? (
+                    ) : (
+                      <View style={styles.inputRow}>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="Scan Serial / Material QR..."
+                          value={rescanInput}
+                          onChangeText={setRescanInput}
+                          autoCapitalize="characters"
+                        />
+                        <CameraScanButton
+                          onPress={() => setScannerTarget('rescan_single')}
+                        />
                         <TouchableOpacity
-                          style={styles.scanBtn}
-                          onPress={() => setScannerTarget('rescan_single')}>
-                          <Text style={styles.scanBtnText}>📷</Text>
+                          style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
+                          onPress={() => handleVerifyInboundItem(rescanInput)}>
+                          <Text style={styles.addQuantBtnText}>Verify</Text>
                         </TouchableOpacity>
-                      ) : null}
-                      <TouchableOpacity
-                        style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
-                        onPress={() => handleVerifyInboundItem(rescanInput)}>
-                        <Text style={styles.addQuantBtnText}>Verify</Text>
-                      </TouchableOpacity>
-                    </View>
+                      </View>
+                    )}
 
                     {!showRfidFields ? (
                       <TouchableOpacity
@@ -1787,17 +1815,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'monospace',
     color: '#0F172A',
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidInput: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
   },
   inputSingle: {
     height: 40,

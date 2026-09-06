@@ -12,6 +12,8 @@ import {
 
 import ReturnService from '../api/returnService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
 import {useRfidMode} from '../hooks/useRfidMode';
 import type {
   MasterLineItem,
@@ -361,13 +363,10 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
         {rfidEnabled ? (
           <>
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-            <TextInput
-              style={styles.rfidInput}
+            <RfidTextField
               placeholder="RFID material tag"
               value={rfidMaterialInput}
               onChangeText={setRfidMaterialInput}
-              autoCapitalize="characters"
             />
             <TouchableOpacity
               style={styles.scanButton}
@@ -377,11 +376,11 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
             </TouchableOpacity>
           </>
         ) : (
-          <TouchableOpacity
-            style={styles.scanButton}
-            onPress={() => setScannerTarget('material')}>
-            <Text style={styles.scanButtonText}>Scan Material QR</Text>
-          </TouchableOpacity>
+          <CameraScanButton
+            fullWidth
+            label="Scan Material QR"
+            onPress={() => setScannerTarget('material')}
+          />
         )}
       </View>
 
@@ -399,13 +398,10 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
         {rfidEnabled ? (
           <>
-            <Text style={styles.rfidFieldLabel}>RFID</Text>
-            <TextInput
-              style={styles.rfidInput}
+            <RfidTextField
               placeholder="RFID return bin tag"
               value={rfidBinInput}
               onChangeText={setRfidBinInput}
-              autoCapitalize="characters"
               editable={materialScanned}
             />
             <TouchableOpacity
@@ -416,12 +412,12 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
             </TouchableOpacity>
           </>
         ) : (
-          <TouchableOpacity
-            style={styles.scanButton}
+          <CameraScanButton
+            fullWidth
+            label="Scan Return Bin"
             disabled={!materialScanned}
-            onPress={() => setScannerTarget('bin')}>
-            <Text style={styles.scanButtonText}>Scan Return Bin</Text>
-          </TouchableOpacity>
+            onPress={() => setScannerTarget('bin')}
+          />
         )}
       </View>
 
@@ -588,25 +584,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#333',
     marginBottom: 4,
-  },
-  rfidFieldLabel: {
-    marginBottom: 6,
-    color: '#15803D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  rfidInput: {
-    height: 46,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#111827',
-    marginBottom: 12,
   },
   scanButton: {
     backgroundColor: '#1976D2',
