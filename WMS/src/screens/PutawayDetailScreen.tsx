@@ -40,6 +40,7 @@ function ScanOrRfidField({
   rfidPlaceholder,
   editable = true,
   validated = false,
+  active,
   onOpenCamera,
   cameraDisabled = false,
 }: {
@@ -50,6 +51,7 @@ function ScanOrRfidField({
   rfidPlaceholder: string;
   editable?: boolean;
   validated?: boolean;
+  active?: boolean;
   onOpenCamera: () => void;
   cameraDisabled?: boolean;
 }) {
@@ -61,6 +63,7 @@ function ScanOrRfidField({
         placeholder={rfidPlaceholder}
         editable={editable}
         validated={validated}
+        active={active}
       />
     );
   }
@@ -625,6 +628,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
             placeholder="e.g. BIN-A1-01"
             rfidPlaceholder="RFID bin tag"
             validated={isBinValidated}
+            active={!isBinValidated}
             onOpenCamera={() => setScannerTarget('bin')}
           />
 
@@ -712,6 +716,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
                 onChangeText={setMaterialScanInput}
                 editable={isBinValidated}
                 cameraDisabled={!isBinValidated}
+                active={isBinValidated}
                 placeholder={
                   isBinValidated
                     ? 'Scan or enter Serial No.'
@@ -801,6 +806,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
                 onChangeText={setMaterialScanInput}
                 editable={isBinValidated}
                 cameraDisabled={!isBinValidated}
+                active={isBinValidated}
                 placeholder={
                   isBinValidated
                     ? trackingType === 'BATCH'

@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   guideOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
