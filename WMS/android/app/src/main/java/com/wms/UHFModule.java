@@ -116,9 +116,13 @@ public class UHFModule extends ReactContextBaseJavaModule {
 
                                 if (tag != null) {
 
-                                    String epc = tag.getId();
+                                    String rawEpc = tag.getId();
 
-                                    Log.d(TAG, "Tag Found : " + epc);
+                                    Log.d(TAG, "Raw EPC : " + rawEpc);
+
+                                    String epc = hexToAscii(rawEpc);
+
+                                    Log.d(TAG, "Decoded EPC : " + epc);
 
                                     Log.d(
                                         TAG,
@@ -238,7 +242,13 @@ public class UHFModule extends ReactContextBaseJavaModule {
                                     continue;
                                 }
 
-                                String epc = tag.getId();
+                                String rawEpc = tag.getId();
+
+                                Log.d(TAG, "Raw Bulk EPC : " + rawEpc);
+
+                                String epc = hexToAscii(rawEpc);
+
+                                Log.d(TAG, "Decoded Bulk EPC : " + epc);
 
                                 if (epc != null && scannedTags.add(epc)) {
                                     Log.d(TAG, "Bulk Tag : " + epc);
@@ -324,4 +334,31 @@ public class UHFModule extends ReactContextBaseJavaModule {
 
         isBulkScanning = false;
     }
+
+    private String hexToAscii(String hex) {
+        if (hex == null || hex.trim().isEmpty()) {
+            return "";
+        }
+
+        hex = hex.trim().replaceAll("\\s+", "");
+
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i + 1 < hex.length(); i += 2) {
+            try {
+                int value = Integer.parseInt(hex.substring(i, i + 2), 16);
+
+                // Ignore 00 padding bytes
+                if (value != 0) {
+                    result.append((char) value);
+                }
+            } catch (NumberFormatException e) {
+                Log.e(TAG, "Invalid EPC hex: " + hex, e);
+                return hex;
+            }
+        }
+
+        return result.toString();
+    }
+
 }
