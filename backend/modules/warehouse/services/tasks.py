@@ -488,6 +488,12 @@ def confirm_putaway_task(
 
     service._db.commit()
     service._db.refresh(task)
+    try:
+        from core.redis_cache import invalidate_inventory_caches
+
+        invalidate_inventory_caches()
+    except Exception:
+        pass
     return service._serialize_task(service._get_task(task.id))
 
 
@@ -711,4 +717,10 @@ def confirm_pick_task(
 
     service._db.commit()
     service._db.refresh(task)
+    try:
+        from core.redis_cache import invalidate_inventory_caches
+
+        invalidate_inventory_caches()
+    except Exception:
+        pass
     return service._serialize_task(service._get_task(task.id))

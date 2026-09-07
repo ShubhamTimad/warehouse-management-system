@@ -62,7 +62,14 @@ def create_warehouse(
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
 ) -> Warehouse:
     try:
-        return svc.create_warehouse(payload)
+        created = svc.create_warehouse(payload)
+        try:
+            from core.redis_cache import invalidate_master_caches
+
+            invalidate_master_caches()
+        except Exception:
+            pass
+        return created
     except (ConflictError, NotFoundError, InvalidWarehousePlantError) as exc:
         raise _translate_warehouse_error(exc) from exc
 
@@ -87,13 +94,28 @@ def list_warehouses(
     plant_id: int | None = Query(default=None, ge=1),
     is_active: bool | None = Query(default=None),
 ) -> WarehouseListResponse:
+    from core import redis_cache
+
+    key = redis_cache.cache_key(
+        "warehouses",
+        skip=skip,
+        limit=limit,
+        plant_id=plant_id,
+        is_active=is_active,
+    )
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return cached
+
     items, total = svc.list_warehouses(
         skip=skip,
         limit=limit,
         plant_id=plant_id,
         is_active=is_active,
     )
-    return WarehouseListResponse(items=items, total=total, skip=skip, limit=limit)
+    response = WarehouseListResponse(items=items, total=total, skip=skip, limit=limit)
+    redis_cache.set_json(key, redis_cache.dump_model(response), ttl_seconds=120)
+    return response
 
 
 @router.get(
@@ -233,7 +255,14 @@ def update_warehouse(
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
 ) -> Warehouse:
     try:
-        return svc.update_warehouse(warehouse_id, payload)
+        updated = svc.update_warehouse(warehouse_id, payload)
+        try:
+            from core.redis_cache import invalidate_master_caches
+
+            invalidate_master_caches()
+        except Exception:
+            pass
+        return updated
     except (ConflictError, NotFoundError, InvalidWarehousePlantError) as exc:
         raise _translate_warehouse_error(exc) from exc
 

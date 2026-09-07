@@ -321,6 +321,12 @@ def execute_bin_transfer(
         )
         service._db.commit()
 
+    try:
+        from core.redis_cache import invalidate_inventory_caches
+
+        invalidate_inventory_caches()
+    except Exception:
+        pass
     return result
 
 

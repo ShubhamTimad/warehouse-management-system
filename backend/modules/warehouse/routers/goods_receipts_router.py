@@ -59,8 +59,21 @@ def list_goods_receipts(
 def goods_receipt_form_options(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
-) -> GoodsReceiptFormOptionsPublic:
-    return svc.build_goods_receipt_form_options()
+) -> GoodsReceiptFormOptionsPublic | dict:
+    from core import redis_cache
+
+    key = redis_cache.cache_key("form-options", kind="goods-receipts")
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return cached
+
+    options = svc.build_goods_receipt_form_options()
+    redis_cache.set_json(
+        key,
+        redis_cache.dump_model(options),
+        ttl_seconds=120,
+    )
+    return options
 
 
 @router.post("/goods-receipts", response_model=WarehouseDocumentPublic, status_code=status.HTTP_201_CREATED)
