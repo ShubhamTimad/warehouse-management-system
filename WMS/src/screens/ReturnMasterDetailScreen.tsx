@@ -12,6 +12,9 @@ import {
 
 import ReturnService from '../api/returnService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
+import {useRfidMode} from '../hooks/useRfidMode';
 import type {
   MasterLineItem,
   MasterSourceType,
@@ -54,6 +57,15 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
   const [binScanned, setBinScanned] = useState(false);
   const [returnQty, setReturnQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const [rfidMaterialInput, setRfidMaterialInput] = useState('');
+  const [rfidBinInput, setRfidBinInput] = useState('');
+  const {rfidEnabled} = useRfidMode();
+
+  useEffect(() => {
+    if (rfidEnabled) {
+      setScannerTarget(null);
+    }
+  }, [rfidEnabled]);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -103,6 +115,8 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     setReturnBinCode('');
     setBinScanned(false);
     setReturnQty('');
+    setRfidMaterialInput('');
+    setRfidBinInput('');
   };
 
   const applyMaterialScan = (scanValue: string) => {
@@ -110,7 +124,9 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     if (!normalized) {
       setFeedback({
         type: 'error',
-        text: 'Scan a material QR code.',
+        text: rfidEnabled
+          ? 'Enter a material RFID tag.'
+          : 'Scan a material QR code.',
       });
       return;
     }
@@ -134,7 +150,9 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Scan return bin next.`,
+      text: rfidEnabled
+        ? `${line.material_code} selected. Enter return bin RFID next.`
+        : `${line.material_code} selected. Scan return bin next.`,
     });
   };
 
@@ -142,7 +160,9 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     if (!selectedLine) {
       setFeedback({
         type: 'error',
-        text: 'Scan material QR before scanning return bin.',
+        text: rfidEnabled
+          ? 'Enter material RFID before the return bin tag.'
+          : 'Scan material QR before scanning return bin.',
       });
       return;
     }
@@ -151,7 +171,9 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     if (!binCode) {
       setFeedback({
         type: 'error',
-        text: 'Scan a valid return bin.',
+        text: rfidEnabled
+          ? 'Enter a valid return bin RFID tag.'
+          : 'Scan a valid return bin.',
       });
       return;
     }
@@ -190,7 +212,9 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     if (!returnBinCode.trim()) {
       setFeedback({
         type: 'error',
-        text: 'Scan the return destination bin.',
+        text: rfidEnabled
+          ? 'Enter the return destination bin RFID tag.'
+          : 'Scan the return destination bin.',
       });
       return;
     }
@@ -309,11 +333,16 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.stepTitle}>Step 1 · Material QR</Text>
+        <Text style={styles.stepTitle}>
+          {rfidEnabled ? 'Step 1 · Material RFID' : 'Step 1 · Material QR'}
+        </Text>
         <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>Scanned material</Text>
+          <Text style={styles.scannedValueLabel}>
+            {rfidEnabled ? 'RFID material' : 'Scanned material'}
+          </Text>
           <Text style={styles.scannedValue}>
-            {materialScanValue || 'Not scanned yet'}
+            {materialScanValue ||
+              (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
           </Text>
         </View>
 
@@ -332,28 +361,64 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
           </View>
         ) : null}
 
-        <TouchableOpacity
-          style={styles.scanButton}
-          onPress={() => setScannerTarget('material')}>
-          <Text style={styles.scanButtonText}>Scan Material QR</Text>
-        </TouchableOpacity>
+        {rfidEnabled ? (
+          <>
+            <RfidTextField
+              placeholder="RFID material tag"
+              value={rfidMaterialInput}
+              onChangeText={setRfidMaterialInput}
+            />
+            <TouchableOpacity
+              style={styles.scanButton}
+              disabled={!rfidMaterialInput.trim()}
+              onPress={() => applyMaterialScan(rfidMaterialInput)}>
+              <Text style={styles.scanButtonText}>Validate Material</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <CameraScanButton
+            fullWidth
+            label="Scan Material QR"
+            onPress={() => setScannerTarget('material')}
+          />
+        )}
       </View>
 
       <View style={[styles.card, !materialScanned && styles.cardDisabled]}>
-        <Text style={styles.stepTitle}>Step 2 · Return bin</Text>
+        <Text style={styles.stepTitle}>
+          {rfidEnabled ? 'Step 2 · Return bin RFID' : 'Step 2 · Return bin'}
+        </Text>
         <View style={styles.scannedValueBox}>
           <Text style={styles.scannedValueLabel}>Return bin</Text>
           <Text style={styles.scannedValue}>
-            {returnBinCode || 'Not scanned yet'}
+            {returnBinCode ||
+              (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={!materialScanned}
-          onPress={() => setScannerTarget('bin')}>
-          <Text style={styles.scanButtonText}>Scan Return Bin</Text>
-        </TouchableOpacity>
+        {rfidEnabled ? (
+          <>
+            <RfidTextField
+              placeholder="RFID return bin tag"
+              value={rfidBinInput}
+              onChangeText={setRfidBinInput}
+              editable={materialScanned}
+            />
+            <TouchableOpacity
+              style={styles.scanButton}
+              disabled={!materialScanned || !rfidBinInput.trim()}
+              onPress={() => applyBinScan(rfidBinInput)}>
+              <Text style={styles.scanButtonText}>Validate Return Bin</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <CameraScanButton
+            fullWidth
+            label="Scan Return Bin"
+            disabled={!materialScanned}
+            onPress={() => setScannerTarget('bin')}
+          />
+        )}
       </View>
 
       <View
@@ -391,21 +456,23 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
         </TouchableOpacity>
       </View>
 
-      <BarcodeScannerModal
-        visible={scannerTarget !== null}
-        title={
-          scannerTarget === 'material'
-            ? 'Scan Material QR'
-            : 'Scan Return Bin'
-        }
-        hint={
-          scannerTarget === 'material'
-            ? 'Point at the material or serial QR on the label.'
-            : 'Point at the return destination bin QR / barcode.'
-        }
-        onClose={() => setScannerTarget(null)}
-        onScan={handleScannerResult}
-      />
+      {!rfidEnabled ? (
+        <BarcodeScannerModal
+          visible={scannerTarget !== null}
+          title={
+            scannerTarget === 'material'
+              ? 'Scan Material QR'
+              : 'Scan Return Bin'
+          }
+          hint={
+            scannerTarget === 'material'
+              ? 'Point at the material or serial QR on the label.'
+              : 'Point at the return destination bin QR / barcode.'
+          }
+          onClose={() => setScannerTarget(null)}
+          onScan={handleScannerResult}
+        />
+      ) : null}
     </ScrollView>
   );
 }

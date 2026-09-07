@@ -18,6 +18,9 @@ import PhysicalInventoryService, {
   type PhysicalInventoryItem,
 } from '../api/physicalInventoryService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
+import {useRfidMode} from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,
@@ -100,6 +103,14 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
   const [binFilter, setBinFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [scannerMode, setScannerMode] = useState<ScannerMode>(null);
+  const {rfidEnabled} = useRfidMode();
+
+  useEffect(() => {
+    if (rfidEnabled) {
+      setScannerMode(null);
+      setActiveSerialItem(null);
+    }
+  }, [rfidEnabled]);
 
   // Approval / Reject modal
   const [rejectionReason, setRejectionReason] = useState('');
@@ -805,37 +816,56 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
                 })
               }>
               <Text style={styles.guidedScannerLaunchBtnTitle}>
-                🔍 Guided Barcode Counting Scanner
+                {rfidEnabled
+                  ? '🔍 Guided RFID Counting'
+                  : '🔍 Guided Barcode Counting Scanner'}
               </Text>
               <Text style={styles.guidedScannerLaunchBtnSubtitle}>
-                Scan Bin → Scan Material → Scan Serials / Enter Count
+                {rfidEnabled
+                  ? 'RFID Bin → RFID Material → RFID Serials / Enter Count'
+                  : 'Scan Bin → Scan Material → Scan Serials / Enter Count'}
               </Text>
             </TouchableOpacity>
 
             <Text style={styles.toolsTitle}>📱 Quick Filters & Tools</Text>
 
-            {/* Bin Filter Row */}
-            <View style={styles.inputWithScannerRow}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Filter by Bin (e.g. BIN-COLD-01-A01)"
+            {rfidEnabled ? (
+              <RfidTextField
                 value={binFilter}
                 onChangeText={setBinFilter}
-                autoCapitalize="characters"
+                placeholder="RFID bin tag to filter"
+                right={
+                  binFilter.length > 0 ? (
+                    <TouchableOpacity
+                      style={styles.clearFilterBtn}
+                      onPress={() => setBinFilter('')}>
+                      <Text style={styles.clearFilterBtnText}>✕</Text>
+                    </TouchableOpacity>
+                  ) : null
+                }
               />
-              <TouchableOpacity
-                style={styles.scannerIconBtn}
-                onPress={() => setScannerMode('filter_bin')}>
-                <Text style={styles.scannerIconText}>📷 SCAN BIN</Text>
-              </TouchableOpacity>
-              {binFilter.length > 0 && (
-                <TouchableOpacity
-                  style={styles.clearFilterBtn}
-                  onPress={() => setBinFilter('')}>
-                  <Text style={styles.clearFilterBtnText}>✕</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            ) : (
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Filter by Bin (e.g. BIN-COLD-01-A01)"
+                  value={binFilter}
+                  onChangeText={setBinFilter}
+                  autoCapitalize="characters"
+                />
+                <CameraScanButton
+                  label="SCAN BIN"
+                  onPress={() => setScannerMode('filter_bin')}
+                />
+                {binFilter.length > 0 && (
+                  <TouchableOpacity
+                    style={styles.clearFilterBtn}
+                    onPress={() => setBinFilter('')}>
+                    <Text style={styles.clearFilterBtnText}>✕</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             {/* Unique Bin Quick Chips */}
             {uniqueBins.length > 1 && (
@@ -858,15 +888,18 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
               </ScrollView>
             )}
 
-            {/* Continuous Scanner Button */}
-            <TouchableOpacity
-              style={styles.continuousScanBtn}
-              onPress={() => {
-                setActiveSerialItem(null);
-                setScannerMode('scan_item_continuous');
-              }}>
-              <Text style={styles.continuousScanBtnText}>⚡ Continuous Camera Scan All Items</Text>
-            </TouchableOpacity>
+            {!rfidEnabled ? (
+              <TouchableOpacity
+                style={styles.continuousScanBtn}
+                onPress={() => {
+                  setActiveSerialItem(null);
+                  setScannerMode('scan_item_continuous');
+                }}>
+                <Text style={styles.continuousScanBtnText}>
+                  ⚡ Continuous Camera Scan All Items
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         )}
 
@@ -981,8 +1014,11 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
                     <View style={styles.serialBox}>
                       <View style={styles.serialBoxHeaderRow}>
                         <Text style={styles.serialBoxTitle}>
-                          ⚡ Scan Serials One-by-One ({countedSerials.length}
-                          {systemSerials.length > 0 ? ` / ${systemSerials.length}` : ''} Scanned)
+                          {rfidEnabled
+                            ? `RFID Serials One-by-One (${countedSerials.length}`
+                            : `⚡ Scan Serials One-by-One (${countedSerials.length}`}
+                          {systemSerials.length > 0 ? ` / ${systemSerials.length}` : ''}{' '}
+                          {rfidEnabled ? 'Read)' : 'Scanned)'}
                         </Text>
                         {isEditable && systemSerials.length > 0 && (
                           <TouchableOpacity
@@ -1004,36 +1040,72 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
                       {/* Serial Camera Scanner & Text Entry */}
                       {isEditable && (
                         <>
-                          <View style={styles.serialInputRow}>
-                            <TextInput
-                              style={styles.serialTextInput}
-                              placeholder="Scan or enter SN-XXXXXX"
+                          {rfidEnabled ? (
+                            <RfidTextField
                               value={currentSerialInput}
+                              placeholder="RFID serial tag"
                               onChangeText={text =>
-                                setItemSerialTextInputs(prev => ({...prev, [item.id]: text}))
+                                setItemSerialTextInputs(prev => ({
+                                  ...prev,
+                                  [item.id]: text,
+                                }))
                               }
-                              autoCapitalize="characters"
+                              right={
+                                <TouchableOpacity
+                                  style={styles.addSerialBtn}
+                                  disabled={!currentSerialInput.trim()}
+                                  onPress={() =>
+                                    handleAddSerialOneByOne(
+                                      item,
+                                      currentSerialInput,
+                                      false,
+                                    )
+                                  }>
+                                  <Text style={styles.addSerialBtnText}>+ Add</Text>
+                                </TouchableOpacity>
+                              }
                             />
-                            <TouchableOpacity
-                              style={styles.addSerialBtn}
-                              disabled={!currentSerialInput.trim()}
-                              onPress={() =>
-                                handleAddSerialOneByOne(item, currentSerialInput, false)
-                              }>
-                              <Text style={styles.addSerialBtnText}>+ Add</Text>
-                            </TouchableOpacity>
-                          </View>
+                          ) : (
+                            <View style={styles.serialInputRow}>
+                              <TextInput
+                                style={styles.serialTextInput}
+                                placeholder="Scan or enter SN-XXXXXX"
+                                value={currentSerialInput}
+                                onChangeText={text =>
+                                  setItemSerialTextInputs(prev => ({
+                                    ...prev,
+                                    [item.id]: text,
+                                  }))
+                                }
+                                autoCapitalize="characters"
+                              />
+                              <TouchableOpacity
+                                style={styles.addSerialBtn}
+                                disabled={!currentSerialInput.trim()}
+                                onPress={() =>
+                                  handleAddSerialOneByOne(
+                                    item,
+                                    currentSerialInput,
+                                    false,
+                                  )
+                                }>
+                                <Text style={styles.addSerialBtnText}>+ Add</Text>
+                              </TouchableOpacity>
+                            </View>
+                          )}
 
-                          <TouchableOpacity
-                            style={styles.continuousSerialCameraBtn}
-                            onPress={() => {
-                              setActiveSerialItem(item);
-                              setScannerMode('scan_item_serial_continuous');
-                            }}>
-                            <Text style={styles.continuousSerialCameraBtnText}>
-                              📷 Continuous Camera Scan Serials
-                            </Text>
-                          </TouchableOpacity>
+                          {!rfidEnabled ? (
+                            <TouchableOpacity
+                              style={styles.continuousSerialCameraBtn}
+                              onPress={() => {
+                                setActiveSerialItem(item);
+                                setScannerMode('scan_item_serial_continuous');
+                              }}>
+                              <Text style={styles.continuousSerialCameraBtnText}>
+                                📷 Continuous Camera Scan Serials
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </>
                       )}
 
@@ -1236,33 +1308,36 @@ export default function PhysicalInventoryDetailScreen({route, navigation}: any) 
         </View>
       </ScrollView>
 
-      {/* Barcode Scanner Modal */}
-      <BarcodeScannerModal
-        visible={scannerMode !== null}
-        isContinuous={
-          scannerMode === 'scan_item_continuous' ||
-          scannerMode === 'scan_item_serial_continuous'
-        }
-        title={
-          scannerMode === 'filter_bin'
-            ? 'Scan Bin Barcode'
-            : scannerMode === 'scan_item_serial_continuous'
-            ? `Scan Serials: ${activeSerialItem?.material_code || 'Item'}`
-            : 'Continuous Scan Item Barcode'
-        }
-        subtitle={
-          scannerMode === 'scan_item_serial_continuous' && activeSerialItem
-            ? `Scanned: ${(countedSerialsMap[activeSerialItem.id] || []).length} / ${
-                (activeSerialItem.system_serials || []).length || '—'
-              } Serials`
-            : undefined
-        }
-        onClose={() => {
-          setScannerMode(null);
-          setActiveSerialItem(null);
-        }}
-        onScan={handleScannerResult}
-      />
+      {!rfidEnabled ? (
+        <BarcodeScannerModal
+          visible={scannerMode !== null}
+          isContinuous={
+            scannerMode === 'scan_item_continuous' ||
+            scannerMode === 'scan_item_serial_continuous'
+          }
+          title={
+            scannerMode === 'filter_bin'
+              ? 'Scan Bin Barcode'
+              : scannerMode === 'scan_item_serial_continuous'
+              ? `Scan Serials: ${activeSerialItem?.material_code || 'Item'}`
+              : 'Continuous Scan Item Barcode'
+          }
+          subtitle={
+            scannerMode === 'scan_item_serial_continuous' && activeSerialItem
+              ? `Scanned: ${
+                  (countedSerialsMap[activeSerialItem.id] || []).length
+                } / ${
+                  (activeSerialItem.system_serials || []).length || '—'
+                } Serials`
+              : undefined
+          }
+          onClose={() => {
+            setScannerMode(null);
+            setActiveSerialItem(null);
+          }}
+          onScan={handleScannerResult}
+        />
+      ) : null}
 
       {/* Reject / Recount Modal */}
       <Modal

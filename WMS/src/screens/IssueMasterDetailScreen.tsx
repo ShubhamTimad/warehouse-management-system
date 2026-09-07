@@ -8,10 +8,14 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Modal,
 } from 'react-native';
 
 import IssueService from '../api/issueService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
+import {CameraScanButton} from '../components/CameraScanButton';
+import {RfidTextField} from '../components/RfidTextField';
+import {useRfidMode} from '../hooks/useRfidMode';
 import type {InventoryQuant} from '../api/binTransferService';
 import type {
   IssueStockCandidate,
@@ -35,6 +39,12 @@ import {parseScannedQrText} from '../utils/qr-scan-parser';
 type ScannerTarget = 'material' | 'bin' | null;
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+
+type IssueSuccessData = {
+  title: string;
+  message: string;
+  completed: boolean;
+};
 
 export default function IssueMasterDetailScreen({navigation, route}: any) {
   const sourceType: MasterSourceType =
@@ -63,13 +73,32 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   );
   const [materialScanValue, setMaterialScanValue] = useState('');
   const [materialScanned, setMaterialScanned] = useState(false);
-  const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [sourceBinCode, setSourceBinCode] = useState('');
   const [sourceBinId, setSourceBinId] = useState('');
   const [storageUnitId, setStorageUnitId] = useState<string | null>(null);
   const [binScanned, setBinScanned] = useState(false);
   const [confirmQty, setConfirmQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const [rfidBinInput, setRfidBinInput] = useState('');
+  const [rfidMaterialInput, setRfidMaterialInput] = useState('');
+  const {rfidEnabled} = useRfidMode();
+
+  const [scannedSerials, setScannedSerials] = useState<string[]>([]);
+  const [serialsExpanded, setSerialsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (scannedSerials.length === 0) {
+      setSerialsExpanded(false);
+    }
+  }, [scannedSerials.length]);
+
+  const [issueSuccess, setIssueSuccess] = useState<IssueSuccessData | null>(null);
+
+  useEffect(() => {
+    if (rfidEnabled) {
+      setScannerTarget(null);
+    }
+  }, [rfidEnabled]);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -78,6 +107,14 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   useLayoutEffect(() => {
     navigation.setOptions({title});
   }, [navigation, title]);
+
+  const handleIssueSuccessClose = () => {
+    const isCompleted = issueSuccess?.completed;
+    setIssueSuccess(null);
+    if (isCompleted) {
+      navigation.goBack();
+    }
+  };
 
   const openLines = useMemo(
     () =>
@@ -93,18 +130,89 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     [issueDocumentId, selectedLine, tasks],
   );
 
-  const isSerialManaged = useMemo(() => {
-    if (selectedTask?.is_serial_managed) {
-      return true;
+  const trackingType = useMemo<'SERIAL' | 'BATCH' | 'STANDARD'>(() => {
+    if (!selectedLine && !selectedTask) {
+      return 'STANDARD';
     }
-    return inventoryQuants.some(
-      q =>
-        selectedLine &&
-        q.material_code?.toUpperCase() ===
-          selectedLine.material_code.toUpperCase() &&
-        Boolean(q.is_serial_managed),
+    const matCode = (
+      selectedLine?.material_code ||
+      selectedTask?.material_code ||
+      ''
+    ).toUpperCase();
+
+    const isSerial =
+      (selectedLine as any)?.is_serial_managed ||
+      (selectedTask as any)?.is_serial_managed ||
+      (selectedLine as any)?.tracking_type === 'SERIAL' ||
+      (selectedTask as any)?.tracking_type === 'SERIAL' ||
+      matCode.includes('SER');
+
+    if (isSerial) {
+      return 'SERIAL';
+    }
+
+    const isBatch =
+      (selectedLine as any)?.is_batch_managed ||
+      (selectedTask as any)?.is_batch_managed ||
+      (selectedLine as any)?.tracking_type === 'BATCH' ||
+      (selectedTask as any)?.tracking_type === 'BATCH' ||
+      matCode.includes('BAT');
+
+    if (isBatch) {
+      return 'BATCH';
+    }
+
+    return 'STANDARD';
+  }, [selectedLine, selectedTask]);
+
+  const requiredSerialCount = useMemo(() => {
+    if (!selectedLine) return 0;
+    return lineOpenQuantity(selectedLine);
+  }, [selectedLine]);
+
+  const maxQty = useMemo(() => {
+    if (!selectedLine) return 0;
+    const remainingLine = lineOpenQuantity(selectedLine);
+    if (!selectedTask) return remainingLine;
+    const remainingTask = taskRemainingQuantity(selectedTask);
+    return Math.min(
+      remainingLine,
+      remainingTask > 0 ? remainingTask : remainingLine,
     );
-  }, [inventoryQuants, selectedLine, selectedTask]);
+  }, [selectedLine, selectedTask]);
+
+  const canConfirmPick = useMemo(() => {
+    if (!selectedLine || !selectedTask) return false;
+    if (!binScanned || !sourceBinId.trim()) return false;
+    if (confirming) return false;
+
+    if (trackingType === 'SERIAL') {
+      return (
+        scannedSerials.length > 0 &&
+        scannedSerials.length <= requiredSerialCount
+      );
+    }
+
+    const qty = Number(confirmQty);
+    return (
+      materialScanned &&
+      Number.isFinite(qty) &&
+      qty > 0 &&
+      qty <= maxQty
+    );
+  }, [
+    selectedLine,
+    selectedTask,
+    binScanned,
+    sourceBinId,
+    confirming,
+    trackingType,
+    scannedSerials.length,
+    requiredSerialCount,
+    confirmQty,
+    materialScanned,
+    maxQty,
+  ]);
 
   const lineCandidates = useMemo(() => {
     if (!selectedLine) {
@@ -118,13 +226,16 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   const resetScanState = () => {
     setMaterialScanValue('');
     setMaterialScanned(false);
-    setScannedSerials([]);
     setSourceBinCode('');
     setSourceBinId('');
     setStorageUnitId(null);
     setBinScanned(false);
     setConfirmQty('');
     setInventoryQuants([]);
+    setRfidBinInput('');
+    setRfidMaterialInput('');
+    setScannedSerials([]);
+    setSerialsExpanded(false);
   };
 
   const handleSelectLine = (line: MasterLineItem) => {
@@ -132,7 +243,9 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     resetScanState();
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Scan source bin first.`,
+      text: rfidEnabled
+        ? `${line.material_code} selected. Enter source bin RFID first.`
+        : `${line.material_code} selected. Scan source bin first.`,
     });
   };
 
@@ -231,13 +344,34 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setBinScanned(true);
       setMaterialScanValue('');
       setMaterialScanned(false);
-      setScannedSerials([]);
-      setConfirmQty(String(resolution.suggestedQty));
 
-      setFeedback({
-        type: 'success',
-        text: `${resolution.message} Scan material / serial QR next.`,
-      });
+      if (trackingType === 'SERIAL') {
+        setConfirmQty(String(scannedSerials.length));
+        if (
+          scannedSerials.length >= requiredSerialCount &&
+          requiredSerialCount > 0
+        ) {
+          setFeedback({
+            type: 'success',
+            text: 'All required serials scanned. You can confirm the issue.',
+          });
+        } else {
+          setFeedback({
+            type: 'success',
+            text: rfidEnabled
+              ? `${resolution.message} Enter serial RFID tag.`
+              : `${resolution.message} Scan serial QR one by one before confirming the selected issue quantity.`,
+          });
+        }
+      } else {
+        setConfirmQty(String(resolution.suggestedQty));
+        setFeedback({
+          type: 'success',
+          text: rfidEnabled
+            ? `${resolution.message} Enter material / serial RFID next.`
+            : `${resolution.message} Scan material / serial QR next.`,
+        });
+      }
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -246,6 +380,27 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     } finally {
       setBinLoading(false);
     }
+  };
+
+  const handleRemoveSerial = (serialCode: string) => {
+    setScannedSerials(prev => {
+      const updated = prev.filter(s => s !== serialCode);
+      setConfirmQty(String(updated.length));
+      if (updated.length === 0) {
+        setMaterialScanned(false);
+        setMaterialScanValue('');
+        setFeedback({
+          type: 'success',
+          text: 'Scan serial QR one by one before confirming the selected issue quantity.',
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: `Scanned ${updated.length} of ${requiredSerialCount} serials. Scan serial QR one by one before confirming.`,
+        });
+      }
+      return updated;
+    });
   };
 
   const applyMaterialScan = (scanValue: string) => {
@@ -264,53 +419,83 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       return;
     }
 
-    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
-    const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
-    const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
-    const looksLikeSerial = Boolean(
-      serialNormalized &&
-        (/^SN[-_]/i.test(serialNormalized) ||
-          (serialNormalized !== selectedLine.material_code.toUpperCase() &&
-            !matched)),
-    );
+    if (trackingType === 'SERIAL') {
+      const cleanSn =
+        parseScannedQrText(scanValue, 'SERIAL') || scanValue.trim().toUpperCase();
 
-    if (isSerialManaged || looksLikeSerial) {
-      const sn = (serialNormalized || normalized || scanValue)
-        .trim()
-        .toUpperCase();
-      if (!sn) {
-        setFeedback({type: 'error', text: 'Scan a valid serial QR.'});
-        return;
-      }
-      if (scannedSerials.includes(sn)) {
+      if (!cleanSn) {
         setFeedback({
           type: 'error',
-          text: `Serial ${sn} already scanned.`,
+          text: 'Please scan or enter a valid serial number.',
         });
         return;
       }
 
-      const next = [...scannedSerials, sn];
-      setScannedSerials(next);
-      setMaterialScanValue(sn);
+      if (scannedSerials.includes(cleanSn)) {
+        setFeedback({
+          type: 'error',
+          text: `Serial ${cleanSn} has already been scanned.`,
+        });
+        setRfidMaterialInput('');
+        return;
+      }
+
+      if (
+        scannedSerials.length >= requiredSerialCount &&
+        requiredSerialCount > 0
+      ) {
+        setFeedback({
+          type: 'success',
+          text: 'All required serials have already been scanned.',
+        });
+        setRfidMaterialInput('');
+        return;
+      }
+
+      const nextSerials = [...scannedSerials, cleanSn];
+      setScannedSerials(nextSerials);
+      setMaterialScanValue(cleanSn);
       setMaterialScanned(true);
-      setConfirmQty(String(next.length));
-      setFeedback({
-        type: 'success',
-        text: `Serial ${sn} scanned (${next.length}). Scan more or confirm issue.`,
-      });
+      setConfirmQty(String(nextSerials.length));
+      setRfidMaterialInput('');
+
+      if (nextSerials.length >= requiredSerialCount) {
+        setFeedback({
+          type: 'success',
+          text: 'All required serials scanned. You can confirm the issue.',
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: `Serial ${cleanSn} verified (${nextSerials.length} / ${requiredSerialCount}).`,
+        });
+      }
       return;
     }
 
+    const normalized = parseScannedQrText(scanValue, 'MATERIAL');
+    const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
+    const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
+
+    // Web: material QR must match line; serial QR is also accepted after bin validate.
     if (!matched) {
-      setFeedback({
-        type: 'error',
-        text: `Scanned code (${normalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
-      });
-      return;
+      const looksLikeSerial =
+        Boolean(serialNormalized) &&
+        (/^SN[-_]/i.test(serialNormalized) ||
+          serialNormalized !== selectedLine.material_code.toUpperCase());
+      if (!(looksLikeSerial && serialNormalized)) {
+        setFeedback({
+          type: 'error',
+          text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+        });
+        return;
+      }
     }
 
-    const displayValue = normalized || selectedLine.material_code;
+    const displayValue =
+      matched
+        ? normalized || selectedLine.material_code
+        : serialNormalized || normalized || scanValue.trim().toUpperCase();
     setMaterialScanValue(displayValue);
     setMaterialScanned(true);
     setFeedback({
@@ -350,55 +535,51 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       return;
     }
 
-    const qty = Number(confirmQty);
-    const remainingLine = lineOpenQuantity(selectedLine);
-    const remainingTask = taskRemainingQuantity(selectedTask);
-    const maxQty = Math.min(remainingLine, remainingTask);
+    const qty =
+      trackingType === 'SERIAL' ? scannedSerials.length : Number(confirmQty);
 
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setFeedback({
-        type: 'error',
-        text: 'Enter a valid quantity.',
-      });
-      return;
-    }
-
-    if (qty > maxQty) {
-      setFeedback({
-        type: 'error',
-        text: `Quantity cannot exceed remaining open quantity (${maxQty}).`,
-      });
-      return;
-    }
-
-    if (isSerialManaged || scannedSerials.length > 0) {
+    if (trackingType === 'SERIAL') {
       if (scannedSerials.length === 0) {
         setFeedback({
           type: 'error',
-          text: 'Scan serial number(s) before confirming issue.',
+          text: 'Scan at least one serial before confirming.',
         });
         return;
       }
-      if (scannedSerials.length !== qty) {
+    } else {
+      if (!Number.isFinite(qty) || qty <= 0) {
         setFeedback({
           type: 'error',
-          text: `Scan ${qty} serial(s). Currently scanned: ${scannedSerials.length}.`,
+          text: 'Enter a valid quantity.',
         });
         return;
       }
+    }
+
+    if (qty > requiredSerialCount) {
+      setFeedback({
+        type: 'error',
+        text: `Quantity cannot exceed remaining issue quantity (${requiredSerialCount}).`,
+      });
+      return;
     }
 
     try {
       setConfirming(true);
       setFeedback(null);
 
-      await IssueService.confirmPick(selectedTask.id, {
+      const payload = {
         source_bin_id: sourceBinId,
         storage_unit_id: storageUnitId,
         confirmed_qty: qty,
-        serial_numbers:
-          scannedSerials.length > 0 ? scannedSerials : undefined,
-      });
+        ...(trackingType === 'SERIAL' && scannedSerials.length > 0
+          ? {serial_numbers: scannedSerials}
+          : {}),
+      };
+
+      console.log('[Issue] confirm-pick payload:', payload);
+
+      await IssueService.confirmPick(selectedTask.id, payload);
 
       const refreshed = await refreshSource();
       const result = await IssueService.prepareIssueExecution(
@@ -410,19 +591,23 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setCandidates(result.candidates);
       resetScanState();
 
-      const stillOpen = refreshed.items.some(
+      const stillOpen = (refreshed.items ?? []).some(
         item => lineOpenQuantity(item) > 0,
       );
 
-      setFeedback({
-        type: 'success',
-        text: stillOpen
-          ? 'Pick confirmed. Select next line or continue scanning.'
-          : 'All lines issued. Source is complete.',
-      });
-
-      if (!stillOpen) {
-        Alert.alert('Complete', 'All demand lines have been issued.');
+      if (stillOpen) {
+        setIssueSuccess({
+          title: 'Pick Confirmed',
+          message:
+            'The pick was confirmed successfully.\nThere are still items remaining to issue.',
+          completed: false,
+        });
+      } else {
+        setIssueSuccess({
+          title: 'Issue Complete',
+          message: 'All demand lines on this source\nare fully issued.',
+          completed: true,
+        });
       }
     } catch (error: any) {
       setFeedback({
@@ -432,6 +617,34 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     } finally {
       setConfirming(false);
     }
+  };
+
+  const renderSuccessModal = () => {
+    if (!issueSuccess) return null;
+    return (
+      <Modal visible transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.successModalContent}>
+            <View style={styles.successIconCircle}>
+              <Text style={styles.successCheckmark}>✓</Text>
+            </View>
+
+            <Text style={styles.successModalTitle}>{issueSuccess.title}</Text>
+            <Text style={styles.successModalSubtitle}>
+              {issueSuccess.message}
+            </Text>
+
+            <TouchableOpacity
+              style={styles.successDoneBtn}
+              onPress={handleIssueSuccessClose}>
+              <Text style={styles.successDoneBtnText}>
+                {issueSuccess.completed ? 'Done' : 'OK'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
   };
 
   if (preparing && !source) {
@@ -445,7 +658,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     );
   }
 
-  if (!openLines.length) {
+  if (!openLines.length && !issueSuccess) {
     return (
       <View style={styles.container}>
         <View style={styles.completeCard}>
@@ -459,213 +672,349 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.headerCard}>
-        <Text style={styles.headerTitle}>
-          {sourceType === 'order' ? 'Order' : 'Reservation'} #{displayNumber}
-        </Text>
-        <Text style={styles.headerMeta}>
-          {source?.warehouse_code ?? '—'} · Open Line {openLines.length}
-        </Text>
-        {preparing ? (
-          <Text style={styles.preparingInline}>
-            Preparing issue execution...
+    <View style={{flex: 1}}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.headerCard}>
+          <Text style={styles.headerTitle}>
+            {sourceType === 'order' ? 'Order' : 'Reservation'} #{displayNumber}
           </Text>
-        ) : null}
-      </View>
+          <Text style={styles.headerMeta}>
+            {source?.warehouse_code ?? '—'} · Open Line {openLines.length}
+          </Text>
+          {preparing ? (
+            <Text style={styles.preparingInline}>
+              Preparing issue execution...
+            </Text>
+          ) : null}
+        </View>
 
-      {feedback ? (
+        {feedback ? (
+          <View
+            style={[
+              styles.feedbackBox,
+              feedback.type === 'error'
+                ? styles.feedbackError
+                : styles.feedbackSuccess,
+            ]}>
+            <Text
+              style={[
+                styles.feedbackText,
+                feedback.type === 'error'
+                  ? styles.feedbackTextError
+                  : styles.feedbackTextSuccess,
+              ]}>
+              {feedback.text}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.card}>
+          <Text style={styles.stepTitle}>Open Line</Text>
+          <Text style={styles.scannedValueLabel}>
+            Select line first (same as web)
+          </Text>
+          <View style={styles.lineChipRow}>
+            {openLines.map(line => {
+              const active = selectedLine?.id === line.id;
+              return (
+                <TouchableOpacity
+                  key={line.id}
+                  style={[styles.lineChip, active && styles.lineChipActive]}
+                  onPress={() => handleSelectLine(line)}>
+                  <Text
+                    style={[
+                      styles.lineChipCode,
+                      active && styles.lineChipTextActive,
+                    ]}>
+                    {line.material_code}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.lineChipMeta,
+                      active && styles.lineChipTextActive,
+                    ]}>
+                    Line {line.line_no} · Open {lineOpenQuantity(line)}{' '}
+                    {line.uom}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.card, !selectedLine && styles.cardDisabled]}>
+          <Text style={styles.stepTitle}>
+            {rfidEnabled ? 'Step 1 · Source Bin RFID' : 'Step 1 · Source Bin Scan'}
+          </Text>
+          <View style={styles.scannedValueBox}>
+            <Text style={styles.scannedValueLabel}>Source bin</Text>
+            <Text style={styles.scannedValue}>
+              {sourceBinCode ||
+                (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
+            </Text>
+          </View>
+
+          {selectedLine && lineCandidates.length ? (
+            <View style={styles.suggestionsBox}>
+              <Text style={styles.suggestionsTitle}>Suggested bins</Text>
+              {lineCandidates.slice(0, 5).map(candidate => (
+                <TouchableOpacity
+                  key={`${candidate.bin_id}-${candidate.storage_unit_id}`}
+                  onPress={() => {
+                    if (candidate.bin_code) {
+                      void applyBinScan(candidate.bin_code);
+                    }
+                  }}>
+                  <Text style={styles.suggestionRow}>
+                    {candidate.bin_code ?? '—'}
+                    {candidate.su_no ? ` · ${candidate.su_no}` : ''} ·{' '}
+                    {candidate.available_qty}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
+
+          {rfidEnabled ? (
+            <>
+              <RfidTextField
+                placeholder="RFID source bin tag"
+                value={rfidBinInput}
+                onChangeText={setRfidBinInput}
+                editable={Boolean(selectedLine)}
+              />
+              <TouchableOpacity
+                style={styles.scanButton}
+                disabled={!selectedLine || binLoading || !rfidBinInput.trim()}
+                onPress={() => void applyBinScan(rfidBinInput)}>
+                {binLoading ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <Text style={styles.scanButtonText}>Validate Source Bin</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <CameraScanButton
+              fullWidth
+              label="Scan Source Bin"
+              disabled={!selectedLine || binLoading}
+              onPress={() => setScannerTarget('bin')}
+            />
+          )}
+        </View>
+
+        <View style={[styles.card, !binScanned && styles.cardDisabled]}>
+          <Text style={styles.stepTitle}>
+            {trackingType === 'SERIAL'
+              ? rfidEnabled
+                ? 'Step 2 · Serial RFID'
+                : 'Step 2 · Serial QR'
+              : rfidEnabled
+                ? 'Step 2 · Material / Serial RFID'
+                : 'Step 2 · Material / Serial QR'}
+          </Text>
+
+          {trackingType === 'SERIAL' ? (
+            <View style={styles.progressContainer}>
+              <View style={styles.progressTextRow}>
+                <Text style={styles.progressTitle}>Scanned</Text>
+                <Text style={styles.progressCounterText}>
+                  {scannedSerials.length} / {maxQty}
+                </Text>
+              </View>
+              <View style={styles.progressBarBg}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    {
+                      width: `${Math.min(
+                        100,
+                        maxQty > 0 ? (scannedSerials.length / maxQty) * 100 : 0,
+                      )}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.scannedValueBox}>
+              <Text style={styles.scannedValueLabel}>
+                {rfidEnabled
+                  ? 'RFID material / serial'
+                  : 'Scanned material / serial'}
+              </Text>
+              <Text style={styles.scannedValue}>
+                {materialScanValue ||
+                  (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
+              </Text>
+            </View>
+          )}
+
+          {selectedLine ? (
+            <View style={styles.summaryBox}>
+              <Text style={styles.summaryRow}>
+                {selectedLine.material_code} · Line {selectedLine.line_no}
+              </Text>
+              <Text style={styles.summaryRow}>
+                {selectedLine.material_name}
+              </Text>
+              <Text style={styles.summaryRow}>
+                Open {lineOpenQuantity(selectedLine)} {selectedLine.uom}
+              </Text>
+            </View>
+          ) : null}
+
+          {rfidEnabled ? (
+            <>
+              <RfidTextField
+                placeholder={
+                  trackingType === 'SERIAL'
+                    ? 'RFID serial tag'
+                    : 'RFID material or serial tag'
+                }
+                value={rfidMaterialInput}
+                onChangeText={setRfidMaterialInput}
+                editable={
+                  binScanned &&
+                  (trackingType !== 'SERIAL' || scannedSerials.length < maxQty)
+                }
+              />
+              <TouchableOpacity
+                style={styles.scanButton}
+                disabled={
+                  !binScanned ||
+                  !rfidMaterialInput.trim() ||
+                  (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
+                }
+                onPress={() => applyMaterialScan(rfidMaterialInput)}>
+                <Text style={styles.scanButtonText}>
+                  {trackingType === 'SERIAL'
+                    ? 'Validate Serial'
+                    : 'Validate Material / Serial'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <CameraScanButton
+              fullWidth
+              label={
+                trackingType === 'SERIAL'
+                  ? 'Scan Serial QR'
+                  : 'Scan Material / Serial QR'
+              }
+              disabled={
+                !binScanned ||
+                (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
+              }
+              onPress={() => setScannerTarget('material')}
+            />
+          )}
+
+          {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
+            <View style={styles.scannedList}>
+              <TouchableOpacity
+                style={styles.serialListHeader}
+                activeOpacity={0.7}
+                onPress={() => setSerialsExpanded(prev => !prev)}>
+                <Text style={styles.scannedListTitle}>
+                  Serials ({scannedSerials.length})
+                </Text>
+                <Text style={styles.serialListArrow}>
+                  {serialsExpanded ? '▲' : '▼'}
+                </Text>
+              </TouchableOpacity>
+
+              {serialsExpanded
+                ? scannedSerials.map(sn => (
+                    <View key={sn} style={styles.serialRow}>
+                      <Text style={styles.serialRowText} selectable>
+                        {sn}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.chipRemoveBtn}
+                        onPress={() => handleRemoveSerial(sn)}
+                        hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                        <Text style={styles.chipRemoveText}>Remove</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                : null}
+            </View>
+          ) : null}
+        </View>
+
         <View
           style={[
-            styles.feedbackBox,
-            feedback.type === 'error'
-              ? styles.feedbackError
-              : styles.feedbackSuccess,
+            styles.card,
+            trackingType === 'SERIAL'
+              ? (!binScanned || scannedSerials.length === 0) && styles.cardDisabled
+              : (!binScanned || !materialScanned) && styles.cardDisabled,
           ]}>
-          <Text
+          <Text style={styles.stepTitle}>Step 3 · Confirm issue</Text>
+
+          <Text style={styles.inputLabel}>Quantity to issue</Text>
+          <TextInput
             style={[
-              styles.feedbackText,
-              feedback.type === 'error'
-                ? styles.feedbackTextError
-                : styles.feedbackTextSuccess,
-            ]}>
-            {feedback.text}
-          </Text>
-        </View>
-      ) : null}
+              styles.input,
+              trackingType === 'SERIAL' && styles.disabledInput,
+            ]}
+            keyboardType="decimal-pad"
+            value={confirmQty}
+            onChangeText={setConfirmQty}
+            placeholder="Enter quantity"
+            editable={
+              trackingType === 'SERIAL' ? false : binScanned && materialScanned
+            }
+          />
+          {trackingType === 'SERIAL' ? (
+            <Text style={styles.qtyHelperText}>
+              {`Auto-synced with ${scannedSerials.length} scanned serials. Max: ${maxQty} ${selectedLine?.uom || 'UNIT'}`}
+            </Text>
+          ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.stepTitle}>Open Line</Text>
-        <Text style={styles.scannedValueLabel}>
-          Select line first (same as web)
-        </Text>
-        <View style={styles.lineChipRow}>
-          {openLines.map(line => {
-            const active = selectedLine?.id === line.id;
-            return (
-              <TouchableOpacity
-                key={line.id}
-                style={[styles.lineChip, active && styles.lineChipActive]}
-                onPress={() => handleSelectLine(line)}>
-                <Text
-                  style={[
-                    styles.lineChipCode,
-                    active && styles.lineChipTextActive,
-                  ]}>
-                  {line.material_code}
-                </Text>
-                <Text
-                  style={[
-                    styles.lineChipMeta,
-                    active && styles.lineChipTextActive,
-                  ]}>
-                  Line {line.line_no} · Open {lineOpenQuantity(line)}{' '}
-                  {line.uom}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={[styles.card, !selectedLine && styles.cardDisabled]}>
-        <Text style={styles.stepTitle}>Step 1 · Source Bin Scan</Text>
-        <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>Source bin</Text>
-          <Text style={styles.scannedValue}>
-            {sourceBinCode || 'Not scanned yet'}
-          </Text>
+          <TouchableOpacity
+            style={[
+              styles.confirmButton,
+              (!canConfirmPick || confirming) &&
+                styles.confirmButtonDisabled,
+            ]}
+            disabled={!canConfirmPick || confirming}
+            onPress={handleConfirmPick}>
+            {confirming ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.confirmButtonText}>
+                Confirm Pick from Bin
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
 
-        {selectedLine && lineCandidates.length ? (
-          <View style={styles.suggestionsBox}>
-            <Text style={styles.suggestionsTitle}>Suggested bins</Text>
-            {lineCandidates.slice(0, 5).map(candidate => (
-              <TouchableOpacity
-                key={`${candidate.bin_id}-${candidate.storage_unit_id}`}
-                onPress={() => {
-                  if (candidate.bin_code) {
-                    void applyBinScan(candidate.bin_code);
-                  }
-                }}>
-                <Text style={styles.suggestionRow}>
-                  {candidate.bin_code ?? '—'}
-                  {candidate.su_no ? ` · ${candidate.su_no}` : ''} ·{' '}
-                  {candidate.available_qty}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+        {!rfidEnabled ? (
+          <BarcodeScannerModal
+            visible={scannerTarget !== null}
+            title={
+              scannerTarget === 'bin'
+                ? 'Scan Source Bin'
+                : trackingType === 'SERIAL'
+                  ? 'Scan Serial QR'
+                  : 'Scan Material / Serial QR'
+            }
+            hint={
+              scannerTarget === 'bin'
+                ? 'Point at the source bin QR / barcode.'
+                : trackingType === 'SERIAL'
+                  ? 'Point at the serial QR on the label.'
+                  : 'Point at the material or serial QR on the label.'
+            }
+            onClose={() => setScannerTarget(null)}
+            onScan={handleScannerResult}
+          />
         ) : null}
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={!selectedLine || binLoading}
-          onPress={() => setScannerTarget('bin')}>
-          {binLoading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.scanButtonText}>Scan Source Bin</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <View style={[styles.card, !binScanned && styles.cardDisabled]}>
-        <Text style={styles.stepTitle}>
-          Step 2 · {isSerialManaged ? 'Serial No. Scan' : 'Material / Serial QR'}
-        </Text>
-        <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>
-            {isSerialManaged ? 'Scanned serials' : 'Scanned material / serial'}
-          </Text>
-          <Text style={styles.scannedValue}>
-            {isSerialManaged
-              ? scannedSerials.length
-                ? scannedSerials.join(', ')
-                : 'Not scanned yet'
-              : materialScanValue || 'Not scanned yet'}
-          </Text>
-        </View>
-
-        {selectedLine ? (
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryRow}>
-              {selectedLine.material_code} · Line {selectedLine.line_no}
-            </Text>
-            <Text style={styles.summaryRow}>
-              {selectedLine.material_name}
-            </Text>
-            <Text style={styles.summaryRow}>
-              Open {lineOpenQuantity(selectedLine)} {selectedLine.uom}
-            </Text>
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          disabled={!binScanned}
-          onPress={() => setScannerTarget('material')}>
-          <Text style={styles.scanButtonText}>
-            {isSerialManaged
-              ? 'Scan Serial QR'
-              : 'Scan Material / Serial QR'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <View
-        style={[
-          styles.card,
-          (!binScanned || !materialScanned) && styles.cardDisabled,
-        ]}>
-        <Text style={styles.stepTitle}>Step 3 · Confirm issue</Text>
-
-        <Text style={styles.inputLabel}>Quantity to issue</Text>
-        <TextInput
-          style={styles.input}
-          keyboardType="decimal-pad"
-          value={confirmQty}
-          onChangeText={setConfirmQty}
-          placeholder="Enter quantity"
-          editable={binScanned && materialScanned}
-        />
-
-        <TouchableOpacity
-          style={[
-            styles.confirmButton,
-            (confirming || !binScanned || !materialScanned) &&
-              styles.confirmButtonDisabled,
-          ]}
-          disabled={confirming || !binScanned || !materialScanned}
-          onPress={handleConfirmPick}>
-          {confirming ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.confirmButtonText}>
-              Confirm Pick from Bin
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <BarcodeScannerModal
-        visible={scannerTarget !== null}
-        title={
-          scannerTarget === 'bin'
-            ? 'Scan Source Bin'
-            : 'Scan Material / Serial QR'
-        }
-        hint={
-          scannerTarget === 'bin'
-            ? 'Point at the source bin QR / barcode.'
-            : isSerialManaged
-              ? 'Point at the serial (SR) QR on the label.'
-              : 'Point at the material or serial QR on the label.'
-        }
-        onClose={() => setScannerTarget(null)}
-        onScan={handleScannerResult}
-      />
-    </ScrollView>
+      </ScrollView>
+      {renderSuccessModal()}
+    </View>
   );
 }
 
@@ -857,6 +1206,101 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     backgroundColor: '#FFF',
   },
+  disabledInput: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
+    color: '#6B7280',
+  },
+  qtyHelperText: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: -6,
+    marginBottom: 12,
+  },
+  progressContainer: {
+    marginBottom: 12,
+    backgroundColor: '#F8F9FC',
+    padding: 12,
+    borderRadius: 8,
+  },
+  progressTextRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  progressTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#667085',
+  },
+  progressCounterText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  progressBarBg: {
+    height: 6,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: '#1976D2',
+  },
+  scannedList: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingTop: 10,
+  },
+  serialListHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
+  serialListHeaderTouch: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  scannedListTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  serialListArrow: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6B7280',
+  },
+  serialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8F9FC',
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 6,
+  },
+  serialRowText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  chipRemoveBtn: {
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+  },
+  chipRemoveText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
   confirmButton: {
     backgroundColor: '#2E7D32',
     padding: 16,
@@ -871,4 +1315,61 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 16,
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  successModalContent: {
+    backgroundColor: '#FFF',
+    borderRadius: 20,
+    padding: 24,
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+  },
+  successIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  successCheckmark: {
+    fontSize: 32,
+    color: '#2E7D32',
+    fontWeight: '800',
+  },
+  successModalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#111827',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  successModalSubtitle: {
+    fontSize: 14,
+    color: '#667085',
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  successDoneBtn: {
+    backgroundColor: '#1976D2',
+    borderRadius: 10,
+    width: '100%',
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  successDoneBtnText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });
+

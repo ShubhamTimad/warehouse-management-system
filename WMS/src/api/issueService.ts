@@ -139,17 +139,19 @@ class IssueService {
       serial_numbers?: string[];
     },
   ): Promise<WarehouseTask> {
+    const body: Record<string, any> = {
+      source_bin_id: payload.source_bin_id,
+      storage_unit_id: payload.storage_unit_id,
+      confirmed_qty: Number(payload.confirmed_qty),
+    };
+
+    if (payload.serial_numbers && payload.serial_numbers.length > 0) {
+      body.serial_numbers = payload.serial_numbers;
+    }
+
     const response = await api.post(
       ENDPOINTS.TASKS.CONFIRM_PICK(taskId),
-      {
-        source_bin_id: payload.source_bin_id,
-        storage_unit_id: payload.storage_unit_id,
-        confirmed_qty: Number(payload.confirmed_qty),
-        serial_numbers:
-          payload.serial_numbers && payload.serial_numbers.length > 0
-            ? payload.serial_numbers
-            : undefined,
-      },
+      body,
     );
     return response.data;
   }

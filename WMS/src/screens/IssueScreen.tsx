@@ -2,14 +2,14 @@ import React, {useLayoutEffect} from 'react';
 import {
   View,
   StyleSheet,
-  ScrollView,
+  FlatList,
   Text,
   StatusBar,
-  Pressable,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import DashboardHeader from '../components/common/DashboardHeader';
+import DashboardCard from '../components/common/DashboardCard';
 import IssueIcon from '../assets/icons/documents-outline.svg';
 import ReturnIcon from '../assets/icons/swap-horizontal-outline.svg';
 import {useUserProfile} from '../hooks/useUserProfile';
@@ -64,37 +64,23 @@ export default function IssueScreen({navigation}: any) {
             Issue or return stock against reservations
           </Text>
 
-          <ScrollView
+          <FlatList
+            data={ISSUE_OPTIONS}
+            keyExtractor={item => item.id}
+            numColumns={2}
+            columnWrapperStyle={styles.row}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.list}>
-            {ISSUE_OPTIONS.map(item => {
-              const Icon = item.icon;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() =>
-                    navigation.navigate(item.screen, item.params)
-                  }
-                  style={({pressed}) => [
-                    styles.rowItem,
-                    pressed && styles.rowItemPressed,
-                  ]}>
-                  <View
-                    style={[
-                      styles.iconWrap,
-                      {backgroundColor: `${item.accentColor}14`},
-                    ]}>
-                    <Icon
-                      width={22}
-                      height={22}
-                      color={item.accentColor}
-                    />
-                  </View>
-                  <Text style={styles.rowTitle}>{item.title}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+            renderItem={({item}) => (
+              <DashboardCard
+                title={item.title}
+                icon={item.icon}
+                accentColor={item.accentColor}
+                onPress={() =>
+                  navigation.navigate(item.screen, item.params)
+                }
+              />
+            )}
+          />
         </View>
       </View>
     </SafeAreaView>
@@ -120,6 +106,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: 24,
+    zIndex: 1,
   },
 
   heading: {
@@ -130,45 +117,12 @@ const styles = StyleSheet.create({
 
   subheading: {
     marginTop: 4,
-    marginBottom: 16,
+    marginBottom: 20,
     fontSize: 13,
     color: Colors.textSecondary,
   },
 
-  list: {
-    paddingBottom: 32,
-  },
-
-  rowItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingVertical: 16,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-  },
-
-  rowItemPressed: {
-    opacity: 0.88,
-    transform: [{scale: 0.99}],
-  },
-
-  iconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-
-  rowTitle: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
+  row: {
+    justifyContent: 'space-between',
   },
 });

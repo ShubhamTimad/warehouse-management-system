@@ -11,11 +11,13 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import DashboardCard from '../components/common/DashboardCard';
 import DashboardHeader from '../components/common/DashboardHeader';
+import {useRfidMode} from '../hooks/useRfidMode';
 import {useUserProfile} from '../hooks/useUserProfile';
 import {DASHBOARD_MODULES, Colors, Spacing} from '../constants';
 
 export default function DashboardScreen({navigation}: {navigation: any}) {
   const {profile, logout} = useUserProfile();
+  const {rfidEnabled, setRfidEnabled} = useRfidMode();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -33,6 +35,10 @@ export default function DashboardScreen({navigation}: {navigation: any}) {
           role={profile.role}
           plant={profile.plant}
           warehouseCode={profile.warehouse_code}
+          rfidEnabled={rfidEnabled}
+          onRfidToggle={enabled => {
+            void setRfidEnabled(enabled);
+          }}
           onLogout={() => {
             void logout(navigation);
           }}
@@ -56,6 +62,7 @@ export default function DashboardScreen({navigation}: {navigation: any}) {
             renderItem={({item}) => (
               <DashboardCard
                 title={item.title}
+                subtitle={item.subtitle}
                 icon={item.icon}
                 accentColor={item.accentColor}
                 onPress={() => navigation.navigate(item.screen)}
@@ -90,7 +97,7 @@ const styles = StyleSheet.create({
   },
 
   sectionHeader: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
 
   sectionTitle: {

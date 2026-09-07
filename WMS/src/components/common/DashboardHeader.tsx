@@ -7,6 +7,7 @@ import {
   Modal,
   Pressable,
   Platform,
+  Switch,
 } from 'react-native';
 import Svg, {Path, Circle} from 'react-native-svg';
 
@@ -17,6 +18,8 @@ interface Props {
   role?: string | null;
   plant?: string | null;
   warehouseCode?: string | null;
+  rfidEnabled?: boolean;
+  onRfidToggle?: (enabled: boolean) => void;
   onLogout: () => void;
 }
 
@@ -92,6 +95,26 @@ function WarehouseIcon({color = Colors.primary}: {color?: string}) {
   );
 }
 
+function RfidIcon({color = Colors.white}: {color?: string}) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={2.2} fill={color} />
+      <Path
+        d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M5.4 5.4a9.4 9.4 0 0 0 0 13.2M18.6 5.4a9.4 9.4 0 0 1 0 13.2"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 function LogoutIcon({color = Colors.danger}: {color?: string}) {
   return (
     <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
@@ -144,6 +167,8 @@ const DashboardHeader: React.FC<Props> = ({
   role,
   plant,
   warehouseCode,
+  rfidEnabled,
+  onRfidToggle,
   onLogout,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
@@ -165,28 +190,73 @@ const DashboardHeader: React.FC<Props> = ({
     }, 0);
   }
 
+  const metaLine = [role, warehouseCode].filter(Boolean).join('  ·  ');
+
   return (
     <View style={styles.header}>
-      <View style={styles.headerGlow} />
-
       <View style={styles.headerContent}>
         <View style={styles.titleBlock}>
           <Text style={styles.welcome}>Welcome back</Text>
-          <Text style={styles.username}>{username}</Text>
-          {role ? <Text style={styles.role}>{role}</Text> : null}
+          <Text style={styles.username} numberOfLines={1}>
+            {username}
+          </Text>
+          {metaLine ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {metaLine}
+            </Text>
+          ) : null}
         </View>
 
-        <View style={styles.avatarSection}>
-          <TouchableOpacity
-            style={[styles.avatar, showMenu && styles.avatarActive]}
-            activeOpacity={0.85}
-            onPress={() => setShowMenu(current => !current)}
-            accessibilityRole="button"
-            accessibilityLabel="Open profile menu">
-            <Text style={styles.avatarText}>{initials}</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.avatarRing, showMenu && styles.avatarRingActive]}
+          activeOpacity={0.85}
+          onPress={() => setShowMenu(current => !current)}
+          accessibilityRole="button"
+          accessibilityLabel="Open profile menu">
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+        </TouchableOpacity>
       </View>
+
+      {onRfidToggle ? (
+        <View style={styles.rfidBar}>
+          <View style={styles.rfidIconWrap}>
+            <RfidIcon color={Colors.white} />
+          </View>
+          <View style={styles.rfidCopy}>
+            <Text style={styles.rfidTitle}>RFID</Text>
+            <Text style={styles.rfidHint} numberOfLines={1}>
+              {rfidEnabled
+                ? 'Handheld tag scanning'
+                : 'Camera barcode scanning'}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.rfidBadge,
+              rfidEnabled ? styles.rfidBadgeOn : styles.rfidBadgeOff,
+            ]}>
+            <Text
+              style={[
+                styles.rfidState,
+                rfidEnabled && styles.rfidStateOn,
+              ]}>
+              {rfidEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+          <Switch
+            value={Boolean(rfidEnabled)}
+            onValueChange={onRfidToggle}
+            trackColor={{false: 'rgba(255,255,255,0.28)', true: '#86EFAC'}}
+            thumbColor={rfidEnabled ? '#16A34A' : '#F8FAFC'}
+            ios_backgroundColor="rgba(255,255,255,0.28)"
+            accessibilityLabel="RFID scanning"
+            accessibilityRole="switch"
+            accessibilityState={{checked: Boolean(rfidEnabled)}}
+          />
+        </View>
+      ) : null}
 
       <Modal
         visible={showMenu}
@@ -194,7 +264,7 @@ const DashboardHeader: React.FC<Props> = ({
         animationType="fade"
         onRequestClose={closeMenu}>
         <View style={styles.menuBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={closeMenu} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeMenu} />
           <View style={styles.menuAnchor} pointerEvents="box-none">
             <View style={styles.profileCard}>
               <View style={styles.profileHeader}>
@@ -205,10 +275,11 @@ const DashboardHeader: React.FC<Props> = ({
                   <Text style={styles.profileName} numberOfLines={1}>
                     {username}
                   </Text>
-                  <View style={styles.sessionRow}>
-                    <View style={styles.sessionDot} />
-                    <Text style={styles.sessionText}>Active Session</Text>
-                  </View>
+                  {role ? (
+                    <Text style={styles.profileRole} numberOfLines={1}>
+                      {role}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
 
@@ -270,71 +341,132 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primaryDark,
     paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 28,
+    paddingTop: 10,
+    paddingBottom: 20,
     zIndex: 10,
-  },
-
-  headerGlow: {
-    position: 'absolute',
-    top: -40,
-    right: -30,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(255,255,255,0.08)',
   },
 
   headerContent: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    minWidth: 0,
   },
 
   titleBlock: {
     flex: 1,
     paddingRight: 12,
-  },
-
-  avatarSection: {
-    position: 'relative',
-    zIndex: 20,
+    minWidth: 0,
   },
 
   welcome: {
     color: '#BBDEFB',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
+    marginBottom: 4,
   },
 
   username: {
     color: Colors.white,
-    fontSize: 28,
+    fontSize: 18,
     fontWeight: '700',
-    marginTop: 4,
+    letterSpacing: 0.1,
   },
 
-  role: {
-    marginTop: 4,
+  meta: {
+    marginTop: 3,
     color: '#BBDEFB',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
 
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+  rfidBar: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+
+  rfidIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     justifyContent: 'center',
     alignItems: 'center',
   },
 
-  avatarActive: {
-    borderColor: Colors.white,
-    backgroundColor: 'rgba(255,255,255,0.24)',
+  rfidCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  rfidTitle: {
+    color: Colors.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  rfidHint: {
+    marginTop: 1,
+    color: '#BBDEFB',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+
+  rfidBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+
+  rfidBadgeOff: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+
+  rfidBadgeOn: {
+    backgroundColor: 'rgba(22, 163, 74, 0.28)',
+  },
+
+  rfidState: {
+    color: '#E2E8F0',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+
+  rfidStateOn: {
+    color: '#BBF7D0',
+  },
+
+  avatarRing: {
+    marginTop: -2,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    padding: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  avatarRingActive: {
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   avatarText: {
@@ -414,23 +546,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  sessionRow: {
-    marginTop: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-
-  sessionDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10B981',
-  },
-
-  sessionText: {
+  profileRole: {
+    marginTop: 3,
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
 

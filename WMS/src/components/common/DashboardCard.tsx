@@ -25,7 +25,7 @@ interface Props {
   style?: ViewStyle;
 }
 
-const ICON_SIZE = 28;
+const ICON_SIZE = 22;
 
 const DashboardCard: React.FC<Props> = ({
   title,
@@ -42,7 +42,7 @@ const DashboardCard: React.FC<Props> = ({
         styles.card,
         {
           borderColor: pressed ? accentColor : Colors.border,
-          backgroundColor: pressed ? `${accentColor}12` : Colors.surface,
+          backgroundColor: pressed ? `${accentColor}0D` : Colors.surface,
           transform: [{scale: pressed ? 0.98 : 1}],
         },
         style,
@@ -52,22 +52,16 @@ const DashboardCard: React.FC<Props> = ({
           <View
             style={[
               styles.iconBadge,
-              {
-                backgroundColor: pressed ? accentColor : `${accentColor}16`,
-              },
+              {backgroundColor: `${accentColor}14`},
             ]}>
             {Icon ? (
               <Icon
                 width={ICON_SIZE}
                 height={ICON_SIZE}
-                color={pressed ? Colors.white : accentColor}
+                color={pressed ? accentColor : accentColor}
               />
             ) : (
-              <Text
-                style={[
-                  styles.fallbackLetter,
-                  {color: pressed ? Colors.white : accentColor},
-                ]}>
+              <Text style={[styles.fallbackLetter, {color: accentColor}]}>
                 {title.charAt(0).toUpperCase()}
               </Text>
             )}
@@ -77,7 +71,7 @@ const DashboardCard: React.FC<Props> = ({
             {title}
           </Text>
           {subtitle ? (
-            <Text numberOfLines={2} style={styles.subtitle}>
+            <Text numberOfLines={1} style={styles.subtitle}>
               {subtitle}
             </Text>
           ) : null}
@@ -92,28 +86,28 @@ export default DashboardCard;
 const styles = StyleSheet.create({
   card: {
     width: '47%',
-    minHeight: 132,
+    minHeight: 96,
     borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    justifyContent: 'flex-start',
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 10,
-    marginBottom: 14,
+    marginBottom: 10,
     ...Shadows.card,
   },
 
   iconBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
 
   fallbackLetter: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
   },
 
@@ -126,11 +120,11 @@ const styles = StyleSheet.create({
   },
 
   subtitle: {
-    marginTop: 4,
+    marginTop: 2,
     color: Colors.textSecondary,
     textAlign: 'center',
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '400',
     lineHeight: 15,
   },
 });

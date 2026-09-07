@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 export default function StorageTransferDetailScreen({
   route,
 }: any) {
-  const {transferData} = route.params || {};
+  const { transferData } = route.params || {};
 
   const [toStorageLocation, setToStorageLocation] =
     useState('');
