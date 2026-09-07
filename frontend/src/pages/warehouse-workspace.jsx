@@ -388,6 +388,12 @@ export function WarehouseWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = auth.permissions;
   const isSuperuser = auth.user?.is_superuser ?? false;
+  const isAdminUser = Boolean(
+    isSuperuser ||
+    auth.user?.is_superadmin ||
+    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role || "").trim().toUpperCase()) ||
+    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role_code || "").trim().toUpperCase()),
+  );
   const [flash, setFlash] = useState(null);
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(null);
@@ -1790,6 +1796,7 @@ export function WarehouseWorkspacePage() {
             importInputKey={goodsReceiptImportInputKey}
             importResult={goodsReceiptImportResult}
             canCreate={canPrintLabels}
+            canEdit={isAdminUser}
             onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
             onCloseDocument={handleCloseGoodsReceipt}
             onStartEdit={(document) => openGoodsReceiptEditModal(document)}

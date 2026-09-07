@@ -189,6 +189,7 @@ export function GoodsReceiptListSection({
   importInputKey,
   importResult,
   canCreate = true,
+  canEdit = false,
   onOpenDocument,
   onCloseDocument,
   onStartEdit,
@@ -344,7 +345,7 @@ export function GoodsReceiptListSection({
         document={selectedGoodsReceipt}
         items={goodsReceiptItems}
         loading={detailLoading}
-        canEdit={canCreate}
+        canEdit={canEdit}
         onBack={onCloseDocument}
         onEdit={() => void handleEdit(selectedGoodsReceipt)}
       />
