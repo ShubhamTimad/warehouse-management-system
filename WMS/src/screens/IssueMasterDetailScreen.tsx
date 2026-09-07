@@ -10,6 +10,7 @@ import {
   Alert,
   Modal,
 } from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 
 import IssueService from '../api/issueService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
@@ -37,6 +38,7 @@ import {
 import {parseScannedQrText} from '../utils/qr-scan-parser';
 
 type ScannerTarget = 'material' | 'bin' | null;
+type ActiveRfidTarget = 'bin' | 'material' | null;
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -213,6 +215,19 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     materialScanned,
     maxQty,
   ]);
+
+  const activeRfidTarget = useMemo<ActiveRfidTarget>(() => {
+    if (!rfidEnabled || !selectedLine) {
+      return null;
+    }
+    if (!binScanned) {
+      return 'bin';
+    }
+    if (trackingType === 'SERIAL' && scannedSerials.length >= maxQty) {
+      return null;
+    }
+    return 'material';
+  }, [rfidEnabled, selectedLine, binScanned, trackingType, scannedSerials.length, maxQty]);
 
   const lineCandidates = useMemo(() => {
     if (!selectedLine) {
@@ -782,6 +797,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
                 value={rfidBinInput}
                 onChangeText={setRfidBinInput}
                 editable={Boolean(selectedLine)}
+                active={activeRfidTarget === 'bin'}
               />
               <TouchableOpacity
                 style={styles.scanButton}
@@ -879,6 +895,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
                   binScanned &&
                   (trackingType !== 'SERIAL' || scannedSerials.length < maxQty)
                 }
+                active={activeRfidTarget === 'material'}
               />
               <TouchableOpacity
                 style={styles.scanButton}

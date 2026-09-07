@@ -137,7 +137,7 @@ public class UHFModule extends ReactContextBaseJavaModule {
                                 }
                             }
 
-                            Thread.sleep(100);
+                            Thread.sleep(20);
 
                         } catch (Exception e) {
                             Log.e(TAG, "Inventory Error", e);
@@ -158,13 +158,6 @@ public class UHFModule extends ReactContextBaseJavaModule {
                         );
                     } catch (Exception e) {
                         Log.e(TAG, "Error stopping inventory", e);
-                    }
-
-                    try {
-                        uhfService.close();
-                        Log.d(TAG, "Reader Closed");
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error closing reader", e);
                     }
 
                 } finally {
