@@ -76,7 +76,6 @@ export default function StorageTransferScreen() {
   const [serialScanInput, setSerialScanInput] = useState('');
   const [quantDraftQty, setQuantDraftQty] = useState<{[quantId: string]: string}>({});
   const [transferItems, setTransferItems] = useState<TransferItem[]>([]);
-  const [isListLocked, setIsListLocked] = useState(false);
 
   // Destination & Storage Locations State
   const [allStorageLocations, setAllStorageLocations] = useState<StorageLocationItem[]>([]);
@@ -185,7 +184,7 @@ export default function StorageTransferScreen() {
   }, [emptyBins, sourceStorageLocationCode, sourceBinDetails, validatedSourceBin, selectedDestinationSLoc]);
 
   // -------------------------------------------------------------
-  // STEP 1: LOAD SOURCE BIN
+  // LOAD SOURCE BIN
   // -------------------------------------------------------------
   const handleLoadSourceBin = async (overrideValue?: string) => {
     const rawVal = overrideValue ?? sourceBinInput;
@@ -226,7 +225,6 @@ export default function StorageTransferScreen() {
       setDestinationBinInput('');
       setValidatedDestinationBin('');
       setTransferItems([]);
-      setIsListLocked(false);
 
       const initialQtyMap: {[quantId: string]: string} = {};
       quants.forEach(q => {
@@ -268,7 +266,7 @@ export default function StorageTransferScreen() {
 
       if (result.found && result.bin_code && result.bin_code !== 'Unassigned') {
         Alert.alert(
-          '✓ Serial Located',
+          'Serial Located',
           `Serial ${result.serial_number} is stored in bin: ${result.bin_code}`,
           [
             {text: 'Cancel', style: 'cancel'},
@@ -292,7 +290,7 @@ export default function StorageTransferScreen() {
   };
 
   // -------------------------------------------------------------
-  // STEP 2: ADD SERIALS / MATERIAL — LOCAL MATCH ONLY (FAST)
+  // ADD SERIALS / MATERIAL — LOCAL MATCH ONLY (FAST)
   // -------------------------------------------------------------
   const handleScanOneSerial = (rawCode: string, isContinuous = false): boolean => {
     const cleanSn = parseScannedSerial(rawCode);
@@ -436,7 +434,7 @@ export default function StorageTransferScreen() {
 
     setTransferItems(prev => [...prev, newItem]);
     if (!silent) {
-      Alert.alert('✓ Added', `Added ${qtyNum} ${quant.uom} of ${quant.material_code} to transfer list.`);
+      Alert.alert('Added', `Added ${qtyNum} ${quant.uom} of ${quant.material_code} to transfer list.`);
     }
     return true;
   };
@@ -473,7 +471,7 @@ export default function StorageTransferScreen() {
   };
 
   // -------------------------------------------------------------
-  // STEP 4: DESTINATION SELECTION & VALIDATION
+  // DESTINATION SELECTION & VALIDATION
   // -------------------------------------------------------------
   const handleSelectDestinationBin = async (binCode: string) => {
     const clean = parseScannedBin(binCode);
@@ -511,7 +509,7 @@ export default function StorageTransferScreen() {
   };
 
   // -------------------------------------------------------------
-  // STEP 5: RE-SCAN & VERIFY AT DESTINATION
+  // RE-SCAN & VERIFY AT DESTINATION
   // -------------------------------------------------------------
   const handleVerifyItem = (scannedRaw: string, isContinuous = false): boolean => {
     const cleanSn = parseScannedSerial(scannedRaw);
@@ -547,7 +545,7 @@ export default function StorageTransferScreen() {
     if (!isContinuous) {
       setScannerTarget(null);
       if (matchFound) {
-        Alert.alert('✓ Item Verified', `Item matching "${cleanSn || cleanMat}" verified at destination.`);
+        Alert.alert('Item Verified', `Item matching "${cleanSn || cleanMat}" verified at destination.`);
       } else {
         Alert.alert(
           'Verification Mismatch',
@@ -572,7 +570,7 @@ export default function StorageTransferScreen() {
   const isDestValid = Boolean(validatedDestinationBin.trim());
 
   // -------------------------------------------------------------
-  // STEP 6: EXECUTE STORAGE LOCATION TRANSFER
+  // EXECUTE STORAGE LOCATION TRANSFER
   // -------------------------------------------------------------
   const handleConfirmTransfer = async () => {
     if (!isDestValid) {
@@ -602,7 +600,6 @@ export default function StorageTransferScreen() {
     try {
       setTransferring(true);
 
-      // Aggregate items by (material_code, batch_code, su_no) to prevent multiple lines for same material
       const aggregatedMap = new Map<string, any>();
       const allSerials: string[] = [];
 
@@ -651,7 +648,7 @@ export default function StorageTransferScreen() {
       });
 
       Alert.alert(
-        '✓ Transfer Confirmed',
+        'Transfer Confirmed',
         `Storage Location Transfer executed successfully!\nTransferred ${transferItems.length} items from ${validatedSourceBin} [${normalizedSourceSLoc}] to ${validatedDestinationBin} [${destSLoc}].`,
       );
     } catch (err: any) {
@@ -673,7 +670,6 @@ export default function StorageTransferScreen() {
     setSourceQuants([]);
     setAvailableSerials([]);
     setTransferItems([]);
-    setIsListLocked(false);
     setSelectedDestinationSLoc('');
     setDestinationBinInput('');
     setValidatedDestinationBin('');
@@ -717,23 +713,18 @@ export default function StorageTransferScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
-        {/* Step Indicator Header */}
-        <View style={styles.stepIndicatorCard}>
-          <View style={styles.stepBadgeRow}>
-            <View style={[styles.stepDot, styles.stepDotActive]}>
-              <Text style={styles.stepDotText}>1</Text>
-            </View>
-            <Text style={styles.stepHeaderTitle}>Storage-to-Storage Transfer</Text>
-          </View>
-          <Text style={styles.stepSubtitle}>
-            Transfer stock between different storage locations in the same warehouse / plant.
+        {/* Screen Header */}
+        <View style={styles.headerContainer}>
+          <Text style={styles.headerTitle}>Storage Transfer</Text>
+          <Text style={styles.headerSubtitle}>
+            Transfer stock from one storage location to another.
           </Text>
         </View>
 
         {/* Success Banner */}
         {transferSuccess ? (
           <View style={styles.successCard}>
-            <Text style={styles.successTitle}>✓ Transfer Completed Successfully!</Text>
+            <Text style={styles.successTitle}>Transfer Completed Successfully</Text>
             <Text style={styles.successSubtitle}>
               Transferred {transferSuccess.total_transferred_items} items from{' '}
               <Text style={{fontWeight: '700'}}>{transferSuccess.from_bin_code}</Text> to{' '}
@@ -747,11 +738,12 @@ export default function StorageTransferScreen() {
 
         {/* SR Finder Card */}
         <View style={styles.srFinderCard}>
-          <Text style={styles.finderLabel}>🔍 Find Bin by Serial No. (Optional)</Text>
+          <Text style={styles.finderLabel}>Find Bin by Serial Number (Optional)</Text>
           <View style={styles.finderInputRow}>
             <TextInput
               style={styles.finderInput}
-              placeholder="e.g. SN-000213"
+              placeholder="Enter / Scan Serial Number..."
+              placeholderTextColor="#9CA3AF"
               value={srQuery}
               onChangeText={setSrQuery}
               autoCapitalize="characters"
@@ -763,26 +755,21 @@ export default function StorageTransferScreen() {
               {srLoading ? (
                 <ActivityIndicator color="#FFF" size="small" />
               ) : (
-                <Text style={styles.finderButtonText}>Locate</Text>
+                <Text style={styles.finderButtonText}>LOCATE</Text>
               )}
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 1: SCAN SOURCE BIN                                       */}
-        {/* ------------------------------------------------------------- */}
+        {/* SOURCE DETAILS */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
-            <View style={styles.cardBadge}>
-              <Text style={styles.cardBadgeText}>1</Text>
-            </View>
             <Text style={styles.cardTitle}>
-              {rfidEnabled ? 'RFID Source Bin' : 'Scan Source Bin'}
+              {rfidEnabled ? 'RFID Source Bin' : 'SOURCE DETAILS'}
             </Text>
             {validatedSourceBin ? (
               <View style={styles.verifiedTag}>
-                <Text style={styles.verifiedTagText}>✓ Bin Loaded</Text>
+                <Text style={styles.verifiedTagText}>Bin Loaded</Text>
               </View>
             ) : null}
           </View>
@@ -792,16 +779,15 @@ export default function StorageTransferScreen() {
               value={sourceBinInput}
               onChangeText={setSourceBinInput}
               placeholder="RFID source bin tag"
-              editable={!isListLocked}
               right={
                 <TouchableOpacity
-                  style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
-                  disabled={loadingSource || isListLocked}
+                  style={styles.loadBtn}
+                  disabled={loadingSource}
                   onPress={() => handleLoadSourceBin()}>
                   {loadingSource ? (
                     <ActivityIndicator color="#FFF" size="small" />
                   ) : (
-                    <Text style={styles.loadBtnText}>Load</Text>
+                    <Text style={styles.loadBtnText}>LOAD</Text>
                   )}
                 </TouchableOpacity>
               }
@@ -811,23 +797,22 @@ export default function StorageTransferScreen() {
               <TextInput
                 style={styles.input}
                 placeholder="Enter / Scan Source Bin..."
+                placeholderTextColor="#9CA3AF"
                 value={sourceBinInput}
                 onChangeText={setSourceBinInput}
                 autoCapitalize="characters"
-                editable={!isListLocked}
               />
               <CameraScanButton
-                disabled={isListLocked}
                 onPress={() => setScannerTarget('source_bin')}
               />
               <TouchableOpacity
-                style={[styles.loadBtn, isListLocked && styles.disabledBtn]}
-                disabled={loadingSource || isListLocked}
+                style={styles.loadBtn}
+                disabled={loadingSource}
                 onPress={() => handleLoadSourceBin()}>
                 {loadingSource ? (
                   <ActivityIndicator color="#FFF" size="small" />
                 ) : (
-                  <Text style={styles.loadBtnText}>Load</Text>
+                  <Text style={styles.loadBtnText}>LOAD</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -852,155 +837,134 @@ export default function StorageTransferScreen() {
           ) : null}
         </View>
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 2: SCAN SERIALS / ADD ITEMS                              */}
-        {/* ------------------------------------------------------------- */}
+        {/* ITEMS TO TRANSFER */}
         {validatedSourceBin ? (
-          <View style={[styles.card, isListLocked && styles.lockedCard]}>
+          <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
-              <View style={styles.cardBadge}>
-                <Text style={styles.cardBadgeText}>2</Text>
-              </View>
-              <Text style={styles.cardTitle}>
-                {rfidEnabled
-                  ? 'Pick / RFID Items from Source Bin'
-                  : 'Pick / Scan Items from Source Bin'}
-              </Text>
-              {isListLocked ? (
-                <View style={styles.lockedTag}>
-                  <Text style={styles.lockedTagText}>🔒 List Locked</Text>
-                </View>
-              ) : null}
+              <Text style={styles.cardTitle}>ITEMS TO TRANSFER</Text>
             </View>
 
-            {/* Serial Barcode Scanner Input */}
-            {!isListLocked && (
-              <View style={styles.serialScanWrap}>
-                <Text style={styles.serialScanLabel}>
-                  {rfidEnabled
-                    ? 'RFID Serial / Material Tag:'
-                    : 'Scan Serial Number Barcode (SR No.):'}
-                </Text>
-                {rfidEnabled ? (
-                  <RfidTextField
-                    value={serialScanInput}
-                    onChangeText={setSerialScanInput}
-                    placeholder="RFID serial or material tag"
-                    right={
-                      <TouchableOpacity
-                        style={styles.addQuantBtn}
-                        onPress={() => handleScanItem(serialScanInput)}>
-                        <Text style={styles.addQuantBtnText}>+ Add</Text>
-                      </TouchableOpacity>
-                    }
-                  />
-                ) : (
-                  <View style={styles.inputRow}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Scan / Type Serial No. (e.g. SN-000047)..."
-                      value={serialScanInput}
-                      onChangeText={setSerialScanInput}
-                      autoCapitalize="characters"
-                    />
-                    <CameraScanButton
-                      onPress={() => setScannerTarget('serial_single')}
-                    />
+            {/* Scan / Enter Item Input */}
+            <View style={styles.serialScanWrap}>
+              <Text style={styles.serialScanLabel}>
+                {rfidEnabled
+                  ? 'RFID Serial / Material Tag:'
+                  : 'Scan / Enter Item:'}
+              </Text>
+              {rfidEnabled ? (
+                <RfidTextField
+                  value={serialScanInput}
+                  onChangeText={setSerialScanInput}
+                  placeholder="RFID serial or material tag"
+                  right={
                     <TouchableOpacity
                       style={styles.addQuantBtn}
                       onPress={() => handleScanItem(serialScanInput)}>
                       <Text style={styles.addQuantBtnText}>+ Add</Text>
                     </TouchableOpacity>
-                  </View>
-                )}
-                {!rfidEnabled ? (
+                  }
+                />
+              ) : (
+                <View style={styles.inputRow}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Scan / Type Serial No. or Material..."
+                    placeholderTextColor="#9CA3AF"
+                    value={serialScanInput}
+                    onChangeText={setSerialScanInput}
+                    autoCapitalize="characters"
+                  />
+                  <CameraScanButton
+                    onPress={() => setScannerTarget('serial_single')}
+                  />
                   <TouchableOpacity
-                    style={styles.continuousScanBtn}
-                    onPress={() => setScannerTarget('serial_continuous')}>
-                    <Text style={styles.continuousScanBtnText}>
-                      ⚡ Continuous Barcode Scanner
-                    </Text>
+                    style={styles.addQuantBtn}
+                    onPress={() => handleScanItem(serialScanInput)}>
+                    <Text style={styles.addQuantBtnText}>+ Add</Text>
                   </TouchableOpacity>
-                ) : null}
-              </View>
-            )}
+                </View>
+              )}
+              {!rfidEnabled ? (
+                <TouchableOpacity
+                  style={styles.continuousScanBtn}
+                  onPress={() => setScannerTarget('serial_continuous')}>
+                  <Text style={styles.continuousScanBtnText}>
+                    Continuous Barcode Scanner
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
             {/* Available stock positions */}
-            {!isListLocked && (
-              <View style={styles.quantsWrap}>
-                <Text style={styles.quantsHeader}>Available Stock in {validatedSourceBin}:</Text>
-                {sourceQuants.map(quant => {
-                  const draftQty = quantDraftQty[quant.id] ?? String(quant.available_qty);
-                  return (
-                    <View key={quant.id} style={styles.quantCard}>
-                      <View style={styles.quantTopRow}>
-                        <View style={{flex: 1}}>
-                          <Text style={styles.quantMatCode}>{quant.material_code}</Text>
-                          <Text style={styles.quantMatName} numberOfLines={1}>
-                            {quant.material_name}
-                          </Text>
-                        </View>
-                        <View style={styles.availBadge}>
-                          <Text style={styles.availBadgeText}>
-                            {quant.available_qty} {quant.uom}
-                          </Text>
-                        </View>
+            <View style={styles.quantsWrap}>
+              <Text style={styles.quantsHeader}>Available Stock in {validatedSourceBin}:</Text>
+              {sourceQuants.map(quant => {
+                const draftQty = quantDraftQty[quant.id] ?? String(quant.available_qty);
+                return (
+                  <View key={quant.id} style={styles.quantCard}>
+                    <View style={styles.quantTopRow}>
+                      <View style={{flex: 1}}>
+                        <Text style={styles.quantMatCode}>{quant.material_code}</Text>
+                        <Text style={styles.quantMatName} numberOfLines={1}>
+                          {quant.material_name}
+                        </Text>
                       </View>
-
-                      {quant.batch_code ? (
-                        <Text style={styles.batchLine}>
-                          Batch: <Text style={{fontWeight: '700'}}>{quant.batch_code}</Text>
+                      <View style={styles.availBadge}>
+                        <Text style={styles.availBadgeText}>
+                          {quant.available_qty} {quant.uom}
                         </Text>
-                      ) : null}
-
-                      {!quant.is_serial_managed ? (
-                        <View style={styles.qtyAddRow}>
-                          <View style={styles.qtyInputWrap}>
-                            <Text style={styles.qtyInputLabel}>Qty:</Text>
-                            <TextInput
-                              style={styles.qtyInput}
-                              keyboardType="numeric"
-                              value={draftQty}
-                              onChangeText={text =>
-                                setQuantDraftQty(prev => ({...prev, [quant.id]: text}))
-                              }
-                            />
-                          </View>
-                          <TouchableOpacity
-                            style={styles.addQuantBtn}
-                            onPress={() => handleAddQuant(quant)}>
-                            <Text style={styles.addQuantBtnText}>+ Add Qty</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : (
-                        <Text style={styles.serialManagedHint}>
-                          {rfidEnabled
-                            ? 'Serial-Managed Item — Enter RFID SR tag above'
-                            : 'Serial-Managed Item — Scan SR No barcode above'}
-                        </Text>
-                      )}
+                      </View>
                     </View>
-                  );
-                })}
-              </View>
-            )}
+
+                    {quant.batch_code ? (
+                      <Text style={styles.batchLine}>
+                        Batch: <Text style={{fontWeight: '700'}}>{quant.batch_code}</Text>
+                      </Text>
+                    ) : null}
+
+                    {!quant.is_serial_managed ? (
+                      <View style={styles.qtyAddRow}>
+                        <View style={styles.qtyInputWrap}>
+                          <Text style={styles.qtyInputLabel}>Qty:</Text>
+                          <TextInput
+                            style={styles.qtyInput}
+                            keyboardType="numeric"
+                            value={draftQty}
+                            onChangeText={text =>
+                              setQuantDraftQty(prev => ({...prev, [quant.id]: text}))
+                            }
+                          />
+                        </View>
+                        <TouchableOpacity
+                          style={styles.addQuantBtn}
+                          onPress={() => handleAddQuant(quant)}>
+                          <Text style={styles.addQuantBtnText}>+ Add Qty</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <Text style={styles.serialManagedHint}>
+                        {rfidEnabled
+                          ? 'Serial-Managed Item — Enter RFID SR tag above'
+                          : 'Serial-Managed Item — Scan SR No barcode above'}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
           </View>
         ) : null}
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 3: TRANSFER LIST & LOCK                                  */}
-        {/* ------------------------------------------------------------- */}
+        {/* TRANSFER ITEMS */}
         {transferItems.length > 0 && (
           <View style={styles.transferListCard}>
             <View style={styles.cardHeaderRow}>
               <Text style={styles.transferListTitle}>
-                📋 Transfer Manifest ({transferItems.length} Item{transferItems.length > 1 ? 's' : ''})
+                TRANSFER ITEMS ({transferItems.length})
               </Text>
-              {!isListLocked && (
-                <TouchableOpacity onPress={() => setTransferItems([])}>
-                  <Text style={styles.clearListText}>Clear All</Text>
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity onPress={() => setTransferItems([])}>
+                <Text style={styles.clearListText}>Clear All</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.transferItemsWrap}>
@@ -1013,7 +977,7 @@ export default function StorageTransferScreen() {
                   ]}>
                   <View style={{flex: 1}}>
                     <Text style={styles.transferChipMat}>
-                      {item.is_verified ? '✓ ' : ''}{item.material_code}
+                      {item.is_verified ? '[Verified] ' : ''}{item.material_code}
                     </Text>
                     <Text style={styles.transferChipDetail}>
                       {item.serial_number
@@ -1021,51 +985,30 @@ export default function StorageTransferScreen() {
                         : `Qty: ${item.transfer_qty} ${item.uom}`}
                     </Text>
                   </View>
-                  {!isListLocked && (
-                    <TouchableOpacity
-                      style={styles.chipDeleteBtn}
-                      onPress={() => handleRemoveTransferItem(item.id)}>
-                      <Text style={styles.chipDeleteText}>✕</Text>
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={styles.chipDeleteBtn}
+                    onPress={() => handleRemoveTransferItem(item.id)}>
+                    <Text style={styles.chipDeleteText}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>
-
-            {!isListLocked && (
-              <TouchableOpacity
-                style={styles.lockListBtn}
-                onPress={() => {
-                  setIsListLocked(true);
-                  Alert.alert(
-                    '✓ List Locked',
-                    `Transfer list locked with ${transferItems.length} item(s). Now select target SLoc & destination bin.`,
-                  );
-                }}>
-                <Text style={styles.lockListBtnText}>🔒 LOCK TRANSFER LIST & PROCEED</Text>
-              </TouchableOpacity>
-            )}
           </View>
         )}
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 4: TARGET SLOC & DESTINATION BIN                         */}
-        {/* ------------------------------------------------------------- */}
-        {isListLocked && (
+        {/* DESTINATION DETAILS */}
+        {transferItems.length > 0 && (
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
-              <View style={styles.cardBadge}>
-                <Text style={styles.cardBadgeText}>4</Text>
-              </View>
-              <Text style={styles.cardTitle}>Choose Target SLoc & Dest Bin</Text>
+              <Text style={styles.cardTitle}>DESTINATION DETAILS</Text>
               {isDestValid ? (
                 <View style={styles.verifiedTag}>
-                  <Text style={styles.verifiedTagText}>✓ Dest Set</Text>
+                  <Text style={styles.verifiedTagText}>Dest Set</Text>
                 </View>
               ) : null}
             </View>
 
-            {/* Target Storage Location Selector (strictly EXCLUDES source SLoc) */}
+            {/* Target Storage Location Selector */}
             <Text style={styles.sectionSublabel}>
               Target Storage Location (Different from {sourceStorageLocationCode}):
             </Text>
@@ -1101,7 +1044,7 @@ export default function StorageTransferScreen() {
                     onPress={() =>
                       handleSelectDestinationBin(destinationBinInput)
                     }>
-                    <Text style={styles.loadBtnText}>Set</Text>
+                    <Text style={styles.loadBtnText}>SET</Text>
                   </TouchableOpacity>
                 }
               />
@@ -1110,6 +1053,7 @@ export default function StorageTransferScreen() {
                 <TextInput
                   style={styles.input}
                   placeholder="Scan / Enter Destination Bin..."
+                  placeholderTextColor="#9CA3AF"
                   value={destinationBinInput}
                   onChangeText={setDestinationBinInput}
                   autoCapitalize="characters"
@@ -1120,7 +1064,7 @@ export default function StorageTransferScreen() {
                   onPress={() =>
                     handleSelectDestinationBin(destinationBinInput)
                   }>
-                  <Text style={styles.loadBtnText}>Set</Text>
+                  <Text style={styles.loadBtnText}>SET</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1158,23 +1102,18 @@ export default function StorageTransferScreen() {
           </View>
         )}
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 5: RE-SCAN & VERIFY AT DESTINATION                       */}
-        {/* ------------------------------------------------------------- */}
-        {isListLocked && isDestValid && (
+        {/* VERIFY ITEMS AT DESTINATION */}
+        {transferItems.length > 0 && isDestValid && (
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
-              <View style={[styles.cardBadge, {backgroundColor: '#10B981'}]}>
-                <Text style={styles.cardBadgeText}>5</Text>
-              </View>
               <Text style={styles.cardTitle}>
                 {rfidEnabled
-                  ? 'RFID Verify at Destination'
-                  : 'Re-scan & Verify at Destination'}
+                  ? 'RFID VERIFY AT DESTINATION'
+                  : 'VERIFY ITEMS AT DESTINATION'}
               </Text>
               <View style={styles.progressTag}>
                 <Text style={styles.progressTagText}>
-                  {verifiedCount}/{totalRequiredCount} Verified
+                  Verified: {verifiedCount} / {totalRequiredCount}
                 </Text>
               </View>
             </View>
@@ -1192,9 +1131,9 @@ export default function StorageTransferScreen() {
                 placeholder="RFID serial or material tag"
                 right={
                   <TouchableOpacity
-                    style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
+                    style={[styles.addQuantBtn, {backgroundColor: '#16A34A'}]}
                     onPress={() => handleVerifyItem(rescanInput)}>
-                    <Text style={styles.addQuantBtnText}>Verify</Text>
+                    <Text style={styles.addQuantBtnText}>VERIFY</Text>
                   </TouchableOpacity>
                 }
               />
@@ -1203,6 +1142,7 @@ export default function StorageTransferScreen() {
                 <TextInput
                   style={styles.input}
                   placeholder="Scan SR No. / Material QR..."
+                  placeholderTextColor="#9CA3AF"
                   value={rescanInput}
                   onChangeText={setRescanInput}
                   autoCapitalize="characters"
@@ -1211,19 +1151,19 @@ export default function StorageTransferScreen() {
                   onPress={() => setScannerTarget('rescan_single')}
                 />
                 <TouchableOpacity
-                  style={[styles.addQuantBtn, {backgroundColor: '#10B981'}]}
+                  style={[styles.addQuantBtn, {backgroundColor: '#16A34A'}]}
                   onPress={() => handleVerifyItem(rescanInput)}>
-                  <Text style={styles.addQuantBtnText}>Verify</Text>
+                  <Text style={styles.addQuantBtnText}>VERIFY</Text>
                 </TouchableOpacity>
               </View>
             )}
 
             {!rfidEnabled ? (
               <TouchableOpacity
-                style={[styles.continuousScanBtn, {backgroundColor: '#10B981'}]}
+                style={[styles.continuousScanBtn, {backgroundColor: '#2563EB'}]}
                 onPress={() => setScannerTarget('rescan_continuous')}>
                 <Text style={styles.continuousScanBtnText}>
-                  ⚡ Continuous Verification Scanner
+                  Continuous Verification Scanner
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -1241,7 +1181,7 @@ export default function StorageTransferScreen() {
               ) : (
                 <Text style={styles.confirmTransferBtnText}>
                   {isAllVerified
-                    ? '✓ CONFIRM & EXECUTE STORAGE TRANSFER'
+                    ? 'CONFIRM & EXECUTE STORAGE TRANSFER'
                     : `VERIFY ALL ITEMS FIRST (${verifiedCount}/${totalRequiredCount})`}
                 </Text>
               )}
@@ -1293,43 +1233,18 @@ const styles = StyleSheet.create({
     padding: 14,
     paddingBottom: 40,
   },
-  stepIndicatorCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 12,
+  headerContainer: {
+    marginBottom: 14,
   },
-  stepBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  stepDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#334155',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stepDotActive: {
-    backgroundColor: '#3B82F6',
-  },
-  stepDotText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  stepHeaderTitle: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  stepSubtitle: {
-    color: '#94A3B8',
-    fontSize: 12,
-    lineHeight: 16,
+  headerSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
   },
   successCard: {
     backgroundColor: '#ECFDF5',
@@ -1405,7 +1320,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFF',
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     borderColor: '#E2E8F0',
     borderWidth: 1,
@@ -1416,34 +1331,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  lockedCard: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#CBD5E1',
-  },
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginBottom: 12,
   },
-  cardBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#2563EB',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cardBadgeText: {
-    color: '#FFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   cardTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     flex: 1,
+    letterSpacing: 0.3,
   },
   verifiedTag: {
     backgroundColor: '#DCFCE7',
@@ -1453,17 +1352,6 @@ const styles = StyleSheet.create({
   },
   verifiedTagText: {
     color: '#166534',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  lockedTag: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  lockedTagText: {
-    color: '#92400E',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1495,19 +1383,6 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     color: '#0F172A',
   },
-  scanBtn: {
-    width: 42,
-    height: 42,
-    backgroundColor: '#EFF6FF',
-    borderColor: '#93C5FD',
-    borderWidth: 1,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scanBtnText: {
-    fontSize: 18,
-  },
   loadBtn: {
     backgroundColor: '#2563EB',
     borderRadius: 8,
@@ -1520,9 +1395,6 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 13,
     fontWeight: '700',
-  },
-  disabledBtn: {
-    opacity: 0.5,
   },
   sourceMetaCard: {
     backgroundColor: '#F1F5F9',
@@ -1685,22 +1557,23 @@ const styles = StyleSheet.create({
   },
   transferListCard: {
     backgroundColor: '#FFF',
-    borderColor: '#F59E0B',
+    borderColor: '#2563EB',
     borderWidth: 1.5,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     marginBottom: 12,
   },
   transferListTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#B45309',
+    fontWeight: '800',
+    color: '#1E40AF',
     flex: 1,
+    letterSpacing: 0.3,
   },
   clearListText: {
     fontSize: 11,
     color: '#EF4444',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   transferItemsWrap: {
     marginTop: 8,
@@ -1709,8 +1582,8 @@ const styles = StyleSheet.create({
   transferItemChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
     borderWidth: 1,
     borderRadius: 8,
     padding: 8,
@@ -1735,18 +1608,6 @@ const styles = StyleSheet.create({
   chipDeleteText: {
     color: '#EF4444',
     fontSize: 14,
-    fontWeight: '700',
-  },
-  lockListBtn: {
-    backgroundColor: '#D97706',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  lockListBtnText: {
-    color: '#FFF',
-    fontSize: 13,
     fontWeight: '700',
   },
   sectionSublabel: {
@@ -1823,12 +1684,12 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   confirmTransferBtn: {
-    backgroundColor: '#10B981',
+    backgroundColor: '#16A34A',
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 14,
-    shadowColor: '#10B981',
+    shadowColor: '#16A34A',
     shadowOpacity: 0.3,
     shadowOffset: {width: 0, height: 4},
     shadowRadius: 6,
@@ -1842,6 +1703,7 @@ const styles = StyleSheet.create({
   confirmTransferBtnText: {
     color: '#FFF',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
 });

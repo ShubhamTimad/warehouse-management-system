@@ -9,7 +9,6 @@ import ReprintScreen from '../screens/ReprintScreen';
 import ReprintDetailScreen from '../screens/ReprintDetailScreen';
 import PutawayScreen from '../screens/PutawayScreen';
 import BinTransferScreen from '../screens/BinTransferListScreen';
-import BinTransferDetailScreen from '../screens/BinTransferDetailScreen';
 import StorageTransferScreen from '../screens/StorageTransferScreen';
 import WarehouseTransferScreen from '../screens/WarehouseTransferScreen';
 import PlantTransferScreen from '../screens/PlantTransferScreen';
@@ -79,12 +78,7 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Bin Transfer"
         component={BinTransferScreen}
-        options={{title: 'Bin to Bin • Step 1: Pick'}}
-      />
-      <Stack.Screen
-        name="BinTransferDetail"
-        component={BinTransferDetailScreen}
-        options={{title: 'Bin to Bin • Step 2: Transfer'}}
+        options={{title: 'Bin to Bin Transfer'}}
       />
       <Stack.Screen
         name="Storage Transfer"
