@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {Camera, CameraType} from 'react-native-camera-kit';
+import { Camera, CameraType } from 'react-native-camera-kit';
 
 type BarcodeScannerModalProps = {
   visible: boolean;
@@ -143,7 +143,7 @@ export function BarcodeScannerModal({
   }, [visible]);
 
   const handleReadCode = useCallback(
-    (event: {nativeEvent: {codeStringValue?: string}}) => {
+    (event: { nativeEvent: { codeStringValue?: string } }) => {
       // Ignore ghost events while modal is closing / closed (kept Camera alive before).
       if (!visibleRef.current) {
         return;
@@ -214,7 +214,7 @@ export function BarcodeScannerModal({
       onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <View style={{flex: 1}}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.title}>{title}</Text>
             {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           </View>
@@ -255,7 +255,7 @@ export function BarcodeScannerModal({
                   style={[
                     styles.feedbackBanner,
                     lastScannedFeedback.startsWith('✗') &&
-                      styles.feedbackBannerError,
+                    styles.feedbackBannerError,
                   ]}>
                   <Text style={styles.feedbackBannerText}>
                     {lastScannedFeedback}
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   guideOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
