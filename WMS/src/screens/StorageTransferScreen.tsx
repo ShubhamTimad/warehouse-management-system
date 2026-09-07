@@ -59,6 +59,13 @@ function toAlertString(val: any, defaultMsg = ''): string {
   return String(val);
 }
 
+type ActiveRfidTarget =
+  | 'source_bin'
+  | 'serial'
+  | 'destination_bin'
+  | 'verification'
+  | null;
+
 export default function StorageTransferScreen({navigation}: any) {
   // Source Bin State
   const [sourceBinInput, setSourceBinInput] = useState('');
@@ -90,15 +97,27 @@ export default function StorageTransferScreen({navigation}: any) {
   const [rescanInput, setRescanInput] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const {rfidEnabled} = useRfidMode();
-
-  // Execution State
-  const [transferring, setTransferring] = useState(false);
-  const [transferSuccess, setTransferSuccess] = useState<StorageTransferResult | null>(null);
+  const showRfidFields = rfidEnabled;
 
   // Step Validation Flags
   const isBinValidated = Boolean(validatedSourceBin);
   const isItemsPicked = transferItems.length > 0;
   const isDestValid = Boolean(validatedDestinationBin.trim());
+
+  // Active RFID Field Target State
+  const getDefaultRfidTarget = useCallback((): ActiveRfidTarget => {
+    if (!showRfidFields) return null;
+    if (!isBinValidated) return 'source_bin';
+    if (!isItemsPicked) return 'serial';
+    if (!isDestValid) return 'destination_bin';
+    return 'verification';
+  }, [showRfidFields, isBinValidated, isItemsPicked, isDestValid]);
+
+  const [activeRfidTarget, setActiveRfidTarget] = useState<ActiveRfidTarget>(getDefaultRfidTarget);
+
+  // Execution State
+  const [transferring, setTransferring] = useState(false);
+  const [transferSuccess, setTransferSuccess] = useState<StorageTransferResult | null>(null);
 
   const verifiedCount = useMemo(() => {
     return transferItems.filter(i => i.is_verified).length;
@@ -125,14 +144,33 @@ export default function StorageTransferScreen({navigation}: any) {
   useFocusEffect(
     useCallback(() => {
       loadReferenceData();
-    }, [loadReferenceData]),
+      if (showRfidFields) {
+        setActiveRfidTarget(getDefaultRfidTarget());
+      }
+      return () => {
+        setActiveRfidTarget(null);
+      };
+    }, [loadReferenceData, showRfidFields, getDefaultRfidTarget]),
   );
 
   useEffect(() => {
-    if (rfidEnabled) {
+    if (showRfidFields) {
       setScannerTarget(null);
+    } else {
+      setActiveRfidTarget(null);
     }
-  }, [rfidEnabled]);
+  }, [showRfidFields]);
+
+  useEffect(() => {
+    if (!showRfidFields) {
+      setActiveRfidTarget(null);
+      return;
+    }
+    setActiveRfidTarget(prev => {
+      if (prev === null) return getDefaultRfidTarget();
+      return prev;
+    });
+  }, [showRfidFields, isBinValidated, isItemsPicked, isDestValid, getDefaultRfidTarget]);
 
   // Filtered Target Storage Locations (strictly EXCLUDING source SLoc, within same plant/warehouse)
   const targetStorageLocations = useMemo(() => {
@@ -759,6 +797,9 @@ export default function StorageTransferScreen({navigation}: any) {
               value={sourceBinInput}
               onChangeText={setSourceBinInput}
               placeholder="RFID source bin tag"
+              validated={isBinValidated}
+              active={activeRfidTarget === 'source_bin'}
+              onFocus={() => setActiveRfidTarget('source_bin')}
               right={
                 <TouchableOpacity
                   style={styles.loadBtn}
@@ -846,6 +887,12 @@ export default function StorageTransferScreen({navigation}: any) {
                 onChangeText={setSerialScanInput}
                 placeholder="RFID serial or material tag"
                 editable={isBinValidated}
+                active={activeRfidTarget === 'serial' && isBinValidated}
+                onFocus={() => {
+                  if (isBinValidated) {
+                    setActiveRfidTarget('serial');
+                  }
+                }}
                 right={
                   <TouchableOpacity
                     style={[styles.addQuantBtn, !isBinValidated && styles.disabledButton]}
@@ -1041,6 +1088,18 @@ export default function StorageTransferScreen({navigation}: any) {
                   value={destinationBinInput}
                   onChangeText={setDestinationBinInput}
                   placeholder="RFID destination bin tag"
+                  editable={isBinValidated && isItemsPicked}
+                  validated={isDestValid}
+                  active={
+                    activeRfidTarget === 'destination_bin' &&
+                    isBinValidated &&
+                    isItemsPicked
+                  }
+                  onFocus={() => {
+                    if (isBinValidated && isItemsPicked) {
+                      setActiveRfidTarget('destination_bin');
+                    }
+                  }}
                   right={
                     <TouchableOpacity
                       style={styles.loadBtn}
@@ -1138,6 +1197,18 @@ export default function StorageTransferScreen({navigation}: any) {
                   value={rescanInput}
                   onChangeText={setRescanInput}
                   placeholder="RFID serial or material tag"
+                  editable={isBinValidated && isItemsPicked && isDestValid}
+                  active={
+                    activeRfidTarget === 'verification' &&
+                    isBinValidated &&
+                    isItemsPicked &&
+                    isDestValid
+                  }
+                  onFocus={() => {
+                    if (isBinValidated && isItemsPicked && isDestValid) {
+                      setActiveRfidTarget('verification');
+                    }
+                  }}
                   right={
                     <TouchableOpacity
                       style={[styles.addQuantBtn, {backgroundColor: '#16A34A'}]}

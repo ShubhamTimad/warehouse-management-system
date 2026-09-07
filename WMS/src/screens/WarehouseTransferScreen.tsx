@@ -95,6 +95,8 @@ function toAlertString(val: any, defaultMsg = ''): string {
   return String(val);
 }
 
+type ActiveRfidTarget = 'source_bin' | 'serial' | null;
+
 export default function WarehouseTransferScreen({
   mode = 'warehouse',
   navigation,
@@ -113,6 +115,14 @@ export default function WarehouseTransferScreen({
   const [sourceQuants, setSourceQuants] = useState<InventoryQuant[]>([]);
   const [availableSerials, setAvailableSerials] = useState<any[]>([]);
   const [loadingSource, setLoadingSource] = useState(false);
+
+  // Validation / Progression flags
+  const isBinValidated = Boolean(validatedSourceBin);
+
+  // Active RFID Field Target State
+  const [activeRfidTarget, setActiveRfidTarget] = useState<ActiveRfidTarget>(
+    showRfidFields ? (!isBinValidated ? 'source_bin' : 'serial') : null,
+  );
 
   // SR Finder State
   const [srQuery, setSrQuery] = useState('');
@@ -139,7 +149,6 @@ export default function WarehouseTransferScreen({
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
 
   // Validation / Progression flags
-  const isBinValidated = Boolean(validatedSourceBin);
   const isItemsPicked = transferItems.length > 0;
   const isDestinationSelected = isPlantMode
     ? Boolean(selectedDestinationPlant)
@@ -179,14 +188,35 @@ export default function WarehouseTransferScreen({
   useFocusEffect(
     useCallback(() => {
       loadReferenceData();
-    }, [loadReferenceData]),
+      if (showRfidFields) {
+        setActiveRfidTarget(!isBinValidated ? 'source_bin' : 'serial');
+      }
+      return () => {
+        setActiveRfidTarget(null);
+      };
+    }, [loadReferenceData, showRfidFields, isBinValidated]),
   );
 
   useEffect(() => {
     if (showRfidFields) {
       setScannerTarget(null);
+    } else {
+      setActiveRfidTarget(null);
     }
   }, [showRfidFields]);
+
+  // Sync RFID target when RFID mode or bin validation changes
+  useEffect(() => {
+    if (!showRfidFields) {
+      setActiveRfidTarget(null);
+      return;
+    }
+    if (!isBinValidated) {
+      setActiveRfidTarget('source_bin');
+    } else if (activeRfidTarget === 'source_bin') {
+      setActiveRfidTarget('serial');
+    }
+  }, [showRfidFields, isBinValidated]);
 
   // Available target warehouses (excluding source warehouse)
   const availableTargetWarehouses = useMemo(() => {
@@ -716,6 +746,9 @@ export default function WarehouseTransferScreen({
               value={sourceBinInput}
               onChangeText={setSourceBinInput}
               placeholder="RFID source bin tag"
+              validated={isBinValidated}
+              active={activeRfidTarget === 'source_bin'}
+              onFocus={() => setActiveRfidTarget('source_bin')}
               right={
                 <TouchableOpacity
                   style={styles.loadBtn}
@@ -796,6 +829,12 @@ export default function WarehouseTransferScreen({
                 onChangeText={setSerialScanInput}
                 placeholder="RFID serial or material tag"
                 editable={isBinValidated}
+                active={activeRfidTarget === 'serial' && isBinValidated}
+                onFocus={() => {
+                  if (isBinValidated) {
+                    setActiveRfidTarget('serial');
+                  }
+                }}
                 right={
                   <TouchableOpacity
                     style={[styles.addQuantBtn, !isBinValidated && styles.disabledButton]}
