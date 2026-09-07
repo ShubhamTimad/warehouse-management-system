@@ -45,8 +45,7 @@ services:
       redis:
         condition: service_healthy
     env_file:
-      - path: ${ENV_FILE:-./.env.docker}
-        required: false
+      - .env.docker
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-admin}@db:5432/${POSTGRES_DB:-warehouse_management}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
