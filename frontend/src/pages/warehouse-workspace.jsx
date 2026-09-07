@@ -589,7 +589,10 @@ export function WarehouseWorkspacePage() {
       if (sVal(5)) setReturnOrders(sVal(5));
       if (sVal(6)) setReturnReservations(sVal(6));
       if (sVal(7)) setSupplierReturns(sVal(7));
-      if (sVal(8)) setMaterials(sVal(8));
+      if (sVal(8)) {
+        const materialData = sVal(8);
+        setMaterials(Array.isArray(materialData) ? materialData : (materialData?.items ?? []));
+      }
 
       const openPutawayRows = Array.isArray(sVal(9)) ? sVal(9) : sVal(9)?.items ?? [];
       const closedPutawayRows = Array.isArray(sVal(10)) ? sVal(10) : sVal(10)?.items ?? [];
@@ -1752,7 +1755,11 @@ export function WarehouseWorkspacePage() {
             transferProgress={binTransferProgressStats}
             slTransferProgress={slTransferProgressStats}
             whTransferProgress={whTransferProgressStats}
-            materials={materials}
+            materials={
+              Array.isArray(materials) && materials.length
+                ? materials
+                : (goodsReceiptFormOptions?.materials ?? [])
+            }
             tasks={scopedTasks}
             warehouseOrders={scopedWarehouseOrders}
             warehouseReservations={scopedWarehouseReservations}

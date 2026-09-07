@@ -87,7 +87,7 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
         select(Material)
         .where(Material.is_active.is_(True))
         .order_by(Material.material_code.asc())
-        .limit(250)
+        .limit(500)
     ).all()
     bins = service._db.scalars(
         select(Bin)

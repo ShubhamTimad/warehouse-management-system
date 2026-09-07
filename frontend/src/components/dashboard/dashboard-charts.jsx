@@ -528,57 +528,76 @@ function stockByMaterialForWarehouse(inventoryQuants, activeWarehouseCode) {
 }
 
 function materialCodeOf(material) {
-  return String(material?.material_code || "").trim().toUpperCase();
+  return String(material?.material_code || material?.code || "").trim().toUpperCase();
+}
+
+function asMaterialList(materials) {
+  if (Array.isArray(materials)) return materials;
+  if (Array.isArray(materials?.items)) return materials.items;
+  return [];
+}
+
+function binMaterialCodes(occupiedBinSummaries, activeWarehouseCode) {
+  const active = String(activeWarehouseCode || "").trim().toUpperCase();
+  const codes = new Set();
+  const rows = Array.isArray(occupiedBinSummaries) ? occupiedBinSummaries : [];
+
+  rows.forEach((bin) => {
+    const warehouse = String(bin.warehouseCode || bin.warehouse_code || "").trim().toUpperCase();
+    if (active && warehouse && warehouse !== active) return;
+    const materials = Array.isArray(bin.materialsList) ? bin.materialsList : [];
+    materials.forEach((code) => {
+      const normalized = String(code || "").trim().toUpperCase();
+      if (normalized) codes.add(normalized);
+    });
+  });
+
+  return codes;
 }
 
 /**
- * Count materials from the material list against bin stock of the selected warehouse.
- * In bins of this WH = stock. On the list but not in those bins = Out of Stock.
+ * Compare the material master list with bin stock of the selected warehouse.
+ * Example: 60 on the list, 10 in this WH bins → 50 Out of Stock.
  */
-function classifyWarehouseMaterials(materials, inventoryQuants, activeWarehouseCode) {
+function classifyWarehouseMaterials(materials, inventoryQuants, occupiedBinSummaries, activeWarehouseCode) {
   const { stockMap, warehouseMap } = stockByMaterialForWarehouse(
     inventoryQuants,
     activeWarehouseCode,
   );
-  const matList = Array.isArray(materials) ? materials : [];
+  const inBinCodes = binMaterialCodes(occupiedBinSummaries, activeWarehouseCode);
+  stockMap.forEach((qty, code) => {
+    if (Number(qty) > 0) inBinCodes.add(code);
+  });
+
+  const matList = asMaterialList(materials);
   const materialByCode = new Map();
   matList.forEach((material) => {
     const code = materialCodeOf(material);
-    if (code) materialByCode.set(code, material);
+    if (code && !materialByCode.has(code)) materialByCode.set(code, material);
   });
 
-  const codes = new Set([
-    ...materialByCode.keys(),
-    ...stockMap.keys(),
-  ]);
-
   const rows = [];
-  codes.forEach((code) => {
-    const mat = materialByCode.get(code);
+  materialByCode.forEach((mat, code) => {
     const qtyInBins = Number(stockMap.get(code) || 0);
-    const inBins = qtyInBins > 0;
-    const reorder =
-      mat?.reorder_level != null && mat.reorder_level !== ""
-        ? Number(mat.reorder_level)
-        : 50;
+    const inBins = inBinCodes.has(code) || qtyInBins > 0;
+    const hasReorder = mat?.reorder_level != null && mat.reorder_level !== "";
+    const reorder = hasReorder ? Number(mat.reorder_level) : null;
 
     let status = "Out of Stock";
-    if (inBins && qtyInBins <= reorder) {
+    if (inBins && hasReorder && qtyInBins <= reorder) {
       status = "Low Stock";
-    } else if (inBins && qtyInBins > reorder * 1.2) {
-      status = "Sufficient Stock";
     } else if (inBins) {
-      status = "No Movement";
+      status = "Sufficient Stock";
     }
 
     rows.push({
       code,
-      name: mat?.material_name || code,
+      name: mat?.material_name || mat?.name || code,
       warehouse: warehouseMap.get(code) || String(activeWarehouseCode || "").trim().toUpperCase() || "—",
       qty: qtyInBins,
       uom: mat?.base_uom || "PCS",
-      minStock: Math.max(1, Math.round(reorder * 0.4)),
-      reorderLevel: reorder,
+      minStock: hasReorder ? Math.max(1, Math.round(reorder * 0.4)) : 0,
+      reorderLevel: reorder ?? 0,
       status,
     });
   });
@@ -601,6 +620,7 @@ export function StockStatusOverviewChart({
     const classified = classifyWarehouseMaterials(
       materials,
       inventoryQuants,
+      occupiedBinSummaries,
       activeWarehouseCode,
     );
     const total = classified.length;
@@ -639,7 +659,7 @@ export function StockStatusOverviewChart({
       outOfStock: { count: outOfStockCount, pct: outOfStockPct },
       noMovement: { count: noMovementCount, pct: noMovementPct },
     };
-  }, [inventoryQuants, activeWarehouseCode, materials]);
+  }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
 
   // Donut SVG parameters
   const radius = 64;
@@ -819,6 +839,7 @@ export const TopMaterialsStockChart = StockStatusOverviewChart;
 export function MaterialsRequiringAttentionTable({
   materials = [],
   inventoryQuants = [],
+  occupiedBinSummaries = [],
   activeWarehouseCode = "",
   className,
 }) {
@@ -830,6 +851,7 @@ export function MaterialsRequiringAttentionTable({
     const calculated = classifyWarehouseMaterials(
       materials,
       inventoryQuants,
+      occupiedBinSummaries,
       activeWarehouseCode,
     );
     if (calculated.length === 0) return [];
@@ -846,7 +868,7 @@ export function MaterialsRequiringAttentionTable({
     return (attentionItems.length > 0 ? attentionItems : calculated).sort(
       (a, b) => a.qty - b.qty,
     );
-  }, [inventoryQuants, activeWarehouseCode, materials, showAll]);
+  }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials, showAll]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const paginatedRows = useMemo(() => {

@@ -25,6 +25,16 @@ const LOGIN_COPY = {
   },
 };
 
+function withoutSpaces(value) {
+  return String(value || "").replace(/\s/g, "");
+}
+
+function blockSpaceKey(event) {
+  if (event.key === " " || event.code === "Space") {
+    event.preventDefault();
+  }
+}
+
 function readMessage(state) {
   if (!state || typeof state !== "object" || !("message" in state)) {
     return null;
@@ -57,7 +67,7 @@ function LoginFormPage({ target }) {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await auth.login(identifier.trim(), password, target);
+      const result = await auth.login(withoutSpaces(identifier), withoutSpaces(password), target);
       if (result.kind === "authenticated") {
         navigate(resolveAppRouteForUser(result.user, target), {
           replace: true,
@@ -114,7 +124,8 @@ function LoginFormPage({ target }) {
             <Input
               id="identifier"
               value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
+              onChange={(event) => setIdentifier(withoutSpaces(event.target.value))}
+              onKeyDown={blockSpaceKey}
               placeholder="Enter email or username"
               autoComplete="username"
               className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -129,7 +140,8 @@ function LoginFormPage({ target }) {
             <PasswordInput
               id="password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => setPassword(withoutSpaces(event.target.value))}
+              onKeyDown={blockSpaceKey}
               placeholder="Enter your password"
               autoComplete="current-password"
               className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"

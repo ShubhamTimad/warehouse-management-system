@@ -291,6 +291,7 @@ export function WorkspaceOverviewSection({
       {/* Materials Requiring Attention (Matching UI Design) */}
       <MaterialsRequiringAttentionTable
         inventoryQuants={inventoryQuants}
+        occupiedBinSummaries={occupiedBinSummaries}
         materials={materials}
         activeWarehouseCode={activeWarehouseCode}
       />
