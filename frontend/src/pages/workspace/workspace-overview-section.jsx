@@ -75,7 +75,15 @@ function isOpenIssueReservation(reservation) {
 }
 
 function isReturnAgainstReservation(reservation) {
-  return returnSourceStatus(reservation) === "RETURN";
+  // Partial return (RETURN) and fully returned (RETURNED) both add 1.
+  const status = String(returnSourceStatus(reservation) || "").trim().toUpperCase();
+  if (status === "RETURN" || status === "RETURNED") return true;
+
+  const rawStatus = String(reservation?.status || "").trim().toUpperCase();
+  if (rawStatus === "RETURN" || rawStatus === "RETURNED") return true;
+
+  const items = Array.isArray(reservation?.items) ? reservation.items : [];
+  return items.some((item) => Number(item?.returned_quantity ?? item?.returned_qty ?? 0) > 0);
 }
 
 function sortRecentGoodsReceipts(rows) {
