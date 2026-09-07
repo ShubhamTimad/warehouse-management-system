@@ -5,11 +5,14 @@ export type MasterLineItem = {
   line_no: number;
   material_code: string;
   material_name: string;
-  quantity: string;
-  issued_quantity: string;
-  returned_quantity: string;
-  open_quantity: string;
+  quantity: string | number;
+  issued_quantity: string | number;
+  returned_quantity: string | number;
+  open_quantity: string | number;
+  net_issued_quantity?: string | number;
   uom: string;
+  is_serial_managed?: boolean;
+  tracking_type?: string;
 };
 
 export type WarehouseOrder = {
@@ -48,6 +51,7 @@ export type WarehouseDocumentItem = {
   id: string;
   line_no: number;
   material_code: string;
+  status?: string;
 };
 
 export type WarehouseTask = {

@@ -89,6 +89,30 @@ export const ENDPOINTS = {
       `/api/warehouse/inventory-count/documents/${documentId}/post-adjustment`,
     OPTIONS: "/api/warehouse/goods-receipts/form-options",
   },
+
+  PHYSICAL_SCAN: {
+    SESSIONS: "/api/warehouse/physical-scan/sessions",
+    SESSION: (sessionId: string) =>
+      `/api/warehouse/physical-scan/sessions/${sessionId}`,
+    LINES: (sessionId: string) =>
+      `/api/warehouse/physical-scan/sessions/${sessionId}/lines`,
+    LINE: (sessionId: string, lineId: string) =>
+      `/api/warehouse/physical-scan/sessions/${sessionId}/lines/${lineId}`,
+    COMPLETE: (sessionId: string) =>
+      `/api/warehouse/physical-scan/sessions/${sessionId}/complete`,
+    REPORT: (sessionId: string) =>
+      `/api/warehouse/physical-scan/sessions/${sessionId}/report`,
+    COMPARE: "/api/warehouse/physical-scan/sessions/compare",
+  },
+
+  MATERIALS: {
+    LIST: "/api/warehouse/materials",
+  },
+
+  ADMIN: {
+    WAREHOUSES: "/api/admin/warehouses",
+    STORAGE_LOCATIONS: "/api/admin/storage-locations",
+  },
   STORAGE_LOCATION_TRANSFER: {
     STOCK: "/api/warehouse/inventory/quants",
 

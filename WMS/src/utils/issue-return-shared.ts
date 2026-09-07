@@ -42,11 +42,134 @@ export function lineOpenQuantity(item: MasterLineItem): number {
 }
 
 export function returnableQuantity(item: MasterLineItem): number {
-  return Math.max(
-    0,
-    parseQuantity(item.issued_quantity) -
-      parseQuantity(item.returned_quantity),
-  );
+  const net =
+    item.net_issued_quantity != null
+      ? parseQuantity(item.net_issued_quantity)
+      : parseQuantity(item.issued_quantity) - parseQuantity(item.returned_quantity);
+  return Math.max(0, net);
+}
+
+function pickLineField(line: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    const value = line[key];
+    if (value != null && value !== '') {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+/** Normalize API line shapes so material/qty always render on mobile. */
+export function normalizeMasterLine(raw: unknown): MasterLineItem | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+
+  const line = raw as Record<string, unknown>;
+  const nestedMaterial =
+    line.material && typeof line.material === 'object'
+      ? (line.material as Record<string, unknown>)
+      : null;
+
+  const materialCode = String(
+    pickLineField(line, ['material_code', 'materialCode']) ??
+      pickLineField(nestedMaterial || {}, ['material_code', 'materialCode', 'code']) ??
+      '',
+  ).trim();
+
+  const materialName = String(
+    pickLineField(line, ['material_name', 'materialName', 'material_description']) ??
+      pickLineField(nestedMaterial || {}, [
+        'material_name',
+        'materialName',
+        'material_description',
+        'name',
+      ]) ??
+      '',
+  ).trim();
+
+  const id = String(pickLineField(line, ['id', 'item_id', 'line_id']) ?? '');
+  if (!id && !materialCode) {
+    return null;
+  }
+
+  return {
+    id: id || `${materialCode}-${String(line.line_no ?? '')}`,
+    line_no: Number(pickLineField(line, ['line_no', 'lineNo', 'line']) ?? 0),
+    material_code: materialCode,
+    material_name: materialName,
+    quantity: (pickLineField(line, ['quantity', 'ordered_quantity', 'orderedQuantity']) ??
+      0) as string | number,
+    issued_quantity: (pickLineField(line, [
+      'issued_quantity',
+      'issuedQuantity',
+      'gross_issued_quantity',
+      'issued_qty',
+    ]) ?? 0) as string | number,
+    returned_quantity: (pickLineField(line, [
+      'returned_quantity',
+      'returnedQuantity',
+      'returned_qty',
+    ]) ?? 0) as string | number,
+    open_quantity: (pickLineField(line, ['open_quantity', 'openQuantity']) ??
+      0) as string | number,
+    net_issued_quantity: pickLineField(line, [
+      'net_issued_quantity',
+      'netIssuedQuantity',
+    ]) as string | number | undefined,
+    uom: String(pickLineField(line, ['uom', 'base_uom']) ?? ''),
+    is_serial_managed: Boolean(
+      line.is_serial_managed ?? line.isSerialManaged ?? false,
+    ),
+    tracking_type: line.tracking_type
+      ? String(line.tracking_type)
+      : undefined,
+  };
+}
+
+export function masterLines(
+  source: {items?: MasterLineItem[] | null} | null | undefined,
+): MasterLineItem[] {
+  if (!Array.isArray(source?.items)) {
+    return [];
+  }
+  return source!
+    .items!.map(normalizeMasterLine)
+    .filter((line): line is MasterLineItem => Boolean(line));
+}
+
+export function formatQtyWithUom(
+  value: string | number | null | undefined,
+  uom?: string | null,
+): string {
+  const qty = parseQuantity(value);
+  const unit = String(uom || '').trim();
+  return unit ? `${qty} ${unit}` : String(qty);
+}
+
+/** Return-screen status: RETURN / RETURNED after putaway return posts. */
+export function returnSourceStatus(source: {
+  status?: string | null;
+  items?: MasterLineItem[] | null;
+} | null | undefined): string {
+  const items = masterLines(source);
+  let returned = 0;
+  let netIssued = 0;
+
+  for (const item of items) {
+    returned += parseQuantity(item.returned_quantity);
+    netIssued += returnableQuantity(item);
+  }
+
+  if (returned > 0 && netIssued <= 0) {
+    return 'RETURNED';
+  }
+  if (returned > 0) {
+    return 'RETURN';
+  }
+
+  const base = String(source?.status || 'OPEN').toUpperCase();
+  return base === 'PARTIAL' ? 'OPEN' : base;
 }
 
 export function taskRemainingQuantity(task: WarehouseTask): number {

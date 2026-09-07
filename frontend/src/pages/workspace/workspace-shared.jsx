@@ -9,9 +9,17 @@ function statusTone(status) {
     normalized.includes("stored") ||
     normalized.includes("counted") ||
     normalized.includes("active") ||
-    normalized.includes("posted")
+    normalized.includes("posted") ||
+    normalized === "returned"
   ) {
     return "success";
+  }
+
+  if (
+    normalized === "return" ||
+    normalized.includes("returning")
+  ) {
+    return "warning";
   }
 
   if (
@@ -93,6 +101,39 @@ export function normalizeStatus(status) {
     return "OPEN";
   }
   return normalized;
+}
+
+/**
+ * Status for Return Against Order/Reservation screens.
+ * Reservation.status stays OPEN/CLOSED for issue demand; after putaway return
+ * we surface RETURN / RETURNED from returned quantities.
+ */
+export function returnSourceStatus(source) {
+  const items = Array.isArray(source?.items) ? source.items : [];
+  let returned = 0;
+  let netIssued = 0;
+
+  for (const item of items) {
+    const issuedQty = Number(item?.issued_quantity ?? 0);
+    const returnedQty = Number(item?.returned_quantity ?? 0);
+    const net =
+      item?.net_issued_quantity != null
+        ? Number(item.net_issued_quantity)
+        : Math.max(0, issuedQty - returnedQty);
+
+    returned += Number.isFinite(returnedQty) ? returnedQty : 0;
+    netIssued += Number.isFinite(net) ? net : 0;
+  }
+
+  if (returned > 0 && netIssued <= 0) {
+    return "RETURNED";
+  }
+  if (returned > 0) {
+    return "RETURN";
+  }
+
+  const base = String(source?.status || "OPEN").toUpperCase();
+  return base === "PARTIAL" ? "OPEN" : base;
 }
 
 export function parseQuantityValue(value) {

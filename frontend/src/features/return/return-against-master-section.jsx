@@ -20,6 +20,7 @@ import {
   formatDate,
   formatQuantityWithUom,
   normalizeStatus,
+  returnSourceStatus,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
 
@@ -178,7 +179,7 @@ export function ReturnAgainstMasterSection({
                     ["Date", formatDate(sourceDate)],
                     ["Plant", selectedSource.plant_code ?? "—"],
                     ["Warehouse", selectedSource.warehouse_code ?? "—"],
-                    ["Status", normalizeStatus(selectedSource.status)],
+                    ["Status", normalizeStatus(returnSourceStatus(selectedSource))],
                   ].map(([label, value]) => (
                     <div
                       key={label}
@@ -194,7 +195,7 @@ export function ReturnAgainstMasterSection({
                   ))}
                 </dl>
                 <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={selectedSource.status} />
+                  <StatusBadge status={returnSourceStatus(selectedSource)} />
                 </div>
               </>
             )}
@@ -360,7 +361,7 @@ export function ReturnAgainstMasterSection({
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    <StatusBadge status={order.status} />
+                    <StatusBadge status={returnSourceStatus(order)} />
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -399,7 +400,7 @@ export function ReturnAgainstMasterSection({
                   {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  <StatusBadge status={res.status} />
+                  <StatusBadge status={returnSourceStatus(res)} />
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(

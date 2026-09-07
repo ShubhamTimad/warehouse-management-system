@@ -1,451 +1,435 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   RefreshControl,
-  ScrollView,
+  Share,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
-import PhysicalInventoryService, {
-  type PhysicalInventoryDocument,
-} from '../api/physicalInventoryService';
+import PhysicalScanService, {
+  type PhysicalScanSession,
+} from '../api/physicalScanService';
+import {useUserProfile} from '../hooks/useUserProfile';
 
-const STATUS_FILTERS = [
-  {key: 'ALL', label: 'All'},
-  {key: 'DRAFT', label: 'Draft'},
-  {key: 'COUNTING', label: 'Counting'},
-  {key: 'RECOUNT_REQUIRED', label: 'Recount'},
-  {key: 'PENDING_APPROVAL', label: 'Approval'},
-  {key: 'APPROVED', label: 'Approved'},
-  {key: 'COMPLETED', label: 'Completed'},
-];
+function isDraftStatus(status?: string | null) {
+  const raw = String(status || '').toUpperCase();
+  return raw === 'DRAFT' || raw === 'OPEN';
+}
 
-function getStatusBadgeStyle(status: string) {
-  switch (status) {
-    case 'DRAFT':
-      return {bg: '#F1F5F9', text: '#475569', border: '#CBD5E1'};
-    case 'COUNTING':
-      return {bg: '#EFF6FF', text: '#1D4ED8', border: '#BFDBFE'};
-    case 'RECOUNT_REQUIRED':
-      return {bg: '#FEF3C7', text: '#B45309', border: '#FDE68A'};
-    case 'PENDING_APPROVAL':
-      return {bg: '#FAF5FF', text: '#7E22CE', border: '#E9D5FF'};
-    case 'APPROVED':
-      return {bg: '#F0FDFA', text: '#0F766E', border: '#99F6E4'};
-    case 'POSTED':
-    case 'COMPLETED':
-      return {bg: '#ECFDF5', text: '#047857', border: '#A7F3D0'};
-    case 'CANCELLED':
-      return {bg: '#FFF1F2', text: '#BE123C', border: '#FECDD3'};
-    default:
-      return {bg: '#F3F4F6', text: '#374151', border: '#E5E7EB'};
+function formatScanStatus(status?: string | null) {
+  if (isDraftStatus(status)) {
+    return 'Draft';
   }
+  if (String(status || '').toUpperCase() === 'COMPLETED') {
+    return 'Completed';
+  }
+  return status || '—';
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString();
+}
+
+function buildCsv(session: PhysicalScanSession) {
+  const header = [
+    'bin_code',
+    'material_code',
+    'material_name',
+    'serial_number',
+    'quantity',
+    'uom',
+    'scanned_at',
+  ];
+  const rows = (session.lines || []).map(line =>
+    [
+      line.bin_code,
+      line.material_code,
+      line.material_name || '',
+      line.serial_number || '',
+      String(line.quantity),
+      line.uom || '',
+      line.scanned_at || '',
+    ]
+      .map(cell => `"${String(cell).replace(/"/g, '""')}"`)
+      .join(','),
+  );
+  return [header.join(','), ...rows].join('\n');
 }
 
 export default function PhysicalInventoryScreen({navigation}: any) {
-  const [documents, setDocuments] = useState<PhysicalInventoryDocument[]>([]);
+  const {profile} = useUserProfile();
+  const warehouseCode = (profile.warehouse_code || '').trim().toUpperCase();
+
+  const [tab, setTab] = useState<'operations' | 'reports'>('operations');
+  const [sessions, setSessions] = useState<PhysicalScanSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [working, setWorking] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const [previewSession, setPreviewSession] =
+    useState<PhysicalScanSession | null>(null);
 
-  // Create Document Modal State
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [plants, setPlants] = useState<any[]>([]);
-  const [warehouses, setWarehouses] = useState<any[]>([]);
-  const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
-  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
-  const [dueDate, setDueDate] = useState(
-    new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-  );
-  const [remarks, setRemarks] = useState('');
-
-  const loadDocuments = useCallback(async () => {
-    try {
-      setLoading(true);
-      const docs = await PhysicalInventoryService.listDocuments({
-        status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        limit: 200,
-      });
-      setDocuments(docs);
-    } catch (err: any) {
-      console.log('Error loading physical inventory docs:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [statusFilter]);
-
-  const loadOptions = async () => {
-    try {
-      const opts = await PhysicalInventoryService.getFormOptions();
-      if (opts?.plants && Array.isArray(opts.plants)) {
-        setPlants(opts.plants);
-        if (opts.plants.length > 0 && selectedPlantId === null) {
-          setSelectedPlantId(opts.plants[0].id);
-        }
-      }
-      if (opts?.warehouses && Array.isArray(opts.warehouses)) {
-        setWarehouses(opts.warehouses);
-      }
-    } catch (err) {
-      console.log('Failed to load form options:', err);
-    }
-  };
+  const loadSessions = useCallback(async () => {
+    const rows = await PhysicalScanService.listSessions({
+      warehouse_code: warehouseCode || undefined,
+      limit: 200,
+    });
+    setSessions(rows);
+  }, [warehouseCode]);
 
   useFocusEffect(
     useCallback(() => {
-      loadDocuments();
-    }, [loadDocuments]),
+      let active = true;
+      (async () => {
+        try {
+          setLoading(true);
+          setErrorText(null);
+          await loadSessions();
+        } catch (error: any) {
+          if (active) {
+            setSessions([]);
+            setErrorText(
+              error?.response?.data?.detail ||
+                'Unable to load physical inventory sessions.',
+            );
+          }
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }, [loadSessions]),
   );
 
-  useEffect(() => {
-    loadOptions();
-  }, []);
+  const draftCount = useMemo(
+    () => sessions.filter(row => isDraftStatus(row.status)).length,
+    [sessions],
+  );
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadDocuments();
-  };
+  const completedSessions = useMemo(
+    () =>
+      sessions.filter(
+        row => String(row.status || '').toUpperCase() === 'COMPLETED',
+      ),
+    [sessions],
+  );
 
-  // Filter warehouses by selected plant
-  const filteredWarehouses = useMemo(() => {
-    if (!selectedPlantId) return warehouses;
-    return warehouses.filter(w => Number(w.plant_id) === Number(selectedPlantId));
-  }, [warehouses, selectedPlantId]);
-
-  useEffect(() => {
-    if (filteredWarehouses.length > 0) {
-      setSelectedWarehouseId(filteredWarehouses[0].id);
-    } else {
-      setSelectedWarehouseId('');
-    }
-  }, [filteredWarehouses]);
-
-  // Client-side search filtering
-  const filteredDocuments = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return documents;
-    return documents.filter(
-      doc =>
-        doc.pi_no.toLowerCase().includes(query) ||
-        (doc.plant_code && doc.plant_code.toLowerCase().includes(query)) ||
-        (doc.warehouse_code && doc.warehouse_code.toLowerCase().includes(query)) ||
-        (doc.warehouse_name && doc.warehouse_name.toLowerCase().includes(query)),
-    );
-  }, [documents, searchQuery]);
-
-  // Stats Counters
-  const stats = useMemo(() => {
-    return {
-      total: documents.length,
-      counting: documents.filter(d => d.status === 'COUNTING').length,
-      recount: documents.filter(d => d.status === 'RECOUNT_REQUIRED').length,
-      approval: documents.filter(d => d.status === 'PENDING_APPROVAL').length,
-      completed: documents.filter(d => d.status === 'COMPLETED' || d.status === 'POSTED').length,
-    };
-  }, [documents]);
-
-  const handleCreateDocument = async () => {
-    if (!selectedPlantId) {
-      Alert.alert('Validation', 'Please select a Plant.');
-      return;
-    }
-    if (!selectedWarehouseId) {
-      Alert.alert('Validation', 'Please select a Warehouse.');
-      return;
-    }
-
+  const onRefresh = async () => {
     try {
-      setCreating(true);
-      const created = await PhysicalInventoryService.createDocument({
-        plant_id: selectedPlantId,
-        warehouse_id: selectedWarehouseId,
-        count_due_date: dueDate || undefined,
-        freeze_book_qty: true,
-        remarks: remarks.trim() || undefined,
-      });
-
-      setCreateModalVisible(false);
-      setRemarks('');
-      await loadDocuments();
-
-      // Navigate straight into the created document
-      navigation.navigate('PhysicalInventoryDetail', {documentId: created.id});
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.detail?.msg ||
-        err?.response?.data?.detail ||
-        'Failed to create inventory count document.';
-      Alert.alert('Error', typeof msg === 'string' ? msg : JSON.stringify(msg));
+      setRefreshing(true);
+      setErrorText(null);
+      await loadSessions();
+    } catch (error: any) {
+      setErrorText(
+        error?.response?.data?.detail || 'Unable to refresh sessions.',
+      );
     } finally {
-      setCreating(false);
+      setRefreshing(false);
     }
   };
 
-  const renderDocCard = ({item}: {item: PhysicalInventoryDocument}) => {
-    const badge = getStatusBadgeStyle(item.status);
-    const countedProgress =
-      item.item_count > 0 ? `${item.counted_item_count} / ${item.item_count} Counted` : 'No Items Yet';
+  const startNewCount = async () => {
+    if (!warehouseCode) {
+      Alert.alert(
+        'Warehouse required',
+        'No warehouse on your profile. Log in again or ask admin to assign a warehouse.',
+      );
+      return;
+    }
+    try {
+      setWorking('start');
+      const created = await PhysicalScanService.createSession({
+        warehouse_code: warehouseCode,
+        plant_code: profile.plant,
+      });
+      navigation.navigate('PhysicalScanCount', {sessionId: created.id});
+    } catch (error: any) {
+      Alert.alert(
+        'Start failed',
+        error?.response?.data?.detail || 'Unable to start new count.',
+      );
+    } finally {
+      setWorking(null);
+    }
+  };
 
+  const continueDraft = (session: PhysicalScanSession) => {
+    navigation.navigate('PhysicalScanCount', {sessionId: session.id});
+  };
+
+  const previewReport = async (session: PhysicalScanSession) => {
+    try {
+      setWorking(`preview-${session.id}`);
+      const detail = await PhysicalScanService.getReport(session.id);
+      setPreviewSession(detail);
+      setTab('reports');
+    } catch (error: any) {
+      Alert.alert(
+        'Preview failed',
+        error?.response?.data?.detail || 'Unable to load report.',
+      );
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  const shareCsv = async (session: PhysicalScanSession) => {
+    try {
+      setWorking(`csv-${session.id}`);
+      const detail = await PhysicalScanService.getReport(session.id);
+      await Share.share({
+        title: `${detail.session_no}.csv`,
+        message: buildCsv(detail),
+      });
+    } catch (error: any) {
+      Alert.alert(
+        'CSV failed',
+        error?.response?.data?.detail || 'Unable to share CSV.',
+      );
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  const removeSession = (session: PhysicalScanSession) => {
+    Alert.alert(
+      'Remove session?',
+      `${session.session_no} and its counted lines will be deleted. Stock is not changed.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setWorking(`remove-${session.id}`);
+              await PhysicalScanService.deleteSession(session.id);
+              if (previewSession?.id === session.id) {
+                setPreviewSession(null);
+              }
+              await loadSessions();
+            } catch (error: any) {
+              Alert.alert(
+                'Remove failed',
+                error?.response?.data?.detail || 'Unable to remove session.',
+              );
+            } finally {
+              setWorking(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const renderSession = ({item}: {item: PhysicalScanSession}) => {
+    const draft = isDraftStatus(item.status);
     return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.7}
-        onPress={() =>
-          navigation.navigate('PhysicalInventoryDetail', {documentId: item.id})
-        }>
-        <View style={styles.cardTopRow}>
-          <View style={{flex: 1}}>
-            <Text style={styles.piNo}>{item.pi_no}</Text>
-            <Text style={styles.warehouseText}>
-              {item.warehouse_code || 'WH'} • {item.plant_code || 'PLANT'}
-            </Text>
-          </View>
+      <View style={styles.card}>
+        <View style={styles.cardTop}>
+          <Text style={styles.piNo}>{item.session_no}</Text>
           <View
             style={[
               styles.statusBadge,
-              {backgroundColor: badge.bg, borderColor: badge.border},
+              draft ? styles.statusDraft : styles.statusCompleted,
             ]}>
-            <Text style={[styles.statusBadgeText, {color: badge.text}]}>
-              {item.status.replace(/_/g, ' ')}
+            <Text
+              style={[
+                styles.statusText,
+                draft ? styles.statusDraftText : styles.statusCompletedText,
+              ]}>
+              {formatScanStatus(item.status)}
             </Text>
           </View>
         </View>
 
-        <View style={styles.cardDivider} />
+        <Text style={styles.meta}>
+          Warehouse {item.warehouse_code || '—'} · Started{' '}
+          {formatDateTime(item.started_at)}
+        </Text>
+        <Text style={styles.linesMeta}>Lines {item.line_count ?? 0}</Text>
 
-        <View style={styles.cardDetailsRow}>
-          <View style={styles.detailCol}>
-            <Text style={styles.detailLabel}>Items Progress</Text>
-            <Text style={styles.detailValue}>{countedProgress}</Text>
-          </View>
-
-          {item.difference_item_count > 0 && (
-            <View style={styles.detailCol}>
-              <Text style={styles.detailLabel}>Discrepancies</Text>
-              <Text style={[styles.detailValue, {color: '#DC2626'}]}>
-                {item.difference_item_count} Item{item.difference_item_count > 1 ? 's' : ''}
-              </Text>
-            </View>
+        <View style={styles.actionsRow}>
+          {draft ? (
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => continueDraft(item)}>
+              <Text style={styles.primaryBtnText}>Continue</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.outlineBtn}
+              onPress={() => void previewReport(item)}>
+              <Text style={styles.outlineBtnText}>Preview</Text>
+            </TouchableOpacity>
           )}
-
-          <View style={styles.detailCol}>
-            <Text style={styles.detailLabel}>Due Date</Text>
-            <Text style={styles.detailValue}>
-              {item.count_due_date ? item.count_due_date.split('T')[0] : '—'}
-            </Text>
-          </View>
+          <TouchableOpacity
+            style={styles.outlineBtn}
+            onPress={() => void shareCsv(item)}>
+            <Text style={styles.outlineBtnText}>CSV</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.dangerBtn}
+            onPress={() => removeSession(item)}>
+            <Text style={styles.dangerBtnText}>Remove</Text>
+          </TouchableOpacity>
         </View>
-
-        <View style={styles.cardActionRow}>
-          <Text style={styles.tapToOpenText}>Tap to start / review count →</Text>
-        </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color="#1976D2" />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
-      {/* Search & Header Stats */}
-      <View style={styles.headerSection}>
-        {/* Quick Stats Grid */}
-        <View style={styles.statsGrid}>
-          <View style={styles.statBox}>
-            <Text style={styles.statNum}>{stats.total}</Text>
-            <Text style={styles.statLabel}>Total</Text>
-          </View>
-          <View style={[styles.statBox, {borderColor: '#BFDBFE'}]}>
-            <Text style={[styles.statNum, {color: '#1D4ED8'}]}>{stats.counting}</Text>
-            <Text style={styles.statLabel}>Counting</Text>
-          </View>
-          <View style={[styles.statBox, {borderColor: '#FDE68A'}]}>
-            <Text style={[styles.statNum, {color: '#B45309'}]}>{stats.recount}</Text>
-            <Text style={styles.statLabel}>Recount</Text>
-          </View>
-          <View style={[styles.statBox, {borderColor: '#E9D5FF'}]}>
-            <Text style={[styles.statNum, {color: '#7E22CE'}]}>{stats.approval}</Text>
-            <Text style={styles.statLabel}>Approval</Text>
-          </View>
-        </View>
-
-        {/* Search Input */}
-        <View style={styles.searchRow}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search PI number, warehouse, plant..."
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          <TouchableOpacity
-            style={styles.createBtn}
-            onPress={() => setCreateModalVisible(true)}>
-            <Text style={styles.createBtnText}>+ New</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Status Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScroll}
-          contentContainerStyle={styles.filterScrollContent}>
-          {STATUS_FILTERS.map(f => {
-            const isSelected = statusFilter === f.key;
-            return (
-              <TouchableOpacity
-                key={f.key}
-                style={[
-                  styles.filterChip,
-                  isSelected && styles.filterChipSelected,
-                ]}
-                onPress={() => setStatusFilter(f.key)}>
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    isSelected && styles.filterChipTextSelected,
-                  ]}>
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Document List */}
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#1E3A8A" />
-          <Text style={styles.loadingText}>Loading inventory count documents...</Text>
-        </View>
-      ) : filteredDocuments.length === 0 ? (
-        <View style={styles.centerContainer}>
-          <Text style={styles.emptyTitle}>No Count Documents Found</Text>
-          <Text style={styles.emptySubtitle}>
-            {searchQuery
-              ? `No matching documents for "${searchQuery}"`
-              : 'Tap "+ New" to create a physical inventory count.'}
+      <View style={styles.topBar}>
+        <View style={styles.whBadge}>
+          <Text style={styles.whBadgeText}>
+            WH: {warehouseCode || '—'}
           </Text>
         </View>
+        <TouchableOpacity style={styles.refreshBtn} onPress={() => void onRefresh()}>
+          <Text style={styles.refreshBtnText}>Refresh</Text>
+        </TouchableOpacity>
+        {tab === 'operations' ? (
+          <TouchableOpacity
+            style={[styles.startBtn, (!warehouseCode || working === 'start') && styles.btnDisabled]}
+            disabled={!warehouseCode || working === 'start'}
+            onPress={() => void startNewCount()}>
+            <Text style={styles.startBtnText}>
+              {working === 'start' ? 'Starting…' : '+ Start New Count'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View style={styles.tabs}>
+        <TouchableOpacity
+          style={[styles.tab, tab === 'operations' && styles.tabActive]}
+          onPress={() => setTab('operations')}>
+          <Text
+            style={[
+              styles.tabText,
+              tab === 'operations' && styles.tabTextActive,
+            ]}>
+            Operations
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, tab === 'reports' && styles.tabActive]}
+          onPress={() => setTab('reports')}>
+          <Text
+            style={[styles.tabText, tab === 'reports' && styles.tabTextActive]}>
+            Reports
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+
+      {tab === 'operations' ? (
+        <>
+          <Text style={styles.sectionTitle}>Physical Inventory Operations</Text>
+          <Text style={styles.sectionHint}>
+            Start saves a Draft. Leave anytime — tap Continue on a Draft to count
+            again. Stock is never changed here.
+          </Text>
+          {draftCount ? (
+            <Text style={styles.draftCount}>{draftCount} draft(s)</Text>
+          ) : null}
+
+          <FlatList
+            data={sessions}
+            keyExtractor={item => item.id}
+            renderItem={renderSession}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            }
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>
+                No operations yet. Tap Start New Count to create a Draft.
+              </Text>
+            }
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          />
+        </>
       ) : (
-        <FlatList
-          data={filteredDocuments}
-          keyExtractor={item => item.id}
-          renderItem={renderDocCard}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-        />
-      )}
+        <View style={styles.reportsWrap}>
+          <Text style={styles.sectionTitle}>Count report</Text>
+          <Text style={styles.sectionHint}>
+            Preview a completed count. Same data as web Reports.
+          </Text>
 
-      {/* Create Physical Inventory Modal */}
-      <Modal
-        visible={createModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setCreateModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>New Inventory Count</Text>
-              <TouchableOpacity onPress={() => setCreateModalVisible(false)}>
-                <Text style={styles.modalCloseText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Plant Selection */}
-              <Text style={styles.fieldLabel}>Plant *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: 12}}>
-                <View style={styles.chipsRow}>
-                  {plants.map(p => {
-                    const isSelected = selectedPlantId === p.id;
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[styles.modalChip, isSelected && styles.modalChipSelected]}
-                        onPress={() => setSelectedPlantId(p.id)}>
-                        <Text
-                          style={[
-                            styles.modalChipText,
-                            isSelected && styles.modalChipTextSelected,
-                          ]}>
-                          {p.code || p.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+          {!previewSession ? (
+            <>
+              <Text style={styles.meta}>Pick a completed session:</Text>
+              {completedSessions.length ? (
+                completedSessions.map(session => (
+                  <TouchableOpacity
+                    key={session.id}
+                    style={styles.card}
+                    onPress={() => void previewReport(session)}>
+                    <Text style={styles.piNo}>{session.session_no}</Text>
+                    <Text style={styles.meta}>
+                      Lines {session.line_count ?? 0} ·{' '}
+                      {formatDateTime(session.completed_at || session.started_at)}
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <Text style={styles.emptyText}>No completed sessions yet.</Text>
+              )}
+            </>
+          ) : (
+            <>
+              <View style={styles.cardTop}>
+                <Text style={styles.piNo}>{previewSession.session_no}</Text>
+                <TouchableOpacity onPress={() => setPreviewSession(null)}>
+                  <Text style={styles.linkText}>Clear</Text>
+                </TouchableOpacity>
+              </View>
+              {(previewSession.lines || []).map((line, index) => (
+                <View key={line.id} style={styles.previewRow}>
+                  <Text style={styles.previewMain}>
+                    #{index + 1} · {line.bin_code} · {line.material_code}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {line.serial_number ? `SR ${line.serial_number} · ` : ''}
+                    Qty {line.quantity} {line.uom}
+                  </Text>
                 </View>
-              </ScrollView>
-
-              {/* Warehouse Selection */}
-              <Text style={styles.fieldLabel}>Warehouse *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: 12}}>
-                <View style={styles.chipsRow}>
-                  {filteredWarehouses.map(w => {
-                    const isSelected = selectedWarehouseId === w.id;
-                    return (
-                      <TouchableOpacity
-                        key={w.id}
-                        style={[styles.modalChip, isSelected && styles.modalChipSelected]}
-                        onPress={() => setSelectedWarehouseId(w.id)}>
-                        <Text
-                          style={[
-                            styles.modalChipText,
-                            isSelected && styles.modalChipTextSelected,
-                          ]}>
-                          {w.warehouse_code || w.warehouse_name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </ScrollView>
-
-              {/* Due Date */}
-              <Text style={styles.fieldLabel}>Count Due Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.modalInput}
-                value={dueDate}
-                onChangeText={setDueDate}
-                placeholder="YYYY-MM-DD"
-              />
-
-              {/* Remarks */}
-              <Text style={styles.fieldLabel}>Remarks (Optional)</Text>
-              <TextInput
-                style={[styles.modalInput, {height: 60, textAlignVertical: 'top'}]}
-                value={remarks}
-                onChangeText={setRemarks}
-                placeholder="e.g. Monthly cycle count bay 01"
-                multiline
-              />
-
-              <TouchableOpacity
-                style={[styles.modalSubmitBtn, creating && styles.disabledBtn]}
-                disabled={creating}
-                onPress={handleCreateDocument}>
-                {creating ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.modalSubmitBtnText}>Create Count Document</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
+              ))}
+              {!previewSession.lines?.length ? (
+                <Text style={styles.emptyText}>No counted lines.</Text>
+              ) : null}
+            </>
+          )}
         </View>
-      </Modal>
+      )}
     </View>
   );
 }
@@ -453,268 +437,167 @@ export default function PhysicalInventoryScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5F6FA',
+    padding: 14,
   },
-  headerSection: {
-    backgroundColor: '#1E3A8A',
-    paddingTop: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 10,
-  },
-  statBox: {
+  centered: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  statNum: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1E293B',
-  },
-  statLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#64748B',
-    marginTop: 1,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    height: 42,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    color: '#111827',
-  },
-  createBtn: {
-    backgroundColor: '#10B981',
-    paddingHorizontal: 16,
-    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#F5F6FA',
   },
-  createBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+  topBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
   },
-  filterScroll: {
-    marginTop: 2,
-  },
-  filterScrollContent: {
-    gap: 6,
-  },
-  filterChip: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  whBadge: {
+    backgroundColor: '#EEF2FF',
     borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
   },
-  filterChipSelected: {
-    backgroundColor: '#FFFFFF',
+  whBadgeText: {
+    color: '#3730A3',
+    fontWeight: '700',
+    fontSize: 12,
   },
-  filterChipText: {
-    color: '#E0E7FF',
+  refreshBtn: {
+    borderWidth: 1,
+    borderColor: '#D0D5DD',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#FFF',
+  },
+  refreshBtnText: {fontWeight: '600', color: '#344054', fontSize: 13},
+  startBtn: {
+    marginLeft: 'auto',
+    backgroundColor: '#1976D2',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  startBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
+  btnDisabled: {opacity: 0.5},
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: '#E8EEF7',
+    borderRadius: 10,
+    padding: 4,
+    marginBottom: 12,
+  },
+  tab: {
+    flex: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  tabActive: {backgroundColor: '#FFF'},
+  tabText: {color: '#667085', fontWeight: '600'},
+  tabTextActive: {color: '#1565C0'},
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111',
+    marginBottom: 4,
+  },
+  sectionHint: {
+    fontSize: 13,
+    color: '#667085',
+    marginBottom: 8,
+    lineHeight: 18,
+  },
+  draftCount: {
     fontSize: 12,
     fontWeight: '700',
+    color: '#667085',
+    marginBottom: 8,
   },
-  filterChipTextSelected: {
-    color: '#1E3A8A',
-    fontWeight: '800',
-  },
-  listContent: {
-    padding: 16,
-    gap: 12,
-  },
+  listContent: {paddingBottom: 24},
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    backgroundColor: '#FFF',
+    borderRadius: 10,
     padding: 14,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    elevation: 1,
   },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  piNo: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1E3A8A',
-  },
-  warehouseText: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  statusBadge: {
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: '#F3F4F6',
-    marginVertical: 10,
-  },
-  cardDetailsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  detailCol: {
-    flex: 1,
-  },
-  detailLabel: {
-    fontSize: 11,
-    color: '#9CA3AF',
-    fontWeight: '600',
-  },
-  detailValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1F2937',
-    marginTop: 2,
-  },
-  cardActionRow: {
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F9FAFB',
-    alignItems: 'flex-end',
-  },
-  tapToOpenText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2563EB',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 13,
-    color: '#6B7280',
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: '#9CA3AF',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: '85%',
-  },
-  modalHeaderRow: {
+  cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  modalCloseText: {
-    fontSize: 18,
-    color: '#6B7280',
-    fontWeight: '800',
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#374151',
-    marginBottom: 6,
-  },
-  chipsRow: {
-    flexDirection: 'row',
     gap: 8,
   },
-  modalChip: {
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
+  piNo: {fontSize: 16, fontWeight: '700', color: '#111', flex: 1},
+  statusBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  statusDraft: {backgroundColor: '#F1F5F9'},
+  statusCompleted: {backgroundColor: '#DCFCE7'},
+  statusText: {fontSize: 11, fontWeight: '700'},
+  statusDraftText: {color: '#334155'},
+  statusCompletedText: {color: '#166534'},
+  meta: {marginTop: 6, color: '#667085', fontSize: 13},
+  linesMeta: {
+    marginTop: 4,
+    color: '#111',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  primaryBtn: {
+    backgroundColor: '#1976D2',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  modalChipSelected: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
-  },
-  modalChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  modalChipTextSelected: {
-    color: '#FFFFFF',
-  },
-  modalInput: {
+  primaryBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
+  outlineBtn: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: '#D0D5DD',
     borderRadius: 8,
     paddingHorizontal: 12,
-    height: 44,
-    fontSize: 13,
-    color: '#111827',
-    marginBottom: 14,
+    paddingVertical: 8,
+    backgroundColor: '#FFF',
   },
-  modalSubmitBtn: {
-    backgroundColor: '#16A34A',
-    borderRadius: 10,
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 16,
+  outlineBtnText: {color: '#344054', fontWeight: '600', fontSize: 13},
+  dangerBtn: {
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#FFF',
   },
-  disabledBtn: {
-    backgroundColor: '#9CA3AF',
-  },
-  modalSubmitBtnText: {
-    color: '#FFFFFF',
+  dangerBtnText: {color: '#B91C1C', fontWeight: '700', fontSize: 13},
+  emptyText: {
+    textAlign: 'center',
+    color: '#667085',
+    marginTop: 40,
     fontSize: 14,
-    fontWeight: '800',
   },
+  errorText: {color: '#C62828', marginBottom: 8, fontSize: 13},
+  reportsWrap: {flex: 1},
+  previewRow: {
+    backgroundColor: '#FFF',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#EEE',
+  },
+  previewMain: {fontWeight: '700', color: '#111', fontSize: 13},
+  linkText: {color: '#1565C0', fontWeight: '700'},
 });

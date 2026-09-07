@@ -17,7 +17,12 @@ import type {
   WarehouseOrder,
   WarehouseReservation,
 } from '../types/warehouse-masters';
-import {returnableQuantity} from '../utils/issue-return-shared';
+import {
+  masterLines,
+  parseQuantity,
+  returnableQuantity,
+  returnSourceStatus,
+} from '../utils/issue-return-shared';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -40,7 +45,7 @@ function getDisplayDate(
 }
 
 function hasReturnableLines(item: SourceMaster): boolean {
-  return item.items.some(line => returnableQuantity(line) > 0);
+  return masterLines(item).some(line => returnableQuantity(line) > 0);
 }
 
 export default function ReturnMasterListScreen({navigation, route}: any) {
@@ -56,6 +61,7 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
   const [items, setItems] = useState<SourceMaster[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     navigation.setOptions({title});
@@ -67,8 +73,6 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         ? await ReturnService.listOrders(200)
         : await ReturnService.listReservations(200);
 
-    // Same as web: any master with issued qty that can still be returned
-    // (not only process_type === RETURN).
     const filtered = rows
       .filter(row => hasReturnableLines(row))
       .sort(
@@ -91,11 +95,16 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
       (async () => {
         try {
           setLoading(true);
+          setErrorText(null);
           await loadItems();
-        } catch (error) {
+        } catch (error: any) {
           console.log('Return list load error:', error);
           if (active) {
             setItems([]);
+            setErrorText(
+              error?.response?.data?.detail ||
+                'Unable to load returnable reservations.',
+            );
           }
         } finally {
           if (active) {
@@ -118,8 +127,8 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
 
     return items.filter(item => {
       const number = getDisplayNumber(sourceType, item).toLowerCase();
-      const materials = item.items
-        .map(line => line.material_code)
+      const materials = masterLines(item)
+        .map(line => `${line.material_code} ${line.material_name}`)
         .join(' ')
         .toLowerCase();
       return (
@@ -133,7 +142,13 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
   const onRefresh = async () => {
     try {
       setRefreshing(true);
+      setErrorText(null);
       await loadItems();
+    } catch (error: any) {
+      setErrorText(
+        error?.response?.data?.detail ||
+          'Unable to refresh returnable reservations.',
+      );
     } finally {
       setRefreshing(false);
     }
@@ -141,9 +156,8 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
 
   const renderItem = ({item}: {item: SourceMaster}) => {
     const number = getDisplayNumber(sourceType, item);
-    const returnableLines = item.items.filter(
-      line => returnableQuantity(line) > 0,
-    );
+    const lines = masterLines(item);
+    const returnableLines = lines.filter(line => returnableQuantity(line) > 0);
 
     return (
       <TouchableOpacity
@@ -159,21 +173,43 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
           <Text style={styles.number}>
             {sourceType === 'order' ? 'Order' : 'Reservation'} #{number}
           </Text>
-          <Text style={styles.date}>
-            {getDisplayDate(sourceType, item)}
-          </Text>
+          <Text style={styles.date}>{getDisplayDate(sourceType, item)}</Text>
         </View>
 
         <Text style={styles.meta}>
-          {item.warehouse_code ?? '—'} · {item.status}
+          {item.warehouse_code ?? '—'} · {returnSourceStatus(item)} ·{' '}
+          {returnableLines.length} returnable line(s)
         </Text>
 
-        {returnableLines.slice(0, 3).map(line => (
-          <Text key={line.id} style={styles.lineText}>
-            Line {line.line_no}: {line.material_code} · Returnable{' '}
-            {returnableQuantity(line)} {line.uom}
-          </Text>
-        ))}
+        <View style={styles.linesBox}>
+          <Text style={styles.linesTitle}>Material lines</Text>
+          {returnableLines.length ? (
+            returnableLines.map(line => (
+              <View key={line.id} style={styles.lineRow}>
+                <View style={styles.lineMain}>
+                  <Text style={styles.lineCode}>
+                    L{line.line_no} · {line.material_code}
+                  </Text>
+                  <Text style={styles.lineName} numberOfLines={1}>
+                    {line.material_name || '—'}
+                  </Text>
+                </View>
+                <View style={styles.lineQtyBox}>
+                  <Text style={styles.lineQtyLabel}>Returnable</Text>
+                  <Text style={styles.lineQtyValue}>
+                    {returnableQuantity(line)} {line.uom}
+                  </Text>
+                  <Text style={styles.lineQtySub}>
+                    Issued {parseQuantity(line.issued_quantity)} · Ret{' '}
+                    {parseQuantity(line.returned_quantity)}
+                  </Text>
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.noLines}>No returnable material lines</Text>
+          )}
+        </View>
       </TouchableOpacity>
     );
   };
@@ -195,20 +231,19 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         onChangeText={setSearchText}
       />
 
+      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+
       <FlatList
         data={filteredData}
         renderItem={renderItem}
         keyExtractor={item => item.id}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            No {sourceType === 'order' ? 'orders' : 'reservations'}{' '}
-            with returnable quantity.
+            No {sourceType === 'order' ? 'orders' : 'reservations'} with
+            returnable material lines.
           </Text>
         }
         showsVerticalScrollIndicator={false}
@@ -236,13 +271,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     height: 48,
-    marginBottom: 15,
+    marginBottom: 12,
+  },
+  errorText: {
+    color: '#C62828',
+    marginBottom: 10,
+    fontSize: 13,
   },
   card: {
     backgroundColor: '#FFF',
     padding: 15,
     marginBottom: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     elevation: 2,
   },
   row: {
@@ -266,10 +306,54 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#666',
   },
-  lineText: {
-    marginTop: 6,
+  linesBox: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#EEE',
+    paddingTop: 10,
+  },
+  linesTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#555',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+  },
+  lineRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#F7F8FA',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+  },
+  lineMain: {flex: 1},
+  lineCode: {
     fontSize: 14,
-    color: '#444',
+    fontWeight: '700',
+    color: '#222',
+  },
+  lineName: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#666',
+  },
+  lineQtyBox: {alignItems: 'flex-end'},
+  lineQtyLabel: {fontSize: 11, color: '#777'},
+  lineQtyValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#C62828',
+  },
+  lineQtySub: {
+    marginTop: 2,
+    fontSize: 11,
+    color: '#888',
+  },
+  noLines: {
+    fontSize: 13,
+    color: '#888',
   },
   emptyText: {
     textAlign: 'center',
