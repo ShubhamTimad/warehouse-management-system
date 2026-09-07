@@ -131,6 +131,13 @@ export default function PutawayDetailScreen({route, navigation}: any) {
   const [scannedSerials, setScannedSerials] = useState<string[]>(
     activeTask?.scanned_serials || [],
   );
+  const [serialsExpanded, setSerialsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (scannedSerials.length === 0) {
+      setSerialsExpanded(false);
+    }
+  }, [scannedSerials.length]);
 
   // Quantity State
   const [confirmQty, setConfirmQty] = useState(() =>
@@ -766,22 +773,33 @@ function toAlertString(val: any, defaultMsg = ''): string {
               {/* Scanned Serial Chips */}
               {scannedSerials.length > 0 ? (
                 <View style={styles.scannedList}>
-                  <Text style={styles.scannedListTitle}>
-                    Serials ({scannedSerials.length})
-                  </Text>
-                  {scannedSerials.map(sn => (
-                    <View key={sn} style={styles.serialRow}>
-                      <Text style={styles.serialRowText} selectable>
-                        {sn}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.chipRemoveBtn}
-                        onPress={() => handleRemoveSerial(sn)}
-                        hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                        <Text style={styles.chipRemoveText}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
+                  <TouchableOpacity
+                    style={styles.serialListHeader}
+                    activeOpacity={0.7}
+                    onPress={() => setSerialsExpanded(prev => !prev)}>
+                    <Text style={styles.scannedListTitle}>
+                      Serials ({scannedSerials.length})
+                    </Text>
+                    <Text style={styles.serialListArrow}>
+                      {serialsExpanded ? '▲' : '▼'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {serialsExpanded
+                    ? scannedSerials.map(sn => (
+                        <View key={sn} style={styles.serialRow}>
+                          <Text style={styles.serialRowText} selectable>
+                            {sn}
+                          </Text>
+                          <TouchableOpacity
+                            style={styles.chipRemoveBtn}
+                            onPress={() => handleRemoveSerial(sn)}
+                            hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                            <Text style={styles.chipRemoveText}>Remove</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))
+                    : null}
                 </View>
               ) : null}
             </>
@@ -1244,11 +1262,22 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
     paddingTop: 10,
   },
+  serialListHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
   scannedListTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: Colors.textSecondary,
-    marginBottom: 8,
+  },
+  serialListArrow: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
   },
   serialRow: {
     flexDirection: 'row',
