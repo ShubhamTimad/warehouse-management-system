@@ -24,10 +24,43 @@ export const adminTabsListClass =
 
 export const adminTabsTriggerClass = "h-8 shrink-0 px-3.5";
 
+/** Icon-only back control for detail/create cards (place before title or hero icon). */
+export function DetailBackButton({ onClick, className }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "h-8 w-fit shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground",
+        className,
+      )}
+      onClick={onClick}
+      aria-label="Back"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="24"
+        height="24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <line x1="19" y1="12" x2="5" y2="12" />
+        <polyline points="12 19 5 12 12 5" />
+      </svg>
+    </Button>
+  );
+}
+
 export function AdminPanel({
   title,
   description,
   headerActions,
+  onBack,
   children,
   footer,
   className,
@@ -35,15 +68,18 @@ export function AdminPanel({
 }) {
   return (
     <div className={cn(adminPanelClass, className)}>
-      {title || description || headerActions ? (
+      {title || description || headerActions || onBack ? (
         <div className="app-panel-header">
-          <div className="min-w-0">
-            {title ? <h3 className="app-panel-title">{title}</h3> : null}
-            {description ? (
-              <p className={cn("app-panel-description", title && "mt-1")}>
-                {description}
-              </p>
-            ) : null}
+          <div className="flex min-w-0 items-center gap-2">
+            {onBack ? <DetailBackButton onClick={onBack} /> : null}
+            <div className="min-w-0">
+              {title ? <h3 className="app-panel-title">{title}</h3> : null}
+              {description ? (
+                <p className={cn("app-panel-description", title && "mt-1")}>
+                  {description}
+                </p>
+              ) : null}
+            </div>
           </div>
           {headerActions ? (
             <div className="flex shrink-0 items-center gap-2">

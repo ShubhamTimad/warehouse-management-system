@@ -38,11 +38,6 @@ import { renderError } from "./workspace-helpers";
 
 const compactCellClass = "py-2.5";
 
-function formatQty(value) {
-  if (Number.isInteger(value)) return value.toLocaleString();
-  return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
-}
-
 function ListToolbar({
   search,
   onSearchChange,
@@ -396,7 +391,6 @@ export function WorkspaceStockSection({
         "Material",
         "Material Count",
         "Positions",
-        "Total qty",
       ],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
@@ -405,7 +399,6 @@ export function WorkspaceStockSection({
         summary.materialCodeDisplay ?? "",
         String(summary.materialCount),
         String(summary.positionCount),
-        String(summary.totalAvailableQty),
       ]),
     );
   }
@@ -478,13 +471,8 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
-              <AdminTableHeadCell></AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Materials
-              </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
-                Total qty
-              </AdminTableHeadCell>
+              <AdminTableHeadCell>Material</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right"></AdminTableHeadCell>
               <AdminTableHeadCell className="w-10">
                 <span className="sr-only">Open</span>
               </AdminTableHeadCell>
@@ -528,14 +516,6 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "text-right tabular-nums font-normal text-foreground",
-                    )}
-                  >
-                    {formatQty(summary.totalAvailableQty)}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      compactCellClass,
                       "w-10 text-muted-foreground/50",
                     )}
                   >
@@ -544,7 +524,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={6}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter === "ALL" ? "any warehouse" : selectedWarehouseFilter}.`
                   : "No stock in bins yet."}

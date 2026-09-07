@@ -47,9 +47,12 @@ export function WarehouseTransferInboundView({
   selectedWarehouseTransfer,
   selectedWarehouseTransferItems = [],
   allWarehouses = [],
+  allPlants = [],
   allStorageLocations = [],
   emptyBins = [],
   activeWarehouseCode = "",
+  allowedPlantCodes = null,
+  allowedWarehouseCodes = null,
   canConfirmTasks,
   working,
   onOpenDocument,
@@ -81,7 +84,7 @@ export function WarehouseTransferInboundView({
   // CREATION WIZARD STATE (3 STEPS)
   // ==========================================
   // Cascading Selection State
-  const [selectedSourceWarehouse, setSelectedSourceWarehouse] = useState(activeWarehouseCode || "WH-MAIN");
+  const [selectedSourceWarehouse, setSelectedSourceWarehouse] = useState(activeWarehouseCode || "");
   const [selectedSourceSLoc, setSelectedSourceSLoc] = useState("");
 
   const [sourceBinSearch, setSourceBinSearch] = useState("");
@@ -148,52 +151,118 @@ export function WarehouseTransferInboundView({
 
   }, []);
 
+  // Resolve plant for a warehouse from catalog (no fake PLANT-01 fallback)
+  const warehousePlantByCode = useMemo(() => {
+    const map = new Map();
+    const register = (code, plantCode) => {
+      const wh = String(code || "").trim().toUpperCase();
+      const plant = String(plantCode || "").trim().toUpperCase();
+      if (wh && plant && !map.has(wh)) map.set(wh, plant);
+    };
+
+    (allWarehouses || []).forEach((w) => {
+      const plantFromList = (allPlants || []).find(
+        (plant) =>
+          plant.id === w.plant_id ||
+          String(plant.code || plant.plant_code || "").trim().toUpperCase() ===
+            String(w.plant_code || w.plant?.code || "").trim().toUpperCase(),
+      );
+      register(
+        w.warehouse_code || w.code,
+        w.plant_code || w.plant?.code || plantFromList?.code || plantFromList?.plant_code,
+      );
+    });
+    (internalWarehouses || []).forEach((w) => {
+      register(w.warehouse_code || w.code, w.plant_code || w.plant?.code);
+    });
+    return map;
+  }, [allPlants, allWarehouses, internalWarehouses]);
+
+  const warehouseInUserPlantScope = (code) => {
+    const wh = String(code || "").trim().toUpperCase();
+    if (!wh) return false;
+    if (allowedWarehouseCodes && !allowedWarehouseCodes.has(wh)) return false;
+    if (allowedPlantCodes) {
+      const plant = warehousePlantByCode.get(wh);
+      if (!plant || !allowedPlantCodes.has(plant)) return false;
+    }
+    return true;
+  };
+
   // Resolve the user's active/operating plant context
   const currentPlantInfo = useMemo(() => {
-    const activeWh = (activeWarehouseCode || selectedSourceWarehouse || "WH-MAIN").trim().toUpperCase();
-    const allWhs = [...(allWarehouses || []), ...(internalWarehouses || [])];
-    const matchedWh = allWhs.find(
+    const activeWh = (activeWarehouseCode || selectedSourceWarehouse || "").trim().toUpperCase();
+    const plantCode =
+      warehousePlantByCode.get(activeWh) ||
+      warehousePlantByCode.get(String(selectedSourceWarehouse || "").trim().toUpperCase()) ||
+      "";
+    const matchedWh = [...(allWarehouses || []), ...(internalWarehouses || [])].find(
       (w) => (w.warehouse_code || w.code || "").trim().toUpperCase() === activeWh,
     );
     const plantId = matchedWh?.plant_id ? String(matchedWh.plant_id) : null;
-    const plantCode = (matchedWh?.plant_code || (activeWh.startsWith("WH-P2") ? "PLANT-02" : "PLANT-01")).trim().toUpperCase();
     return { plantId, plantCode };
-  }, [activeWarehouseCode, selectedSourceWarehouse, allWarehouses, internalWarehouses]);
+  }, [
+    activeWarehouseCode,
+    selectedSourceWarehouse,
+    allWarehouses,
+    internalWarehouses,
+    warehousePlantByCode,
+  ]);
 
-  // All Available Origin Warehouses (scoped strictly to user's operating plant)
+  // Origin warehouses: only warehouses under the user's assigned plants
   const sourceWarehouseOptions = useMemo(() => {
     const map = new Map();
-    const addWh = (code, name, pId, pCode) => {
+    const addWh = (code, name) => {
       const c = (code || "").trim().toUpperCase();
-      const plant = (pCode || (c.startsWith("WH-P2") ? "PLANT-02" : "PLANT-01")).trim().toUpperCase();
-
-      if (currentPlantInfo.plantCode && plant !== currentPlantInfo.plantCode) return;
-
-      if (c && !map.has(c)) {
-        map.set(c, { warehouse_code: c, code: c, name: name || c, warehouse_name: name || c });
+      if (c && warehouseInUserPlantScope(c) && !map.has(c)) {
+        map.set(c, {
+          warehouse_code: c,
+          code: c,
+          name: name || c,
+          warehouse_name: name || c,
+          plant_code: warehousePlantByCode.get(c) || "",
+        });
       }
     };
-    (allWarehouses || []).forEach((w) => addWh(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_id, w.plant_code));
-    (internalWarehouses || []).forEach((w) => addWh(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_id, w.plant_code));
+    (allWarehouses || []).forEach((w) =>
+      addWh(w.warehouse_code || w.code, w.name || w.warehouse_name),
+    );
+    (internalWarehouses || []).forEach((w) =>
+      addWh(w.warehouse_code || w.code, w.name || w.warehouse_name),
+    );
     (warehouseTransferSourceCandidates || []).forEach((q) => {
-      if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code, q.plant_id, q.plant_code);
+      if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code);
     });
     (internalQuants || []).forEach((q) => {
-      if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code, q.plant_id, q.plant_code);
+      if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code);
     });
-    if (map.size === 0) {
-      if (currentPlantInfo.plantCode === "PLANT-02") {
-        addWh("WH-P2-01", "P2 Finished Goods Warehouse", null, "PLANT-02");
-        addWh("WH-P2-02", "P2 Raw Materials Warehouse", null, "PLANT-02");
-        addWh("WH-P2-03", "P2 Packaging & Consumables Warehouse", null, "PLANT-02");
-        addWh("WH-P2-04", "P2 Cold Storage & Speciality Warehouse", null, "PLANT-02");
-      } else {
-        addWh("WH-MAIN", "Main Finished Goods & Distribution Warehouse", null, "PLANT-01");
-        addWh("WH-RAW", "Raw Materials & Components Warehouse", null, "PLANT-01");
-      }
-    }
     return Array.from(map.values());
-  }, [allWarehouses, internalWarehouses, warehouseTransferSourceCandidates, internalQuants, currentPlantInfo]);
+  }, [
+    allWarehouses,
+    internalWarehouses,
+    warehouseTransferSourceCandidates,
+    internalQuants,
+    allowedPlantCodes,
+    allowedWarehouseCodes,
+    warehousePlantByCode,
+  ]);
+
+  useEffect(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const current = String(selectedSourceWarehouse || "").trim().toUpperCase();
+    const codes = new Set(
+      sourceWarehouseOptions.map((w) => String(w.warehouse_code || w.code || "").trim().toUpperCase()),
+    );
+    if (current && codes.has(current)) return;
+    if (active && codes.has(active)) {
+      setSelectedSourceWarehouse(active);
+      return;
+    }
+    const first = sourceWarehouseOptions[0];
+    setSelectedSourceWarehouse(
+      first ? String(first.warehouse_code || first.code || "").trim().toUpperCase() : "",
+    );
+  }, [activeWarehouseCode, selectedSourceWarehouse, sourceWarehouseOptions]);
 
   // Derived Storage Locations strictly for Selected Origin Warehouse
   const sourceStorageLocationOptions = useMemo(() => {
@@ -262,11 +331,19 @@ export function WarehouseTransferInboundView({
     const targetSLoc = (selectedSourceSLoc || "").trim().toUpperCase();
     if (!targetWhCode) return [];
 
-    const binsMap = new Map();
-    const allQuants = [...(warehouseTransferSourceCandidates || []), ...(internalQuants || [])];
+    const uniqueQuants = new Map();
+    const addQuant = (quant) => {
+      if (!quant?.bin_code || Number.parseFloat(quant.available_qty || 0) <= 0) return;
+      const key =
+        quant.id ||
+        `${quant.bin_code}|${quant.material_code}|${quant.batch_code || ""}|${quant.su_no || ""}`;
+      if (!uniqueQuants.has(String(key))) uniqueQuants.set(String(key), quant);
+    };
+    (warehouseTransferSourceCandidates || []).forEach(addQuant);
+    (internalQuants || []).forEach(addQuant);
 
-    allQuants.forEach((quant) => {
-      if (!quant.bin_code || Number.parseFloat(quant.available_qty || 0) <= 0) return;
+    const binsMap = new Map();
+    uniqueQuants.forEach((quant) => {
       const qWh = (quant.warehouse_code || "").trim().toUpperCase();
       let qSloc = (quant.storage_location_code || "").trim().toUpperCase();
       if (!qSloc) {
@@ -279,20 +356,27 @@ export function WarehouseTransferInboundView({
       if (qWh && targetWhCode && qWh !== targetWhCode) return;
       if (targetSLoc && qSloc && qSloc !== targetSLoc) return;
 
+      const materialCode = (quant.material_code || "").trim().toUpperCase();
       if (!binsMap.has(quant.bin_code)) {
         binsMap.set(quant.bin_code, {
           bin_code: quant.bin_code,
           warehouse_code: quant.warehouse_code || targetWhCode,
           warehouse_name: quant.warehouse_name,
           storage_location_code: qSloc || targetSLoc,
-          item_count: 1,
+          materials: new Set(materialCode ? [materialCode] : []),
         });
-      } else {
-        binsMap.get(quant.bin_code).item_count += 1;
+      } else if (materialCode) {
+        binsMap.get(quant.bin_code).materials.add(materialCode);
       }
     });
 
-    return Array.from(binsMap.values());
+    return Array.from(binsMap.values()).map((bin) => ({
+      bin_code: bin.bin_code,
+      warehouse_code: bin.warehouse_code,
+      warehouse_name: bin.warehouse_name,
+      storage_location_code: bin.storage_location_code,
+      item_count: bin.materials.size,
+    }));
   }, [warehouseTransferSourceCandidates, internalQuants, selectedSourceWarehouse, selectedSourceSLoc]);
 
   // Source Bin Meta Context
@@ -309,19 +393,19 @@ export function WarehouseTransferInboundView({
     return (selectedSourceWarehouse || selectedSourceBinMeta?.warehouse_code || activeWarehouseCode || "WH-MAIN").trim().toUpperCase();
   }, [selectedSourceWarehouse, selectedSourceBinMeta, activeWarehouseCode]);
 
-  // Available target warehouses (strictly within SAME operating plant & EXCLUDING source warehouse)
+  // Available target warehouses: same plant as source, excluding source, still in user plant scope
   const availableTargetWarehouses = useMemo(() => {
     const src = (sourceWarehouseCode || "").trim().toUpperCase();
+    const sourcePlant =
+      warehousePlantByCode.get(src) || currentPlantInfo.plantCode || "";
     const map = new Map();
 
-    const addWarehouse = (code, name, pCode) => {
+    const addWarehouse = (code, name) => {
       const c = (code || "").trim().toUpperCase();
-      const plant = (pCode || (c.startsWith("WH-P2") ? "PLANT-02" : "PLANT-01")).trim().toUpperCase();
-
-      // Must belong to the same plant as the operating plant
-      if (currentPlantInfo.plantCode && plant !== currentPlantInfo.plantCode) return;
-
-      if (c && c !== src && !map.has(c)) {
+      if (!c || c === src || !warehouseInUserPlantScope(c)) return;
+      const plant = warehousePlantByCode.get(c) || "";
+      if (sourcePlant && plant && plant !== sourcePlant) return;
+      if (!map.has(c)) {
         map.set(c, {
           warehouse_code: c,
           code: c,
@@ -332,40 +416,34 @@ export function WarehouseTransferInboundView({
     };
 
     (allWarehouses || []).forEach((w) => {
-      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_code);
+      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name);
     });
-
     (internalWarehouses || []).forEach((w) => {
-      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_code);
+      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name);
     });
-
     (emptyBins || []).forEach((b) => {
       if (b.warehouse_code) {
-        addWarehouse(b.warehouse_code, b.warehouse_name || b.warehouse_code, b.plant_code);
+        addWarehouse(b.warehouse_code, b.warehouse_name || b.warehouse_code);
       }
     });
-
     (warehouseTransferSourceCandidates || []).forEach((q) => {
       if (q.warehouse_code) {
-        addWarehouse(q.warehouse_code, q.warehouse_name || q.warehouse_code, q.plant_code);
+        addWarehouse(q.warehouse_code, q.warehouse_name || q.warehouse_code);
       }
     });
 
-    // Fallback based on plant
-    if (map.size === 0) {
-      if (currentPlantInfo.plantCode === "PLANT-02") {
-        ["WH-P2-01", "WH-P2-02", "WH-P2-03", "WH-P2-04"].forEach((code) => {
-          if (code !== src) addWarehouse(code, code, "PLANT-02");
-        });
-      } else if (src === "WH-MAIN") {
-        addWarehouse("WH-RAW", "Raw Materials & Components Warehouse", "PLANT-01");
-      } else if (src === "WH-RAW") {
-        addWarehouse("WH-MAIN", "Main Finished Goods & Distribution Warehouse", "PLANT-01");
-      }
-    }
-
     return Array.from(map.values());
-  }, [allWarehouses, internalWarehouses, emptyBins, warehouseTransferSourceCandidates, sourceWarehouseCode, currentPlantInfo]);
+  }, [
+    allWarehouses,
+    internalWarehouses,
+    emptyBins,
+    warehouseTransferSourceCandidates,
+    sourceWarehouseCode,
+    currentPlantInfo,
+    allowedPlantCodes,
+    allowedWarehouseCodes,
+    warehousePlantByCode,
+  ]);
 
   // Filter transfers for main table
   const scopedTransfers = useMemo(() => {
@@ -711,7 +789,7 @@ export function WarehouseTransferInboundView({
   function exportList() {
     downloadCsv(
       "warehouse-transfers.csv",
-      ["Document", "Status", "Reference", "Source Warehouse", "Dest Warehouse", "Posting date", "Items"],
+      ["Document", "Status", "Reference", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
@@ -730,26 +808,15 @@ export function WarehouseTransferInboundView({
   if (stage === "create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground font-semibold"
-            onClick={backToList}
-          >
-            <ChevronRight className="size-4 rotate-180" />
-            Back to transfers
-          </Button>
-
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-            Phase 1: Outbound Dispatch Order (3 Steps)
-          </span>
-        </div>
-
         <AdminPanel
           title="Dispatch Warehouse-to-Warehouse Transfer"
           description="Create and dispatch a multi-item transfer order from your warehouse to another warehouse"
+          onBack={backToList}
+          headerActions={
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+              Phase 1: Outbound Dispatch Order (3 Steps)
+            </span>
+          }
         >
           <div className="space-y-4 p-4">
             {/* Feedback Alert */}
@@ -810,7 +877,7 @@ export function WarehouseTransferInboundView({
                     : "border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
-                3. Target WH & Dispatch
+                3. Destination WH & Dispatch
               </div>
             </div>
 
@@ -937,7 +1004,7 @@ export function WarehouseTransferInboundView({
                 {selectedSourceBinMeta ? (
                   <div className="grid gap-1.5 rounded-lg bg-muted/40 p-2.5 text-xs">
                     <div className="flex justify-between items-center">
-                      <span className="text-muted-foreground">Source Warehouse</span>
+                      <span className="text-muted-foreground">Origin Warehouse</span>
                       <span className="rounded bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
                         {sourceWarehouseCode || "WH-MAIN"}
                       </span>
@@ -1009,7 +1076,10 @@ export function WarehouseTransferInboundView({
               {/* STEP 2: PICK / SCAN MATERIAL ITEMS */}
               <section
                 className={cn(
-                  "space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                  "rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                  isListLocked
+                    ? "flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
+                    : "space-y-3",
                   (!selectedSourceBin || isListLocked) && "opacity-75",
                 )}
               >
@@ -1134,10 +1204,15 @@ export function WarehouseTransferInboundView({
                 ) : null}
 
                 {/* Transfer List Display */}
-                <div className="space-y-2 pt-2 border-t">
-                  <div className="flex items-center justify-between">
+                <div
+                  className={cn(
+                    "space-y-2 pt-2 border-t",
+                    isListLocked && "flex min-h-0 flex-1 flex-col",
+                  )}
+                >
+                  <div className="flex shrink-0 items-center justify-between">
                     <span className="text-xs font-bold text-foreground">
-                      Outbound Manifest ({lockedTransferItems.length} items / SR)
+                      Transfer Item ({lockedTransferItems.length} Items)
                     </span>
                     {!isListLocked && lockedTransferItems.length > 0 ? (
                       <Button
@@ -1159,7 +1234,12 @@ export function WarehouseTransferInboundView({
                     ) : null}
                   </div>
 
-                  <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                  <div
+                    className={cn(
+                      "space-y-1.5 overflow-y-auto overscroll-contain",
+                      isListLocked ? "min-h-0 flex-1" : "max-h-56",
+                    )}
+                  >
                     {lockedTransferItems.map((item) => (
                       <div
                         key={item.id}
@@ -1209,7 +1289,7 @@ export function WarehouseTransferInboundView({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                       3
                     </span>
-                    Target Warehouse & Dispatch
+                    Destination Warehouse & Dispatch
                   </p>
                   {selectedDestinationWarehouse ? (
                     <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -1237,7 +1317,7 @@ export function WarehouseTransferInboundView({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold uppercase text-muted-foreground">Reference / Waybill No.</label>
+                  <label className="text-[11px] font-bold uppercase text-muted-foreground">Reference No.</label>
                   <Input
                     placeholder="e.g. WB-99214..."
                     value={referenceNo}
@@ -1317,27 +1397,15 @@ export function WarehouseTransferInboundView({
   if (stage === "detail" && selectedWarehouseTransfer) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-            onClick={backToList}
-          >
-            <ChevronRight className="size-4 rotate-180" />
-            Back to transfers
-          </Button>
-        </div>
-
         <AdminPanel
           title={`Warehouse Transfer: ${selectedWarehouseTransfer.document_no}`}
           description="Warehouse-to-warehouse transfer material details"
+          onBack={backToList}
         >
           <div className="space-y-4 p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Source Warehouse</span>
+                <span className="text-xs text-muted-foreground">Origin Warehouse</span>
                 <p className="mt-1 font-mono text-sm font-bold">{selectedWarehouseTransfer.warehouse_code || "WH-MAIN"}</p>
                 {selectedWarehouseTransfer.warehouse_name ? (
                   <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedWarehouseTransfer.warehouse_name}</p>
@@ -1484,10 +1552,10 @@ export function WarehouseTransferInboundView({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Document No</AdminTableHeadCell>
                   <AdminTableHeadCell>
-                    {showTransferTypeTabs && transferTypeTab === "plant" ? "From Plant" : "From Warehouse"}
+                    {showTransferTypeTabs && transferTypeTab === "plant" ? "Origin Plant" : "Origin Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>
-                    {showTransferTypeTabs && transferTypeTab === "plant" ? "To Plant" : "To Warehouse"}
+                    {showTransferTypeTabs && transferTypeTab === "plant" ? "Destination Plant" : "Destination Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
                   <AdminTableHeadCell>Reference</AdminTableHeadCell>

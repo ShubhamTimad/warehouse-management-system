@@ -81,43 +81,32 @@ export function WorkspaceOverviewSection({
   inventoryQuants = [],
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
+  putawayProgress = null,
   materials = [],
   tasks = [],
   warehouseOrders = [],
   warehouseReservations = [],
   issueOrders = [],
   issueReservations = [],
+  returnReservations = [],
   activeWarehouseCode = "",
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
 
-  const issuedAgainstOrderCount = useMemo(() => {
-    if (Array.isArray(issueOrders) && issueOrders.length > 0) {
-      return issueOrders.length;
-    }
-    if (Array.isArray(warehouseOrders) && warehouseOrders.length > 0) {
-      return warehouseOrders.filter(
-        (o) =>
-          o.order_type === "ISSUE" ||
-          o.status === "ISSUED" ||
-          o.status === "IN_PROGRESS" ||
-          o.status === "COMPLETED" ||
-          o.status === "OPEN"
-      ).length;
-    }
-    return 0;
-  }, [issueOrders, warehouseOrders]);
-
-  const reservationAgainstOrderCount = useMemo(() => {
-    if (Array.isArray(warehouseReservations) && warehouseReservations.length > 0) {
-      return warehouseReservations.length;
-    }
+  const issueAgainstReservationCount = useMemo(() => {
     if (Array.isArray(issueReservations) && issueReservations.length > 0) {
       return issueReservations.length;
     }
     return 0;
-  }, [warehouseReservations, issueReservations]);
+  }, [issueReservations]);
+
+  const returnAgainstReservationCount = useMemo(() => {
+    if (Array.isArray(returnReservations) && returnReservations.length > 0) {
+      return returnReservations.length;
+    }
+    return 0;
+  }, [returnReservations]);
 
   const emptyBinTotal = Array.isArray(emptyBins) ? emptyBins.length : 0;
   const occupiedBinTotal = occupiedBinCount;
@@ -245,8 +234,8 @@ export function WorkspaceOverviewSection({
       {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <IssuedAndReservationChart
-          issuedCount={issuedAgainstOrderCount}
-          reservationCount={reservationAgainstOrderCount}
+          issueReservationCount={issueAgainstReservationCount}
+          returnReservationCount={returnAgainstReservationCount}
         />
         <GoodsReceiptTrendChart
           goodsReceipts={goodsReceipts}
@@ -259,6 +248,7 @@ export function WorkspaceOverviewSection({
         />
         <OperationsTaskBacklogChart
           putawayTasksCount={pendingPutawayTotal}
+          putawayProgress={putawayProgress}
           pendingPrintItemsCount={pendingPrintItemsCount}
           tasks={tasks}
         />

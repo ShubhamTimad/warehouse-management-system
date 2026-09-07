@@ -1710,7 +1710,7 @@ class WarehouseOpsService:
         material_codes = sorted({item.material.material_code for item in document.items if item.material})
         movement_codes = sorted({item.movement_type.movement_code for item in document.items if item.movement_type})
         meta = document.meta_json or {}
-        po_no = meta.get("po_no") or document.external_reference_no
+        po_no = meta.get("po_no")
         reference_no = meta.get("reference_no")
         return WarehouseDocumentPublic(
             id=document.id,
@@ -1727,7 +1727,7 @@ class WarehouseOpsService:
             external_reference_no=document.external_reference_no,
             po_no=po_no,
             reference_no=reference_no,
-            po_reference_no=po_no or document.external_reference_no,
+            po_reference_no=po_no,
             posting_date=document.posting_date,
             document_date=document.document_date,
             supplier_id=document.supplier_id,

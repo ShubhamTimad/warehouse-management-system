@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Boxes,
   ClipboardList,
-  Layers3,
   MapPin,
   Package,
   Pencil,
@@ -21,6 +20,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  DetailBackButton,
 } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -83,44 +83,13 @@ export function MaterialMasterDetailView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-fit gap-1.5 px-2 text-black hover:text-black dark:text-white font-semibold"
-          onClick={onBack}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-        </Button>
-        {canEdit && onEdit ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 gap-1.5"
-            onClick={onEdit}
-          >
-            <Pencil className="size-4" aria-hidden />
-            Edit
-          </Button>
-        ) : null}
-      </div>
-
       <div className="text-black">
         <div className="app-panel flex flex-col justify-between overflow-hidden p-5 text-black">
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-3">
+            <DetailBackButton
+              onClick={onBack}
+              className="-ml-2 mt-1.5 text-black hover:text-black dark:text-white"
+            />
             {material.image_url ? (
               <button
                 type="button"
@@ -160,6 +129,17 @@ export function MaterialMasterDetailView({
                 {material.material_name}
               </h2>
             </div>
+            {canEdit && onEdit ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 shrink-0 gap-1.5"
+                onClick={onEdit}
+              >
+                <Pencil className="size-4" aria-hidden />
+                Edit
+              </Button>
+            ) : null}
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -184,13 +164,6 @@ export function MaterialMasterDetailView({
       </div>
 
       <KpiGrid>
-        <KpiCard
-          label="BIN STOCK"
-          value={loading ? "…" : quants.length}
-          icon={Layers3}
-          accent
-        />
-
         <KpiCard
           label="Good Receipt"
           value={goodsReceiptsLoading ? "…" : goodsReceiptDocumentCount || "—"}
@@ -224,11 +197,6 @@ export function MaterialMasterDetailView({
               value={material.material_code}
             />
             <ProfileRow label="Description" value={material.material_name} />
-            <ProfileRow label="Unit of Measure" value={uomLabel} />
-            <ProfileRow
-              label="Material Group"
-              value={material.material_group ?? "—"}
-            />
             <ProfileRow
               label="Expiry"
               value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}

@@ -60,8 +60,27 @@ export function AuthProvider({ children }) {
 
     if (isTokenPair(payload)) {
       setTokens(payload);
-      const profile = await refreshProfile();
-      return { kind: "authenticated", user: profile };
+      // Don't hang forever on /me if the API is busy — show workspace ASAP.
+      try {
+        const profile = await Promise.race([
+          refreshProfile(),
+          new Promise((_, reject) => {
+            setTimeout(() => reject(new Error("Profile load timed out")), 10000);
+          }),
+        ]);
+        return { kind: "authenticated", user: profile };
+      } catch {
+        const cached = getStoredUser();
+        if (cached) {
+          setUser(cached);
+          setStatus("authenticated");
+          void refreshProfile().catch(() => {});
+          return { kind: "authenticated", user: cached };
+        }
+        // Still try a normal profile fetch once (may be slower but needed for permissions).
+        const profile = await refreshProfile();
+        return { kind: "authenticated", user: profile };
+      }
     }
 
     if (payload.setup_required) {

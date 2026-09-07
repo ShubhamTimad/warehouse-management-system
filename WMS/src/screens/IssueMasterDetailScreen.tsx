@@ -63,6 +63,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   );
   const [materialScanValue, setMaterialScanValue] = useState('');
   const [materialScanned, setMaterialScanned] = useState(false);
+  const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [sourceBinCode, setSourceBinCode] = useState('');
   const [sourceBinId, setSourceBinId] = useState('');
   const [storageUnitId, setStorageUnitId] = useState<string | null>(null);
@@ -92,6 +93,19 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     [issueDocumentId, selectedLine, tasks],
   );
 
+  const isSerialManaged = useMemo(() => {
+    if (selectedTask?.is_serial_managed) {
+      return true;
+    }
+    return inventoryQuants.some(
+      q =>
+        selectedLine &&
+        q.material_code?.toUpperCase() ===
+          selectedLine.material_code.toUpperCase() &&
+        Boolean(q.is_serial_managed),
+    );
+  }, [inventoryQuants, selectedLine, selectedTask]);
+
   const lineCandidates = useMemo(() => {
     if (!selectedLine) {
       return [];
@@ -104,6 +118,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   const resetScanState = () => {
     setMaterialScanValue('');
     setMaterialScanned(false);
+    setScannedSerials([]);
     setSourceBinCode('');
     setSourceBinId('');
     setStorageUnitId(null);
@@ -216,6 +231,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setBinScanned(true);
       setMaterialScanValue('');
       setMaterialScanned(false);
+      setScannedSerials([]);
       setConfirmQty(String(resolution.suggestedQty));
 
       setFeedback({
@@ -251,26 +267,50 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     const normalized = parseScannedQrText(scanValue, 'MATERIAL');
     const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
     const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
-
-    // Web: material QR must match line; serial QR is also accepted after bin validate.
-    if (!matched) {
-      const looksLikeSerial =
-        Boolean(serialNormalized) &&
+    const looksLikeSerial = Boolean(
+      serialNormalized &&
         (/^SN[-_]/i.test(serialNormalized) ||
-          serialNormalized !== selectedLine.material_code.toUpperCase());
-      if (!(looksLikeSerial && serialNormalized)) {
+          (serialNormalized !== selectedLine.material_code.toUpperCase() &&
+            !matched)),
+    );
+
+    if (isSerialManaged || looksLikeSerial) {
+      const sn = (serialNormalized || normalized || scanValue)
+        .trim()
+        .toUpperCase();
+      if (!sn) {
+        setFeedback({type: 'error', text: 'Scan a valid serial QR.'});
+        return;
+      }
+      if (scannedSerials.includes(sn)) {
         setFeedback({
           type: 'error',
-          text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+          text: `Serial ${sn} already scanned.`,
         });
         return;
       }
+
+      const next = [...scannedSerials, sn];
+      setScannedSerials(next);
+      setMaterialScanValue(sn);
+      setMaterialScanned(true);
+      setConfirmQty(String(next.length));
+      setFeedback({
+        type: 'success',
+        text: `Serial ${sn} scanned (${next.length}). Scan more or confirm issue.`,
+      });
+      return;
     }
 
-    const displayValue =
-      matched
-        ? normalized || selectedLine.material_code
-        : serialNormalized || normalized || scanValue.trim().toUpperCase();
+    if (!matched) {
+      setFeedback({
+        type: 'error',
+        text: `Scanned code (${normalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+      });
+      return;
+    }
+
+    const displayValue = normalized || selectedLine.material_code;
     setMaterialScanValue(displayValue);
     setMaterialScanned(true);
     setFeedback({
@@ -331,6 +371,23 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       return;
     }
 
+    if (isSerialManaged || scannedSerials.length > 0) {
+      if (scannedSerials.length === 0) {
+        setFeedback({
+          type: 'error',
+          text: 'Scan serial number(s) before confirming issue.',
+        });
+        return;
+      }
+      if (scannedSerials.length !== qty) {
+        setFeedback({
+          type: 'error',
+          text: `Scan ${qty} serial(s). Currently scanned: ${scannedSerials.length}.`,
+        });
+        return;
+      }
+    }
+
     try {
       setConfirming(true);
       setFeedback(null);
@@ -339,6 +396,8 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         source_bin_id: sourceBinId,
         storage_unit_id: storageUnitId,
         confirmed_qty: qty,
+        serial_numbers:
+          scannedSerials.length > 0 ? scannedSerials : undefined,
       });
 
       const refreshed = await refreshSource();
@@ -512,11 +571,19 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       </View>
 
       <View style={[styles.card, !binScanned && styles.cardDisabled]}>
-        <Text style={styles.stepTitle}>Step 2 · Material / Serial QR</Text>
+        <Text style={styles.stepTitle}>
+          Step 2 · {isSerialManaged ? 'Serial No. Scan' : 'Material / Serial QR'}
+        </Text>
         <View style={styles.scannedValueBox}>
-          <Text style={styles.scannedValueLabel}>Scanned material / serial</Text>
+          <Text style={styles.scannedValueLabel}>
+            {isSerialManaged ? 'Scanned serials' : 'Scanned material / serial'}
+          </Text>
           <Text style={styles.scannedValue}>
-            {materialScanValue || 'Not scanned yet'}
+            {isSerialManaged
+              ? scannedSerials.length
+                ? scannedSerials.join(', ')
+                : 'Not scanned yet'
+              : materialScanValue || 'Not scanned yet'}
           </Text>
         </View>
 
@@ -538,7 +605,11 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           style={styles.scanButton}
           disabled={!binScanned}
           onPress={() => setScannerTarget('material')}>
-          <Text style={styles.scanButtonText}>Scan Material / Serial QR</Text>
+          <Text style={styles.scanButtonText}>
+            {isSerialManaged
+              ? 'Scan Serial QR'
+              : 'Scan Material / Serial QR'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -587,7 +658,9 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         hint={
           scannerTarget === 'bin'
             ? 'Point at the source bin QR / barcode.'
-            : 'Point at the material or serial QR on the label.'
+            : isSerialManaged
+              ? 'Point at the serial (SR) QR on the label.'
+              : 'Point at the material or serial QR on the label.'
         }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}

@@ -279,7 +279,7 @@ export function GoodsReceiptListSection({
     const headers = [
       "GR No",
       "Posting Date",
-      "Document Date",
+      "PO Date",
       "Plant",
       "Warehouse",
       "Supplier",
@@ -393,7 +393,7 @@ export function GoodsReceiptListSection({
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">
-              Posting date
+              Posting Date
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">

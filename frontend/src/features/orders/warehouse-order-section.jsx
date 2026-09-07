@@ -303,35 +303,12 @@ export function WarehouseOrderSection({
   if (view === "create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit px-2 text-muted-foreground"
-            onClick={backToList}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="24"
-              height="24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
-          </Button>
-        </div>
         <AdminPanel
           title="Create Order"
           description=""
           className="overflow-visible"
           contentClassName="overflow-visible"
+          onBack={backToList}
         >
           <div className="space-y-4 p-4 overflow-visible">
             <div className="grid gap-4 md:grid-cols-2">
@@ -570,31 +547,11 @@ export function WarehouseOrderSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-fit px-2 text-muted-foreground"
-          onClick={backToList}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-        </Button>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdminPanel
             title="Order summary"
             description="Warehouse demand header and progress."
+            onBack={backToList}
           >
             {detailLoading ? (
               <p className="p-4 text-sm text-muted-foreground">

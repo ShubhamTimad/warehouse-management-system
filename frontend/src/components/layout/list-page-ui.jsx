@@ -78,6 +78,7 @@ export function AdminDataTable({
   title,
   description,
   headerActions,
+  onBack,
   footer,
   children,
   className,
@@ -88,6 +89,7 @@ export function AdminDataTable({
       title={title}
       description={description}
       headerActions={headerActions}
+      onBack={onBack}
       className={cn(
         "app-data-table-card flex min-h-0 flex-col overflow-hidden",
         className,

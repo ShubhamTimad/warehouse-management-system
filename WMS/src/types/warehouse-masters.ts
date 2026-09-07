@@ -60,6 +60,7 @@ export type WarehouseTask = {
   planned_qty: string;
   confirmed_qty: string;
   uom: string;
+  is_serial_managed?: boolean;
 };
 
 export type IssueStockCandidate = {

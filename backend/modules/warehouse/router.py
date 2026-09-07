@@ -8,6 +8,7 @@ from modules.warehouse.routers.issues_router import router as issues_router
 from modules.warehouse.routers.labels_router import router as labels_router
 from modules.warehouse.routers.materials_router import router as materials_router
 from modules.warehouse.routers.inventory_count_router import router as inventory_count_router
+from modules.warehouse.routers.physical_scan_router import router as physical_scan_router
 from modules.warehouse.orders.router import router as orders_router
 from modules.warehouse.reservations.router import router as reservations_router
 from modules.warehouse.routers.putaway_router import router as putaway_router
@@ -39,4 +40,5 @@ router.include_router(returns_router)
 router.include_router(supplier_returns_router)
 router.include_router(transfers_router)
 router.include_router(inventory_count_router)
+router.include_router(physical_scan_router)
 router.include_router(utils_router)

@@ -1,4 +1,5 @@
-import { ArrowLeft, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-react";
+import { Image as ImageIcon, Upload, X, ZoomIn } from "lucide-react";
+import { DetailBackButton } from "@/components/layout/admin-ui";
 import { useRef, useState } from "react";
 import {
   MasterField,
@@ -100,24 +101,15 @@ export function MaterialMasterCreateView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-          onClick={onBack}
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-        </Button>
-      </div>
-
       <div className="app-data-table-card overflow-hidden">
-        <div className="border-b border-border/60 px-5 py-4">
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            {title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <div className="flex items-start gap-2 border-b border-border/60 px-5 py-4">
+          <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5" />
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+              {title}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          </div>
         </div>
 
         <div className="space-y-4 p-5">

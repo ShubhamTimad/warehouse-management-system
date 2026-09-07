@@ -1,7 +1,6 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Check,
   Lock,
@@ -157,13 +156,8 @@ export function BinTransferInboundView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5" onClick={backToList}>
-          <ArrowLeft className="size-3.5" aria-hidden />
-          Back to list
-        </Button>
-      </div>
       <BinTransferCreateForm
+        onBack={backToList}
         sourceStorageLocationCode={sourceStorageLocationCode}
         sourceBinCode={sourceBinCode}
         sourceBinOptions={sourceBinOptions}
@@ -201,6 +195,7 @@ export function BinTransferInboundView({
 }
 
 function BinTransferCreateForm({
+  onBack,
   sourceStorageLocationCode = "",
   sourceBinCode = "",
   sourceBinOptions = [],
@@ -404,8 +399,9 @@ function BinTransferCreateForm({
     let targetQty = 1;
     if (!sn && !quant.is_serial_managed) {
       const draftVal = quantDraftQtyMap[quant.id];
-      const parsed = requestedQty !== null ? parseFloat(requestedQty) : draftVal ? parseFloat(draftVal) : available;
-      targetQty = isNaN(parsed) || parsed <= 0 ? available : Math.min(parsed, available);
+      const parsed = requestedQty !== null ? Number(requestedQty) : draftVal ? Number(draftVal) : available;
+      const whole = Math.floor(Number.isFinite(parsed) ? parsed : available);
+      targetQty = whole < 1 ? Math.floor(available) || 1 : Math.min(whole, Math.floor(available) || whole);
     }
 
     // Duplicate check
@@ -448,13 +444,15 @@ function BinTransferCreateForm({
   }
 
   function updateManifestItemQty(itemId, newQtyStr) {
-    const parsed = parseFloat(newQtyStr);
-    if (isNaN(parsed) || parsed <= 0) return;
+    const cleaned = String(newQtyStr ?? "").replace(/[^\d]/g, "");
+    if (!cleaned) return;
+    const parsed = Number.parseInt(cleaned, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return;
 
     setLockedTransferItems((prev) =>
       prev.map((item) => {
         if (item.id !== itemId) return item;
-        const maxQty = item.available_qty || parsed;
+        const maxQty = Math.max(1, Math.floor(Number(item.available_qty) || parsed));
         return { ...item, transfer_qty: Math.min(parsed, maxQty) };
       })
     );
@@ -570,6 +568,7 @@ function BinTransferCreateForm({
       <AdminPanel
         title="Bin-to-Bin Transfer"
         description=""
+        onBack={onBack}
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
@@ -646,7 +645,7 @@ function BinTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              1. Source Bin
+              1. Origin Bin
             </div>
             <div
               className={cn(
@@ -656,7 +655,7 @@ function BinTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              2. Scan Verified SR No.
+              2. Scan Material
             </div>
             <div
               className={cn(
@@ -688,7 +687,7 @@ function BinTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              5. Re-scan & Verify ({verifiedCount}/{totalLockedCount})
+              5. Re-Scan Material ({verifiedCount}/{totalLockedCount})
             </div>
           </div>
 
@@ -700,7 +699,7 @@ function BinTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     1
                   </span>
-                  Scan Source Bin
+                  Origin Bin
                 </p>
                 {sourceBinCode ? <span className="text-xs font-mono font-bold text-primary">{sourceBinCode}</span> : null}
               </div>
@@ -716,7 +715,7 @@ function BinTransferCreateForm({
                       onCommitSourceBin();
                     }
                   }}
-                  placeholder="Scan or type source bin code..."
+                  placeholder="Scan or type origin bin code..."
                   disabled={!canViewInventory || isListLocked}
                   className="font-mono text-sm uppercase"
                 />
@@ -729,7 +728,7 @@ function BinTransferCreateForm({
               <SearchableSelect
                 value={sourceBinCode}
                 disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
-                placeholder="Select source bin from list…"
+                placeholder="Select origin bin from list…"
                 searchPlaceholder="Search bin code…"
                 mono
                 onChange={(next) => {
@@ -834,7 +833,10 @@ function BinTransferCreateForm({
             {/* STEP 2 & 3: SCAN SR NO / BATCH QUANTITY & LOCK LIST */}
             <section
               className={cn(
-                "space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                "rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                isListLocked
+                  ? "flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
+                  : "space-y-3",
                 (!sourceBinCode.trim() || isListLocked) && "opacity-75"
               )}
             >
@@ -843,7 +845,7 @@ function BinTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     2
                   </span>
-                  Scan Verified SR No.
+                  Scan Material
                 </p>
                 {isListLocked ? (
                   <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
@@ -902,7 +904,7 @@ function BinTransferCreateForm({
               {/* Available Stock positions in bin */}
               {!isListLocked && sourceBinCode.trim() ? (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Items:</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Items:</p>
                   {sourceQuants.map((quant) => {
                     const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                     return (
@@ -971,10 +973,15 @@ function BinTransferCreateForm({
               ) : null}
 
               {/* STEP 3: LOCKED TRANSFER LIST DISPLAY */}
-              <div className="space-y-2 pt-2 border-t">
-                <div className="flex items-center justify-between">
+              <div
+                className={cn(
+                  "space-y-2 pt-2 border-t",
+                  isListLocked && "flex min-h-0 flex-1 flex-col",
+                )}
+              >
+                <div className="flex shrink-0 items-center justify-between">
                   <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    Transfer Item   ({lockedTransferItems.length} items / SR)
+                    Transfer Item ({lockedTransferItems.length} Items)
                   </span>
                   {!isListLocked && lockedTransferItems.length > 0 ? (
                     <Button
@@ -996,7 +1003,12 @@ function BinTransferCreateForm({
                   ) : null}
                 </div>
 
-                <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                <div
+                  className={cn(
+                    "space-y-1.5 overflow-y-auto overscroll-contain",
+                    isListLocked ? "min-h-0 flex-1" : "max-h-56",
+                  )}
+                >
                   {lockedTransferItems.map((item) => {
                     const isVerified = verificationStatus[item.id];
                     return (
@@ -1031,11 +1043,17 @@ function BinTransferCreateForm({
                           {!isListLocked && !item.serial_number ? (
                             <Input
                               type="number"
-                              min="0.001"
-                              max={item.available_qty}
-                              step="0.001"
+                              min={1}
+                              max={Math.floor(Number(item.available_qty) || 1)}
+                              step={1}
+                              inputMode="numeric"
                               value={item.transfer_qty}
                               onChange={(e) => updateManifestItemQty(item.id, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "." || e.key === "," || e.key === "e" || e.key === "E" || e.key === "+" || e.key === "-") {
+                                  e.preventDefault();
+                                }
+                              }}
                               className="h-7 text-xs font-mono w-20 text-right bg-background"
                             />
                           ) : (
@@ -1078,7 +1096,7 @@ function BinTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     4
                   </span>
-                  Scan Destination Bin
+                  Destination Bin
                 </p>
                 {destinationBinCode ? <span className="text-xs font-mono font-bold text-primary">{destinationBinCode}</span> : null}
               </div>
@@ -1161,7 +1179,7 @@ function BinTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[11px] text-white font-bold">
                     5
                   </span>
-                  Re-Scan SR No. at Destination
+                  Re-Scan Material
                 </p>
 
                 <div className="flex gap-2">

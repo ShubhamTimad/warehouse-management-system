@@ -540,12 +540,28 @@ def confirm_pick_task(
                 "Scan each serial QR one by one before confirming the selected Issue quantity."
             )
         for s_code in all_serial_scans:
-            clean_sn = s_code.strip()
-            ms_stmt = select(MaterialSerial).where(MaterialSerial.serial_number == clean_sn)
+            clean_sn = str(s_code or "").strip().upper()
+            if not clean_sn:
+                continue
+            ms_stmt = select(MaterialSerial).where(
+                func.upper(MaterialSerial.serial_number) == clean_sn
+            )
             mat_serial = service._db.scalar(ms_stmt)
             if mat_serial is not None:
                 mat_serial.bin_id = None
                 mat_serial.status = "ISSUED"
+            # Keep bin-stock serial views in sync (labels often drive SN list on bin)
+            lbl_row = service._db.scalar(
+                select(WarehouseLabel).where(func.upper(WarehouseLabel.label_no) == clean_sn)
+            )
+            if lbl_row is not None:
+                lbl_row.current_bin_id = None
+                if hasattr(lbl_row, "status") and lbl_row.status in (
+                    "ACTIVE",
+                    "STORED",
+                    "PRINTED",
+                ):
+                    lbl_row.status = "ISSUED"
 
     source_context = service._get_bin_context(source_bin_id)
     actual_source_bin_id = source_context.bin.id

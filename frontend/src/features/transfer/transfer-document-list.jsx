@@ -116,8 +116,8 @@ export function TransferDocumentListPanel({
   function exportList() {
     const headers = [
       "Transfer No",
-      isSl ? "From SLoc" : "From",
-      isSl ? "To SLoc" : "To",
+      isSl ? "Origin SLoc" : "Origin",
+      isSl ? "Destination SLoc" : "Destination",
       "Posting Date",
       "Reference",
       "Items",
@@ -158,10 +158,10 @@ export function TransferDocumentListPanel({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "From SLoc" : "From"}
+                {isSl ? "Origin SLoc" : "Origin"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "To SLoc" : "To"}
+                {isSl ? "Destination SLoc" : "Destination"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
               <AdminTableHeadCell>Reference</AdminTableHeadCell>

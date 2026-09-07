@@ -26,7 +26,7 @@ export function WorkspaceTransferSection({
   draftUserId,
   onDraftsChange,
   navResetKey,
-  onNavigateToBinStock,
+  onNavigateToBinStock: _onNavigateToBinStock,
 }) {
   const auth = useAuth();
 
@@ -597,6 +597,16 @@ export function WorkspaceTransferSection({
     setLastBinTransferResult(null);
   }
 
+  function resetBinTransferForm() {
+    setBinTransferSourceBinCode("");
+    setBinTransferSourceQuants([]);
+    setSelectedBinTransferQuantId("");
+    setBinTransferQuantity("");
+    setBinTransferToBinCode("");
+    setBinTransferLockedSerials([]);
+    setBinTransferFeedback(null);
+  }
+
   useEffect(() => {
     if (activePage !== "bin-transfer") return;
     resetBinTransfer();
@@ -993,9 +1003,7 @@ export function WorkspaceTransferSection({
       );
       await clearBinTransferDraft();
       toast.success(`Moved ${normalizedQuantity} ${selectedBinTransferQuant.uom} of ${selectedBinTransferQuant.material_code} to ${normalizedToBin}`);
-      if (normalizedToBin && onNavigateToBinStock) {
-        onNavigateToBinStock(normalizedToBin);
-      }
+      resetBinTransferForm();
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
@@ -1057,7 +1065,7 @@ export function WorkspaceTransferSection({
       toast.success(
         `Successfully transferred ${result.total_transferred_items || 1} item(s) to bin ${batchPayload.to_bin_code}${docLabel}`,
       );
-      resetBinTransfer();
+      resetBinTransferForm();
     } catch (caught) {
       setBinTransferFeedback({
         type: "error",
@@ -1207,8 +1215,30 @@ export function WorkspaceTransferSection({
     setLastStorageLocationTransferResult(null);
   }
 
+  function handleStorageLocationTransferSourceStorageLocationChange(code) {
+    const next = String(code || "").trim().toUpperCase();
+    setStorageLocationTransferSourceStorageLocationCode(next);
+    setStorageLocationTransferSourceBinCode("");
+    setStorageLocationTransferSourceQuants([]);
+    setStorageLocationTransferAvailableSerials([]);
+    setSelectedStorageLocationTransferQuantId("");
+    setStorageLocationTransferQuantity("");
+    setStorageLocationTransferToBinCode("");
+    setStorageLocationTransferDestinationStorageLocationCode("");
+    setStorageLocationTransferFeedback(null);
+    setLastStorageLocationTransferResult(null);
+  }
+
   async function loadStorageLocationTransferSourceQuants(binCode) {
     const normalizedBinCode = (binCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
+    const selectedSLoc = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
+    if (!selectedSLoc) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a source storage location first.",
+      });
+      return;
+    }
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({ type: "error", text: "Enter or scan a source bin code first." });
       return;
@@ -1224,10 +1254,24 @@ export function WorkspaceTransferSection({
         api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}`, { auth: true }).catch(() => []),
         resolveTransferBin(normalizedBinCode).catch(() => null),
       ]);
+      const sloc = String(
+        binDetails?.storage_location_code || quants[0]?.storage_location_code || "",
+      )
+        .trim()
+        .toUpperCase();
+      if (sloc && sloc !== selectedSLoc) {
+        setStorageLocationTransferSourceBinCode("");
+        setStorageLocationTransferSourceQuants([]);
+        setStorageLocationTransferAvailableSerials([]);
+        setStorageLocationTransferFeedback({
+          type: "error",
+          text: `Bin ${normalizedBinCode} belongs to ${sloc}, not selected SLoc ${selectedSLoc}.`,
+        });
+        return;
+      }
       setStorageLocationTransferSourceBinCode(normalizedBinCode);
       setStorageLocationTransferSourceQuants(quants);
       setStorageLocationTransferAvailableSerials(serials || []);
-      const sloc = binDetails?.storage_location_code || quants[0]?.storage_location_code || "";
       if (sloc) {
         setStorageLocationTransferSourceStorageLocationCode(sloc);
       }
@@ -1242,6 +1286,13 @@ export function WorkspaceTransferSection({
   }
 
   function handleSelectStorageLocationTransferSourceBin(binCode) {
+    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a source storage location first.",
+      });
+      return;
+    }
     const val = (binCode ?? "").trim().toUpperCase();
     setStorageLocationTransferSourceBinCode(val);
     void loadStorageLocationTransferSourceQuants(val);
@@ -1282,6 +1333,13 @@ export function WorkspaceTransferSection({
   }
 
   function handleStorageLocationTransferSourceBinScan(scannedValue) {
+    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
+      setStorageLocationTransferFeedback({
+        type: "error",
+        text: "Select a source storage location first.",
+      });
+      return;
+    }
     const normalized = scannedValue.trim().toUpperCase();
     setStorageLocationTransferSourceBinCode(normalized);
     void loadStorageLocationTransferSourceQuants(normalized);
@@ -1394,9 +1452,6 @@ export function WorkspaceTransferSection({
       setStorageLocationTransferQuantity("");
       setStorageLocationTransferToBinCode("");
       toast.success("Storage location transfer completed successfully.");
-      if (normalizedToBin && onNavigateToBinStock) {
-        onNavigateToBinStock(normalizedToBin);
-      }
       void loadReferenceData();
     } catch (err) {
       setStorageLocationTransferFeedback({ type: "error", text: renderError(err, "Storage location transfer failed") });
@@ -1498,9 +1553,6 @@ export function WorkspaceTransferSection({
         remarks: `Received into ${destination_bin_code}`,
       });
       await loadReferenceData();
-      if (destination_bin_code && onNavigateToBinStock) {
-        onNavigateToBinStock(destination_bin_code);
-      }
     } catch (err) {
       throw new Error(renderError(err, "Failed to receive plant transfer into destination bin"));
     } finally {
@@ -1599,9 +1651,6 @@ export function WorkspaceTransferSection({
         remarks: `Received into ${destination_bin_code}`,
       });
       await loadReferenceData();
-      if (destination_bin_code && onNavigateToBinStock) {
-        onNavigateToBinStock(destination_bin_code);
-      }
     } catch (err) {
       throw new Error(renderError(err, "Failed to receive transfer into destination bin"));
     } finally {
@@ -1733,7 +1782,7 @@ export function WorkspaceTransferSection({
       {activePage === "storage-location-transfer" ? (
         <StorageLocationTransferView
           key={`sl-transfer-${navResetKey}`}
-          sourceStorageLocationCode={selectedStorageLocationTransferSourceBin?.storage_location_code || storageLocationTransferSourceStorageLocationCode || ""}
+          sourceStorageLocationCode={storageLocationTransferSourceStorageLocationCode || ""}
           sourceBinCode={storageLocationTransferSourceBinCode}
           sourceBinOptions={storageLocationTransferSourceBinOptions}
           sourceQuants={storageLocationTransferSourceQuants}
@@ -1756,6 +1805,7 @@ export function WorkspaceTransferSection({
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
+          onSourceStorageLocationCodeChange={handleStorageLocationTransferSourceStorageLocationChange}
           onSourceBinCodeChange={setStorageLocationTransferSourceBinCode}
           onSelectSourceBin={handleSelectStorageLocationTransferSourceBin}
           onCommitSourceBin={() => void loadStorageLocationTransferSourceQuants()}
@@ -1795,8 +1845,11 @@ export function WorkspaceTransferSection({
           selectedWarehouseTransfer={selectedWarehouseTransfer}
           selectedWarehouseTransferItems={selectedWarehouseTransferItems}
           allWarehouses={allWarehouses}
+          allPlants={allPlants}
           allStorageLocations={allStorageLocations}
           emptyBins={emptyBins}
+          allowedPlantCodes={allowedPlantCodes}
+          allowedWarehouseCodes={roleWarehouseCodes}
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}

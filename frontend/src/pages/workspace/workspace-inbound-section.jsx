@@ -36,7 +36,7 @@ export function WorkspaceInboundSection({
   draftId,
   onDraftsChange,
   navResetKey,
-  onNavigateToBinStock,
+  onNavigateToBinStock: _onNavigateToBinStock,
   activeWarehouseCode = "",
 }) {
   const auth = useAuth();
@@ -1019,7 +1019,7 @@ export function WorkspaceInboundSection({
   }
 
   async function handleConfirmPutawayTask() {
-    if (!activePutawayTask) return;
+    if (!activePutawayTask) return false;
 
     const taskWh =
       String(activePutawayTask.warehouse_code || "").trim().toUpperCase() ||
@@ -1034,7 +1034,7 @@ export function WorkspaceInboundSection({
         type: "error",
         text: `This putaway belongs to warehouse ${taskWh}, which is outside your WH scope.`,
       });
-      return;
+      return false;
     }
 
     const normalizedQty = Number(putawayConfirmQty);
@@ -1051,7 +1051,7 @@ export function WorkspaceInboundSection({
         type: "error",
         text: `Destination bin ${targetBin.bin_code} is outside your assigned warehouse scope.`,
       });
-      return;
+      return false;
     }
 
     setWorking("confirm-putaway");
@@ -1100,15 +1100,19 @@ export function WorkspaceInboundSection({
         toast.success(
           `Partial PutAway confirmed for ${normalizedQty} unit(s). Scan another destination bin to put away the remaining ${remaining} unit(s).`,
         );
-      } else {
-        setSelectedTask(null);
-        toast.success(`PutAway completed! Navigating to bin ${targetBinCode}...`);
-        if (targetBinCode && onNavigateToBinStock) {
-          onNavigateToBinStock(targetBinCode);
-        }
+        return "partial";
       }
+
+      setSelectedTask(null);
+      toast.success(
+        targetBinCode
+          ? `PutAway completed into bin ${targetBinCode}.`
+          : "PutAway completed.",
+      );
+      return "complete";
     } catch (caught) {
       toast.error(renderError(caught, "Unable to confirm PutAway."));
+      return false;
     } finally {
       setWorking(null);
     }
@@ -1244,7 +1248,7 @@ export function WorkspaceInboundSection({
           onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
           onRemoveScannedSerial={(sn) => void handleRemovePutawaySerialScan(sn)}
           onValidatePutawayBin={() => void handleValidatePutawayBin()}
-          onConfirmPutawayTask={() => void handleConfirmPutawayTask()}
+          onConfirmPutawayTask={handleConfirmPutawayTask}
           onSavePutawayDraft={handleManualSaveDraft}
           onViewChange={onViewChange}
         />

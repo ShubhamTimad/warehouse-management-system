@@ -337,6 +337,7 @@ export function PlantTransferInboundView({
       if (qWh && targetWhCode && qWh !== targetWhCode) return;
       if (targetSLoc && qSloc && qSloc !== targetSLoc) return;
 
+      const materialCode = (quant.material_code || "").trim().toUpperCase();
       if (!binsMap.has(quant.bin_code)) {
         binsMap.set(quant.bin_code, {
           bin_code: quant.bin_code,
@@ -344,14 +345,21 @@ export function PlantTransferInboundView({
           warehouse_name: quant.warehouse_name,
           storage_location_code: qSloc || targetSLoc,
           plant_code: quant.plant_code,
-          item_count: 1,
+          materials: new Set(materialCode ? [materialCode] : []),
         });
-      } else {
-        binsMap.get(quant.bin_code).item_count += 1;
+      } else if (materialCode) {
+        binsMap.get(quant.bin_code).materials.add(materialCode);
       }
     });
 
-    return Array.from(binsMap.values());
+    return Array.from(binsMap.values()).map((bin) => ({
+      bin_code: bin.bin_code,
+      warehouse_code: bin.warehouse_code,
+      warehouse_name: bin.warehouse_name,
+      storage_location_code: bin.storage_location_code,
+      plant_code: bin.plant_code,
+      item_count: bin.materials.size,
+    }));
   }, [uniquePositiveQuants, selectedSourceWarehouse, selectedSourceSLoc]);
 
   // Source Bin Meta Context
@@ -869,26 +877,15 @@ export function PlantTransferInboundView({
   if (stage === "create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground font-semibold"
-            onClick={backToList}
-          >
-            <ChevronRight className="size-4 rotate-180" />
-            Back to transfers
-          </Button>
-
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-            Phase 1: Outbound Dispatch Order (3 Steps)
-          </span>
-        </div>
-
         <AdminPanel
           title="Dispatch Plant-to-Plant Transfer"
           description="Create and dispatch a multi-item transfer order from your plant to another plant"
+          onBack={backToList}
+          headerActions={
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+              Phase 1: Outbound Dispatch Order (3 Steps)
+            </span>
+          }
         >
           <div className="space-y-4 p-4">
             {creationFeedback ? (
@@ -1128,7 +1125,10 @@ export function PlantTransferInboundView({
               {/* STEP 2: PICK / SCAN MATERIAL ITEMS */}
               <section
                 className={cn(
-                  "space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                  "rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                  isListLocked
+                    ? "flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
+                    : "space-y-3",
                   (!selectedSourceBin || isListLocked) && "opacity-75",
                 )}
               >
@@ -1253,8 +1253,13 @@ export function PlantTransferInboundView({
                 ) : null}
 
                 {/* Outbound Manifest Items */}
-                <div className="space-y-2 pt-2 border-t border-border/60">
-                  <div className="flex items-center justify-between">
+                <div
+                  className={cn(
+                    "space-y-2 pt-2 border-t border-border/60",
+                    isListLocked && "flex min-h-0 flex-1 flex-col",
+                  )}
+                >
+                  <div className="flex shrink-0 items-center justify-between">
                     <span className="text-xs font-bold text-foreground">
                       Outbound Manifest ({lockedTransferItems.length} items / SR)
                     </span>
@@ -1275,7 +1280,12 @@ export function PlantTransferInboundView({
                   {lockedTransferItems.length === 0 ? (
                     <p className="text-xs text-muted-foreground italic py-2">No items added to outbound manifest yet.</p>
                   ) : (
-                    <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                    <div
+                      className={cn(
+                        "space-y-1.5 overflow-y-auto overscroll-contain",
+                        isListLocked ? "min-h-0 flex-1" : "max-h-40",
+                      )}
+                    >
                       {lockedTransferItems.map((item) => (
                         <div
                           key={item.id}
@@ -1429,26 +1439,15 @@ export function PlantTransferInboundView({
   if (stage === "receive" && receivingDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground font-semibold"
-            onClick={backToList}
-          >
-            <ChevronRight className="size-4 rotate-180" />
-            Back to transfers
-          </Button>
-
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-            Phase 2: Inbound Putaway & Receipt (Steps 4-6)
-          </span>
-        </div>
-
         <AdminPanel
           title={`Receive Inbound Transfer: ${receivingDocument.document_no}`}
           description={`Receiving goods from ${receivingDocument.plant_code || "Source Plant"} into ${receivingDocument.meta_json?.destination_plant_code || "Destination Plant"}`}
+          onBack={backToList}
+          headerActions={
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+              Phase 2: Inbound Putaway & Receipt (Steps 4-6)
+            </span>
+          }
         >
           <div className="space-y-4 p-4">
             {/* Feedback Alert */}
@@ -1779,38 +1778,27 @@ export function PlantTransferInboundView({
   if (stage === "detail" && selectedPlantTransfer) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground font-semibold"
-            onClick={backToList}
-          >
-            <ChevronRight className="size-4 rotate-180" />
-            Back to transfers
-          </Button>
-
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-            Transfer Document Details
-          </span>
-        </div>
-
         <AdminPanel
           title={`Plant Transfer: ${selectedPlantTransfer.document_no}`}
           description="Plant-to-plant transfer material details"
+          onBack={backToList}
+          headerActions={
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+              Transfer Document Details
+            </span>
+          }
         >
           <div className="space-y-4 p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">From Plant</span>
+                <span className="text-xs text-muted-foreground">Origin Plant</span>
                 <p className="mt-1 font-mono text-sm font-bold">{selectedPlantTransfer.plant_code || "—"}</p>
                 {selectedPlantTransfer.plant_name ? (
                   <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedPlantTransfer.plant_name}</p>
                 ) : null}
               </div>
               <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">To Plant</span>
+                <span className="text-xs text-muted-foreground">Destination Plant</span>
                 <p className="mt-1 font-mono text-sm font-bold">
                   {selectedPlantTransfer.meta_json?.destination_plant_code || "—"}
                 </p>
@@ -1905,8 +1893,8 @@ export function PlantTransferInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Document No</AdminTableHeadCell>
-              <AdminTableHeadCell>From Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>To Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
               <AdminTableHeadCell>Reference</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
