@@ -9,7 +9,7 @@ import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, api } from "@/lib/api";
 import { listWorkspaceDrafts } from "@/lib/workspace-drafts";
-import { draftService, inventoryService } from "@/services";
+import { draftService, inventoryService, transferService } from "@/services";
 import {
   hasAnyPermission,
   hasPermission,
@@ -56,6 +56,7 @@ import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-sect
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
+import { countBinTransferDocumentsByStatus } from "@/features/transfer/transfer-shared";
 
 import {
   formatQuantityWithUom,
@@ -415,6 +416,7 @@ export function WarehouseWorkspacePage() {
   const [pendingPrintItems, setPendingPrintItems] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [putawayDashboardTasks, setPutawayDashboardTasks] = useState([]);
+  const [binTransferDocuments, setBinTransferDocuments] = useState([]);
   const [issueOrders, setIssueOrders] = useState([]);
   const [issueReservations, setIssueReservations] = useState([]);
   const [returnOrders, setReturnOrders] = useState([]);
@@ -561,6 +563,7 @@ export function WarehouseWorkspacePage() {
         api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", {
           auth: true,
         }),
+        transferService.getBinTransfers(200).catch(() => []),
       ]);
       const sVal = (idx) =>
         secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null;
@@ -587,6 +590,9 @@ export function WarehouseWorkspacePage() {
         if (task?.id) byId.set(String(task.id), task);
       });
       setPutawayDashboardTasks(Array.from(byId.values()));
+
+      const transferRows = sVal(11);
+      setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : transferRows?.items ?? []);
     } catch (e) {
       console.error("Secondary hydration error", e);
     }
@@ -805,6 +811,21 @@ export function WarehouseWorkspacePage() {
   );
 
   const openPutawayTasksCount = putawayProgressStats.open + putawayProgressStats.inProgress;
+
+  const scopedBinTransferDocuments = useMemo(
+    () =>
+      filterRowsByWarehouseScope(
+        binTransferDocuments,
+        dashboardWarehouseScope,
+        (doc) => doc.warehouse_code,
+      ),
+    [binTransferDocuments, dashboardWarehouseScope],
+  );
+
+  const binTransferProgressStats = useMemo(
+    () => countBinTransferDocumentsByStatus(scopedBinTransferDocuments),
+    [scopedBinTransferDocuments],
+  );
 
   const scopedPendingPrintItems = useMemo(
     () =>
@@ -1695,6 +1716,7 @@ export function WarehouseWorkspacePage() {
             pendingPrintItemsCount={scopedPendingPrintCount}
             putawayTasksCount={openPutawayTasksCount}
             putawayProgress={putawayProgressStats}
+            transferProgress={binTransferProgressStats}
             materials={materials}
             tasks={scopedTasks}
             warehouseOrders={scopedWarehouseOrders}

@@ -1021,6 +1021,7 @@ export function OperationsTaskBacklogChart({
   tasks = [],
   putawayTasksCount = 0,
   putawayProgress = null,
+  transferProgress = null,
   pendingPrintItemsCount = 0,
   className,
 }) {
@@ -1056,7 +1057,19 @@ export function OperationsTaskBacklogChart({
     ) {
       putawayStats.open = putawayTasksCount;
     }
-    const transferStats = countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
+
+    // Prefer BIN_TRANSFER documents (bin-to-bin list), not warehouse task rows.
+    const transferStats =
+      transferProgress &&
+      typeof transferProgress.open === "number" &&
+      typeof transferProgress.done === "number"
+        ? {
+            open: transferProgress.open,
+            inProgress: transferProgress.inProgress || 0,
+            done: transferProgress.done,
+          }
+        : countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
+
     const labelStats = countByType("LABEL");
     if (labelStats.open === 0 && pendingPrintItemsCount > 0) {
       labelStats.open = pendingPrintItemsCount;
@@ -1067,7 +1080,7 @@ export function OperationsTaskBacklogChart({
       { label: "Bin Transfer Tasks", ...transferStats },
       { label: "Label Printing Queue", ...labelStats },
     ];
-  }, [pendingPrintItemsCount, putawayProgress, putawayTasksCount, tasks]);
+  }, [pendingPrintItemsCount, putawayProgress, putawayTasksCount, tasks, transferProgress]);
 
   return (
     <div

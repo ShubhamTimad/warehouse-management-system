@@ -82,6 +82,7 @@ export function WorkspaceOverviewSection({
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
   putawayProgress = null,
+  transferProgress = null,
   materials = [],
   tasks = [],
   warehouseOrders = [],
@@ -249,6 +250,7 @@ export function WorkspaceOverviewSection({
         <OperationsTaskBacklogChart
           putawayTasksCount={pendingPutawayTotal}
           putawayProgress={putawayProgress}
+          transferProgress={transferProgress}
           pendingPrintItemsCount={pendingPrintItemsCount}
           tasks={tasks}
         />
