@@ -57,7 +57,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
   return String(val);
 }
 
-export default function StorageTransferScreen() {
+export default function StorageTransferScreen({navigation}: any) {
   // Source Bin State
   const [sourceBinInput, setSourceBinInput] = useState('');
   const [validatedSourceBin, setValidatedSourceBin] = useState('');
@@ -650,6 +650,14 @@ export default function StorageTransferScreen() {
       Alert.alert(
         'Transfer Confirmed',
         `Storage Location Transfer executed successfully!\nTransferred ${transferItems.length} items from ${validatedSourceBin} [${normalizedSourceSLoc}] to ${validatedDestinationBin} [${destSLoc}].`,
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              navigation.goBack();
+            },
+          },
+        ],
       );
     } catch (err: any) {
       const msg = toAlertString(
