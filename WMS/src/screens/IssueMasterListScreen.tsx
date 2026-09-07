@@ -1,13 +1,13 @@
 import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
   ActivityIndicator,
+  FlatList,
   RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
@@ -18,6 +18,7 @@ import type {
   WarehouseReservation,
 } from '../types/warehouse-masters';
 import {lineOpenQuantity} from '../utils/issue-return-shared';
+import {Colors, Radius, Shadows, Spacing} from '../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -149,6 +150,7 @@ export default function IssueMasterListScreen({navigation, route}: any) {
     return (
       <TouchableOpacity
         style={styles.card}
+        activeOpacity={0.8}
         onPress={() =>
           navigation.navigate('IssueMasterDetail', {
             sourceType,
@@ -156,34 +158,42 @@ export default function IssueMasterListScreen({navigation, route}: any) {
             displayNumber: number,
           })
         }>
-        <View style={styles.row}>
-          <Text style={styles.number}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.documentNumber} numberOfLines={1}>
             {sourceType === 'order' ? 'Order' : 'Reservation'} #{number}
           </Text>
-          <Text style={styles.date}>
+          <Text style={styles.dateText}>
             {getDisplayDate(sourceType, item)}
           </Text>
         </View>
 
-        <Text style={styles.meta}>
-          {item.warehouse_code ?? '—'} · {item.status} · Open Line{' '}
-          {item.open_item_count}
-        </Text>
-
-        {openLines.slice(0, 3).map(line => (
-          <Text key={line.id} style={styles.lineText}>
-            Line {line.line_no}: {line.material_code} · Open{' '}
-            {lineOpenQuantity(line)} {line.uom}
+        <View style={styles.metaRow}>
+          <View style={styles.chip}>
+            <Text style={styles.chipText}>
+              {item.warehouse_code || '—'}
+            </Text>
+          </View>
+          <Text style={styles.metaText}>
+            {item.status} · {item.open_item_count} {item.open_item_count === 1 ? 'open line' : 'open lines'}
           </Text>
-        ))}
+        </View>
+
+        <View style={styles.linesContainer}>
+          {openLines.slice(0, 3).map(line => (
+            <Text key={line.id} style={styles.lineText} numberOfLines={1}>
+              Line {line.line_no}: {line.material_code} · Open{' '}
+              {lineOpenQuantity(line)} {line.uom}
+            </Text>
+          ))}
+        </View>
       </TouchableOpacity>
     );
   };
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1976D2" />
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
@@ -192,19 +202,24 @@ export default function IssueMasterListScreen({navigation, route}: any) {
     <View style={styles.container}>
       <TextInput
         style={styles.searchInput}
-        placeholder="Search number or material"
+        placeholder="Search order, reservation, material, or warehouse"
+        placeholderTextColor={Colors.placeholder}
         value={searchText}
         onChangeText={setSearchText}
+        autoCapitalize="none"
       />
 
       <FlatList
         data={filteredData}
         renderItem={renderItem}
         keyExtractor={item => item.id}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
+            tintColor={Colors.primary}
           />
         }
         ListEmptyComponent={
@@ -213,7 +228,6 @@ export default function IssueMasterListScreen({navigation, route}: any) {
             available for issue.
           </Text>
         }
-        showsVerticalScrollIndicator={false}
       />
     </View>
   );
@@ -222,61 +236,92 @@ export default function IssueMasterListScreen({navigation, route}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 16,
   },
-  centered: {
+  loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F6FA',
+    backgroundColor: Colors.background,
   },
   searchInput: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#DADADA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 48,
-    marginBottom: 15,
+    backgroundColor: Colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    paddingHorizontal: 14,
+    height: 46,
+    marginBottom: 14,
+    color: Colors.text,
+    fontSize: 14,
+  },
+  listContent: {
+    paddingBottom: 24,
   },
   card: {
-    backgroundColor: '#FFF',
-    padding: 15,
-    marginBottom: 12,
-    borderRadius: 8,
-    elevation: 2,
+    backgroundColor: Colors.white,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    ...Shadows.card,
   },
-  row: {
+  cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  number: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#4A2E8C',
+  documentNumber: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
     flex: 1,
   },
-  date: {
-    fontSize: 14,
-    color: '#777',
-    marginLeft: 10,
-  },
-  meta: {
-    marginTop: 8,
+  dateText: {
     fontSize: 13,
-    color: '#666',
+    color: Colors.textSecondary,
+    marginLeft: 8,
+    fontWeight: '500',
+  },
+  metaRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: Colors.divider,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  chipText: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  metaText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  linesContainer: {
+    marginTop: 8,
   },
   lineText: {
-    marginTop: 6,
-    fontSize: 14,
-    color: '#444',
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   emptyText: {
-    textAlign: 'center',
-    color: '#666',
     marginTop: 40,
+    textAlign: 'center',
+    color: Colors.textSecondary,
     fontSize: 15,
   },
 });

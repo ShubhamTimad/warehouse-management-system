@@ -136,15 +136,22 @@ class IssueService {
       source_bin_id: string;
       storage_unit_id: string | null;
       confirmed_qty: number | string;
+      serial_numbers?: string[];
     },
   ): Promise<WarehouseTask> {
+    const body: Record<string, any> = {
+      source_bin_id: payload.source_bin_id,
+      storage_unit_id: payload.storage_unit_id,
+      confirmed_qty: Number(payload.confirmed_qty),
+    };
+
+    if (payload.serial_numbers && payload.serial_numbers.length > 0) {
+      body.serial_numbers = payload.serial_numbers;
+    }
+
     const response = await api.post(
       ENDPOINTS.TASKS.CONFIRM_PICK(taskId),
-      {
-        source_bin_id: payload.source_bin_id,
-        storage_unit_id: payload.storage_unit_id,
-        confirmed_qty: Number(payload.confirmed_qty),
-      },
+      body,
     );
     return response.data;
   }
