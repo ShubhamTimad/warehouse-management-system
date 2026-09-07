@@ -21,11 +21,6 @@ export function AuthFormShell({
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
           {title}
         </h1>
-        {description ? (
-          <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
-            {description}
-          </p>
-        ) : null}
       </div>
 
       <div className="space-y-4">{children}</div>

@@ -1040,7 +1040,7 @@ export default function WarehouseTransferScreen({
               ) : (
                 <>
                   <Text style={styles.sectionSublabel}>
-                    Destination Warehouse (Different from {sourceWarehouseCode || 'WH-MAIN'}):
+                    Destination Warehouse :
                   </Text>
                   {availableTargetWarehouses.length === 0 ? (
                     <Text style={styles.emptyText}>
@@ -1087,17 +1087,17 @@ export default function WarehouseTransferScreen({
         <View style={[styles.stepCard, !isDestinationSelected && styles.stepCardDisabled]}>
           <View style={styles.stepHeaderRow}>
             <Text style={[styles.stepTitle, !isDestinationSelected && styles.stepTitleDisabled]}>
-              4. Waybill & Remarks (Optional)
+              4. Remarks (Optional)
             </Text>
           </View>
 
           <Text style={styles.stepDescription}>
             {isDestinationSelected
-              ? 'Enter waybill/reference number or remarks if applicable.'
+              ? 'Enter reference number or remarks if applicable.'
               : 'Select destination to enable reference and remarks.'}
           </Text>
 
-          <Text style={styles.sectionSublabel}>Waybill / Reference No:</Text>
+          <Text style={styles.sectionSublabel}> Reference No:</Text>
           <TextInput
             style={[styles.textInputSingle, !isDestinationSelected && styles.disabledInput]}
             placeholder="e.g. WB-88219"

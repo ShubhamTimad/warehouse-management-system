@@ -10,6 +10,7 @@ import {
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { loadMaterialSerials } from "../api/admin-portal-api";
@@ -148,7 +149,7 @@ export function MaterialSerialsSection() {
           <TableBody>
             {loading ? (
               <AdminTableEmptyRow colSpan={7}>
-                Loading serial numbers...
+                <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredSerials.length ? (
               filteredSerials.map((s) => (

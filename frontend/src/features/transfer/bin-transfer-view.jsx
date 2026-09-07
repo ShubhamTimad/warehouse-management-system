@@ -114,7 +114,7 @@ export function BinTransferInboundView({
   function startCreate() {
     onReset?.();
     setStage("create");
-    onViewChange?.("create", "New bin transfer");
+    onViewChange?.("create", " Bin to Bin Transfer");
   }
 
   function backToList() {
@@ -134,7 +134,7 @@ export function BinTransferInboundView({
         emptyMessage="No bin-to-bin transfer documents yet. Create a new transfer to get started."
         exportFileName="bin-to-bin-transfers.csv"
         canCreate={canConfirmTasks}
-        createLabel="New bin transfer"
+        createLabel="Bin to Bin Transfer"
         onCreate={startCreate}
         onOpenDocument={(document) => void openDocument(document)}
       />
@@ -933,13 +933,7 @@ function BinTransferCreateForm({
                         </div>
 
                         {/* Actions for Serial-Managed vs Batch/Standard Stock */}
-                        {quant.is_serial_managed ? (
-                          <div className="flex items-center justify-between pt-1 border-t border-border/40">
-                            <span className="text-[11px] italic text-primary font-medium">
-                              Serial-Managed Item — Scan SR No. barcode above
-                            </span>
-                          </div>
-                        ) : (
+                        {quant.is_serial_managed ? null : (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/40">
                             <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
                             <Input

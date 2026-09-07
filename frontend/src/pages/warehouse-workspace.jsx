@@ -56,7 +56,11 @@ import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-sect
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
-import { countBinTransferDocumentsByStatus } from "@/features/transfer/transfer-shared";
+import {
+  countBinTransferDocumentsByStatus,
+  isWarehouseTransferDocument,
+  transferMatchesActiveWarehouse,
+} from "@/features/transfer/transfer-shared";
 
 import {
   formatQuantityWithUom,
@@ -184,13 +188,13 @@ const WORKSPACE_PAGE_META = {
   },
   "storage-location-transfer": {
     groupKey: "transfer",
-    title: "Storage Location Transfer",
+    title: "SL to SL transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
   },
   "warehouse-transfer": {
     groupKey: "transfer",
-    title: "Warehouse Transfer",
+    title: "WH to WH transfer",
     description:
       "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
   },
@@ -417,6 +421,8 @@ export function WarehouseWorkspacePage() {
   const [tasks, setTasks] = useState([]);
   const [putawayDashboardTasks, setPutawayDashboardTasks] = useState([]);
   const [binTransferDocuments, setBinTransferDocuments] = useState([]);
+  const [slTransferDocuments, setSlTransferDocuments] = useState([]);
+  const [whTransferDocuments, setWhTransferDocuments] = useState([]);
   const [issueOrders, setIssueOrders] = useState([]);
   const [issueReservations, setIssueReservations] = useState([]);
   const [returnOrders, setReturnOrders] = useState([]);
@@ -552,18 +558,20 @@ export function WarehouseWorkspacePage() {
       const secondaryResults = await Promise.allSettled([
         api.get("/warehouse/labels?limit=100", { auth: true }),
         api.get("/warehouse/orders?limit=50", { auth: true }),
-        api.get("/warehouse/reservations?limit=50", { auth: true }),
+        api.get("/warehouse/reservations?limit=200", { auth: true }),
         api.get("/warehouse/issues/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
         api.get("/warehouse/returns/orders?limit=50", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/materials?limit=100", { auth: true }),
+        api.get("/warehouse/materials?limit=500", { auth: true }),
         api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
         api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", {
           auth: true,
         }),
         transferService.getBinTransfers(200).catch(() => []),
+        transferService.getStorageLocationTransfers(200).catch(() => []),
+        transferService.getPlantTransfers(100).catch(() => []),
       ]);
       const sVal = (idx) =>
         secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null;
@@ -593,6 +601,11 @@ export function WarehouseWorkspacePage() {
 
       const transferRows = sVal(11);
       setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : transferRows?.items ?? []);
+      const slRows = sVal(12);
+      setSlTransferDocuments(Array.isArray(slRows) ? slRows : slRows?.items ?? []);
+      const whRows = sVal(13);
+      const whList = Array.isArray(whRows) ? whRows : whRows?.items ?? [];
+      setWhTransferDocuments(whList.filter((doc) => isWarehouseTransferDocument(doc)));
     } catch (e) {
       console.error("Secondary hydration error", e);
     }
@@ -603,8 +616,8 @@ export function WarehouseWorkspacePage() {
     try {
       const [quantsRes, emptyBinsRes] = await Promise.all([
         inventoryService.getInventoryQuants({
-          limit: 1000,
-          only_positive: true,
+          limit: 2000,
+          only_positive: false,
           ...(wh ? { warehouse_code: wh } : {}),
         }),
         inventoryService.getEmptyBins({
@@ -825,6 +838,26 @@ export function WarehouseWorkspacePage() {
   const binTransferProgressStats = useMemo(
     () => countBinTransferDocumentsByStatus(scopedBinTransferDocuments),
     [scopedBinTransferDocuments],
+  );
+
+  const slTransferProgressStats = useMemo(
+    () =>
+      countBinTransferDocumentsByStatus(
+        slTransferDocuments.filter((doc) =>
+          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
+        ),
+      ),
+    [activeWarehouseCode, slTransferDocuments],
+  );
+
+  const whTransferProgressStats = useMemo(
+    () =>
+      countBinTransferDocumentsByStatus(
+        whTransferDocuments.filter((doc) =>
+          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
+        ),
+      ),
+    [activeWarehouseCode, whTransferDocuments],
   );
 
   const scopedPendingPrintItems = useMemo(
@@ -1552,8 +1585,8 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "Storage Location Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
-          { key: "warehouse-transfer", label: "Warehouse Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          { key: "storage-location-transfer", label: "SL to SL transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          { key: "warehouse-transfer", label: "WH to WH transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
             key: "transfer-order",
@@ -1622,8 +1655,8 @@ export function WarehouseWorkspacePage() {
       return "Putaway";
     }
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
-    if (activePage === "storage-location-transfer") return "Storage Location Transfer";
-    if (activePage === "warehouse-transfer") return "Warehouse-to-Warehouse Transfer";
+    if (activePage === "storage-location-transfer") return "SL to SL transfer";
+    if (activePage === "warehouse-transfer") return "WH to WH transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
@@ -1717,6 +1750,8 @@ export function WarehouseWorkspacePage() {
             putawayTasksCount={openPutawayTasksCount}
             putawayProgress={putawayProgressStats}
             transferProgress={binTransferProgressStats}
+            slTransferProgress={slTransferProgressStats}
+            whTransferProgress={whTransferProgressStats}
             materials={materials}
             tasks={scopedTasks}
             warehouseOrders={scopedWarehouseOrders}
@@ -1848,6 +1883,7 @@ export function WarehouseWorkspacePage() {
             working={working}
             canCreate={canConfirmTasks}
             inventoryByMaterialCode={inventoryByMaterialCode}
+            inventoryQuants={scopedInventoryQuants}
             setForm={setWarehouseReservationForm}
             onOpenReservation={openWarehouseReservationDetail}
             onCloseReservation={closeWarehouseReservationDetail}
@@ -1864,6 +1900,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceIssueDocumentsSection
             activePage={activePage}
             navResetKey={navResetKey}
+            warehouseCode={activeWarehouseCode}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -1880,6 +1917,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceReturnSection
             activePage={activePage}
             navResetKey={navResetKey}
+            warehouseCode={activeWarehouseCode}
           />
         ) : null}
 

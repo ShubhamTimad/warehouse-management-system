@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -15,9 +16,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   formatQuantityWithUom,
   normalizeStatus,
   returnSourceStatus,
@@ -44,6 +46,7 @@ export function ReturnAgainstMasterSection({
   onConfirmReturn,
   onViewChange,
   navResetKey,
+  warehouseCode = "",
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
@@ -107,9 +110,14 @@ export function ReturnAgainstMasterSection({
           .toLowerCase()
           .includes(normalized);
       })
-      .sort((left, right) =>
-        left.reservation_number.localeCompare(right.reservation_number),
-      );
+      .sort((left, right) => {
+        const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
+        const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
+        if (rightTime !== leftTime) return rightTime - leftTime;
+        return String(right?.reservation_number ?? "").localeCompare(
+          String(left?.reservation_number ?? ""),
+        );
+      });
   }, [reservations, search]);
 
   useEffect(() => {
@@ -167,7 +175,7 @@ export function ReturnAgainstMasterSection({
             onBack={backToList}
           >
             {detailLoading ? (
-              <p className="p-4 text-sm text-muted-foreground">Loading...</p>
+              <PageLoader className="min-h-40" />
             ) : (
               <>
                 <dl className="divide-y divide-border/50">
@@ -230,7 +238,7 @@ export function ReturnAgainstMasterSection({
                   return (
                     <AdminTableBodyRow key={item.id}>
                       <AdminTableCell className={compactCellClass}>
-                        {item.line_no}
+                        {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <div className="font-medium text-foreground">
@@ -281,6 +289,7 @@ export function ReturnAgainstMasterSection({
         <MasterReturnScanPanel
           source={selectedSource}
           emptyBins={emptyBins}
+          warehouseCode={warehouseCode || selectedSource?.warehouse_code}
           working={working}
           canExecute={canReturn}
           onConfirmReturn={onConfirmReturn}
@@ -328,7 +337,9 @@ export function ReturnAgainstMasterSection({
             <AdminTableHeadCell>
               {sourceType === "order" ? "Order" : "Reservation"}
             </AdminTableHeadCell>
-            <AdminTableHeadCell>Date</AdminTableHeadCell>
+            <AdminTableHeadCell>
+              {sourceType === "reservation" ? "Date & Time" : "Date"}
+            </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
@@ -391,7 +402,7 @@ export function ReturnAgainstMasterSection({
                   </div>
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  {formatDate(res.reservation_date)}
+                  {formatDateTime(res.created_at || res.reservation_date)}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   {res.plant_code ?? "—"}

@@ -33,7 +33,7 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
-import { formatDate } from "./workspace-shared";
+import { formatDate, returnSourceStatus } from "./workspace-shared";
 
 import {
   IssuedAndReservationChart,
@@ -60,6 +60,24 @@ function formatMetricValue(value) {
   return value ?? "0";
 }
 
+function reservationMatchesWarehouse(reservation, warehouseCode) {
+  const active = String(warehouseCode || "").trim().toUpperCase();
+  if (!active) return true;
+  return String(reservation?.warehouse_code || "").trim().toUpperCase() === active;
+}
+
+function isOpenIssueReservation(reservation) {
+  if (String(reservation?.process_type || "").trim().toUpperCase() !== "ISSUE") {
+    return false;
+  }
+  const status = String(reservation?.status || "").trim().toUpperCase();
+  return status === "OPEN" || status === "IN_PROGRESS" || status === "PARTIAL";
+}
+
+function isReturnAgainstReservation(reservation) {
+  return returnSourceStatus(reservation) === "RETURN";
+}
+
 function sortRecentGoodsReceipts(rows) {
   if (!Array.isArray(rows)) return [];
   return [...rows]
@@ -83,6 +101,8 @@ export function WorkspaceOverviewSection({
   putawayTasksCount = 0,
   putawayProgress = null,
   transferProgress = null,
+  slTransferProgress = null,
+  whTransferProgress = null,
   materials = [],
   tasks = [],
   warehouseOrders = [],
@@ -96,18 +116,20 @@ export function WorkspaceOverviewSection({
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
 
   const issueAgainstReservationCount = useMemo(() => {
-    if (Array.isArray(issueReservations) && issueReservations.length > 0) {
-      return issueReservations.length;
-    }
-    return 0;
-  }, [issueReservations]);
+    return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
+      (reservation) =>
+        reservationMatchesWarehouse(reservation, activeWarehouseCode) &&
+        isOpenIssueReservation(reservation),
+    ).length;
+  }, [activeWarehouseCode, warehouseReservations]);
 
   const returnAgainstReservationCount = useMemo(() => {
-    if (Array.isArray(returnReservations) && returnReservations.length > 0) {
-      return returnReservations.length;
-    }
-    return 0;
-  }, [returnReservations]);
+    return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
+      (reservation) =>
+        reservationMatchesWarehouse(reservation, activeWarehouseCode) &&
+        isReturnAgainstReservation(reservation),
+    ).length;
+  }, [activeWarehouseCode, warehouseReservations]);
 
   const emptyBinTotal = Array.isArray(emptyBins) ? emptyBins.length : 0;
   const occupiedBinTotal = occupiedBinCount;
@@ -251,6 +273,8 @@ export function WorkspaceOverviewSection({
           putawayTasksCount={pendingPutawayTotal}
           putawayProgress={putawayProgress}
           transferProgress={transferProgress}
+          slTransferProgress={slTransferProgress}
+          whTransferProgress={whTransferProgress}
           pendingPrintItemsCount={pendingPrintItemsCount}
           tasks={tasks}
         />
@@ -258,9 +282,9 @@ export function WorkspaceOverviewSection({
 
       {/* Materials Requiring Attention (Matching UI Design) */}
       <MaterialsRequiringAttentionTable
-        occupiedBinSummaries={occupiedBinSummaries}
         inventoryQuants={inventoryQuants}
         materials={materials}
+        activeWarehouseCode={activeWarehouseCode}
       />
 
 

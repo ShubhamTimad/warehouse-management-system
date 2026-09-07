@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   ArrowRightLeft,
   Check,
@@ -126,13 +127,7 @@ export function UserActivityTimeline({ userId, user }) {
   }
 
   if (loading) {
-    return (
-      <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-sm">
-        <p className="animate-pulse text-sm text-muted-foreground">
-          Loading User Activity Timeline...
-        </p>
-      </div>
-    );
+    return <PageLoader className="min-h-40" />;
   }
 
   return (

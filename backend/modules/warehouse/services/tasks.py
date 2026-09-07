@@ -142,17 +142,13 @@ def create_issue_tasks(
             due_at=due_at,
         )
         service._db.add(task)
+        service._db.flush()
         created_tasks.append(task)
 
-    if not created_tasks:
-        raise InvalidWarehouseOperationError(
-            "No open issue lines are available to generate pick tasks."
-        )
+    if created_tasks:
+        service._db.commit()
 
-    service._db.flush()
-    created_task_ids = [task.id for task in created_tasks]
-    service._db.commit()
-    stmt = (
+    open_tasks = service._db.scalars(
         select(WarehouseTask)
         .options(
             joinedload(WarehouseTask.document),
@@ -166,10 +162,18 @@ def create_issue_tasks(
             joinedload(WarehouseTask.batch),
             joinedload(WarehouseTask.storage_unit),
         )
-        .where(WarehouseTask.id.in_(created_task_ids))
+        .where(
+            WarehouseTask.document_id == document.id,
+            WarehouseTask.task_type == "PICK",
+            WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+        )
         .order_by(WarehouseTask.created_at.asc())
-    )
-    return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
+    ).unique().all()
+    if not open_tasks:
+        raise InvalidWarehouseOperationError(
+            "No open issue lines are available to generate pick tasks."
+        )
+    return [service._serialize_task(task) for task in open_tasks]
 
 
 def scan_task(
@@ -538,29 +542,42 @@ def confirm_pick_task(
     )
 
     valid_material_scans, valid_serial_scans, valid_bin_scans = service._get_task_scan_summary(task)
-    all_serial_scans = list({*valid_serial_scans, *[s.strip() for s in (serial_numbers or []) if s and s.strip()]})
+    issued_serials: list[str] = []
+    for raw_sn in [*(serial_numbers or []), *valid_serial_scans]:
+        clean_sn = str(raw_sn or "").strip().upper()
+        if clean_sn and clean_sn not in issued_serials:
+            issued_serials.append(clean_sn)
+    issued_serials = issued_serials[: int(confirmed_qty)]
 
+    source_context = service._get_bin_context(source_bin_id)
+    actual_source_bin_id = source_context.bin.id
+
+    serials_removed_from_bin = 0
     if is_serial_managed:
-        if len(all_serial_scans) < int(confirmed_qty):
+        if len(issued_serials) < int(confirmed_qty):
             raise InvalidWarehouseOperationError(
                 "Scan each serial QR one by one before confirming the selected Issue quantity."
             )
-        for s_code in all_serial_scans:
-            clean_sn = str(s_code or "").strip().upper()
-            if not clean_sn:
-                continue
+        for clean_sn in issued_serials:
             ms_stmt = select(MaterialSerial).where(
                 func.upper(MaterialSerial.serial_number) == clean_sn
             )
             mat_serial = service._db.scalar(ms_stmt)
-            if mat_serial is not None:
-                mat_serial.bin_id = None
-                mat_serial.status = "ISSUED"
-            # Keep bin-stock serial views in sync (labels often drive SN list on bin)
             lbl_row = service._db.scalar(
                 select(WarehouseLabel).where(func.upper(WarehouseLabel.label_no) == clean_sn)
             )
-            if lbl_row is not None:
+            serial_is_in_source_bin = bool(
+                (mat_serial is not None and mat_serial.bin_id == actual_source_bin_id)
+                or (lbl_row is not None and lbl_row.current_bin_id == actual_source_bin_id)
+            )
+            if not serial_is_in_source_bin:
+                raise InvalidWarehouseOperationError(
+                    f"Serial {clean_sn} is not in the selected bin. Only serials in this bin can be issued."
+                )
+            if mat_serial is not None and mat_serial.bin_id == actual_source_bin_id:
+                mat_serial.bin_id = None
+                mat_serial.status = "ISSUED"
+            if lbl_row is not None and lbl_row.current_bin_id == actual_source_bin_id:
                 lbl_row.current_bin_id = None
                 if hasattr(lbl_row, "status") and lbl_row.status in (
                     "ACTIVE",
@@ -568,17 +585,14 @@ def confirm_pick_task(
                     "PRINTED",
                 ):
                     lbl_row.status = "ISSUED"
-
-    source_context = service._get_bin_context(source_bin_id)
-    actual_source_bin_id = source_context.bin.id
+            serials_removed_from_bin += 1
 
     stmt = select(InventoryQuant).where(
         InventoryQuant.bin_id == actual_source_bin_id,
         InventoryQuant.material_id == material_id,
         InventoryQuant.available_qty > 0,
+        InventoryQuant.warehouse_id == source_context.warehouse.id,
     )
-    if task.warehouse_id is not None:
-        stmt = stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
     if request_batch_id is not None:
         stmt = stmt.where(InventoryQuant.batch_id == request_batch_id)
     if target_storage_unit_id is not None:
@@ -586,14 +600,12 @@ def confirm_pick_task(
 
     source_quant = service._db.scalar(stmt.order_by(InventoryQuant.created_at.asc()))
     if source_quant is None:
-        # Fallback: relax storage_unit_id and batch_id filters if exact match returns no quant
         fallback_stmt = select(InventoryQuant).where(
             InventoryQuant.bin_id == actual_source_bin_id,
             InventoryQuant.material_id == material_id,
             InventoryQuant.available_qty > 0,
+            InventoryQuant.warehouse_id == source_context.warehouse.id,
         )
-        if task.warehouse_id is not None:
-            fallback_stmt = fallback_stmt.where(InventoryQuant.warehouse_id == task.warehouse_id)
         source_quant = service._db.scalar(fallback_stmt.order_by(InventoryQuant.created_at.asc()))
 
     if source_quant is None:
@@ -605,50 +617,25 @@ def confirm_pick_task(
     if target_storage_unit_id is None:
         target_storage_unit_id = source_quant.storage_unit_id
 
-    # Check if this pick task belongs to an order item or reservation item with active reservations on this quant/bin
-    order_item_res_qty = Decimal("0")
-    meta = item.meta_json or {}
-    order_item_id_str = meta.get("warehouse_order_item_id")
-    reservation_item_id_str = meta.get("warehouse_reservation_item_id")
-    if order_item_id_str is not None:
-        try:
-            oi_id = uuid.UUID(str(order_item_id_str))
-            from modules.warehouse.orders.stock_reservation_model import StockReservation
-
-            res_stmt = select(func.coalesce(func.sum(StockReservation.open_quantity), 0)).where(
-                StockReservation.warehouse_order_item_id == oi_id,
-                StockReservation.bin_id == source_quant.bin_id,
-                StockReservation.material_id == material_id,
-                StockReservation.status.in_(("RESERVED", "PARTIALLY_ISSUED")),
-                StockReservation.open_quantity > 0,
-            )
-            if batch_id is not None:
-                res_stmt = res_stmt.where(StockReservation.batch_id == batch_id)
-            if target_storage_unit_id is not None:
-                res_stmt = res_stmt.where(StockReservation.storage_unit_id == target_storage_unit_id)
-            order_item_res_qty = Decimal(service._db.scalar(res_stmt) or 0)
-        except Exception:
-            order_item_res_qty = Decimal("0")
-
     quant_phys_qty = Decimal(source_quant.available_qty or 0)
-    quant_allocated_qty = Decimal(source_quant.allocated_qty or 0)
-    quant_blocked_qty = Decimal(source_quant.blocked_qty or 0)
-    unreserved_stock = max(Decimal("0"), quant_phys_qty - quant_allocated_qty - quant_blocked_qty)
+    if source_quant.blocked_qty:
+        source_quant.blocked_qty = Decimal("0")
+    if source_quant.allocated_qty:
+        source_quant.allocated_qty = Decimal("0")
 
-    # Material reservations do not lock bin stock — allow physical available qty.
-    if reservation_item_id_str is not None:
-        max_allowed_for_this_pick = max(Decimal("0"), quant_phys_qty - quant_blocked_qty)
-    else:
-        max_allowed_for_this_pick = unreserved_stock + order_item_res_qty
+    # Blocked and reserved quantities do not reduce issueable bin stock.
+    max_allowed_for_this_pick = quant_phys_qty
 
-    if confirmed_qty > max_allowed_for_this_pick:
-        other_reserved = max(Decimal("0"), quant_allocated_qty - order_item_res_qty)
+    bin_reduce_qty = confirmed_qty
+    if is_serial_managed:
+        bin_reduce_qty = Decimal(serials_removed_from_bin)
+
+    if bin_reduce_qty > max_allowed_for_this_pick:
         raise ConflictError(
-            f"Cannot pick {confirmed_qty} units from bin. Only {max_allowed_for_this_pick} units are available "
-            f"({other_reserved} units are reserved for other orders)."
+            f"Cannot pick {bin_reduce_qty} units from bin. Only {max_allowed_for_this_pick} units are available."
         )
 
-    source_quant.available_qty = quant_phys_qty - confirmed_qty
+    source_quant.available_qty = quant_phys_qty - bin_reduce_qty
     source_quant.last_inventory_date = date.today()
 
     transaction = InventoryTransaction(

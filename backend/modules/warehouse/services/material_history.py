@@ -2,13 +2,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload
 
 from modules.platform.bin.model import Bin
 from modules.platform.storage_location.model import StorageLocation
 from modules.warehouse.model import InventoryTransaction, WarehouseDocument
-from modules.warehouse.schema import MaterialMovementHistoryPublic, MaterialMovementLinePublic
+from modules.warehouse.schema import (
+    BinMovementPublic,
+    MaterialMovementHistoryPublic,
+    MaterialMovementLinePublic,
+)
 
 if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
@@ -97,6 +101,78 @@ def _categorize_transaction(txn: InventoryTransaction) -> str | None:
             return "return_reservations"
         return None
     return None
+
+
+def list_bin_movements(
+    service: WarehouseOpsService,
+    bin_code: str,
+    *,
+    limit: int = 200,
+) -> list[BinMovementPublic]:
+    normalized = str(bin_code or "").strip().upper()
+    if not normalized:
+        return []
+
+    bin_row = service._db.scalar(
+        select(Bin).where(func.upper(Bin.bin_code) == normalized)
+    )
+    if bin_row is None:
+        return []
+
+    stmt = (
+        select(InventoryTransaction)
+        .options(
+            joinedload(InventoryTransaction.material),
+            joinedload(InventoryTransaction.from_bin),
+            joinedload(InventoryTransaction.to_bin),
+            joinedload(InventoryTransaction.performer),
+        )
+        .where(
+            or_(
+                InventoryTransaction.from_bin_id == bin_row.id,
+                InventoryTransaction.to_bin_id == bin_row.id,
+            )
+        )
+        .order_by(InventoryTransaction.posting_date.desc(), InventoryTransaction.transaction_no.desc())
+        .limit(limit)
+    )
+    transactions = service._db.scalars(stmt).unique().all()
+
+    reference_document_nos = {
+        txn.reference_document_no.strip()
+        for txn in transactions
+        if txn.reference_document_no
+    }
+    document_lookup: dict[str, WarehouseDocument] = {}
+    if reference_document_nos:
+        documents = service._db.scalars(
+            select(WarehouseDocument).where(WarehouseDocument.document_no.in_(reference_document_nos))
+        ).all()
+        document_lookup = {document.document_no: document for document in documents}
+
+    rows: list[BinMovementPublic] = []
+    for txn in transactions:
+        document = document_lookup.get((txn.reference_document_no or "").strip())
+        rows.append(
+            BinMovementPublic(
+                id=txn.id,
+                transaction_no=txn.transaction_no,
+                transaction_type=txn.transaction_type,
+                reference_document_type=txn.reference_document_type,
+                reference_document_no=txn.reference_document_no,
+                master_number=document.external_reference_no if document is not None else None,
+                material_code=txn.material.material_code if txn.material is not None else None,
+                material_name=txn.material.material_name if txn.material is not None else None,
+                from_bin_code=txn.from_bin.bin_code if txn.from_bin is not None else None,
+                to_bin_code=txn.to_bin.bin_code if txn.to_bin is not None else None,
+                quantity=txn.quantity,
+                uom=txn.uom,
+                posted_at=txn.posting_date,
+                performed_by_username=txn.performer.username if txn.performer is not None else None,
+                remarks=txn.remarks,
+            )
+        )
+    return rows
 
 
 def list_material_movement_history(

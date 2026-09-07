@@ -10,6 +10,16 @@ from modules.warehouse.model import WarehouseDocumentItem
 from modules.warehouse.orders.model import WarehouseOrder, WarehouseOrderItem
 
 
+def _status_from_items(items: list) -> str:
+    if not items:
+        return "OPEN"
+    if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
+        return "CLOSED"
+    if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+        return "IN_PROGRESS"
+    return "OPEN"
+
+
 def _refresh_order_status(db: Session, warehouse_order_id: uuid.UUID) -> None:
     warehouse_order = db.scalar(
         select(WarehouseOrder).where(WarehouseOrder.id == warehouse_order_id)
@@ -17,15 +27,7 @@ def _refresh_order_status(db: Session, warehouse_order_id: uuid.UUID) -> None:
     if warehouse_order is None:
         return
 
-    items = list(warehouse_order.items)
-    if not items:
-        warehouse_order.status = "OPEN"
-        return
-    if all(item.open_quantity <= Decimal("0") for item in items):
-        warehouse_order.status = "CLOSED"
-        return
-    # Keep OPEN while lines remain (do not set PARTIAL).
-    warehouse_order.status = "OPEN"
+    warehouse_order.status = _status_from_items(list(warehouse_order.items))
 
 
 def apply_issue_pick_to_order(

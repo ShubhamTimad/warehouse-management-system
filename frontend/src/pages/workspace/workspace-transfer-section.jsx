@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
+import { PageLoader } from "@/components/ui/page-loader";
 import { BinTransferInboundView } from "@/features/transfer/bin-transfer-view";
 import { StorageLocationTransferView } from "@/features/transfer/storage-location-transfer-view";
 import { PlantTransferInboundView } from "@/features/transfer/plant-transfer-view";
@@ -1717,11 +1718,7 @@ export function WorkspaceTransferSection({
   }
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading transfer operations...</div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (

@@ -498,6 +498,16 @@ class WarehouseOpsService:
 
         return list_material_movement_history(self, material_code, limit=limit)
 
+    def list_bin_movements(
+        self,
+        bin_code: str,
+        *,
+        limit: int = 200,
+    ):
+        from modules.warehouse.services.material_history import list_bin_movements
+
+        return list_bin_movements(self, bin_code, limit=limit)
+
     def list_materials(
         self,
         *,
@@ -1874,6 +1884,14 @@ class WarehouseOpsService:
         if search and search.strip():
             term = f"%{search.strip()}%"
             stmt = stmt.where(MaterialSerial.serial_number.ilike(term))
+        if material_code and material_code.strip():
+            stmt = stmt.join(MaterialSerial.material).where(
+                Material.material_code == material_code.strip().upper()
+            )
+        if bin_code and bin_code.strip():
+            stmt = stmt.join(MaterialSerial.bin).where(
+                Bin.bin_code == bin_code.strip().upper()
+            )
 
         stmt = stmt.limit(limit)
         mat_serials = list(self._db.scalars(stmt))
@@ -1907,7 +1925,8 @@ class WarehouseOpsService:
                     )
                 )
 
-        if not results:
+        seen_serials = {row.serial_no.strip().upper() for row in results}
+        if len(results) < limit:
             lbl_stmt = (
                 select(WarehouseLabel)
                 .options(
@@ -1916,8 +1935,16 @@ class WarehouseOpsService:
                     joinedload(WarehouseLabel.document),
                 )
                 .order_by(WarehouseLabel.created_at.desc())
-                .limit(limit)
             )
+            if material_code and material_code.strip():
+                lbl_stmt = lbl_stmt.join(WarehouseLabel.material).where(
+                    Material.material_code == material_code.strip().upper()
+                )
+            if bin_code and bin_code.strip():
+                lbl_stmt = lbl_stmt.join(WarehouseLabel.current_bin).where(
+                    Bin.bin_code == bin_code.strip().upper()
+                )
+            lbl_stmt = lbl_stmt.limit(limit)
             labels = list(self._db.scalars(lbl_stmt))
             for lbl in labels:
                 payload = lbl.qr_payload if isinstance(lbl.qr_payload, dict) else {}
@@ -1933,6 +1960,8 @@ class WarehouseOpsService:
                 if bin_code and bin_code.strip().upper() not in (bin_code_val or "").upper():
                     continue
 
+                if sn_str.upper() in seen_serials:
+                    continue
                 if sn_str.upper().startswith("SN-") or "|SER|" in lbl.label_no or (lbl.material and lbl.material.is_serial_managed):
                     results.append(
                         MaterialSerialPublic(

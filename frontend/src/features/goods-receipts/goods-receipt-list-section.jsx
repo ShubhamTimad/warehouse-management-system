@@ -21,10 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import {
-  formatDate,
-  formatQuantityWithUom,
-} from "@/pages/workspace/workspace-shared";
+import { formatDate } from "@/pages/workspace/workspace-shared";
 
 import { parseTimestamp } from "@/features/inbound/inbound-shared";
 import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
@@ -286,7 +283,6 @@ export function GoodsReceiptListSection({
       "PO No",
       "Total Items",
       "Open Items",
-      "Total Qty",
       "Movement Codes",
       "Material Summary",
     ];
@@ -301,7 +297,6 @@ export function GoodsReceiptListSection({
       document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      formatQuantityWithUom(document.total_quantity, document.quantity_uom),
       document.movement_codes.join(" | "),
       document.material_codes.join(" | "),
     ]);
@@ -413,11 +408,7 @@ export function GoodsReceiptListSection({
             </AdminTableHeadCell> */}
 
             <AdminTableHeadCell className="!text-[13px] text-right">
-              Items
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px] text-right">
-              Total qty
+              Line items
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px] w-10">
@@ -476,17 +467,6 @@ export function GoodsReceiptListSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "text-right tabular-nums font-medium",
-                  )}
-                >
-                  {formatQuantityWithUom(
-                    document.total_quantity,
-                    document.quantity_uom,
-                  )}
-                </AdminTableCell>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
                     "w-10 text-muted-foreground/50",
                   )}
                 >
@@ -495,7 +475,7 @@ export function GoodsReceiptListSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={8}>
               {goodsReceipts.length
                 ? "No matching goods receipts."
                 : "No goods receipts yet."}

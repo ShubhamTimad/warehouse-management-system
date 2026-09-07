@@ -72,6 +72,24 @@ class MaterialMovementLinePublic(BaseModel):
     remarks: str | None = None
 
 
+class BinMovementPublic(BaseModel):
+    id: uuid.UUID
+    transaction_no: str
+    transaction_type: str
+    reference_document_type: str | None = None
+    reference_document_no: str | None = None
+    master_number: str | None = None
+    material_code: str | None = None
+    material_name: str | None = None
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    quantity: Decimal
+    uom: str
+    posted_at: datetime
+    performed_by_username: str | None = None
+    remarks: str | None = None
+
+
 class MaterialMovementHistoryPublic(BaseModel):
     bin_transfers: list[MaterialMovementLinePublic] = Field(default_factory=list)
     storage_location_transfers: list[MaterialMovementLinePublic] = Field(default_factory=list)

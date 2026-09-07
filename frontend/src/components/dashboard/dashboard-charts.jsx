@@ -322,7 +322,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full min-h-[22rem] flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
         className,
       )}
     >
@@ -361,10 +361,11 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       </div>
 
       {/* SVG Bar Chart with Y-Axis scale, grid lines & X-Axis labels */}
-      <div className="relative my-2 flex justify-center">
+      <div className="relative flex min-h-0 flex-1">
         <svg
-          viewBox="0 0 440 180"
-          className="w-full h-48 overflow-visible"
+          viewBox="0 0 640 240"
+          preserveAspectRatio="none"
+          className="h-full min-h-56 w-full overflow-visible"
         >
           <defs>
             <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
@@ -379,7 +380,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
 
           {/* Dynamic Y-Axis Ticks and Horizontal Grid lines */}
           {ticks.map((v) => {
-            const tickY = 145 - (v / yMax) * 125;
+            const tickY = 200 - (v / yMax) * 175;
             const isBaseline = v === 0;
             return (
               <g key={v}>
@@ -395,9 +396,9 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   {v}
                 </text>
                 <line
-                  x1="26"
+                  x1="36"
                   y1={tickY}
-                  x2="440"
+                  x2="628"
                   y2={tickY}
                   stroke={isBaseline ? "#e2e8f0" : "#f1f5f9"}
                   strokeWidth={isBaseline ? 1 : 1}
@@ -410,16 +411,15 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           {/* Vertical Bars and Values */}
           {trendData.map((d, idx) => {
             const numBars = trendData.length;
-            const chartLeft = 26;
-            const chartRight = 440;
+            const chartLeft = 36;
+            const chartRight = 628;
             const chartWidth = chartRight - chartLeft;
             const barContainerWidth = chartWidth / numBars;
-            const maxAllowedWidth = numBars > 20 ? 12 : numBars > 10 ? 22 : 34;
-            const barWidth = Math.max(Math.min(barContainerWidth * 0.55, maxAllowedWidth), 4);
+            const barWidth = Math.max(barContainerWidth * 0.62, 8);
             const barCenterX = chartLeft + idx * barContainerWidth + barContainerWidth / 2;
             const x = barCenterX - barWidth / 2;
-            const baselineY = 145;
-            const maxBarHeight = 125;
+            const baselineY = 200;
+            const maxBarHeight = 175;
             const isZero = d.value === 0;
             const barHeight = isZero ? 4 : Math.max((d.value / yMax) * maxBarHeight, 10);
             const y = baselineY - barHeight;
@@ -439,7 +439,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   x={chartLeft + idx * barContainerWidth}
                   y="0"
                   width={barContainerWidth}
-                  height={180}
+                  height={240}
                   fill="transparent"
                   onMouseEnter={() => setActivePoint(idx)}
                   onMouseLeave={() => setActivePoint(null)}
@@ -473,7 +473,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                 {/* X-Axis Label */}
                 <text
                   x={barCenterX}
-                  y={168}
+                  y={226}
                   textAnchor="middle"
                   fill="#475569"
                   fontSize={xAxisFontSize}
@@ -492,7 +492,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           <div
             className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2 transition-all"
             style={{
-              left: `${26 + ((activePoint + 0.5) / trendData.length) * (100 - (26 / 440) * 100)}%`,
+              left: `${(36 / 640) * 100 + ((activePoint + 0.5) / trendData.length) * ((628 - 36) / 640) * 100}%`,
             }}
           >
             {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
@@ -503,9 +503,92 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   );
 }
 
+function quantInActiveWarehouse(quant, activeWarehouseCode) {
+  const active = String(activeWarehouseCode || "").trim().toUpperCase();
+  if (!active) return false;
+  return String(quant?.warehouse_code || "").trim().toUpperCase() === active;
+}
+
+function stockByMaterialForWarehouse(inventoryQuants, activeWarehouseCode) {
+  const stockMap = new Map();
+  const warehouseMap = new Map();
+  const rows = Array.isArray(inventoryQuants) ? inventoryQuants : [];
+
+  rows.forEach((quant) => {
+    if (!quantInActiveWarehouse(quant, activeWarehouseCode)) return;
+    const code = String(quant.material_code || "").trim().toUpperCase();
+    if (!code) return;
+    stockMap.set(code, (stockMap.get(code) || 0) + Number(quant.available_qty || 0));
+    if (!warehouseMap.has(code)) {
+      warehouseMap.set(code, String(quant.warehouse_code || "").trim().toUpperCase());
+    }
+  });
+
+  return { stockMap, warehouseMap };
+}
+
+function materialCodeOf(material) {
+  return String(material?.material_code || "").trim().toUpperCase();
+}
+
+/**
+ * Count materials from the material list against bin stock of the selected warehouse.
+ * In bins of this WH = stock. On the list but not in those bins = Out of Stock.
+ */
+function classifyWarehouseMaterials(materials, inventoryQuants, activeWarehouseCode) {
+  const { stockMap, warehouseMap } = stockByMaterialForWarehouse(
+    inventoryQuants,
+    activeWarehouseCode,
+  );
+  const matList = Array.isArray(materials) ? materials : [];
+  const materialByCode = new Map();
+  matList.forEach((material) => {
+    const code = materialCodeOf(material);
+    if (code) materialByCode.set(code, material);
+  });
+
+  const codes = new Set([
+    ...materialByCode.keys(),
+    ...stockMap.keys(),
+  ]);
+
+  const rows = [];
+  codes.forEach((code) => {
+    const mat = materialByCode.get(code);
+    const qtyInBins = Number(stockMap.get(code) || 0);
+    const inBins = qtyInBins > 0;
+    const reorder =
+      mat?.reorder_level != null && mat.reorder_level !== ""
+        ? Number(mat.reorder_level)
+        : 50;
+
+    let status = "Out of Stock";
+    if (inBins && qtyInBins <= reorder) {
+      status = "Low Stock";
+    } else if (inBins && qtyInBins > reorder * 1.2) {
+      status = "Sufficient Stock";
+    } else if (inBins) {
+      status = "No Movement";
+    }
+
+    rows.push({
+      code,
+      name: mat?.material_name || code,
+      warehouse: warehouseMap.get(code) || String(activeWarehouseCode || "").trim().toUpperCase() || "—",
+      qty: qtyInBins,
+      uom: mat?.base_uom || "PCS",
+      minStock: Math.max(1, Math.round(reorder * 0.4)),
+      reorderLevel: reorder,
+      status,
+    });
+  });
+
+  return rows;
+}
+
 /**
  * 3. Stock Status Overview Donut Chart (Matching User UI Design)
- * Counts are WH-scoped: only materials present in inventoryQuants / occupied bins.
+ * Counts only the selected user warehouse, including materials reduced to zero.
  */
 export function StockStatusOverviewChart({
   materials = [],
@@ -515,37 +598,12 @@ export function StockStatusOverviewChart({
   className,
 }) {
   const stats = useMemo(() => {
-    // 1. Map available quantity by material code (already WH-filtered by caller)
-    const stockMap = new Map();
-    const warehouseMap = new Map();
-
-    if (Array.isArray(inventoryQuants) && inventoryQuants.length > 0) {
-      inventoryQuants.forEach((q) => {
-        const code = q.material_code;
-        if (!code) return;
-        stockMap.set(code, (stockMap.get(code) || 0) + Number(q.available_qty || 0));
-        if (q.warehouse_code && !warehouseMap.has(code)) {
-          warehouseMap.set(code, q.warehouse_code);
-        }
-      });
-    } else if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
-      occupiedBinSummaries.forEach((bin) => {
-        if (Array.isArray(bin.materialsList) && bin.materialsList.length > 0) {
-          const splitQty = Number(bin.totalAvailableQty || 0) / bin.materialsList.length;
-          bin.materialsList.forEach((code) => {
-            stockMap.set(code, (stockMap.get(code) || 0) + splitQty);
-            if (bin.warehouseCode && !warehouseMap.has(code)) {
-              warehouseMap.set(code, bin.warehouseCode);
-            }
-          });
-        }
-      });
-    }
-
-    const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
-    // Only materials that exist in this WH stock snapshot — not the full material master.
-    const allCodes = Array.from(stockMap.keys());
-    const total = allCodes.length;
+    const classified = classifyWarehouseMaterials(
+      materials,
+      inventoryQuants,
+      activeWarehouseCode,
+    );
+    const total = classified.length;
 
     if (total === 0) {
       return {
@@ -562,20 +620,11 @@ export function StockStatusOverviewChart({
     let outOfStockCount = 0;
     let noMovementCount = 0;
 
-    allCodes.forEach((code) => {
-      const mat = matList.find((m) => m.material_code === code);
-      const qty = Number(stockMap.get(code) || 0);
-      const reorder = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
-
-      if (qty <= 0) {
-        outOfStockCount++;
-      } else if (qty <= reorder) {
-        lowCount++;
-      } else if (qty > reorder * 1.2) {
-        normalCount++;
-      } else {
-        noMovementCount++;
-      }
+    classified.forEach((row) => {
+      if (row.status === "Out of Stock") outOfStockCount++;
+      else if (row.status === "Low Stock") lowCount++;
+      else if (row.status === "No Movement") noMovementCount++;
+      else normalCount++;
     });
 
     const normalPct = Number(((normalCount / total) * 100).toFixed(1));
@@ -590,7 +639,7 @@ export function StockStatusOverviewChart({
       outOfStock: { count: outOfStockCount, pct: outOfStockPct },
       noMovement: { count: noMovementCount, pct: noMovementPct },
     };
-  }, [inventoryQuants, occupiedBinSummaries, materials]);
+  }, [inventoryQuants, activeWarehouseCode, materials]);
 
   // Donut SVG parameters
   const radius = 64;
@@ -641,7 +690,7 @@ export function StockStatusOverviewChart({
               stroke="#f1f5f9"
               strokeWidth="20"
             />
-            {/* Normal Stock Arc (Green) */}
+            {/* Sufficient Stock Arc (Green) */}
             {stats.normal.pct > 0 && (
               <circle
                 cx="80"
@@ -712,11 +761,11 @@ export function StockStatusOverviewChart({
 
         {/* Right: Legend Breakdown List */}
         <div className="flex w-full flex-col justify-center space-y-3.5 sm:w-60">
-          {/* Normal Stock */}
+          {/* Sufficient Stock */}
           <div className="flex items-center justify-between text-xs">
             <div className="flex items-center gap-2.5">
               <span className="size-2.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="font-semibold text-slate-700">Normal Stock</span>
+              <span className="font-semibold text-slate-700">Sufficient Stock</span>
             </div>
             <div className="font-mono text-xs font-bold text-slate-900">
               {stats.normal.count.toLocaleString()}
@@ -770,7 +819,7 @@ export const TopMaterialsStockChart = StockStatusOverviewChart;
 export function MaterialsRequiringAttentionTable({
   materials = [],
   inventoryQuants = [],
-  occupiedBinSummaries = [],
+  activeWarehouseCode = "",
   className,
 }) {
   const [currentPage, setCurrentPage] = useState(1);
@@ -778,66 +827,12 @@ export function MaterialsRequiringAttentionTable({
   const pageSize = 5;
 
   const rows = useMemo(() => {
-    // 1. Aggregate quants (caller should already WH-scope inventoryQuants)
-    const stockMap = new Map();
-    const warehouseMap = new Map();
-
-    if (Array.isArray(inventoryQuants) && inventoryQuants.length > 0) {
-      inventoryQuants.forEach((q) => {
-        const code = q.material_code;
-        if (!code) return;
-        stockMap.set(code, (stockMap.get(code) || 0) + Number(q.available_qty || 0));
-        if (q.warehouse_code && !warehouseMap.has(code)) {
-          warehouseMap.set(code, q.warehouse_code);
-        }
-      });
-    } else if (Array.isArray(occupiedBinSummaries) && occupiedBinSummaries.length > 0) {
-      occupiedBinSummaries.forEach((bin) => {
-        if (Array.isArray(bin.materialsList) && bin.materialsList.length > 0) {
-          const splitQty = Number(bin.totalAvailableQty || 0) / bin.materialsList.length;
-          bin.materialsList.forEach((code) => {
-            stockMap.set(code, (stockMap.get(code) || 0) + splitQty);
-            if (bin.warehouseCode && !warehouseMap.has(code)) {
-              warehouseMap.set(code, bin.warehouseCode);
-            }
-          });
-        }
-      });
-    }
-
-    const matList = Array.isArray(materials) && materials.length > 0 ? materials : [];
-
-    // Only materials present in this WH — never expand to full material master / demo rows.
-    const allCodes = Array.from(stockMap.keys());
-    if (allCodes.length === 0) return [];
-
-    const calculated = allCodes.map((code) => {
-      const mat = matList.find((m) => m.material_code === code);
-      const qty = Number(stockMap.get(code) || 0);
-      const reorderLevel = mat?.reorder_level != null ? Number(mat.reorder_level) : 50;
-      const minStock = Math.max(1, Math.round(reorderLevel * 0.4));
-      const warehouse = warehouseMap.get(code) || "—";
-      const uom = mat?.base_uom || "PCS";
-      const name = mat?.material_name || code;
-
-      let status = "Normal Stock";
-      if (qty <= 0) {
-        status = "Out of Stock";
-      } else if (qty <= reorderLevel) {
-        status = "Low Stock";
-      }
-
-      return {
-        code,
-        name,
-        warehouse,
-        qty,
-        uom,
-        minStock,
-        reorderLevel,
-        status,
-      };
-    });
+    const calculated = classifyWarehouseMaterials(
+      materials,
+      inventoryQuants,
+      activeWarehouseCode,
+    );
+    if (calculated.length === 0) return [];
 
     if (showAll) {
       return calculated.sort((a, b) => a.qty - b.qty);
@@ -851,7 +846,7 @@ export function MaterialsRequiringAttentionTable({
     return (attentionItems.length > 0 ? attentionItems : calculated).sort(
       (a, b) => a.qty - b.qty,
     );
-  }, [inventoryQuants, occupiedBinSummaries, materials, showAll]);
+  }, [inventoryQuants, activeWarehouseCode, materials, showAll]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const paginatedRows = useMemo(() => {
@@ -938,7 +933,7 @@ export function MaterialsRequiringAttentionTable({
                       </span>
                     ) : (
                       <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
-                        Normal Stock
+                        Sufficient Stock
                       </span>
                     )}
                   </td>
@@ -1022,6 +1017,8 @@ export function OperationsTaskBacklogChart({
   putawayTasksCount = 0,
   putawayProgress = null,
   transferProgress = null,
+  slTransferProgress = null,
+  whTransferProgress = null,
   pendingPrintItemsCount = 0,
   className,
 }) {
@@ -1070,6 +1067,24 @@ export function OperationsTaskBacklogChart({
           }
         : countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
 
+    const slStats =
+      slTransferProgress && typeof slTransferProgress.open === "number"
+        ? {
+            open: slTransferProgress.open,
+            inProgress: slTransferProgress.inProgress || 0,
+            done: slTransferProgress.done || 0,
+          }
+        : { open: 0, inProgress: 0, done: 0 };
+
+    const whStats =
+      whTransferProgress && typeof whTransferProgress.open === "number"
+        ? {
+            open: whTransferProgress.open,
+            inProgress: whTransferProgress.inProgress || 0,
+            done: whTransferProgress.done || 0,
+          }
+        : { open: 0, inProgress: 0, done: 0 };
+
     const labelStats = countByType("LABEL");
     if (labelStats.open === 0 && pendingPrintItemsCount > 0) {
       labelStats.open = pendingPrintItemsCount;
@@ -1078,9 +1093,19 @@ export function OperationsTaskBacklogChart({
     return [
       { label: "Putaway Allocation", ...putawayStats },
       { label: "Bin Transfer Tasks", ...transferStats },
+      { label: "SL to SL transfer", ...slStats },
+      { label: "WH to WH transfer", ...whStats },
       { label: "Label Printing Queue", ...labelStats },
     ];
-  }, [pendingPrintItemsCount, putawayProgress, putawayTasksCount, tasks, transferProgress]);
+  }, [
+    pendingPrintItemsCount,
+    putawayProgress,
+    putawayTasksCount,
+    slTransferProgress,
+    tasks,
+    transferProgress,
+    whTransferProgress,
+  ]);
 
   return (
     <div

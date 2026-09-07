@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from core import redis_cache
 from core.permissions import require_permission
 from modules.warehouse.routers.common import get_warehouse_ops_service
-from modules.warehouse.schema import EmptyBinPublic, InventoryQuantPublic
+from modules.warehouse.schema import BinMovementPublic, EmptyBinPublic, InventoryQuantPublic
 from modules.warehouse.service import WarehouseOpsService
 
 router = APIRouter(tags=["inventory"])
@@ -108,3 +108,13 @@ def list_empty_bins(
         ttl_seconds=_EMPTY_BINS_TTL,
     )
     return rows
+
+
+@router.get("/inventory/bins/{bin_code}/movements", response_model=list[BinMovementPublic])
+def list_bin_movements(
+    bin_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
+    limit: int = Query(default=200, ge=1, le=500),
+) -> list[BinMovementPublic]:
+    return svc.list_bin_movements(bin_code, limit=limit)

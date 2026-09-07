@@ -7,6 +7,7 @@ import {
   DetailBackButton,
 } from "@/components/layout/admin-ui";
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
   formatDate,
@@ -111,7 +112,9 @@ export function TransferDocumentDetailPanel({
             </TableHeader>
             <TableBody>
               {itemsLoading ? (
-                <AdminTableEmptyRow colSpan={5}>Loading items...</AdminTableEmptyRow>
+                <AdminTableEmptyRow colSpan={5}>
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
               ) : items.length ? (
                 items.map((item) => (
                   <AdminTableBodyRow key={item.id}>

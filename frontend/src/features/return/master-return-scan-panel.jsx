@@ -3,7 +3,7 @@ import { CheckCircle2, PackagePlus, ScanLine, X } from "lucide-react";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatQuantityWithUom,
   StatusBadge,
@@ -37,6 +37,7 @@ function parseScannedQrText(rawInput, mode) {
 export function MasterReturnScanPanel({
   source,
   emptyBins = [],
+  warehouseCode = "",
   working = null,
   canExecute = false,
   onConfirmReturn,
@@ -121,9 +122,20 @@ export function MasterReturnScanPanel({
   };
 
   const recommendedBins = useMemo(() => {
-    const safeBins = Array.isArray(emptyBins) ? emptyBins : [];
+    const wanted = String(
+      warehouseCode || source?.warehouse_code || "",
+    )
+      .trim()
+      .toUpperCase();
+    const safeBins = (Array.isArray(emptyBins) ? emptyBins : []).filter((bin) => {
+      if (!wanted) return true;
+      const code = String(bin.warehouse_code || bin.warehouseCode || "")
+        .trim()
+        .toUpperCase();
+      return code === wanted;
+    });
     return safeBins.slice(0, 8);
-  }, [emptyBins]);
+  }, [emptyBins, source?.warehouse_code, warehouseCode]);
 
   function validateDestinationBin(candidateValue) {
     if (!selectedLine) {
@@ -324,7 +336,7 @@ export function MasterReturnScanPanel({
                   {item.material_code}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Line {item.line_no} · Issued{" "}
+                  Line {displayLineNo(item.line_no)} · Issued{" "}
                   {formatQuantityWithUom(lineIssuedQuantity(item), item.uom)}
                 </div>
               </button>
@@ -350,11 +362,9 @@ export function MasterReturnScanPanel({
         {/* 2-STEP VERIFICATION CARDS GRID */}
         <div className="grid gap-4 md:grid-cols-2">
           {/* STEP 1: DESTINATION BIN CARD */}
-          <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
+          <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                Step 1 • Bin Scan
-              </span>
+              <span className="text-sm font-semibold text-foreground">Bin Scan</span>
               {isBinValidated ? (
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                   ✓ Bin Verified
@@ -402,7 +412,7 @@ export function MasterReturnScanPanel({
                 <div className="flex flex-wrap gap-1.5">
                   {recommendedBins.map((binItem) => (
                     <Button
-                      key={binItem.id}
+                      key={binItem.bin_id || binItem.id || binItem.bin_code}
                       type="button"
                       variant={validatedBinCode === binItem.bin_code ? "default" : "outline"}
                       size="sm"
@@ -427,15 +437,13 @@ export function MasterReturnScanPanel({
           {/* STEP 2: MATERIAL / SERIAL QR SCAN CARD */}
           <div
             className={cn(
-              "space-y-2 rounded-lg border p-3 transition-colors",
-              isBinValidated
-                ? "border-border/60 bg-background"
-                : "border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/10 opacity-70",
+              "space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors",
+              !isBinValidated && "opacity-80",
             )}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                Step 2 • {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
+              <span className="text-sm font-semibold text-foreground">
+                {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
               {isBinValidated ? (
                 isMaterialValidated ? (
@@ -516,11 +524,12 @@ export function MasterReturnScanPanel({
         </div>
 
         {/* QUANTITY TO RETURN */}
-        <label className="block space-y-1.5 text-sm">
-          <span className="text-xs font-medium text-muted-foreground">
-            Quantity
-          </span>
-          <Input
+        <div className="space-y-1.5 rounded-lg border border-border/60 bg-white p-3">
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-xs font-medium text-muted-foreground">
+              Quantity
+            </span>
+            <Input
             type="number"
             min={0}
             max={maxReturnableQty}
@@ -562,6 +571,7 @@ export function MasterReturnScanPanel({
               ? "Confirming return..."
               : "Confirm Return Putaway"}
           </Button>
+        </div>
         </div>
 
         {/* FEEDBACK ALERT */}

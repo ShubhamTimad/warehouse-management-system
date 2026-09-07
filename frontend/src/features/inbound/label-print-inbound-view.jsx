@@ -27,9 +27,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   formatQuantityWithUom,
   formatUomDisplay,
 } from "@/pages/workspace/workspace-shared";
@@ -230,7 +231,7 @@ export function LabelPrintInboundView({
       ["GR No", "GR Date", "Supplier", "Pending items", "Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
-        formatDate(summary.postingDate),
+        formatDateTime(summary.createdAt || summary.postingDate),
         summary.supplierLabel,
         summary.pendingItemCount,
         summary.pendingQuantityDisplay,
@@ -243,7 +244,7 @@ export function LabelPrintInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <AdminDataTable
-            title="GR Line Item"
+            title="Line Item"
             className="min-h-[18rem]"
             onBack={backToList}
           >
@@ -283,7 +284,7 @@ export function LabelPrintInboundView({
                       }
                     >
                       <AdminTableCell className={inboundCompactCellClass}>
-                        {item.line_no}
+                        {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="font-mono text-sm font-normal">
@@ -509,7 +510,7 @@ export function LabelPrintInboundView({
               </div>
             ) : (
               <p className="p-4 text-sm text-muted-foreground">
-                Select a GR line item to prepare label printing.
+                Select a line item to prepare label printing.
               </p>
             )}
           </AdminPanel>
@@ -541,7 +542,7 @@ export function LabelPrintInboundView({
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="!text-[13px]">
-                GR Date
+                Date & Time
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="!text-[13px]">
@@ -582,7 +583,7 @@ export function LabelPrintInboundView({
                       "text-normal",
                     )}
                   >
-                    {formatDate(summary.postingDate)}
+                    {formatDateTime(summary.createdAt || summary.postingDate)}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {summary.supplierLabel}

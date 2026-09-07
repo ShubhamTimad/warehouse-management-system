@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Barcode, CheckCircle2, Clock, History, MapPin, Package } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { AdminPanel, AdminPillBadge, DetailBackButton } from "@/components/layout/admin-ui";
@@ -13,9 +13,11 @@ import {
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
 import { getRackCodeFromBin } from "./stock-utils";
@@ -52,6 +54,29 @@ export function BinStockDetailView({ summary, lines, onBack }) {
 
   const auth = useAuth();
   const operatorName = auth?.user?.full_name || auth?.user?.username || "System User";
+  const [binMovements, setBinMovements] = useState([]);
+
+  useEffect(() => {
+    const binCode = String(summary?.binCode || "").trim();
+    if (!binCode || binCode === "—") {
+      setBinMovements([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .get(`/warehouse/inventory/bins/${encodeURIComponent(binCode)}/movements?limit=200`, {
+        auth: true,
+      })
+      .then((rows) => {
+        if (!cancelled) setBinMovements(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!cancelled) setBinMovements([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [summary?.binCode]);
 
   const auditEvents = useMemo(() => {
     if (!summary) return [];
@@ -62,10 +87,11 @@ export function BinStockDetailView({ summary, lines, onBack }) {
       id: "bin-created",
       title: "Storage Bin Allocated",
       action: "CREATED",
-      display_time: summary.createdAt ? formatDate(summary.createdAt) : "System Created",
+      display_time: formatDateTime(summary.createdAt || summary.created_at),
       actor_name: "Warehouse Master System",
       description: `Bin ${summary.binCode} allocated in warehouse ${summary.warehouseCode} (${summary.plantCode || 'Plant'}). Storage Location: ${summary.storageLocationCode || 'Standard'}.`,
       iconColor: "text-blue-600 bg-blue-500/10 border-blue-500/20",
+      sortTime: summary.createdAt || summary.created_at || "",
     });
 
     // 2. Putaway / Stock Inbound Receipt Events for lines
@@ -74,7 +100,9 @@ export function BinStockDetailView({ summary, lines, onBack }) {
       const matName = line.material_name || "";
       const grNo = line.goodsReceiptNo ? ` against GR ${line.goodsReceiptNo}` : "";
       const qtyStr = formatQuantityWithUom(line.available_qty, line.uom);
-      const putawayTime = line.putawayDate ? formatDate(line.putawayDate) : "Recently";
+      const putawayTime = formatDateTime(
+        line.putawayDate || line.updated_at || line.created_at || summary.createdAt,
+      );
 
       events.push({
         id: `stock-putaway-${line.id || idx}`,
@@ -84,7 +112,80 @@ export function BinStockDetailView({ summary, lines, onBack }) {
         actor_name: operatorName,
         description: `Putaway of ${qtyStr} for ${matCode} (${matName}) into bin ${summary.binCode}${grNo}. Stock status active and available in bin.`,
         iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+        sortTime: line.putawayDate || line.updated_at || line.created_at || summary.createdAt || "",
       });
+    });
+
+    (binMovements || []).forEach((movement) => {
+      const type = String(movement.transaction_type || "").toUpperCase();
+      const refType = String(movement.reference_document_type || "").toUpperCase();
+      const fromThisBin =
+        String(movement.from_bin_code || "").trim().toUpperCase() ===
+        String(summary.binCode || "").trim().toUpperCase();
+      const isIssue =
+        type === "PICK_CONFIRM" ||
+        refType.startsWith("ISSUE");
+      const isReturn =
+        type === "RETURN_CONFIRM" ||
+        refType.startsWith("RETURN");
+      const isTransfer =
+        type.includes("TRANSFER") ||
+        refType.includes("TRANSFER");
+      if (!isIssue && !isReturn && !isTransfer) return;
+
+      const matCode = movement.material_code || "Material";
+      const matName = movement.material_name || "";
+      const qtyStr = formatQuantityWithUom(movement.quantity, movement.uom);
+      const docNo = movement.master_number || movement.reference_document_no || "";
+      const actor = movement.performed_by_username || operatorName;
+
+      if (isIssue && fromThisBin) {
+        events.push({
+          id: `issue-${movement.id}`,
+          title: `Stock Issued (${matCode})`,
+          action: "ISSUED",
+          display_time: formatDateTime(movement.posted_at),
+          actor_name: actor,
+          description: `Issued ${qtyStr} of ${matCode}${matName ? ` (${matName})` : ""} from bin ${summary.binCode}${docNo ? ` for ${docNo}` : ""}.`,
+          iconColor: "text-amber-700 bg-amber-500/10 border-amber-500/20",
+          sortTime: movement.posted_at,
+        });
+        return;
+      }
+
+      if (isTransfer) {
+        const otherBin = fromThisBin
+          ? movement.to_bin_code
+          : movement.from_bin_code;
+        events.push({
+          id: `transfer-${movement.id}`,
+          title: fromThisBin
+            ? `Stock Transferred Out (${matCode})`
+            : `Stock Transferred In (${matCode})`,
+          action: "TRANSFER",
+          display_time: formatDateTime(movement.posted_at),
+          actor_name: actor,
+          description: fromThisBin
+            ? `Transferred ${qtyStr} of ${matCode}${matName ? ` (${matName})` : ""} from bin ${summary.binCode}${otherBin ? ` to ${otherBin}` : ""}${docNo ? ` (${docNo})` : ""}.`
+            : `Transferred ${qtyStr} of ${matCode}${matName ? ` (${matName})` : ""} into bin ${summary.binCode}${otherBin ? ` from ${otherBin}` : ""}${docNo ? ` (${docNo})` : ""}.`,
+          iconColor: "text-violet-700 bg-violet-500/10 border-violet-500/20",
+          sortTime: movement.posted_at,
+        });
+        return;
+      }
+
+      if (isReturn && !fromThisBin) {
+        events.push({
+          id: `return-${movement.id}`,
+          title: `Stock Returned (${matCode})`,
+          action: "RETURNED",
+          display_time: formatDateTime(movement.posted_at),
+          actor_name: actor,
+          description: `Returned ${qtyStr} of ${matCode}${matName ? ` (${matName})` : ""} into bin ${summary.binCode}${docNo ? ` for ${docNo}` : ""}.`,
+          iconColor: "text-sky-700 bg-sky-500/10 border-sky-500/20",
+          sortTime: movement.posted_at,
+        });
+      }
     });
 
     // 3. Current Inventory Balance Audit Verification
@@ -92,14 +193,24 @@ export function BinStockDetailView({ summary, lines, onBack }) {
       id: "balance-audit",
       title: "Bin Stock Balance Verified",
       action: "AUDIT",
-      display_time: "Just now",
+      display_time: formatDateTime(
+        summary.updatedAt ||
+          summary.updated_at ||
+          lines?.[0]?.updated_at ||
+          summary.createdAt,
+      ),
       actor_name: operatorName,
       description: `Current available stock in ${summary.binCode}: ${formatQty(summary.totalAvailableQty)} total units across ${summary.positionCount} stock ${summary.positionCount === 1 ? 'position' : 'positions'}.`,
       iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
+      sortTime: new Date().toISOString(),
     });
 
-    return events;
-  }, [summary, lines, operatorName]);
+    return events.sort((left, right) => {
+      const leftTime = Date.parse(left.sortTime || left.display_time || 0) || 0;
+      const rightTime = Date.parse(right.sortTime || right.display_time || 0) || 0;
+      return rightTime - leftTime;
+    });
+  }, [summary, lines, operatorName, binMovements]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">

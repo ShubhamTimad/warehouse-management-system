@@ -74,11 +74,6 @@ export function AdminPanel({
             {onBack ? <DetailBackButton onClick={onBack} /> : null}
             <div className="min-w-0">
               {title ? <h3 className="app-panel-title">{title}</h3> : null}
-              {description ? (
-                <p className={cn("app-panel-description", title && "mt-1")}>
-                  {description}
-                </p>
-              ) : null}
             </div>
           </div>
           {headerActions ? (

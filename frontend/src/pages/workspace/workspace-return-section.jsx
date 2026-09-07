@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
+import { PageLoader } from "@/components/ui/page-loader";
 import { ReturnAgainstMasterSection } from "@/features/return/return-against-master-section";
 import {
   AdminPanel,
@@ -18,11 +19,13 @@ import {
   inventoryService,
 } from "@/services";
 import { renderError } from "./workspace-helpers";
+import { displayLineNo } from "@/lib/utils";
 
 export function WorkspaceReturnSection({
   activePage,
   onViewChange,
   navResetKey,
+  warehouseCode = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -52,7 +55,10 @@ export function WorkspaceReturnSection({
       const [ordersRes, reservationsRes, emptyBinsRes, supplierRes] = await Promise.all([
         orderService.getWarehouseOrders(200),
         orderService.getWarehouseReservations(200),
-        inventoryService.getEmptyBins(200),
+        inventoryService.getEmptyBins({
+          limit: 200,
+          warehouse_code: warehouseCode || undefined,
+        }),
         issueReturnService.getSupplierReturns(100),
       ]);
       setWarehouseOrders(Array.isArray(ordersRes) ? ordersRes : []);
@@ -69,7 +75,7 @@ export function WorkspaceReturnSection({
     loadReturnData().finally(() => {
       setLoading(false);
     });
-  }, [activePage]);
+  }, [activePage, warehouseCode]);
 
   async function openOrderDetail(order) {
     setOrderDetailLoading(true);
@@ -117,7 +123,7 @@ export function WorkspaceReturnSection({
 
       await issueReturnService.confirmOrderReturn(selectedOrder.id, returnDoc.id, {
         item_ids: (returnDoc.items || []).map((i) => i.id),
-        remarks: `Confirmed return for line ${line.line_no}`,
+        remarks: `Confirmed return for line ${displayLineNo(line.line_no)}`,
       });
 
       toast.success("Return putaway confirmed.");
@@ -149,7 +155,7 @@ export function WorkspaceReturnSection({
 
       await issueReturnService.confirmReservationReturn(selectedReservation.id, returnDoc.id, {
         item_ids: (returnDoc.items || []).map((i) => i.id),
-        remarks: `Confirmed return for line ${line.line_no}`,
+        remarks: `Confirmed return for line ${displayLineNo(line.line_no)}`,
       });
 
       toast.success("Return putaway confirmed.");
@@ -164,11 +170,7 @@ export function WorkspaceReturnSection({
   }
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading return operations...</div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (activePage === "return-order") {
@@ -179,6 +181,7 @@ export function WorkspaceReturnSection({
         orders={warehouseOrders}
         reservations={warehouseReservations}
         emptyBins={emptyBins}
+        warehouseCode={warehouseCode}
         selectedOrder={selectedOrder}
         selectedReservation={null}
         detailLoading={orderDetailLoading}
@@ -201,6 +204,7 @@ export function WorkspaceReturnSection({
         orders={warehouseOrders}
         reservations={warehouseReservations}
         emptyBins={emptyBins}
+        warehouseCode={warehouseCode}
         selectedOrder={null}
         selectedReservation={selectedReservation}
         detailLoading={reservationDetailLoading}

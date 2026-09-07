@@ -17,8 +17,9 @@ import {
   AdminTableBodyRow,
 } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
@@ -133,10 +134,10 @@ export function GoodsReceiptDetailView({
         </AdminPanel>
 
         <AdminDataTable
-          title="GR Line Item"
+          title="Line items"
           description={
             loading
-              ? "Loading Line Items…"
+              ? "Loading...."
               : items.length
                 ? `${items.length} line${items.length === 1 ? "" : "s"} on this document`
                 : "No lines recorded on this goods receipt"
@@ -147,7 +148,7 @@ export function GoodsReceiptDetailView({
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell className="!text-[12px]">
-                  Line
+                  Line items
                 </AdminTableHeadCell>
 
                 <AdminTableHeadCell className="!text-[12px]">
@@ -166,7 +167,7 @@ export function GoodsReceiptDetailView({
             <TableBody>
               {loading ? (
                 <AdminTableEmptyRow colSpan={4}>
-                  Loading line items…
+                  <PageLoader className="min-h-32" />
                 </AdminTableEmptyRow>
               ) : items.length ? (
                 items.map((item) => (
@@ -178,7 +179,7 @@ export function GoodsReceiptDetailView({
                       )}
                     >
                       <p className="font-mono text-sm  text-foreground">
-                      {item.line_no}</p>
+                      {displayLineNo(item.line_no)}</p>
                     </AdminTableCell>
                     <AdminTableCell className={compactCellClass}>
                       <div className="min-w-0">

@@ -18,6 +18,7 @@ import {
   MasterFormGrid,
 } from "@/features/admin/components/master-setup-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
@@ -367,9 +368,7 @@ export function UsersSection({
           </div>
 
           {loadingAudit ? (
-            <div className="py-6 text-center text-xs text-muted-foreground animate-pulse">
-              Fetching audit logs...
-            </div>
+            <PageLoader className="min-h-32" />
           ) : historyList.length ? (
             <div className="relative space-y-4">
               {historyList.map((log) => (

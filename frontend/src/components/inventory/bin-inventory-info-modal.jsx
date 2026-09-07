@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { inventoryService } from "@/services/inventoryService";
 import { labelService } from "@/services/labelService";
 import { api } from "@/lib/api";
@@ -188,9 +189,7 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
             </div>
 
             {loading ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                Loading bin contents and materials...
-              </div>
+              <PageLoader className="min-h-32" />
             ) : error ? (
               <div className="rounded-md bg-destructive/10 p-3 text-center text-xs text-destructive">
                 {error}

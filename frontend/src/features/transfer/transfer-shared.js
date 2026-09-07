@@ -151,6 +151,25 @@ export function transferStatusBucket(status) {
 }
 
 /** Document-level open / in progress / completed for dashboard Task Progress. */
+export function isWarehouseTransferDocument(doc) {
+  if (!doc) return false;
+  const op = String(doc.meta_json?.operation || "").toLowerCase();
+  const transferType = String(doc.meta_json?.transfer_type || "").toUpperCase();
+  if (op === "warehouse_transfer" || transferType === "WAREHOUSE") return true;
+  if (op === "plant_transfer" || transferType === "PLANT") return false;
+  const srcPlant = String(doc.plant_code || "").trim().toUpperCase();
+  const destPlant = String(doc.meta_json?.destination_plant_code || "").trim().toUpperCase();
+  return Boolean(srcPlant && destPlant && srcPlant === destPlant);
+}
+
+export function transferMatchesActiveWarehouse(doc, warehouseCode) {
+  const active = String(warehouseCode || "").trim().toUpperCase();
+  if (!active) return true;
+  const srcWh = String(doc?.warehouse_code || "").trim().toUpperCase();
+  const destWh = String(doc?.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
+  return srcWh === active || destWh === active;
+}
+
 export function countBinTransferDocumentsByStatus(documents = []) {
   let open = 0;
   let inProgress = 0;

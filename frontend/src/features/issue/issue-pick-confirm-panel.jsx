@@ -4,6 +4,7 @@ import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import {
@@ -250,9 +251,7 @@ export function IssuePickConfirmPanel({
           </div>
 
           {candidatesLoading ? (
-            <p className="text-sm text-muted-foreground">
-              Loading stock candidates...
-            </p>
+            <PageLoader className="min-h-32" />
           ) : candidates.length ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">

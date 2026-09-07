@@ -10,6 +10,16 @@ from modules.warehouse.model import WarehouseDocumentItem
 from modules.warehouse.reservations.model import WarehouseReservation, WarehouseReservationItem
 
 
+def _status_from_items(items: list) -> str:
+    if not items:
+        return "OPEN"
+    if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
+        return "CLOSED"
+    if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+        return "IN_PROGRESS"
+    return "OPEN"
+
+
 def _refresh_reservation_status(db: Session, warehouse_reservation_id: uuid.UUID) -> None:
     warehouse_reservation = db.scalar(
         select(WarehouseReservation).where(WarehouseReservation.id == warehouse_reservation_id)
@@ -17,15 +27,7 @@ def _refresh_reservation_status(db: Session, warehouse_reservation_id: uuid.UUID
     if warehouse_reservation is None:
         return
 
-    items = list(warehouse_reservation.items)
-    if not items:
-        warehouse_reservation.status = "OPEN"
-        return
-    if all(item.open_quantity <= Decimal("0") for item in items):
-        warehouse_reservation.status = "CLOSED"
-        return
-    # Keep OPEN while lines remain (do not set PARTIAL).
-    warehouse_reservation.status = "OPEN"
+    warehouse_reservation.status = _status_from_items(list(warehouse_reservation.items))
 
 
 def apply_issue_pick_to_reservation(

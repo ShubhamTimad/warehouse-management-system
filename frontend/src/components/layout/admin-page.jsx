@@ -24,30 +24,16 @@ export function AdminPage({
         className,
       )}
     >
-      {description || actions ? (
+      {actions ? (
         <div
           className={cn(
-            "flex flex-wrap items-center justify-between gap-2",
-            dense ? "gap-2" : "gap-4 sm:flex-row sm:items-start",
+            "flex flex-wrap items-center justify-end gap-2",
+            dense ? "gap-2" : "gap-4",
           )}
         >
-          {description ? (
-            <p
-              className={cn(
-                "text-foreground",
-                dense ? "text-xs" : "max-w-2xl text-sm leading-relaxed",
-              )}
-            >
-              {description}
-            </p>
-          ) : (
-            <span />
-          )}
-          {actions ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {actions}
-            </div>
-          ) : null}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
         </div>
       ) : null}
       {children}
@@ -61,11 +47,6 @@ export function AdminSection({ title, description, children, className }) {
       {title ? (
         <div className="space-y-1">
           <h3 className="app-section-heading">{title}</h3>
-          {description ? (
-            <p className="text-xs leading-relaxed text-foreground">
-              {description}
-            </p>
-          ) : null}
         </div>
       ) : null}
       {children}

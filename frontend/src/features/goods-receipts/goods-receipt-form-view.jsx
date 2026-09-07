@@ -221,7 +221,7 @@ export function GoodsReceiptFormView({
             </MasterFormGrid>
           </MasterStepCard>
 
-          <MasterStepCard step={2} title="GR Line Items">
+          <MasterStepCard step={2} title="Line Items">
             <div className="space-y-4">
               {form.items.map((item, index) => {
                 const matchedMaterial =
@@ -334,7 +334,7 @@ export function GoodsReceiptFormView({
                           <Input
                             type="number"
                             min={0}
-                            step="0.001"
+                            step="1"
                             className={masterInputClass}
                             value={item.quantity}
                             placeholder="Enter quantity"

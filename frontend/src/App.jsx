@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { PageLoader } from "./components/ui/page-loader";
 import {
   RootRedirect,
   RequireAdmin,
@@ -38,14 +39,7 @@ const AdminPortalPage = lazy(async () => {
 import { WarehouseWorkspacePage } from "./pages/warehouse-workspace";
 
 function RouteFallback() {
-  return (
-    <main className="screen-center">
-      <div className="loading-panel">
-        <span className="dot-pulse" />
-        <p>Loading page...</p>
-      </div>
-    </main>
-  );
+  return <PageLoader fullScreen />;
 }
 
 function LazyRoute({ children }) {

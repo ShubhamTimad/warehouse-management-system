@@ -13,6 +13,7 @@ import {
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { formatDate } from "@/pages/workspace/workspace-shared";
 
@@ -60,7 +61,7 @@ export function TransferDocumentListPanel({
   exportFileName = "transfers.csv",
   columns = "bin",
   canCreate = true,
-  createLabel = "New transfer",
+  createLabel = "Plant to Plant Transfer",
   onCreate,
   onOpenDocument,
 }) {
@@ -116,8 +117,8 @@ export function TransferDocumentListPanel({
   function exportList() {
     const headers = [
       "Transfer No",
-      isSl ? "Origin SLoc" : "Origin",
-      isSl ? "Destination SLoc" : "Destination",
+      isSl ? "Origin SLoc" : "Origin Bin",
+      isSl ? "Destination SLoc" : "Destination Bin",
       "Posting Date",
       "Reference",
       "Items",
@@ -158,10 +159,10 @@ export function TransferDocumentListPanel({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "Origin SLoc" : "Origin"}
+                {isSl ? "Origin SLoc" : "Origin Bin"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "Destination SLoc" : "Destination"}
+                {isSl ? "Destination SLoc" : "Destination Bin"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
               <AdminTableHeadCell>Reference</AdminTableHeadCell>
@@ -172,9 +173,7 @@ export function TransferDocumentListPanel({
           <TableBody>
             {loading ? (
               <AdminTableEmptyRow colSpan={7}>
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  Loading transfer documents...
-                </div>
+                <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filtered.length === 0 ? (
               <AdminTableEmptyRow colSpan={7}>

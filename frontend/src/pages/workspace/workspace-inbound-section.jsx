@@ -4,6 +4,7 @@ import { useAuth } from "@/context/auth-context";
 import { hasPermission } from "@/lib/permissions";
 import { api } from "@/lib/api";
 import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspace-drafts";
+import { PageLoader } from "@/components/ui/page-loader";
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
@@ -21,6 +22,8 @@ import {
   buildLabelPrintTarget,
   buildLabelPrintTargetFromLabel,
   buildMaterialLabelQrPayload,
+  getPutawayRemainingQuantity,
+  nextOpenPutawayTask,
 } from "@/features/inbound/inbound-shared";
 import {
   getSuggestedPutawayConfirmQty,
@@ -358,12 +361,15 @@ export function WorkspaceInboundSection({
       [...openRows, ...closedRows].forEach((task) => {
         if (task?.id) byId.set(String(task.id), task);
       });
-      setTasks(Array.from(byId.values()));
+      const rows = Array.from(byId.values());
+      setTasks(rows);
       setBackendDrafts(draftRes || []);
       setEmptyBins(Array.isArray(empty) ? empty : []);
       setGoodsReceipts(Array.isArray(receiptRows) ? receiptRows : []);
+      return rows;
     } catch (err) {
       toast.error(renderError(err, "Failed to load putaway queue"));
+      return [];
     }
   }
 
@@ -1081,12 +1087,23 @@ export function WorkspaceInboundSection({
       );
 
       await clearPutawayDraft(activePutawayTask);
-      const updatedTasks = await loadTaskData();
+      const reloadedTasks = await loadPutawayData();
       await loadInventoryData();
 
-      const updatedTask = Array.isArray(updatedTasks)
-        ? updatedTasks.find((t) => t.id === activePutawayTask.id)
-        : null;
+      const confirmedTask = response?.id ? response : null;
+      const updatedTasks = Array.isArray(reloadedTasks) ? [...reloadedTasks] : [];
+      if (confirmedTask) {
+        const confirmedIndex = updatedTasks.findIndex((task) => task.id === confirmedTask.id);
+        if (confirmedIndex >= 0) {
+          updatedTasks[confirmedIndex] = { ...updatedTasks[confirmedIndex], ...confirmedTask };
+        } else {
+          updatedTasks.push(confirmedTask);
+        }
+      }
+
+      const updatedTask =
+        updatedTasks.find((task) => task.id === activePutawayTask.id) ?? confirmedTask;
+      setTasks(updatedTasks);
 
       setPutawayDestinationBinId("");
       setPutawayDestinationBinCode("");
@@ -1094,13 +1111,27 @@ export function WorkspaceInboundSection({
       setPutawayMaterialScanInput("");
       setPutawayConfirmQty("");
 
-      if (updatedTask && updatedTask.status === "IN_PROGRESS") {
+      const remainingOnLine = updatedTask
+        ? getPutawayRemainingQuantity(updatedTask)
+        : 0;
+
+      if (updatedTask && remainingOnLine > 0) {
         setSelectedTask(updatedTask);
-        const remaining = Number(updatedTask.planned_qty) - Number(updatedTask.confirmed_qty);
         toast.success(
-          `Partial PutAway confirmed for ${normalizedQty} unit(s). Scan another destination bin to put away the remaining ${remaining} unit(s).`,
+          `Partial PutAway confirmed for ${normalizedQty} unit(s). Scan another destination bin to put away the remaining ${remainingOnLine} unit(s).`,
         );
         return "partial";
+      }
+
+      const nextTask = nextOpenPutawayTask(updatedTasks, activePutawayTask);
+      if (nextTask) {
+        setSelectedTask(nextTask);
+        toast.success(
+          targetBinCode
+            ? `PutAway completed into bin ${targetBinCode}. Next line selected.`
+            : "PutAway completed. Next line selected.",
+        );
+        return "next";
       }
 
       setSelectedTask(null);
@@ -1149,11 +1180,7 @@ export function WorkspaceInboundSection({
   }, [activePage, activePutawayTask, putawayConfirmQty, putawayDestinationBinCode, putawayDestinationBinId]);
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading inbound documents...</div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (

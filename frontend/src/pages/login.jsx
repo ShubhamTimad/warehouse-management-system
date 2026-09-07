@@ -7,19 +7,20 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageLoader } from "@/components/ui/page-loader";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/context/auth-context";
 import { getLoginRoute, resolveAppRouteForUser } from "@/lib/login-target";
 
 const LOGIN_COPY = {
   admin: {
-    panelTitle: "Welcome Back!",
-    panelDescription: "Please sign in to your account",
+    panelTitle: "",
+    panelDescription: "",
     submitLabel: "Sign In",
   },
   workspace: {
-    panelTitle: "Welcome Back!",
-    panelDescription: "Please sign in to your account",
+    panelTitle: "",
+    panelDescription: "",
     submitLabel: "Sign In",
   },
 };
@@ -32,11 +33,7 @@ function readMessage(state) {
 }
 
 function AuthLoading() {
-  return (
-    <div className="flex min-h-svh items-center justify-center bg-background">
-      <p className="text-sm text-muted-foreground">Preparing sign-in...</p>
-    </div>
-  );
+  return <PageLoader fullScreen />;
 }
 
 function LoginFormPage({ target }) {

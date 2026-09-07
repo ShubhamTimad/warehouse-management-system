@@ -13,6 +13,7 @@ import {
   Filter,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { PageLoader } from "@/components/ui/page-loader";
 import { renderError } from "@/pages/workspace/workspace-helpers";
 import { formatDate, formatDateTime } from "@/pages/workspace/workspace-shared";
 import { toast } from "sonner";
@@ -221,9 +222,7 @@ export function WarehouseReportsView() {
       {/* REPORT CONTENT TABLE */}
       <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-2xs">
         {loading ? (
-          <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
-            Loading report data...
-          </div>
+          <PageLoader className="min-h-40" />
         ) : activeTab === "stock" ? (
           /* MATERIAL IN STOCK REPORT TABLE */
           <div className="overflow-x-auto">

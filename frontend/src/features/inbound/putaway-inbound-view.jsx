@@ -7,6 +7,7 @@ import {
 } from "@/features/inbound/inbound-list-toolbar";
 import {
   downloadCsv,
+  firstOpenPutawayTask,
   getPutawayDocumentKey,
   getPutawayRemainingQuantity,
   putawayManagementLabel,
@@ -28,9 +29,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   formatQuantityWithUom,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
@@ -208,7 +210,7 @@ export function PutawayInboundView({
     if (stage !== "detail" || !selectedDocument || activePutawayTask) {
       return;
     }
-    const fallbackTask = selectedDocument.tasks[0] ?? null;
+    const fallbackTask = firstOpenPutawayTask(selectedDocument.tasks);
     if (fallbackTask) {
       onSelectTask(fallbackTask);
     }
@@ -216,7 +218,7 @@ export function PutawayInboundView({
 
   function openDocument(summary) {
     setSelectedDocumentKey(summary.key);
-    const nextTask = summary.tasks[0] ?? null;
+    const nextTask = firstOpenPutawayTask(summary.tasks);
     if (nextTask) {
       onSelectTask(nextTask);
     }
@@ -261,7 +263,11 @@ export function PutawayInboundView({
     if (!selectedDocument) return [];
     const events = [];
     const docNo = selectedDocument.documentNo || "GR";
-    const dateStr = selectedDocument.postingDate ? formatDate(selectedDocument.postingDate) : "Recently";
+    const dateStr = formatDateTime(
+      selectedDocument.createdAt ||
+        selectedDocument.created_at ||
+        selectedDocument.postingDate,
+    );
 
     // 1. Goods Receipt Created Event
     events.push({
@@ -282,9 +288,14 @@ export function PutawayInboundView({
       const scannedSerials = task.scanned_serials || [];
       const validScans = task.valid_material_scan_count || 0;
 
-      const taskTime = (task.confirmed_at || task.completed_at || task.updated_at)
-        ? formatDate(task.confirmed_at || task.completed_at || task.updated_at)
-        : dateStr;
+      const taskTime = formatDateTime(
+        task.confirmed_at ||
+          task.completed_at ||
+          task.updated_at ||
+          task.created_at ||
+          selectedDocument.createdAt ||
+          selectedDocument.postingDate,
+      );
 
       if (validScans > 0 || scannedSerials.length > 0) {
         events.push({
@@ -306,7 +317,7 @@ export function PutawayInboundView({
           action: "BIN_ASSIGNED",
           display_time: taskTime,
           actor_name: operatorName,
-          description: `Destination bin ${targetBin} validated for putaway line ${task.line_no ?? 1} (${matCode}).`,
+          description: `Destination bin ${targetBin} validated for putaway line ${displayLineNo(task.line_no ?? 1)} (${matCode}).`,
           iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
         });
       }
@@ -394,7 +405,7 @@ export function PutawayInboundView({
                   >
                     {selectedDocumentTasks.map((task) => (
                       <option key={task.id} value={task.id}>
-                        Line {task.line_no ?? "—"} · {task.material_code ?? "—"}{" "}
+                        Line {task.line_no != null ? displayLineNo(task.line_no) : "—"} · {task.material_code ?? "—"}{" "}
                         ·{" "}
                         {formatQuantityWithUom(
                           String(getPutawayRemainingQuantity(task)),
@@ -488,10 +499,10 @@ export function PutawayInboundView({
                       <>
                         <div className="grid gap-4 md:grid-cols-2">
                           {/* STEP 1: Destination Bin Card */}
-                          <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
+                          <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3">
                             <div className="flex items-center justify-between">
-                              <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                                Step 1 • Bin Scan
+                              <span className="text-sm font-semibold text-foreground">
+                                Bin Scan
                               </span>
                               {putawayDestinationBinCode ? (
                                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -540,10 +551,10 @@ export function PutawayInboundView({
                           </div>
 
                           {/* STEP 2: Material / Serial QR Scan Card */}
-                          <div className={`space-y-2 rounded-lg border p-3 transition-colors ${isBinValidated ? "border-border/60 bg-background" : "border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/10"}`}>
+                          <div className={`space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors ${isBinValidated ? "" : "opacity-80"}`}>
                             <div className="flex items-center justify-between">
-                              <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                                Step 2 • {activePutawayTask?.is_serial_managed ? "Serial No. Scan" : "Material Scan"}
+                              <span className="text-sm font-semibold text-foreground">
+                                {activePutawayTask?.is_serial_managed ? "Serial No. Scan" : "Material Scan"}
                               </span>
                               {isBinValidated ? (
                                 activePutawayTask?.is_serial_managed ? (
@@ -662,17 +673,19 @@ export function PutawayInboundView({
                           </div>
                         </div>
 
-                        <label className="block space-y-1.5 text-sm">
-                          <span className="text-xs font-bold text-foreground">
-                            Confirm Quantity
-                          </span>
-                          <Input
-                            value={putawayConfirmQty}
-                            onChange={(event) =>
-                              onPutawayConfirmQtyChange(event.target.value)
-                            }
-                          />
-                        </label>
+                        <div className="space-y-1.5 rounded-lg border border-border/60 bg-white p-3">
+                          <label className="block space-y-1.5 text-sm">
+                            <span className="text-xs font-bold text-foreground">
+                              Confirm Quantity
+                            </span>
+                            <Input
+                              value={putawayConfirmQty}
+                              onChange={(event) =>
+                                onPutawayConfirmQtyChange(event.target.value)
+                              }
+                            />
+                          </label>
+                        </div>
 
                         {!canConfirmTasks ? (
                           <p className="text-sm text-muted-foreground">
