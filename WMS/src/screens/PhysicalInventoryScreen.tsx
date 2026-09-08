@@ -1,21 +1,21 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
-  RefreshControl,
-  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import PhysicalScanService, {
   type PhysicalScanSession,
 } from '../api/physicalScanService';
-import {useUserProfile} from '../hooks/useUserProfile';
+import SearchBar from '../components/common/SearchBar';
+import { useUserProfile } from '../hooks/useUserProfile';
+import { Colors, Radius, Shadows, Spacing } from '../constants';
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -43,44 +43,15 @@ function formatDateTime(value?: string | null) {
   return date.toLocaleString();
 }
 
-function buildCsv(session: PhysicalScanSession) {
-  const header = [
-    'bin_code',
-    'material_code',
-    'material_name',
-    'serial_number',
-    'quantity',
-    'uom',
-    'scanned_at',
-  ];
-  const rows = (session.lines || []).map(line =>
-    [
-      line.bin_code,
-      line.material_code,
-      line.material_name || '',
-      line.serial_number || '',
-      String(line.quantity),
-      line.uom || '',
-      line.scanned_at || '',
-    ]
-      .map(cell => `"${String(cell).replace(/"/g, '""')}"`)
-      .join(','),
-  );
-  return [header.join(','), ...rows].join('\n');
-}
-
-export default function PhysicalInventoryScreen({navigation}: any) {
-  const {profile} = useUserProfile();
+export default function PhysicalInventoryScreen({ navigation }: any) {
+  const { profile } = useUserProfile();
   const warehouseCode = (profile.warehouse_code || '').trim().toUpperCase();
 
-  const [tab, setTab] = useState<'operations' | 'reports'>('operations');
   const [sessions, setSessions] = useState<PhysicalScanSession[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [previewSession, setPreviewSession] =
-    useState<PhysicalScanSession | null>(null);
+  const [searchText, setSearchText] = useState('');
 
   const loadSessions = useCallback(async () => {
     const rows = await PhysicalScanService.listSessions({
@@ -103,7 +74,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
             setSessions([]);
             setErrorText(
               error?.response?.data?.detail ||
-                'Unable to load physical inventory sessions.',
+              'Unable to load physical inventory sessions.',
             );
           }
         } finally {
@@ -118,32 +89,24 @@ export default function PhysicalInventoryScreen({navigation}: any) {
     }, [loadSessions]),
   );
 
-  const draftCount = useMemo(
-    () => sessions.filter(row => isDraftStatus(row.status)).length,
-    [sessions],
-  );
-
-  const completedSessions = useMemo(
-    () =>
-      sessions.filter(
-        row => String(row.status || '').toUpperCase() === 'COMPLETED',
-      ),
-    [sessions],
-  );
-
-  const onRefresh = async () => {
-    try {
-      setRefreshing(true);
-      setErrorText(null);
-      await loadSessions();
-    } catch (error: any) {
-      setErrorText(
-        error?.response?.data?.detail || 'Unable to refresh sessions.',
-      );
-    } finally {
-      setRefreshing(false);
+  const filteredSessions = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query) {
+      return sessions;
     }
-  };
+    return sessions.filter(session => {
+      const sessionNo = String(session.session_no || '').toLowerCase();
+      const whCode = String(session.warehouse_code || '').toLowerCase();
+      const status = String(session.status || '').toLowerCase();
+      const formattedStatus = formatScanStatus(session.status).toLowerCase();
+      return (
+        sessionNo.includes(query) ||
+        whCode.includes(query) ||
+        status.includes(query) ||
+        formattedStatus.includes(query)
+      );
+    });
+  }, [sessions, searchText]);
 
   const startNewCount = async () => {
     if (!warehouseCode) {
@@ -159,7 +122,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
         warehouse_code: warehouseCode,
         plant_code: profile.plant,
       });
-      navigation.navigate('PhysicalScanCount', {sessionId: created.id});
+      navigation.navigate('PhysicalScanCount', { sessionId: created.id });
     } catch (error: any) {
       Alert.alert(
         'Start failed',
@@ -170,81 +133,19 @@ export default function PhysicalInventoryScreen({navigation}: any) {
     }
   };
 
-  const continueDraft = (session: PhysicalScanSession) => {
-    navigation.navigate('PhysicalScanCount', {sessionId: session.id});
-  };
-
-  const previewReport = async (session: PhysicalScanSession) => {
-    try {
-      setWorking(`preview-${session.id}`);
-      const detail = await PhysicalScanService.getReport(session.id);
-      setPreviewSession(detail);
-      setTab('reports');
-    } catch (error: any) {
-      Alert.alert(
-        'Preview failed',
-        error?.response?.data?.detail || 'Unable to load report.',
-      );
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const shareCsv = async (session: PhysicalScanSession) => {
-    try {
-      setWorking(`csv-${session.id}`);
-      const detail = await PhysicalScanService.getReport(session.id);
-      await Share.share({
-        title: `${detail.session_no}.csv`,
-        message: buildCsv(detail),
-      });
-    } catch (error: any) {
-      Alert.alert(
-        'CSV failed',
-        error?.response?.data?.detail || 'Unable to share CSV.',
-      );
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const removeSession = (session: PhysicalScanSession) => {
-    Alert.alert(
-      'Remove session?',
-      `${session.session_no} and its counted lines will be deleted. Stock is not changed.`,
-      [
-        {text: 'Cancel', style: 'cancel'},
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setWorking(`remove-${session.id}`);
-              await PhysicalScanService.deleteSession(session.id);
-              if (previewSession?.id === session.id) {
-                setPreviewSession(null);
-              }
-              await loadSessions();
-            } catch (error: any) {
-              Alert.alert(
-                'Remove failed',
-                error?.response?.data?.detail || 'Unable to remove session.',
-              );
-            } finally {
-              setWorking(null);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const renderSession = ({item}: {item: PhysicalScanSession}) => {
+  const renderSession = ({ item }: { item: PhysicalScanSession }) => {
     const draft = isDraftStatus(item.status);
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() =>
+          navigation.navigate('PhysicalScanCount', { sessionId: item.id })
+        }>
         <View style={styles.cardTop}>
-          <Text style={styles.piNo}>{item.session_no}</Text>
+          <Text style={styles.piNo} numberOfLines={1}>
+            {item.session_no}
+          </Text>
           <View
             style={[
               styles.statusBadge,
@@ -264,172 +165,68 @@ export default function PhysicalInventoryScreen({navigation}: any) {
           Warehouse {item.warehouse_code || '—'} · Started{' '}
           {formatDateTime(item.started_at)}
         </Text>
-        <Text style={styles.linesMeta}>Lines {item.line_count ?? 0}</Text>
-
-        <View style={styles.actionsRow}>
-          {draft ? (
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={() => continueDraft(item)}>
-              <Text style={styles.primaryBtnText}>Continue</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.outlineBtn}
-              onPress={() => void previewReport(item)}>
-              <Text style={styles.outlineBtnText}>Preview</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={styles.outlineBtn}
-            onPress={() => void shareCsv(item)}>
-            <Text style={styles.outlineBtnText}>CSV</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.dangerBtn}
-            onPress={() => removeSession(item)}>
-            <Text style={styles.dangerBtnText}>Remove</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+        <Text style={styles.linesMeta}>
+          {item.line_count ?? 0} {item.line_count === 1 ? 'line counted' : 'lines counted'}
+        </Text>
+      </TouchableOpacity>
     );
   };
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1976D2" />
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
-        <View style={styles.whBadge}>
-          <Text style={styles.whBadgeText}>
-            WH: {warehouseCode || '—'}
-          </Text>
+      <SearchBar
+        placeholder="Search by PI number, warehouse or status"
+        value={searchText}
+        onChangeText={setSearchText}
+        showIcon={false}
+      />
+
+      {errorText ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{errorText}</Text>
         </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={() => void onRefresh()}>
-          <Text style={styles.refreshBtnText}>Refresh</Text>
-        </TouchableOpacity>
-        {tab === 'operations' ? (
-          <TouchableOpacity
-            style={[styles.startBtn, (!warehouseCode || working === 'start') && styles.btnDisabled]}
-            disabled={!warehouseCode || working === 'start'}
-            onPress={() => void startNewCount()}>
-            <Text style={styles.startBtnText}>
-              {working === 'start' ? 'Starting…' : '+ Start New Count'}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      ) : null}
 
-      <View style={styles.tabs}>
+      <FlatList
+        data={filteredSessions}
+        keyExtractor={item => item.id}
+        renderItem={renderSession}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            {searchText.trim()
+              ? 'No matching sessions found.'
+              : 'No operations yet. Tap New Count to create a Draft.'}
+          </Text>
+        }
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      />
+
+      <View style={styles.floatingNewCountContainer}>
         <TouchableOpacity
-          style={[styles.tab, tab === 'operations' && styles.tabActive]}
-          onPress={() => setTab('operations')}>
-          <Text
-            style={[
-              styles.tabText,
-              tab === 'operations' && styles.tabTextActive,
-            ]}>
-            Operations
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, tab === 'reports' && styles.tabActive]}
-          onPress={() => setTab('reports')}>
-          <Text
-            style={[styles.tabText, tab === 'reports' && styles.tabTextActive]}>
-            Reports
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
-
-      {tab === 'operations' ? (
-        <>
-          <Text style={styles.sectionTitle}>Physical Inventory Operations</Text>
-          <Text style={styles.sectionHint}>
-            Start saves a Draft. Leave anytime — tap Continue on a Draft to count
-            again. Stock is never changed here.
-          </Text>
-          {draftCount ? (
-            <Text style={styles.draftCount}>{draftCount} draft(s)</Text>
-          ) : null}
-
-          <FlatList
-            data={sessions}
-            keyExtractor={item => item.id}
-            renderItem={renderSession}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-            }
-            ListEmptyComponent={
-              <Text style={styles.emptyText}>
-                No operations yet. Tap Start New Count to create a Draft.
-              </Text>
-            }
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        </>
-      ) : (
-        <View style={styles.reportsWrap}>
-          <Text style={styles.sectionTitle}>Count report</Text>
-          <Text style={styles.sectionHint}>
-            Preview a completed count. Same data as web Reports.
-          </Text>
-
-          {!previewSession ? (
-            <>
-              <Text style={styles.meta}>Pick a completed session:</Text>
-              {completedSessions.length ? (
-                completedSessions.map(session => (
-                  <TouchableOpacity
-                    key={session.id}
-                    style={styles.card}
-                    onPress={() => void previewReport(session)}>
-                    <Text style={styles.piNo}>{session.session_no}</Text>
-                    <Text style={styles.meta}>
-                      Lines {session.line_count ?? 0} ·{' '}
-                      {formatDateTime(session.completed_at || session.started_at)}
-                    </Text>
-                  </TouchableOpacity>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>No completed sessions yet.</Text>
-              )}
-            </>
+          style={[
+            styles.floatingNewCountBtn,
+            (!warehouseCode || working === 'start') && styles.btnDisabled,
+          ]}
+          activeOpacity={0.8}
+          disabled={!warehouseCode || working === 'start'}
+          onPress={() => void startNewCount()}>
+          {working === 'start' ? (
+            <ActivityIndicator size="small" color={Colors.white} />
           ) : (
-            <>
-              <View style={styles.cardTop}>
-                <Text style={styles.piNo}>{previewSession.session_no}</Text>
-                <TouchableOpacity onPress={() => setPreviewSession(null)}>
-                  <Text style={styles.linkText}>Clear</Text>
-                </TouchableOpacity>
-              </View>
-              {(previewSession.lines || []).map((line, index) => (
-                <View key={line.id} style={styles.previewRow}>
-                  <Text style={styles.previewMain}>
-                    #{index + 1} · {line.bin_code} · {line.material_code}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {line.serial_number ? `SR ${line.serial_number} · ` : ''}
-                    Qty {line.quantity} {line.uom}
-                  </Text>
-                </View>
-              ))}
-              {!previewSession.lines?.length ? (
-                <Text style={styles.emptyText}>No counted lines.</Text>
-              ) : null}
-            </>
+            <Text style={styles.floatingNewCountIcon}>+</Text>
           )}
-        </View>
-      )}
+        </TouchableOpacity>
+        <Text style={styles.floatingNewCountLabel}>New Count</Text>
+      </View>
     </View>
   );
 }
@@ -437,95 +234,77 @@ export default function PhysicalInventoryScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 14,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 12,
   },
-  centered: {
+  loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F6FA',
+    backgroundColor: Colors.background,
   },
-  topBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  floatingNewCountContainer: {
+    position: 'absolute',
+    right: 16,
+    bottom: 20,
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
+    zIndex: 99,
   },
-  whBadge: {
-    backgroundColor: '#EEF2FF',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  whBadgeText: {
-    color: '#3730A3',
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  refreshBtn: {
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
-  },
-  refreshBtnText: {fontWeight: '600', color: '#344054', fontSize: 13},
-  startBtn: {
-    marginLeft: 'auto',
-    backgroundColor: '#1976D2',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  startBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
-  btnDisabled: {opacity: 0.5},
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: '#E8EEF7',
-    borderRadius: 10,
-    padding: 4,
-    marginBottom: 12,
-  },
-  tab: {
-    flex: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
+  floatingNewCountBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: Colors.primary,
+    justifyContent: 'center',
     alignItems: 'center',
+    ...Shadows.card,
+    elevation: 5,
   },
-  tabActive: {backgroundColor: '#FFF'},
-  tabText: {color: '#667085', fontWeight: '600'},
-  tabTextActive: {color: '#1565C0'},
-  sectionTitle: {
-    fontSize: 17,
+  floatingNewCountIcon: {
+    color: Colors.white,
+    fontSize: 28,
+    fontWeight: '400',
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  floatingNewCountLabel: {
+    fontSize: 11,
     fontWeight: '700',
-    color: '#111',
-    marginBottom: 4,
+    color: Colors.primary,
+    marginTop: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
-  sectionHint: {
-    fontSize: 13,
-    color: '#667085',
-    marginBottom: 8,
-    lineHeight: 18,
+  btnDisabled: {
+    opacity: 0.5,
   },
-  draftCount: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#667085',
-    marginBottom: 8,
-  },
-  listContent: {paddingBottom: 24},
-  card: {
-    backgroundColor: '#FFF',
-    borderRadius: 10,
-    padding: 14,
+  errorBox: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.md,
+    padding: 10,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+  },
+  errorText: {
+    color: Colors.danger,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  listContent: {
+    paddingBottom: 100,
+  },
+  card: {
+    backgroundColor: Colors.white,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    ...Shadows.card,
   },
   cardTop: {
     flexDirection: 'row',
@@ -533,71 +312,49 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  piNo: {fontSize: 16, fontWeight: '700', color: '#111', flex: 1},
-  statusBadge: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  piNo: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    flex: 1,
   },
-  statusDraft: {backgroundColor: '#F1F5F9'},
-  statusCompleted: {backgroundColor: '#DCFCE7'},
-  statusText: {fontSize: 11, fontWeight: '700'},
-  statusDraftText: {color: '#334155'},
-  statusCompletedText: {color: '#166534'},
-  meta: {marginTop: 6, color: '#667085', fontSize: 13},
+  statusBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusDraft: {
+    backgroundColor: Colors.divider,
+  },
+  statusCompleted: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  statusDraftText: {
+    color: Colors.text,
+  },
+  statusCompletedText: {
+    color: '#15803D',
+  },
+  meta: {
+    marginTop: 6,
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
   linesMeta: {
     marginTop: 4,
-    color: '#111',
+    color: Colors.primary,
     fontWeight: '600',
     fontSize: 13,
   },
-  actionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 12,
-  },
-  primaryBtn: {
-    backgroundColor: '#1976D2',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  primaryBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
-  outlineBtn: {
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
-  },
-  outlineBtnText: {color: '#344054', fontWeight: '600', fontSize: 13},
-  dangerBtn: {
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
-  },
-  dangerBtnText: {color: '#B91C1C', fontWeight: '700', fontSize: 13},
   emptyText: {
     textAlign: 'center',
-    color: '#667085',
+    color: Colors.textSecondary,
     marginTop: 40,
     fontSize: 14,
   },
-  errorText: {color: '#C62828', marginBottom: 8, fontSize: 13},
-  reportsWrap: {flex: 1},
-  previewRow: {
-    backgroundColor: '#FFF',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#EEE',
-  },
-  previewMain: {fontWeight: '700', color: '#111', fontSize: 13},
-  linkText: {color: '#1565C0', fontWeight: '700'},
 });

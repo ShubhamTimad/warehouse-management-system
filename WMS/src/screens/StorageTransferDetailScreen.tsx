@@ -78,7 +78,7 @@ export default function StorageTransferDetailScreen({
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
-          Source Details
+          Origin Details
         </Text>
 
         <Text style={styles.label}>
@@ -96,7 +96,7 @@ export default function StorageTransferDetailScreen({
         </Text>
 
         <Text style={styles.label}>
-          Source Bin
+          Origin Bin
         </Text>
         <Text style={styles.value}>
           {transferData.bin}

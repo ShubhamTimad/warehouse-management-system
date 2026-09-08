@@ -16,7 +16,6 @@ import PutawayService from '../api/putawayService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
 import {CameraScanButton} from '../components/CameraScanButton';
 import {RfidTextField} from '../components/RfidTextField';
-import {useRfidMode} from '../hooks/useRfidMode';
 import {
   getMaterialTrackingType,
   getPutawayRemainingQuantity,
@@ -31,60 +30,6 @@ import {formatLabelQuantity} from '../utils/label-print';
 import {Colors, Radius, Shadows, Spacing} from '../constants';
 
 type ScannerTarget = 'bin' | 'material' | 'serial_continuous' | null;
-
-function ScanOrRfidField({
-  rfidEnabled,
-  value,
-  onChangeText,
-  placeholder,
-  rfidPlaceholder,
-  editable = true,
-  validated = false,
-  onOpenCamera,
-  cameraDisabled = false,
-}: {
-  rfidEnabled: boolean;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder: string;
-  rfidPlaceholder: string;
-  editable?: boolean;
-  validated?: boolean;
-  onOpenCamera: () => void;
-  cameraDisabled?: boolean;
-}) {
-  if (rfidEnabled) {
-    return (
-      <RfidTextField
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={rfidPlaceholder}
-        editable={editable}
-        validated={validated}
-      />
-    );
-  }
-
-  return (
-    <View style={styles.inputWithScannerRow}>
-      <TextInput
-        style={[
-          styles.textInput,
-          validated && styles.validatedInput,
-          !editable && styles.disabledInput,
-        ]}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        editable={editable}
-        autoCapitalize="characters"
-        multiline
-        textAlignVertical="center"
-      />
-      <CameraScanButton onPress={onOpenCamera} disabled={cameraDisabled} />
-    </View>
-  );
-}
 
 export default function PutawayDetailScreen({route, navigation}: any) {
   const initialTask: PutawayTaskItem = route.params?.item;
@@ -147,7 +92,6 @@ export default function PutawayDetailScreen({route, navigation}: any) {
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [putawaySuccess, setPutawaySuccess] = useState<any | null>(null);
-  const {rfidEnabled} = useRfidMode();
 
   const isBinValidated = Boolean(validatedBinId && validatedBinCode.trim());
 
@@ -190,12 +134,6 @@ export default function PutawayDetailScreen({route, navigation}: any) {
     }, [refreshCurrentTask]),
   );
 
-  useEffect(() => {
-    if (rfidEnabled) {
-      setScannerTarget(null);
-    }
-  }, [rfidEnabled]);
-
   // When active task changes, reset task-specific states
   useEffect(() => {
     if (activeTask) {
@@ -228,27 +166,27 @@ export default function PutawayDetailScreen({route, navigation}: any) {
     }
   }, [scannedSerials, trackingType]);
 
-function toAlertString(val: any, defaultMsg = ''): string {
-  if (!val) return defaultMsg;
-  if (typeof val === 'string') return val;
-  if (Array.isArray(val)) {
-    return val
-      .map(item => {
-        if (typeof item === 'string') return item;
-        if (item && typeof item === 'object') {
-          return item.msg || item.message || item.detail || JSON.stringify(item);
-        }
-        return String(item);
-      })
-      .join('\n');
+  function toAlertString(val: any, defaultMsg = ''): string {
+    if (!val) return defaultMsg;
+    if (typeof val === 'string') return val;
+    if (Array.isArray(val)) {
+      return val
+        .map(item => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object') {
+            return item.msg || item.message || item.detail || JSON.stringify(item);
+          }
+          return String(item);
+        })
+        .join('\n');
+    }
+    if (typeof val === 'object') {
+      return val.msg || val.message || val.detail || JSON.stringify(val);
+    }
+    return String(val);
   }
-  if (typeof val === 'object') {
-    return val.msg || val.message || val.detail || JSON.stringify(val);
-  }
-  return String(val);
-}
 
-// -------------------------------------------------------------
+  // -------------------------------------------------------------
   // STEP 1: VALIDATE DESTINATION BIN
   // -------------------------------------------------------------
   const handleValidateBin = async (overrideValue?: string) => {
@@ -619,8 +557,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
             ) : null}
           </View>
 
-          <ScanOrRfidField
-            rfidEnabled={rfidEnabled}
+          <RfidTextField
             value={binInput}
             onChangeText={text => {
               setBinInput(text);
@@ -629,10 +566,8 @@ function toAlertString(val: any, defaultMsg = ''): string {
                 setValidatedBinCode('');
               }
             }}
-            placeholder="e.g. BIN-A1-01"
-            rfidPlaceholder="RFID bin tag"
+            placeholder="Scan destination bin RFID"
             validated={isBinValidated}
-            onOpenCamera={() => setScannerTarget('bin')}
           />
 
           <TouchableOpacity
@@ -690,6 +625,10 @@ function toAlertString(val: any, defaultMsg = ''): string {
           {/* SERIAL MANAGEMENT FLOW */}
           {trackingType === 'SERIAL' && (
             <>
+              <Text style={styles.stepDescription}>
+                Scan serial QR codes to add serials.
+              </Text>
+
               {/* Progress Counter */}
               <View style={styles.progressContainer}>
                 <View style={styles.progressTextRow}>
@@ -713,45 +652,47 @@ function toAlertString(val: any, defaultMsg = ''): string {
                 </View>
               </View>
 
-              <ScanOrRfidField
-                rfidEnabled={rfidEnabled}
-                value={materialScanInput}
-                onChangeText={setMaterialScanInput}
-                editable={isBinValidated}
-                cameraDisabled={!isBinValidated}
-                placeholder={
-                  isBinValidated
-                    ? 'Scan or enter Serial No.'
-                    : 'Disabled — Validate Bin First'
-                }
-                rfidPlaceholder={
-                  isBinValidated
-                    ? 'RFID serial tag'
-                    : 'Disabled — Validate Bin First'
-                }
-                onOpenCamera={() => setScannerTarget('serial_continuous')}
-              />
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    !isBinValidated && styles.disabledInput,
+                  ]}
+                  value={materialScanInput}
+                  onChangeText={setMaterialScanInput}
+                  placeholder={
+                    isBinValidated
+                      ? 'Scan or enter Serial No.'
+                      : 'Disabled — Validate Bin First'
+                  }
+                  editable={isBinValidated}
+                  autoCapitalize="characters"
+                  multiline
+                  textAlignVertical="center"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('serial_continuous')}
+                  disabled={!isBinValidated}
+                />
+              </View>
 
               <View style={styles.serialActionsRow}>
-                {!rfidEnabled ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.continuousScanBtn,
-                      (!isBinValidated || materialLoading) && styles.disabledButton,
-                    ]}
-                    disabled={!isBinValidated || materialLoading}
-                    onPress={() => setScannerTarget('serial_continuous')}>
-                    <Text style={styles.continuousScanText}>
-                      Continuous scan
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
+                <TouchableOpacity
+                  style={[
+                    styles.continuousScanBtn,
+                    (!isBinValidated || materialLoading) && styles.disabledButton,
+                  ]}
+                  disabled={!isBinValidated || materialLoading}
+                  onPress={() => setScannerTarget('serial_continuous')}>
+                  <Text style={styles.continuousScanText}>
+                    Continuous scan
+                  </Text>
+                </TouchableOpacity>
 
                 {materialScanInput.trim().length > 0 && (
                   <TouchableOpacity
                     style={[
                       styles.addSerialBtn,
-                      rfidEnabled && styles.addSerialBtnFull,
                       materialLoading && styles.disabledButton,
                     ]}
                     disabled={materialLoading}
@@ -804,37 +745,37 @@ function toAlertString(val: any, defaultMsg = ''): string {
           {trackingType !== 'SERIAL' && (
             <>
               <Text style={styles.stepDescription}>
-                {rfidEnabled
-                  ? trackingType === 'BATCH'
-                    ? `Read or enter batch RFID (${activeTask?.batch_code || 'Batch code'}) to confirm.`
-                    : `Read or enter material RFID (${activeTask?.material_code}) to confirm.`
-                  : trackingType === 'BATCH'
-                  ? `Scan or enter Batch code (${activeTask?.batch_code || 'Batch code'}) to confirm.`
-                  : `Scan or enter Material code (${activeTask?.material_code}) to confirm.`}
+                {trackingType === 'BATCH'
+                  ? 'Scan the batch QR code to verify the batch.'
+                  : 'Scan the material QR code to verify the material.'}
               </Text>
 
-              <ScanOrRfidField
-                rfidEnabled={rfidEnabled}
-                value={materialScanInput}
-                onChangeText={setMaterialScanInput}
-                editable={isBinValidated}
-                cameraDisabled={!isBinValidated}
-                placeholder={
-                  isBinValidated
-                    ? trackingType === 'BATCH'
-                      ? 'Scan or enter Batch code'
-                      : 'Scan or enter Material code'
-                    : 'Disabled — Validate Bin First'
-                }
-                rfidPlaceholder={
-                  isBinValidated
-                    ? trackingType === 'BATCH'
-                      ? 'RFID batch tag'
-                      : 'RFID material tag'
-                    : 'Disabled — Validate Bin First'
-                }
-                onOpenCamera={() => setScannerTarget('material')}
-              />
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    isMaterialValidated && styles.validatedInput,
+                    !isBinValidated && styles.disabledInput,
+                  ]}
+                  value={materialScanInput}
+                  onChangeText={setMaterialScanInput}
+                  placeholder={
+                    isBinValidated
+                      ? trackingType === 'BATCH'
+                        ? 'Scan or enter Batch code'
+                        : 'Scan or enter Material code'
+                      : 'Disabled — Validate Bin First'
+                  }
+                  editable={isBinValidated}
+                  autoCapitalize="characters"
+                  multiline
+                  textAlignVertical="center"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={!isBinValidated}
+                />
+              </View>
 
               <TouchableOpacity
                 style={[
@@ -910,26 +851,24 @@ function toAlertString(val: any, defaultMsg = ''): string {
         </TouchableOpacity>
       </ScrollView>
 
-      {!rfidEnabled ? (
-        <BarcodeScannerModal
-          visible={scannerTarget !== null}
-          isContinuous={scannerTarget === 'serial_continuous'}
-          title={
-            scannerTarget === 'bin'
-              ? 'Scan Destination Bin'
-              : scannerTarget === 'serial_continuous'
-              ? 'Continuous Serial Scan'
-              : 'Scan Material / Batch QR'
-          }
-          subtitle={
-            scannerTarget === 'serial_continuous'
-              ? `Scanned: ${scannedSerials.length} / ${requiredSerialCount} Units`
-              : undefined
-          }
-          onClose={() => setScannerTarget(null)}
-          onScan={handleScannerResult}
-        />
-      ) : null}
+      <BarcodeScannerModal
+        visible={scannerTarget !== null}
+        isContinuous={scannerTarget === 'serial_continuous'}
+        title={
+          scannerTarget === 'bin'
+            ? 'Scan Destination Bin'
+            : scannerTarget === 'serial_continuous'
+            ? 'Continuous Serial Scan'
+            : 'Scan Material / Batch QR'
+        }
+        subtitle={
+          scannerTarget === 'serial_continuous'
+            ? `Scanned: ${scannedSerials.length} / ${requiredSerialCount} Units`
+            : undefined
+        }
+        onClose={() => setScannerTarget(null)}
+        onScan={handleScannerResult}
+      />
 
       {/* Success Modal */}
       {putawaySuccess && (
@@ -1241,9 +1180,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  addSerialBtnFull: {
-    flexGrow: 1,
   },
   addSerialText: {
     color: Colors.white,

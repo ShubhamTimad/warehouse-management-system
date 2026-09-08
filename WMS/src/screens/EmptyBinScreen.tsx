@@ -4,10 +4,11 @@ import {
   Text,
   FlatList,
   StyleSheet,
-  TextInput,
   ActivityIndicator,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+
+import SearchBar from '../components/common/SearchBar';
 
 import EmptyBinService from '../api/emptyBinService';
 import {Colors, Radius, Shadows, Spacing} from '../constants';
@@ -101,12 +102,11 @@ export default function EmptyBinScreen() {
 
   return (
     <View style={styles.container}>
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search bin, warehouse, or plant"
-        placeholderTextColor={Colors.placeholder}
         value={searchText}
         onChangeText={setSearchText}
+        showIcon={false}
         autoCapitalize="none"
       />
 
@@ -143,17 +143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-  searchInput: {
-    backgroundColor: Colors.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-    borderRadius: Radius.lg,
-    paddingHorizontal: 14,
-    height: 46,
-    marginBottom: 12,
-    color: Colors.text,
-    fontSize: 14,
-  },
+
   countText: {
     marginBottom: 12,
     fontSize: 13,
