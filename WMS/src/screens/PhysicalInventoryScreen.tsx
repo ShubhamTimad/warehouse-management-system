@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   RefreshControl,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ import PhysicalScanService, {
   type PhysicalScanSession,
 } from '../api/physicalScanService';
 import {useUserProfile} from '../hooks/useUserProfile';
+import {Colors, Radius, Shadows, Spacing} from '../constants';
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -244,7 +246,9 @@ export default function PhysicalInventoryScreen({navigation}: any) {
     return (
       <View style={styles.card}>
         <View style={styles.cardTop}>
-          <Text style={styles.piNo}>{item.session_no}</Text>
+          <Text style={styles.piNo} numberOfLines={1}>
+            {item.session_no}
+          </Text>
           <View
             style={[
               styles.statusBadge,
@@ -264,29 +268,37 @@ export default function PhysicalInventoryScreen({navigation}: any) {
           Warehouse {item.warehouse_code || '—'} · Started{' '}
           {formatDateTime(item.started_at)}
         </Text>
-        <Text style={styles.linesMeta}>Lines {item.line_count ?? 0}</Text>
+        <Text style={styles.linesMeta}>
+          {item.line_count ?? 0} {item.line_count === 1 ? 'line counted' : 'lines counted'}
+        </Text>
 
         <View style={styles.actionsRow}>
           {draft ? (
             <TouchableOpacity
               style={styles.primaryBtn}
+              activeOpacity={0.8}
               onPress={() => continueDraft(item)}>
               <Text style={styles.primaryBtnText}>Continue</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity
-              style={styles.outlineBtn}
-              onPress={() => void previewReport(item)}>
-              <Text style={styles.outlineBtnText}>Preview</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                activeOpacity={0.8}
+                onPress={() => void previewReport(item)}>
+                <Text style={styles.outlineBtnText}>Preview</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                activeOpacity={0.8}
+                onPress={() => void shareCsv(item)}>
+                <Text style={styles.outlineBtnText}>CSV</Text>
+              </TouchableOpacity>
+            </>
           )}
           <TouchableOpacity
-            style={styles.outlineBtn}
-            onPress={() => void shareCsv(item)}>
-            <Text style={styles.outlineBtnText}>CSV</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
             style={styles.dangerBtn}
+            activeOpacity={0.8}
             onPress={() => removeSession(item)}>
             <Text style={styles.dangerBtnText}>Remove</Text>
           </TouchableOpacity>
@@ -297,38 +309,20 @@ export default function PhysicalInventoryScreen({navigation}: any) {
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1976D2" />
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
-        <View style={styles.whBadge}>
-          <Text style={styles.whBadgeText}>
-            WH: {warehouseCode || '—'}
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={() => void onRefresh()}>
-          <Text style={styles.refreshBtnText}>Refresh</Text>
-        </TouchableOpacity>
-        {tab === 'operations' ? (
-          <TouchableOpacity
-            style={[styles.startBtn, (!warehouseCode || working === 'start') && styles.btnDisabled]}
-            disabled={!warehouseCode || working === 'start'}
-            onPress={() => void startNewCount()}>
-            <Text style={styles.startBtnText}>
-              {working === 'start' ? 'Starting…' : '+ Start New Count'}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      <Text style={styles.screenTitle}>Physical Inventory</Text>
 
       <View style={styles.tabs}>
         <TouchableOpacity
           style={[styles.tab, tab === 'operations' && styles.tabActive]}
+          activeOpacity={0.8}
           onPress={() => setTab('operations')}>
           <Text
             style={[
@@ -340,6 +334,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, tab === 'reports' && styles.tabActive]}
+          activeOpacity={0.8}
           onPress={() => setTab('reports')}>
           <Text
             style={[styles.tabText, tab === 'reports' && styles.tabTextActive]}>
@@ -348,67 +343,108 @@ export default function PhysicalInventoryScreen({navigation}: any) {
         </TouchableOpacity>
       </View>
 
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+      {errorText ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{errorText}</Text>
+        </View>
+      ) : null}
 
       {tab === 'operations' ? (
         <>
-          <Text style={styles.sectionTitle}>Physical Inventory Operations</Text>
-          <Text style={styles.sectionHint}>
-            Start saves a Draft. Leave anytime — tap Continue on a Draft to count
-            again. Stock is never changed here.
-          </Text>
-          {draftCount ? (
-            <Text style={styles.draftCount}>{draftCount} draft(s)</Text>
-          ) : null}
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionHeaderMain}>
+              <Text style={styles.sectionTitle}>Physical Inventory Operations</Text>
+              {draftCount ? (
+                <View style={styles.draftBadge}>
+                  <Text style={styles.draftBadgeText}>{draftCount} draft(s)</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
 
           <FlatList
             data={sessions}
             keyExtractor={item => item.id}
             renderItem={renderSession}
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={Colors.primary}
+              />
             }
             ListEmptyComponent={
               <Text style={styles.emptyText}>
-                No operations yet. Tap Start New Count to create a Draft.
+                No operations yet. Tap New Count to create a Draft.
               </Text>
             }
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
           />
+
+          <View style={styles.floatingNewCountContainer}>
+            <TouchableOpacity
+              style={[
+                styles.floatingNewCountBtn,
+                (!warehouseCode || working === 'start') && styles.btnDisabled,
+              ]}
+              activeOpacity={0.8}
+              disabled={!warehouseCode || working === 'start'}
+              onPress={() => void startNewCount()}>
+              {working === 'start' ? (
+                <ActivityIndicator size="small" color={Colors.white} />
+              ) : (
+                <Text style={styles.floatingNewCountIcon}>+</Text>
+              )}
+            </TouchableOpacity>
+            <Text style={styles.floatingNewCountLabel}>New Count</Text>
+          </View>
         </>
       ) : (
         <View style={styles.reportsWrap}>
-          <Text style={styles.sectionTitle}>Count report</Text>
-          <Text style={styles.sectionHint}>
-            Preview a completed count. Same data as web Reports.
-          </Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Count Report</Text>
+          </View>
 
           {!previewSession ? (
-            <>
-              <Text style={styles.meta}>Pick a completed session:</Text>
-              {completedSessions.length ? (
-                completedSessions.map(session => (
+            completedSessions.length ? (
+              <FlatList
+                data={completedSessions}
+                keyExtractor={session => session.id}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.listContent}
+                renderItem={({item: session}) => (
                   <TouchableOpacity
-                    key={session.id}
                     style={styles.card}
+                    activeOpacity={0.8}
                     onPress={() => void previewReport(session)}>
-                    <Text style={styles.piNo}>{session.session_no}</Text>
+                    <View style={styles.cardTop}>
+                      <Text style={styles.piNo}>{session.session_no}</Text>
+                      <View style={[styles.statusBadge, styles.statusCompleted]}>
+                        <Text style={[styles.statusText, styles.statusCompletedText]}>
+                          Completed
+                        </Text>
+                      </View>
+                    </View>
                     <Text style={styles.meta}>
                       Lines {session.line_count ?? 0} ·{' '}
                       {formatDateTime(session.completed_at || session.started_at)}
                     </Text>
                   </TouchableOpacity>
-                ))
-              ) : (
-                <Text style={styles.emptyText}>No completed sessions yet.</Text>
-              )}
-            </>
+                )}
+              />
+            ) : (
+              <Text style={styles.emptyText}>No completed sessions yet.</Text>
+            )
           ) : (
-            <>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.listContent}>
               <View style={styles.cardTop}>
                 <Text style={styles.piNo}>{previewSession.session_no}</Text>
-                <TouchableOpacity onPress={() => setPreviewSession(null)}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setPreviewSession(null)}>
                   <Text style={styles.linkText}>Clear</Text>
                 </TouchableOpacity>
               </View>
@@ -417,7 +453,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
                   <Text style={styles.previewMain}>
                     #{index + 1} · {line.bin_code} · {line.material_code}
                   </Text>
-                  <Text style={styles.meta}>
+                  <Text style={styles.previewMeta}>
                     {line.serial_number ? `SR ${line.serial_number} · ` : ''}
                     Qty {line.quantity} {line.uom}
                   </Text>
@@ -426,7 +462,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
               {!previewSession.lines?.length ? (
                 <Text style={styles.emptyText}>No counted lines.</Text>
               ) : null}
-            </>
+            </ScrollView>
           )}
         </View>
       )}
@@ -437,95 +473,134 @@ export default function PhysicalInventoryScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 14,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 12,
   },
-  centered: {
+  loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F6FA',
+    backgroundColor: Colors.background,
   },
-  topBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
+  screenTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: Colors.text,
     marginBottom: 12,
   },
-  whBadge: {
-    backgroundColor: '#EEF2FF',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
+  floatingNewCountContainer: {
+    position: 'absolute',
+    right: 16,
+    bottom: 20,
+    alignItems: 'center',
+    zIndex: 99,
   },
-  whBadgeText: {
-    color: '#3730A3',
+  floatingNewCountBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: Colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.card,
+    elevation: 5,
+  },
+  floatingNewCountIcon: {
+    color: Colors.white,
+    fontSize: 28,
+    fontWeight: '400',
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  floatingNewCountLabel: {
+    fontSize: 11,
     fontWeight: '700',
-    fontSize: 12,
+    color: Colors.primary,
+    marginTop: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
-  refreshBtn: {
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
+  btnDisabled: {
+    opacity: 0.5,
   },
-  refreshBtnText: {fontWeight: '600', color: '#344054', fontSize: 13},
-  startBtn: {
-    marginLeft: 'auto',
-    backgroundColor: '#1976D2',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  startBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
-  btnDisabled: {opacity: 0.5},
   tabs: {
     flexDirection: 'row',
-    backgroundColor: '#E8EEF7',
-    borderRadius: 10,
-    padding: 4,
-    marginBottom: 12,
+    backgroundColor: Colors.divider,
+    borderRadius: Radius.md,
+    padding: 3,
+    marginBottom: 10,
   },
   tab: {
     flex: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
+    borderRadius: Radius.sm,
+    paddingVertical: 8,
     alignItems: 'center',
   },
-  tabActive: {backgroundColor: '#FFF'},
-  tabText: {color: '#667085', fontWeight: '600'},
-  tabTextActive: {color: '#1565C0'},
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#111',
-    marginBottom: 4,
+  tabActive: {
+    backgroundColor: Colors.white,
+    ...Shadows.card,
   },
-  sectionHint: {
+  tabText: {
+    color: Colors.textSecondary,
+    fontWeight: '600',
     fontSize: 13,
-    color: '#667085',
-    marginBottom: 8,
-    lineHeight: 18,
   },
-  draftCount: {
-    fontSize: 12,
+  tabTextActive: {
+    color: Colors.primary,
     fontWeight: '700',
-    color: '#667085',
-    marginBottom: 8,
   },
-  listContent: {paddingBottom: 24},
-  card: {
-    backgroundColor: '#FFF',
-    borderRadius: 10,
-    padding: 14,
+  errorBox: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.md,
+    padding: 10,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+  },
+  errorText: {
+    color: Colors.danger,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  sectionHeader: {
+    marginBottom: 10,
+  },
+  sectionHeaderMain: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  draftBadge: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  draftBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  listContent: {
+    paddingBottom: 100,
+  },
+  card: {
+    backgroundColor: Colors.white,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    ...Shadows.card,
   },
   cardTop: {
     flexDirection: 'row',
@@ -533,71 +608,125 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  piNo: {fontSize: 16, fontWeight: '700', color: '#111', flex: 1},
-  statusBadge: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  piNo: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    flex: 1,
   },
-  statusDraft: {backgroundColor: '#F1F5F9'},
-  statusCompleted: {backgroundColor: '#DCFCE7'},
-  statusText: {fontSize: 11, fontWeight: '700'},
-  statusDraftText: {color: '#334155'},
-  statusCompletedText: {color: '#166534'},
-  meta: {marginTop: 6, color: '#667085', fontSize: 13},
+  statusBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusDraft: {
+    backgroundColor: Colors.divider,
+  },
+  statusCompleted: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  statusDraftText: {
+    color: Colors.text,
+  },
+  statusCompletedText: {
+    color: '#15803D',
+  },
+  meta: {
+    marginTop: 6,
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
   linesMeta: {
     marginTop: 4,
-    color: '#111',
+    color: Colors.primary,
     fontWeight: '600',
     fontSize: 13,
   },
   actionsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
     marginTop: 12,
   },
   primaryBtn: {
-    backgroundColor: '#1976D2',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    paddingHorizontal: 16,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  primaryBtnText: {color: '#FFF', fontWeight: '700', fontSize: 13},
+  primaryBtnText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
   outlineBtn: {
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.white,
   },
-  outlineBtnText: {color: '#344054', fontWeight: '600', fontSize: 13},
+  outlineBtnText: {
+    color: Colors.text,
+    fontWeight: '600',
+    fontSize: 13,
+  },
   dangerBtn: {
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#FCA5A5',
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2',
   },
-  dangerBtnText: {color: '#B91C1C', fontWeight: '700', fontSize: 13},
+  dangerBtnText: {
+    color: '#DC2626',
+    fontWeight: '700',
+    fontSize: 13,
+  },
   emptyText: {
     textAlign: 'center',
-    color: '#667085',
+    color: Colors.textSecondary,
     marginTop: 40,
     fontSize: 14,
   },
-  errorText: {color: '#C62828', marginBottom: 8, fontSize: 13},
-  reportsWrap: {flex: 1},
-  previewRow: {
-    backgroundColor: '#FFF',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#EEE',
+  reportsWrap: {
+    flex: 1,
   },
-  previewMain: {fontWeight: '700', color: '#111', fontSize: 13},
-  linkText: {color: '#1565C0', fontWeight: '700'},
+  previewRow: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+  },
+  previewMain: {
+    fontWeight: '700',
+    color: Colors.text,
+    fontSize: 13,
+  },
+  previewMeta: {
+    marginTop: 4,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  linkText: {
+    color: Colors.primary,
+    fontWeight: '700',
+    fontSize: 14,
+  },
 });

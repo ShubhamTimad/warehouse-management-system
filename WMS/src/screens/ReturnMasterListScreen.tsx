@@ -1,13 +1,13 @@
 import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
   ActivityIndicator,
+  FlatList,
   RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
@@ -23,6 +23,7 @@ import {
   returnableQuantity,
   returnSourceStatus,
 } from '../utils/issue-return-shared';
+import {Colors, Radius, Shadows, Spacing} from '../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -162,6 +163,7 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
     return (
       <TouchableOpacity
         style={styles.card}
+        activeOpacity={0.8}
         onPress={() =>
           navigation.navigate('ReturnMasterDetail', {
             sourceType,
@@ -169,46 +171,43 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
             displayNumber: number,
           })
         }>
-        <View style={styles.row}>
-          <Text style={styles.number}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.documentNumber} numberOfLines={1}>
             {sourceType === 'order' ? 'Order' : 'Reservation'} #{number}
           </Text>
-          <Text style={styles.date}>{getDisplayDate(sourceType, item)}</Text>
+          <Text style={styles.dateText}>
+            {getDisplayDate(sourceType, item)}
+          </Text>
         </View>
 
-        <Text style={styles.meta}>
-          {item.warehouse_code ?? '—'} · {returnSourceStatus(item)} ·{' '}
-          {returnableLines.length} returnable line(s)
-        </Text>
+        <View style={styles.metaRow}>
+          <View style={styles.chip}>
+            <Text style={styles.chipText}>
+              {item.warehouse_code || '—'}
+            </Text>
+          </View>
+          <Text style={styles.metaText}>
+            {returnSourceStatus(item)} · {returnableLines.length}{' '}
+            {returnableLines.length === 1
+              ? 'returnable line'
+              : 'returnable lines'}
+          </Text>
+        </View>
 
-        <View style={styles.linesBox}>
-          <Text style={styles.linesTitle}>Material lines</Text>
-          {returnableLines.length ? (
-            returnableLines.map(line => (
-              <View key={line.id} style={styles.lineRow}>
-                <View style={styles.lineMain}>
-                  <Text style={styles.lineCode}>
-                    L{line.line_no} · {line.material_code}
-                  </Text>
-                  <Text style={styles.lineName} numberOfLines={1}>
-                    {line.material_name || '—'}
-                  </Text>
-                </View>
-                <View style={styles.lineQtyBox}>
-                  <Text style={styles.lineQtyLabel}>Returnable</Text>
-                  <Text style={styles.lineQtyValue}>
-                    {returnableQuantity(line)} {line.uom}
-                  </Text>
-                  <Text style={styles.lineQtySub}>
-                    Issued {parseQuantity(line.issued_quantity)} · Ret{' '}
-                    {parseQuantity(line.returned_quantity)}
-                  </Text>
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.noLines}>No returnable material lines</Text>
-          )}
+        <View style={styles.linesContainer}>
+          {returnableLines.map(line => (
+            <View key={line.id} style={styles.lineItem}>
+              <Text style={styles.lineText} numberOfLines={1}>
+                Line {line.line_no}: {line.material_code}
+                {line.material_name ? ` · ${line.material_name}` : ''}
+              </Text>
+              <Text style={styles.lineSubText} numberOfLines={1}>
+                Returnable {returnableQuantity(line)} {line.uom} · Issued{' '}
+                {parseQuantity(line.issued_quantity)} · Ret{' '}
+                {parseQuantity(line.returned_quantity)}
+              </Text>
+            </View>
+          ))}
         </View>
       </TouchableOpacity>
     );
@@ -216,8 +215,8 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
 
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1976D2" />
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
@@ -226,9 +225,11 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
     <View style={styles.container}>
       <TextInput
         style={styles.searchInput}
-        placeholder="Search number or material"
+        placeholder="Search order, reservation, material, or warehouse"
+        placeholderTextColor={Colors.placeholder}
         value={searchText}
         onChangeText={setSearchText}
+        autoCapitalize="none"
       />
 
       {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
@@ -237,8 +238,14 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         data={filteredData}
         renderItem={renderItem}
         keyExtractor={item => item.id}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary}
+          />
         }
         ListEmptyComponent={
           <Text style={styles.emptyText}>
@@ -246,7 +253,6 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
             returnable material lines.
           </Text>
         }
-        showsVerticalScrollIndicator={false}
       />
     </View>
   );
@@ -255,110 +261,107 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 16,
   },
-  centered: {
+  loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F6FA',
+    backgroundColor: Colors.background,
   },
   searchInput: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#DADADA',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 48,
-    marginBottom: 12,
+    backgroundColor: Colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    borderRadius: Radius.lg,
+    paddingHorizontal: 14,
+    height: 46,
+    marginBottom: 14,
+    color: Colors.text,
+    fontSize: 14,
   },
   errorText: {
-    color: '#C62828',
+    color: Colors.danger,
     marginBottom: 10,
     fontSize: 13,
+    fontWeight: '500',
+  },
+  listContent: {
+    paddingBottom: 24,
   },
   card: {
-    backgroundColor: '#FFF',
-    padding: 15,
-    marginBottom: 12,
-    borderRadius: 10,
-    elevation: 2,
+    backgroundColor: Colors.white,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    ...Shadows.card,
   },
-  row: {
+  cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  number: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#4A2E8C',
+  documentNumber: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
     flex: 1,
   },
-  date: {
-    fontSize: 14,
-    color: '#777',
-    marginLeft: 10,
+  dateText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginLeft: 8,
+    fontWeight: '500',
   },
-  meta: {
+  metaRow: {
     marginTop: 8,
-    fontSize: 13,
-    color: '#666',
-  },
-  linesBox: {
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#EEE',
-    paddingTop: 10,
-  },
-  linesTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#555',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-  },
-  lineRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-    backgroundColor: '#F7F8FA',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: Colors.divider,
     borderRadius: 8,
-    padding: 10,
-    marginBottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  lineMain: {flex: 1},
-  lineCode: {
-    fontSize: 14,
+  chipText: {
+    color: Colors.text,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#222',
   },
-  lineName: {
+  metaText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  linesContainer: {
+    marginTop: 8,
+  },
+  lineItem: {
+    marginTop: 4,
+  },
+  lineText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  lineSubText: {
     marginTop: 2,
     fontSize: 12,
-    color: '#666',
-  },
-  lineQtyBox: {alignItems: 'flex-end'},
-  lineQtyLabel: {fontSize: 11, color: '#777'},
-  lineQtyValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#C62828',
-  },
-  lineQtySub: {
-    marginTop: 2,
-    fontSize: 11,
-    color: '#888',
-  },
-  noLines: {
-    fontSize: 13,
-    color: '#888',
+    fontWeight: '500',
+    color: Colors.textSecondary,
   },
   emptyText: {
-    textAlign: 'center',
-    color: '#666',
     marginTop: 40,
+    textAlign: 'center',
+    color: Colors.textSecondary,
     fontSize: 15,
   },
 });
+

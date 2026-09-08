@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,25 +10,25 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import type {EmptyBin, InventoryQuant, SerialLookupResult, TransferItem} from '../api/binTransferService';
+import type { EmptyBin, InventoryQuant, SerialLookupResult, TransferItem } from '../api/binTransferService';
 import StorageLocationTransferService, {
   type BinLookup,
   type StorageLocationItem,
   type StorageTransferResult,
 } from '../api/storageTransferService';
-import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {CameraScanButton} from '../components/CameraScanButton';
-import {RfidTextField} from '../components/RfidTextField';
-import {useRfidMode} from '../hooks/useRfidMode';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
+import { CameraScanButton } from '../components/CameraScanButton';
+import { RfidTextField } from '../components/RfidTextField';
+import { useRfidMode } from '../hooks/useRfidMode';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,
   parseScannedSerial,
 } from '../utils/putaway-shared';
-import {matchMaterialScanToQuant} from '../utils/bin-transfer-shared';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+import { matchMaterialScanToQuant } from '../utils/bin-transfer-shared';
+import { Colors, Radius, Shadows, Spacing } from '../constants';
 
 type ScannerTarget =
   | 'source_bin'
@@ -59,7 +59,7 @@ function toAlertString(val: any, defaultMsg = ''): string {
   return String(val);
 }
 
-export default function StorageTransferScreen({navigation}: any) {
+export default function StorageTransferScreen({ navigation }: any) {
   // Source Bin State
   const [sourceBinInput, setSourceBinInput] = useState('');
   const [validatedSourceBin, setValidatedSourceBin] = useState('');
@@ -76,7 +76,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
   // Pick / Transfer List State
   const [serialScanInput, setSerialScanInput] = useState('');
-  const [quantDraftQty, setQuantDraftQty] = useState<{[quantId: string]: string}>({});
+  const [quantDraftQty, setQuantDraftQty] = useState<{ [quantId: string]: string }>({});
   const [transferItems, setTransferItems] = useState<TransferItem[]>([]);
 
   // Destination & Storage Locations State
@@ -89,7 +89,7 @@ export default function StorageTransferScreen({navigation}: any) {
   // Re-scan & Verification State
   const [rescanInput, setRescanInput] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
-  const {rfidEnabled} = useRfidMode();
+  const { rfidEnabled } = useRfidMode();
 
   // Execution State
   const [transferring, setTransferring] = useState(false);
@@ -206,7 +206,7 @@ export default function StorageTransferScreen({navigation}: any) {
     const cleanBin = parseScannedBin(rawVal);
 
     if (!cleanBin) {
-      Alert.alert('Validation', 'Please scan or enter a Source Bin code.');
+      Alert.alert('Validation', 'Please scan or enter a Origin Bin code.');
       return;
     }
 
@@ -225,7 +225,7 @@ export default function StorageTransferScreen({navigation}: any) {
         setSourceStorageLocationCode('');
         setSourceQuants([]);
         setAvailableSerials([]);
-        Alert.alert('Empty Bin', `No available stock found in source bin '${cleanBin}'.`);
+        Alert.alert('Empty Bin', `No available stock found in Origin bin '${cleanBin}'.`);
         return;
       }
 
@@ -241,7 +241,7 @@ export default function StorageTransferScreen({navigation}: any) {
       setValidatedDestinationBin('');
       setTransferItems([]);
 
-      const initialQtyMap: {[quantId: string]: string} = {};
+      const initialQtyMap: { [quantId: string]: string } = {};
       quants.forEach(q => {
         initialQtyMap[q.id] = String(q.available_qty);
       });
@@ -256,7 +256,7 @@ export default function StorageTransferScreen({navigation}: any) {
       setSourceStorageLocationCode('');
       setSourceQuants([]);
       setAvailableSerials([]);
-      const msg = toAlertString(err?.response?.data?.detail, 'Failed to load source bin stock.');
+      const msg = toAlertString(err?.response?.data?.detail, 'Failed to load Origin bin stock.');
       Alert.alert('Error', msg);
       setLoadingSource(false);
     }
@@ -284,7 +284,7 @@ export default function StorageTransferScreen({navigation}: any) {
           'Serial Located',
           `Serial ${result.serial_number} is stored in bin: ${result.bin_code}`,
           [
-            {text: 'Cancel', style: 'cancel'},
+            { text: 'Cancel', style: 'cancel' },
             {
               text: 'Load Bin',
               onPress: () => {
@@ -342,7 +342,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
     if (!targetQuant) {
       if (!isContinuous) {
-        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to source bin ${validatedSourceBin}.`);
+        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to Origin bin ${validatedSourceBin}.`);
       }
       setSerialScanInput('');
       return false;
@@ -394,7 +394,7 @@ export default function StorageTransferScreen({navigation}: any) {
   // -------------------------------------------------------------
   const handleAddQuant = (
     quant: InventoryQuant,
-    options?: {qty?: number; silent?: boolean},
+    options?: { qty?: number; silent?: boolean },
   ): boolean => {
     const draftQtyStr = quantDraftQty[quant.id] ?? String(quant.available_qty);
     const qtyNum = Number(options?.qty ?? draftQtyStr);
@@ -495,7 +495,7 @@ export default function StorageTransferScreen({navigation}: any) {
     const normalizedSourceSLoc = sourceStorageLocationCode.trim().toUpperCase();
 
     if (clean === validatedSourceBin.toUpperCase()) {
-      Alert.alert('Invalid Destination', 'Destination bin cannot be the same as source bin.');
+      Alert.alert('Invalid Destination', 'Destination bin cannot be the same as Origin bin.');
       return;
     }
 
@@ -538,7 +538,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
         if (item.serial_number && cleanSn && item.serial_number.toUpperCase() === cleanSn.toUpperCase()) {
           matchFound = true;
-          return {...item, is_verified: true};
+          return { ...item, is_verified: true };
         }
 
         if (!item.serial_number && cleanMat) {
@@ -548,7 +548,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
           if (matMatch || batchMatch || suMatch) {
             matchFound = true;
-            return {...item, is_verified: true};
+            return { ...item, is_verified: true };
           }
         }
 
@@ -599,7 +599,7 @@ export default function StorageTransferScreen({navigation}: any) {
     if (!destSLoc || destSLoc === normalizedSourceSLoc) {
       Alert.alert(
         'Invalid Target SLoc',
-        `Destination must be in a different storage location from source (${normalizedSourceSLoc}).`,
+        `Destination must be in a different storage location from Origin (${normalizedSourceSLoc}).`,
       );
       return;
     }
@@ -699,7 +699,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
   // Button text helper
   const getConfirmButtonText = () => {
-    if (!isBinValidated) return 'LOAD SOURCE BIN FIRST';
+    if (!isBinValidated) return 'LOAD ORIGIN BIN FIRST';
     if (!isItemsPicked) return 'ADD ITEMS TO TRANSFER LIST';
     if (!isDestValid) return 'SET DESTINATION BIN FIRST';
     if (!isAllVerified) return `VERIFY ALL ITEMS FIRST (${verifiedCount}/${totalRequiredCount})`;
@@ -746,19 +746,19 @@ export default function StorageTransferScreen({navigation}: any) {
         <View style={styles.stepCard}>
           <View style={styles.stepHeaderRow}>
             <Text style={styles.stepTitle}>
-              1. Source Bin {rfidEnabled ? '(RFID)' : ''}
+              1. Origin Bin {rfidEnabled ? '(RFID)' : ''}
             </Text>
             {isBinValidated && <Text style={styles.verifiedText}>✓ Bin Loaded</Text>}
           </View>
           <Text style={styles.stepDescription}>
-            Scan or enter the source bin code to load available inventory.
+            Scan or enter the Origin bin code to load available inventory.
           </Text>
 
           {rfidEnabled ? (
             <RfidTextField
               value={sourceBinInput}
               onChangeText={setSourceBinInput}
-              placeholder="RFID source bin tag"
+              placeholder="RFID Origin bin tag"
               right={
                 <TouchableOpacity
                   style={styles.loadBtn}
@@ -779,7 +779,7 @@ export default function StorageTransferScreen({navigation}: any) {
                   styles.textInput,
                   isBinValidated && styles.validatedInput,
                 ]}
-                placeholder="Enter / Scan Source Bin..."
+                placeholder="Enter / Scan Origin Bin..."
                 placeholderTextColor={Colors.placeholder}
                 value={sourceBinInput}
                 onChangeText={setSourceBinInput}
@@ -804,12 +804,12 @@ export default function StorageTransferScreen({navigation}: any) {
           {isBinValidated ? (
             <View style={styles.validatedBinBox}>
               <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Source Storage Location:</Text>
+                <Text style={styles.metaLabel}>Origin Storage Location:</Text>
                 <View style={styles.slocBadge}>
                   <Text style={styles.slocBadgeText}>{sourceStorageLocationCode || '—'}</Text>
                 </View>
               </View>
-              <View style={[styles.metaRow, {marginTop: 4}]}>
+              <View style={[styles.metaRow, { marginTop: 4 }]}>
                 <Text style={styles.metaLabel}>Warehouse / Plant:</Text>
                 <Text style={styles.metaVal}>
                   {sourceBinDetails?.warehouse_code ?? 'WH-MAIN'} / {sourceBinDetails?.plant_code ?? 'PLANT-01'}
@@ -831,7 +831,7 @@ export default function StorageTransferScreen({navigation}: any) {
           <Text style={styles.stepDescription}>
             {isBinValidated
               ? 'Scan serial numbers / materials or enter quantities to add items to transfer list.'
-              : 'Load source bin to enable item selection.'}
+              : 'Load Origin bin to enable item selection.'}
           </Text>
 
           <View style={styles.serialScanWrap}>
@@ -901,7 +901,7 @@ export default function StorageTransferScreen({navigation}: any) {
                 return (
                   <View key={quant.id} style={styles.quantCard}>
                     <View style={styles.quantTopRow}>
-                      <View style={{flex: 1}}>
+                      <View style={{ flex: 1 }}>
                         <Text style={styles.quantMatCode}>{quant.material_code}</Text>
                         <Text style={styles.quantMatName} numberOfLines={1}>
                           {quant.material_name}
@@ -916,7 +916,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
                     {quant.batch_code ? (
                       <Text style={styles.batchLine}>
-                        Batch: <Text style={{fontWeight: '700'}}>{quant.batch_code}</Text>
+                        Batch: <Text style={{ fontWeight: '700' }}>{quant.batch_code}</Text>
                       </Text>
                     ) : null}
 
@@ -929,7 +929,7 @@ export default function StorageTransferScreen({navigation}: any) {
                             keyboardType="numeric"
                             value={draftQty}
                             onChangeText={text =>
-                              setQuantDraftQty(prev => ({...prev, [quant.id]: text}))
+                              setQuantDraftQty(prev => ({ ...prev, [quant.id]: text }))
                             }
                           />
                         </View>
@@ -972,7 +972,7 @@ export default function StorageTransferScreen({navigation}: any) {
                       styles.transferItemChip,
                       item.is_verified && styles.transferItemChipVerified,
                     ]}>
-                    <View style={{flex: 1}}>
+                    <View style={{ flex: 1 }}>
                       <Text style={styles.transferChipMat}>
                         {item.is_verified ? '[Verified] ' : ''}{item.material_code}
                       </Text>
@@ -1013,7 +1013,7 @@ export default function StorageTransferScreen({navigation}: any) {
             <>
               {/* Target Storage Location Selector */}
               <Text style={styles.sectionSublabel}>
-                Target Storage Location (Different from {sourceStorageLocationCode || 'Source SLoc'}):
+                Target Storage Location (Different from {sourceStorageLocationCode || 'Origin SLoc'}):
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.slocChipScroll}>
                 {targetStorageLocations.map(sl => {
@@ -1033,7 +1033,7 @@ export default function StorageTransferScreen({navigation}: any) {
               </ScrollView>
 
               {/* Destination Bin Input */}
-              <Text style={[styles.sectionSublabel, {marginTop: 12}]}>
+              <Text style={[styles.sectionSublabel, { marginTop: 12 }]}>
                 Destination Bin:
               </Text>
               {rfidEnabled ? (
@@ -1125,10 +1125,10 @@ export default function StorageTransferScreen({navigation}: any) {
             {!isBinValidated || !isItemsPicked
               ? 'Add items to enable destination verification.'
               : !isDestValid
-              ? 'Set destination bin to enable verification.'
-              : rfidEnabled
-              ? `Read each material / serial RFID tag to confirm arrival in bin ${validatedDestinationBin}:`
-              : `Scan each material QR / Serial barcode to confirm arrival in bin ${validatedDestinationBin}:`}
+                ? 'Set destination bin to enable verification.'
+                : rfidEnabled
+                  ? `Read each material / serial RFID tag to confirm arrival in bin ${validatedDestinationBin}:`
+                  : `Scan each material QR / Serial barcode to confirm arrival in bin ${validatedDestinationBin}:`}
           </Text>
 
           {isBinValidated && isItemsPicked && isDestValid ? (
@@ -1140,7 +1140,7 @@ export default function StorageTransferScreen({navigation}: any) {
                   placeholder="RFID serial or material tag"
                   right={
                     <TouchableOpacity
-                      style={[styles.addQuantBtn, {backgroundColor: '#16A34A'}]}
+                      style={[styles.addQuantBtn, { backgroundColor: '#16A34A' }]}
                       onPress={() => handleVerifyItem(rescanInput)}>
                       <Text style={styles.addQuantBtnText}>VERIFY</Text>
                     </TouchableOpacity>
@@ -1160,7 +1160,7 @@ export default function StorageTransferScreen({navigation}: any) {
                     onPress={() => setScannerTarget('rescan_single')}
                   />
                   <TouchableOpacity
-                    style={[styles.addQuantBtn, {backgroundColor: '#16A34A'}]}
+                    style={[styles.addQuantBtn, { backgroundColor: '#16A34A' }]}
                     onPress={() => handleVerifyItem(rescanInput)}>
                     <Text style={styles.addQuantBtnText}>VERIFY</Text>
                   </TouchableOpacity>
@@ -1169,7 +1169,7 @@ export default function StorageTransferScreen({navigation}: any) {
 
               {!rfidEnabled ? (
                 <TouchableOpacity
-                  style={[styles.continuousScanBtn, {backgroundColor: '#2563EB'}]}
+                  style={[styles.continuousScanBtn, { backgroundColor: '#2563EB' }]}
                   onPress={() => setScannerTarget('rescan_continuous')}>
                   <Text style={styles.continuousScanBtnText}>
                     Continuous Verification Scanner
@@ -1209,21 +1209,21 @@ export default function StorageTransferScreen({navigation}: any) {
           continuousCooldownMs={250}
           title={
             scannerTarget === 'source_bin'
-              ? 'Scan Source Bin'
+              ? 'Scan Origin Bin'
               : scannerTarget === 'dest_bin'
-              ? 'Scan Destination Bin'
-              : scannerTarget === 'serial_continuous'
-              ? 'Continuous Scan Serial / Material'
-              : scannerTarget === 'rescan_continuous'
-              ? 'Continuous Verification Scanner'
-              : 'Scan Barcode'
+                ? 'Scan Destination Bin'
+                : scannerTarget === 'serial_continuous'
+                  ? 'Continuous Scan Serial / Material'
+                  : scannerTarget === 'rescan_continuous'
+                    ? 'Continuous Verification Scanner'
+                    : 'Scan Barcode'
           }
           subtitle={
             scannerTarget === 'serial_continuous'
               ? `Added: ${transferItems.length} Items`
               : scannerTarget === 'rescan_continuous'
-              ? `Verified: ${verifiedCount}/${totalRequiredCount}`
-              : undefined
+                ? `Verified: ${verifiedCount}/${totalRequiredCount}`
+                : undefined
           }
           onClose={() => setScannerTarget(null)}
           onScan={handleScannerResult}
@@ -1246,23 +1246,23 @@ export default function StorageTransferScreen({navigation}: any) {
 
               <View style={styles.successSummaryBox}>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Transfer: </Text>
+                  <Text style={{ fontWeight: '700' }}>Transfer: </Text>
                   {transferSuccess.document_no}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>From: </Text>
+                  <Text style={{ fontWeight: '700' }}>From: </Text>
                   {transferSuccess.from_bin_code}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>To: </Text>
+                  <Text style={{ fontWeight: '700' }}>To: </Text>
                   {transferSuccess.to_bin_code}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Items Count: </Text>
+                  <Text style={{ fontWeight: '700' }}>Items Count: </Text>
                   {transferSuccess.total_transferred_items} items
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Status: </Text>
+                  <Text style={{ fontWeight: '700' }}>Status: </Text>
                   COMPLETED
                 </Text>
               </View>
