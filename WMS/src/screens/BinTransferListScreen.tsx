@@ -181,7 +181,6 @@ export default function BinTransferScreen({ navigation }: any) {
         initialQtyMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialQtyMap);
-      setLoadingSource(false);
 
       void BinTransferService.loadSourceSerials(cleanBin)
         .then(serials => setAvailableSerials(serials || []))
@@ -195,6 +194,7 @@ export default function BinTransferScreen({ navigation }: any) {
         'Failed to load Origin bin stock.',
       );
       Alert.alert('Error', msg);
+    } finally {
       setLoadingSource(false);
     }
   };
