@@ -1,12 +1,11 @@
 import React from 'react';
 import {
-  View,
-  TextInput,
   StyleSheet,
   Text,
-  TextInputProps,
+  TextInput,
+  type TextInputProps,
+  View,
 } from 'react-native';
-
 
 import {
   Colors,
@@ -15,18 +14,29 @@ import {
   Typography,
 } from '../../constants';
 
-interface Props extends TextInputProps {}
+interface Props extends TextInputProps {
+  showIcon?: boolean;
+}
 
-const SearchBar: React.FC<Props> = props => {
+const SearchBar: React.FC<Props> = ({
+  showIcon = true,
+  placeholder = 'Search...',
+  style,
+  ...props
+}) => {
   return (
     <View style={styles.container}>
-      <Text style={styles.searchIcon}>🔍</Text>
+      {showIcon && <Text style={styles.searchIcon}>🔍</Text>}
 
       <TextInput
-        {...props}
-        placeholder="Search..."
+        placeholder={placeholder}
         placeholderTextColor={Colors.placeholder}
-        style={styles.input}
+        style={[
+          styles.input,
+          !showIcon && styles.noIconInput,
+          style,
+        ]}
+        {...props}
       />
     </View>
   );
@@ -52,6 +62,9 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     color: Colors.text,
     ...Typography.body,
+  },
+  noIconInput: {
+    marginLeft: 0,
   },
   searchIcon: {
     fontSize: 18,

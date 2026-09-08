@@ -7,7 +7,6 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Modal,
 } from 'react-native';
 
@@ -15,7 +14,6 @@ import IssueService from '../api/issueService';
 import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
 import {CameraScanButton} from '../components/CameraScanButton';
 import {RfidTextField} from '../components/RfidTextField';
-import {useRfidMode} from '../hooks/useRfidMode';
 import type {InventoryQuant} from '../api/binTransferService';
 import type {
   IssueStockCandidate,
@@ -30,7 +28,6 @@ import {
   formatApiError,
   lineOpenQuantity,
   matchMaterialScanToLine,
-  parseQuantity,
   resolveIssueBinFromScan,
   taskRemainingQuantity,
 } from '../utils/issue-return-shared';
@@ -80,8 +77,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   const [confirmQty, setConfirmQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [rfidBinInput, setRfidBinInput] = useState('');
-  const [rfidMaterialInput, setRfidMaterialInput] = useState('');
-  const {rfidEnabled} = useRfidMode();
 
   const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [serialsExpanded, setSerialsExpanded] = useState(false);
@@ -94,11 +89,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
 
   const [issueSuccess, setIssueSuccess] = useState<IssueSuccessData | null>(null);
 
-  useEffect(() => {
-    if (rfidEnabled) {
-      setScannerTarget(null);
-    }
-  }, [rfidEnabled]);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -233,7 +223,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     setConfirmQty('');
     setInventoryQuants([]);
     setRfidBinInput('');
-    setRfidMaterialInput('');
     setScannedSerials([]);
     setSerialsExpanded(false);
   };
@@ -243,9 +232,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     resetScanState();
     setFeedback({
       type: 'success',
-      text: rfidEnabled
-        ? `${line.material_code} selected. Enter source bin RFID first.`
-        : `${line.material_code} selected. Scan source bin first.`,
+      text: `${line.material_code} selected. Scan source bin RFID first.`,
     });
   };
 
@@ -358,18 +345,17 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         } else {
           setFeedback({
             type: 'success',
-            text: rfidEnabled
-              ? `${resolution.message} Enter serial RFID tag.`
-              : `${resolution.message} Scan serial QR one by one before confirming the selected issue quantity.`,
+            text: `${resolution.message} Scan serial QR one by one before confirming the selected issue quantity.`,
           });
         }
       } else {
         setConfirmQty(String(resolution.suggestedQty));
         setFeedback({
           type: 'success',
-          text: rfidEnabled
-            ? `${resolution.message} Enter material / serial RFID next.`
-            : `${resolution.message} Scan material / serial QR next.`,
+          text:
+            trackingType === 'BATCH'
+              ? `${resolution.message} Scan batch QR next.`
+              : `${resolution.message} Scan material QR next.`,
         });
       }
     } catch (error: any) {
@@ -436,7 +422,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           type: 'error',
           text: `Serial ${cleanSn} has already been scanned.`,
         });
-        setRfidMaterialInput('');
         return;
       }
 
@@ -448,7 +433,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           type: 'success',
           text: 'All required serials have already been scanned.',
         });
-        setRfidMaterialInput('');
         return;
       }
 
@@ -457,7 +441,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
       setMaterialScanValue(cleanSn);
       setMaterialScanned(true);
       setConfirmQty(String(nextSerials.length));
-      setRfidMaterialInput('');
 
       if (nextSerials.length >= requiredSerialCount) {
         setFeedback({
@@ -477,7 +460,6 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
     const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
     const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
 
-    // Web: material QR must match line; serial QR is also accepted after bin validate.
     if (!matched) {
       const looksLikeSerial =
         Boolean(serialNormalized) &&
@@ -743,14 +725,11 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         </View>
 
         <View style={[styles.card, !selectedLine && styles.cardDisabled]}>
-          <Text style={styles.stepTitle}>
-            {rfidEnabled ? 'Step 1 · Source Bin RFID' : 'Step 1 · Source Bin Scan'}
-          </Text>
+          <Text style={styles.stepTitle}>Step 1 · Source Bin RFID</Text>
           <View style={styles.scannedValueBox}>
             <Text style={styles.scannedValueLabel}>Source bin</Text>
             <Text style={styles.scannedValue}>
-              {sourceBinCode ||
-                (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
+              {sourceBinCode || 'Not read yet'}
             </Text>
           </View>
 
@@ -775,44 +754,36 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             </View>
           ) : null}
 
-          {rfidEnabled ? (
-            <>
-              <RfidTextField
-                placeholder="RFID source bin tag"
-                value={rfidBinInput}
-                onChangeText={setRfidBinInput}
-                editable={Boolean(selectedLine)}
-              />
-              <TouchableOpacity
-                style={styles.scanButton}
-                disabled={!selectedLine || binLoading || !rfidBinInput.trim()}
-                onPress={() => void applyBinScan(rfidBinInput)}>
-                {binLoading ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.scanButtonText}>Validate Source Bin</Text>
-                )}
-              </TouchableOpacity>
-            </>
-          ) : (
-            <CameraScanButton
-              fullWidth
-              label="Scan Source Bin"
-              disabled={!selectedLine || binLoading}
-              onPress={() => setScannerTarget('bin')}
-            />
-          )}
+          <RfidTextField
+            placeholder="Scan source bin RFID"
+            value={rfidBinInput}
+            onChangeText={setRfidBinInput}
+            editable={Boolean(selectedLine)}
+            validated={binScanned}
+          />
+          <TouchableOpacity
+            style={[
+              styles.scanButton,
+              (!selectedLine || binLoading || !rfidBinInput.trim()) &&
+                styles.disabledButton,
+            ]}
+            disabled={!selectedLine || binLoading || !rfidBinInput.trim()}
+            onPress={() => void applyBinScan(rfidBinInput)}>
+            {binLoading ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.scanButtonText}>Validate Source Bin</Text>
+            )}
+          </TouchableOpacity>
         </View>
 
         <View style={[styles.card, !binScanned && styles.cardDisabled]}>
           <Text style={styles.stepTitle}>
             {trackingType === 'SERIAL'
-              ? rfidEnabled
-                ? 'Step 2 · Serial RFID'
-                : 'Step 2 · Serial QR'
-              : rfidEnabled
-                ? 'Step 2 · Material / Serial RFID'
-                : 'Step 2 · Material / Serial QR'}
+              ? 'Step 2 · Serial QR'
+              : trackingType === 'BATCH'
+                ? 'Step 2 · Batch QR'
+                : 'Step 2 · Material QR'}
           </Text>
 
           {trackingType === 'SERIAL' ? (
@@ -840,13 +811,12 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           ) : (
             <View style={styles.scannedValueBox}>
               <Text style={styles.scannedValueLabel}>
-                {rfidEnabled
-                  ? 'RFID material / serial'
-                  : 'Scanned material / serial'}
+                {trackingType === 'BATCH'
+                  ? 'Scanned batch'
+                  : 'Scanned material'}
               </Text>
               <Text style={styles.scannedValue}>
-                {materialScanValue ||
-                  (rfidEnabled ? 'Not read yet' : 'Not scanned yet')}
+                {materialScanValue || 'Not scanned yet'}
               </Text>
             </View>
           )}
@@ -865,51 +835,21 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             </View>
           ) : null}
 
-          {rfidEnabled ? (
-            <>
-              <RfidTextField
-                placeholder={
-                  trackingType === 'SERIAL'
-                    ? 'RFID serial tag'
-                    : 'RFID material or serial tag'
-                }
-                value={rfidMaterialInput}
-                onChangeText={setRfidMaterialInput}
-                editable={
-                  binScanned &&
-                  (trackingType !== 'SERIAL' || scannedSerials.length < maxQty)
-                }
-              />
-              <TouchableOpacity
-                style={styles.scanButton}
-                disabled={
-                  !binScanned ||
-                  !rfidMaterialInput.trim() ||
-                  (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
-                }
-                onPress={() => applyMaterialScan(rfidMaterialInput)}>
-                <Text style={styles.scanButtonText}>
-                  {trackingType === 'SERIAL'
-                    ? 'Validate Serial'
-                    : 'Validate Material / Serial'}
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <CameraScanButton
-              fullWidth
-              label={
-                trackingType === 'SERIAL'
-                  ? 'Scan Serial QR'
-                  : 'Scan Material / Serial QR'
-              }
-              disabled={
-                !binScanned ||
-                (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
-              }
-              onPress={() => setScannerTarget('material')}
-            />
-          )}
+          <CameraScanButton
+            fullWidth
+            label={
+              trackingType === 'SERIAL'
+                ? 'Scan Serial QR'
+                : trackingType === 'BATCH'
+                  ? 'Scan Batch QR'
+                  : 'Scan Material QR'
+            }
+            disabled={
+              !binScanned ||
+              (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
+            }
+            onPress={() => setScannerTarget('material')}
+          />
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
             <View style={styles.scannedList}>
@@ -991,27 +931,29 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
           </TouchableOpacity>
         </View>
 
-        {!rfidEnabled ? (
-          <BarcodeScannerModal
-            visible={scannerTarget !== null}
-            title={
-              scannerTarget === 'bin'
-                ? 'Scan Source Bin'
-                : trackingType === 'SERIAL'
-                  ? 'Scan Serial QR'
-                  : 'Scan Material / Serial QR'
-            }
-            hint={
-              scannerTarget === 'bin'
-                ? 'Point at the source bin QR / barcode.'
-                : trackingType === 'SERIAL'
-                  ? 'Point at the serial QR on the label.'
-                  : 'Point at the material or serial QR on the label.'
-            }
-            onClose={() => setScannerTarget(null)}
-            onScan={handleScannerResult}
-          />
-        ) : null}
+        <BarcodeScannerModal
+          visible={scannerTarget !== null}
+          title={
+            scannerTarget === 'bin'
+              ? 'Scan Source Bin'
+              : trackingType === 'SERIAL'
+                ? 'Scan Serial QR'
+                : trackingType === 'BATCH'
+                  ? 'Scan Batch QR'
+                  : 'Scan Material QR'
+          }
+          hint={
+            scannerTarget === 'bin'
+              ? 'Point at the source bin QR / barcode.'
+              : trackingType === 'SERIAL'
+                ? 'Point at the serial QR on the label.'
+                : trackingType === 'BATCH'
+                  ? 'Point at the batch QR on the label.'
+                  : 'Point at the material QR on the label.'
+          }
+          onClose={() => setScannerTarget(null)}
+          onScan={handleScannerResult}
+        />
       </ScrollView>
       {renderSuccessModal()}
     </View>
@@ -1186,6 +1128,10 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 8,
     alignItems: 'center',
+    marginTop: 8,
+  },
+  disabledButton: {
+    backgroundColor: '#BDBDBD',
   },
   scanButtonText: {
     color: '#FFF',
@@ -1372,4 +1318,3 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
-
