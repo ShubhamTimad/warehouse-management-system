@@ -284,7 +284,6 @@ export function GoodsReceiptListSection({
       "PO No",
       "Total Items",
       "Open Items",
-      "Movement Codes",
       "Material Summary",
     ];
 
@@ -298,7 +297,6 @@ export function GoodsReceiptListSection({
       document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      document.movement_codes.join(" | "),
       document.material_codes.join(" | "),
     ]);
 

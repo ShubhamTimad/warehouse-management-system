@@ -38,13 +38,6 @@ function formatGoodsReceiptDisplayNumber(documentNo) {
   return documentNo.replace(/^GR-/i, "") || "—";
 }
 
-function summarizeMovementCodes(document) {
-  const codes =
-    document.movement_codes.length > 0 ? document.movement_codes : ["WMSD-101"];
-  if (codes.length === 1) return codes[0];
-  return `${codes[0]} +${codes.length - 1}`;
-}
-
 function ProfileRow({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-3 last:border-b-0">
@@ -203,11 +196,6 @@ export function GoodsReceiptDetailView({
                       <span className="text-base  tabular-nums text-foreground">
                         {formatItemQuantity(item)}
                       </span>
-                      {/* {item.movement_code ? (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {item.movement_code}
-                        </span>
-                      ) : null} */}
                     </AdminTableCell>
                   </AdminTableBodyRow>
                 ))
