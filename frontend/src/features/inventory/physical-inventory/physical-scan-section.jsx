@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Camera,
   CheckCircle2,
   Download,
   Eye,
-  Package,
   Play,
   Plus,
   RefreshCw,
-  ScanLine,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +28,7 @@ import {
   masterInputClass,
 } from "@/features/admin/components/master-setup-ui";
 import { Button } from "@/components/ui/button";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import {
   Dialog,
   DialogContent,
@@ -704,6 +702,16 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       return;
     }
 
+    if (selectedMaterial?.is_serial_managed) {
+      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
+      const serialText = acceptAnySerial(raw || materialInput);
+      if (serialText && serialText !== matCode) {
+        addPendingSerial(serialText);
+        setMaterialInput("");
+        return;
+      }
+    }
+
     // Batch material already selected: each scan +1 on counted list (or pending qty before first add).
     const selectedCode = String(selectedMaterial?.material_code || "").toUpperCase();
     if (
@@ -863,16 +871,17 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     }
   }
 
+  function acceptAnySerial(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    const parsed = parseScannedQrText(text, "SERIAL");
+    return String(parsed || text).trim().toUpperCase();
+  }
+
   function addPendingSerial(raw) {
-    const clean = parseScannedQrText(raw || serialInput, "SERIAL").toUpperCase();
+    const clean = acceptAnySerial(raw || serialInput);
     if (!clean) {
-      toast.error("Scan a serial number (SR No), not the material code.");
-      return;
-    }
-    const matCode = String(selectedMaterial?.material_code || "").toUpperCase();
-    if (matCode && clean === matCode) {
-      toast.error("That is the material code. Scan the SR No (e.g. SN-000051).");
-      setSerialInput("");
+      toast.error("Enter or scan any serial number.");
       return;
     }
     if (pendingSerials.includes(clean)) {
@@ -967,12 +976,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     if (selectedMaterial.is_serial_managed) {
       if (!pendingSerials.length) {
         toast.error("MAT-SER materials need SR No. Scan at least one serial.");
-        return null;
-      }
-      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
-      const bad = pendingSerials.find((sn) => sn === matCode);
-      if (bad) {
-        toast.error("SR No cannot be the material code. Scan a real serial (e.g. SN-000051).");
         return null;
       }
       return addLines(
@@ -1452,8 +1455,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   </MasterFormGrid>
 
                   <div className="mt-4">
-                    <MasterField label="Scan / type bin code">
-                      <div className="flex gap-2">
+                    <MasterField label="Scan Bin Code">
+                      <div className="flex w-1/2 min-w-[16rem] items-center gap-2">
                         <Input
                           ref={binRef}
                           value={binCode}
@@ -1465,31 +1468,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                               void resolveBin(binCode);
                             }
                           }}
-                          placeholder={
-                            storageLocationCode
-                              ? "Scan / type bin code"
-                              : "Select storage location first"
-                          }
-                          className={cn(masterInputClass, "font-mono uppercase")}
+                          placeholder=""
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                        />
+                        <ScanPillButton
+                          onClick={() => setCameraTarget("bin")}
+                          disabled={!storageLocationCode}
                         />
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
-                          className="shrink-0"
-                          disabled={!storageLocationCode}
-                          onClick={() => setCameraTarget("bin")}
-                        >
-                          <Camera className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="shrink-0"
+                          className="h-9 shrink-0 px-4"
                           disabled={!storageLocationCode || working === "bin"}
                           onClick={() => void resolveBin(binCode)}
                         >
-                          <ScanLine className="size-4" />
+                          {working === "bin" ? "Validating…" : "Validate"}
                         </Button>
                       </div>
                     </MasterField>
@@ -1508,7 +1501,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 <MasterStepCard step={2} title="Count Materials">
                   <MasterFormGrid className="mb-4">
                     <MasterField label="Scan Material / SR">
-                      <div className="flex gap-2">
+                      <div className="flex items-center gap-2">
                         <Input
                           ref={materialRef}
                           value={materialInput}
@@ -1520,31 +1513,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                               void resolveMaterial(materialInput);
                             }
                           }}
-                          placeholder={
-                            activeBinCode
-                              ? "Scan material = +1 count (or enter SR)"
-                              : "Select bin first"
-                          }
-                          className={cn(masterInputClass, "font-mono uppercase")}
+                          placeholder=""
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                        />
+                        <ScanPillButton
+                          onClick={() => setCameraTarget("material")}
+                          disabled={!activeBinCode}
                         />
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
-                          className="shrink-0"
-                          disabled={!activeBinCode}
-                          onClick={() => setCameraTarget("material")}
-                        >
-                          <Camera className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="shrink-0"
+                          className="h-9 shrink-0 px-4"
                           disabled={!activeBinCode || working === "material" || working === "add"}
                           onClick={() => void resolveMaterial(materialInput)}
                         >
-                          <Package className="size-4" />
+                          {working === "material" ? "Validating…" : "Validate"}
                         </Button>
                       </div>
                     </MasterField>
@@ -1672,12 +1655,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                                   addPendingSerial(serialInput);
                                 }
                               }}
-                              placeholder="Scan SR No…"
+                              placeholder="Scan or type any SR No…"
                               className={cn(masterInputClass, "font-mono uppercase")}
                             />
-                            <Button type="button" variant="outline" size="sm" onClick={() => setCameraTarget("serial")}>
-                              <Camera className="size-4" />
-                            </Button>
+                            <ScanPillButton onClick={() => setCameraTarget("serial")} />
                             <Button type="button" size="sm" onClick={() => addPendingSerial(serialInput)}>
                               Add SR
                             </Button>

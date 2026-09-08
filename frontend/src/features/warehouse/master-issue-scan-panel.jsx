@@ -1581,8 +1581,8 @@ export function MasterIssueScanPanel({
         ) : null}
 
         {/* CONFIRM */}
-        <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-white p-3">
+          <div className="flex items-center gap-2 text-sm">
             <span className="text-xs font-medium text-muted-foreground">
               Ready to issue
             </span>
@@ -1590,11 +1590,11 @@ export function MasterIssueScanPanel({
               {collectReadyIssues().length} of {openLines.length} materials
             </span>
           </div>
-          
+
           <Button
             type="button"
             size="sm"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-xs"
+            className="h-8 shrink-0 bg-blue-600 px-3 hover:bg-blue-700 text-white font-medium shadow-xs"
             disabled={
               working === "confirm-issue" ||
               working === "prepare-issue-execution" ||
@@ -1604,7 +1604,7 @@ export function MasterIssueScanPanel({
             }
             onClick={() => handleConfirm()}
           >
-            <PackageMinus className="mr-1.5 size-4" aria-hidden />
+            <PackageMinus className="mr-1.5 size-3.5" aria-hidden />
             {working === "confirm-issue"
               ? "Confirming..."
               : collectReadyIssues().length > 1

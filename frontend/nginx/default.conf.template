@@ -3,6 +3,9 @@ server {
     server_name _;
 
     include /etc/nginx/mime.types;
+    types {
+        application/javascript mjs;
+    }
 
     root /usr/share/nginx/html;
     index index.html;
@@ -15,6 +18,13 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Prefix /api;
+    }
+
+    location ~* \.mjs$ {
+        default_type application/javascript;
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
     }
 
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {

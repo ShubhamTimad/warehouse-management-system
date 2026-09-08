@@ -9,7 +9,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+if (typeof window !== "undefined") {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
+}
 
 export function PdfPreviewDialog({ open, title = "Report", blob, onClose }) {
   const [pages, setPages] = useState([]);
@@ -45,8 +47,10 @@ export function PdfPreviewDialog({ open, title = "Report", blob, onClose }) {
     }
 
     renderPages()
-      .catch(() => {
-        if (!cancelled) setError("Unable to show this report preview.");
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err?.message ? `Unable to show this report preview. ${err.message}` : "Unable to show this report preview.");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -19,7 +19,18 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 
 BRAND_RED = colors.HexColor("#E1242A")
 ROW_ALT = colors.HexColor("#F8FAFC")
-LOGO_PATH = Path(__file__).resolve().parents[3] / "frontend" / "public" / "timad-logo.png"
+def _logo_path() -> Path | None:
+    """Docker copies backend/assets only. Local dev also has frontend/public."""
+    here = Path(__file__).resolve()
+    candidates = (
+        here.parents[2] / "assets" / "timad-logo.png",
+        here.parents[3] / "frontend" / "public" / "timad-logo.png",
+        Path("/app/backend/assets/timad-logo.png"),
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
 
 PDF_MARGIN = 36
 PDF_BODY_FONT = 7
@@ -76,9 +87,10 @@ def _clean_pdf_text(value: str) -> str:
 
 
 def _logo_image():
-    """Official app logo from frontend/public/timad-logo.png."""
-    if LOGO_PATH.is_file():
-        return Image(str(LOGO_PATH), width=1.35 * inch, height=0.42 * inch, kind="proportional")
+    """Official TIMAD logo bundled in the backend image."""
+    logo_path = _logo_path()
+    if logo_path is not None:
+        return Image(str(logo_path), width=1.35 * inch, height=0.42 * inch, kind="proportional")
     fallback = ParagraphStyle(
         "LogoFallback",
         fontName="Helvetica-Bold",

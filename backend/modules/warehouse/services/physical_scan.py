@@ -220,11 +220,6 @@ def add_line(
             raise ConflictError(
                 f"{payload.material_code} is serial-managed — scan SR No before adding"
             )
-        if serial == payload.material_code:
-            raise ConflictError(
-                f"SR No cannot be the material code {payload.material_code}. Scan a real serial."
-            )
-
     if serial:
         duplicate = next(
             (
