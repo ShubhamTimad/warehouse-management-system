@@ -803,69 +803,153 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           </Text>
 
           {trackingType === 'SERIAL' ? (
-            <View style={styles.progressContainer}>
-              <View style={styles.progressTextRow}>
-                <Text style={styles.progressTitle}>Scanned</Text>
-                <Text style={styles.progressCounterText}>
-                  {scannedSerials.length} / {maxQty}
-                </Text>
+            <>
+              <View style={styles.progressContainer}>
+                <View style={styles.progressTextRow}>
+                  <Text style={styles.progressTitle}>Scanned</Text>
+                  <Text style={styles.progressCounterText}>
+                    {scannedSerials.length} / {maxQty}
+                  </Text>
+                </View>
+                <View style={styles.progressBarBg}>
+                  <View
+                    style={[
+                      styles.progressBarFill,
+                      {
+                        width: `${Math.min(
+                          100,
+                          maxQty > 0
+                            ? (scannedSerials.length / maxQty) * 100
+                            : 0,
+                        )}%`,
+                      },
+                    ]}
+                  />
+                </View>
               </View>
-              <View style={styles.progressBarBg}>
-                <View
+
+              {selectedLine ? (
+                <View style={styles.summaryBox}>
+                  <Text style={styles.summaryRow}>
+                    {selectedLine.material_code} · Line {selectedLine.line_no}
+                  </Text>
+                  <Text style={styles.summaryRow}>
+                    {selectedLine.material_name}
+                  </Text>
+                  <Text style={styles.summaryRow}>
+                    Open {lineOpenQuantity(selectedLine)} {selectedLine.uom}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
                   style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${Math.min(
-                        100,
-                        maxQty > 0 ? (scannedSerials.length / maxQty) * 100 : 0,
-                      )}%`,
-                    },
+                    styles.textInput,
+                    !binScanned && styles.disabledInput,
                   ]}
+                  value={materialScanValue}
+                  onChangeText={setMaterialScanValue}
+                  placeholder={
+                    binScanned
+                      ? 'Scan or enter Serial No.'
+                      : 'Disabled — Validate Bin First'
+                  }
+                  editable={
+                    binScanned &&
+                    (maxQty === 0 || scannedSerials.length < maxQty)
+                  }
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  multiline
+                  textAlignVertical="center"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !binScanned ||
+                    (maxQty > 0 && scannedSerials.length >= maxQty)
+                  }
                 />
               </View>
-            </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.scanButton,
+                  (!binScanned ||
+                    !materialScanValue.trim() ||
+                    (maxQty > 0 && scannedSerials.length >= maxQty)) &&
+                    styles.disabledButton,
+                ]}
+                disabled={
+                  !binScanned ||
+                  !materialScanValue.trim() ||
+                  (maxQty > 0 && scannedSerials.length >= maxQty)
+                }
+                onPress={() => applyMaterialScan(materialScanValue)}>
+                <Text style={styles.scanButtonText}>Add Serial</Text>
+              </TouchableOpacity>
+            </>
           ) : (
-            <View style={styles.scannedValueBox}>
-              <Text style={styles.scannedValueLabel}>
-                {trackingType === 'BATCH'
-                  ? 'Scanned batch'
-                  : 'Scanned material'}
-              </Text>
-              <Text style={styles.scannedValue}>
-                {materialScanValue || 'Not scanned yet'}
-              </Text>
-            </View>
+            <>
+              {selectedLine ? (
+                <View style={styles.summaryBox}>
+                  <Text style={styles.summaryRow}>
+                    {selectedLine.material_code} · Line {selectedLine.line_no}
+                  </Text>
+                  <Text style={styles.summaryRow}>
+                    {selectedLine.material_name}
+                  </Text>
+                  <Text style={styles.summaryRow}>
+                    Open {lineOpenQuantity(selectedLine)} {selectedLine.uom}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    materialScanned && styles.validatedInput,
+                    !binScanned && styles.disabledInput,
+                  ]}
+                  value={materialScanValue}
+                  onChangeText={setMaterialScanValue}
+                  placeholder={
+                    binScanned
+                      ? trackingType === 'BATCH'
+                        ? 'Scan or enter Batch code'
+                        : 'Scan or enter Material code'
+                      : 'Disabled — Validate Bin First'
+                  }
+                  editable={binScanned}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  multiline
+                  textAlignVertical="center"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={!binScanned}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.scanButton,
+                  (!binScanned || !materialScanValue.trim()) &&
+                    styles.disabledButton,
+                ]}
+                disabled={!binScanned || !materialScanValue.trim()}
+                onPress={() => applyMaterialScan(materialScanValue)}>
+                <Text style={styles.scanButtonText}>
+                  {trackingType === 'BATCH'
+                    ? 'Validate Batch'
+                    : 'Validate Material'}
+                </Text>
+              </TouchableOpacity>
+            </>
           )}
-
-          {selectedLine ? (
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryRow}>
-                {selectedLine.material_code} · Line {selectedLine.line_no}
-              </Text>
-              <Text style={styles.summaryRow}>
-                {selectedLine.material_name}
-              </Text>
-              <Text style={styles.summaryRow}>
-                Open {lineOpenQuantity(selectedLine)} {selectedLine.uom}
-              </Text>
-            </View>
-          ) : null}
-
-          <CameraScanButton
-            fullWidth
-            label={
-              trackingType === 'SERIAL'
-                ? 'Scan Serial QR'
-                : trackingType === 'BATCH'
-                  ? 'Scan Batch QR'
-                  : 'Scan Material QR'
-            }
-            disabled={
-              !binScanned ||
-              (trackingType === 'SERIAL' && scannedSerials.length >= maxQty)
-            }
-            onPress={() => setScannerTarget('material')}
-          />
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
             <View style={styles.scannedList}>
@@ -1141,6 +1225,33 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontWeight: '700',
     fontSize: 15,
+  },
+  inputWithScannerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 8,
+    minWidth: 0,
+  },
+  textInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    maxHeight: 88,
+    borderWidth: 1,
+    borderColor: '#1976D2',
+    borderRadius: 8,
+    backgroundColor: '#FFF',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  validatedInput: {
+    borderColor: '#10B981',
+    backgroundColor: '#ECFDF5',
   },
   inputLabel: {
     fontSize: 13,
