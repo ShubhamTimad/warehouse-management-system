@@ -1894,7 +1894,11 @@ class WarehouseOpsService:
             )
 
         stmt = stmt.limit(limit)
-        mat_serials = list(self._db.scalars(stmt))
+        mat_serials = list(self._db.scalars(stmt).unique().all())
+        gr_by_serial = self._goods_receipt_nos_for_serials(
+            [ms.serial_number for ms in mat_serials],
+            material_code=material_code,
+        )
 
         results: list[MaterialSerialPublic] = []
         if mat_serials:
@@ -1919,7 +1923,7 @@ class WarehouseOpsService:
                         current_bin_id=ms.bin_id,
                         current_bin_code=bin_code_val,
                         current_bin_name=ms.bin.bin_name if ms.bin else None,
-                        document_no=None,
+                        document_no=gr_by_serial.get(ms.serial_number.strip().upper()),
                         status=ms.status,
                         created_at=ms.created_at,
                     )
@@ -3459,6 +3463,42 @@ class WarehouseOpsService:
             updated_at=draft.updated_at,
         )
 
+    def _goods_receipt_nos_for_serials(
+        self,
+        serial_numbers: list[str],
+        *,
+        material_code: str | None = None,
+    ) -> dict[str, str]:
+        wanted = {str(value).strip().upper() for value in serial_numbers if str(value).strip()}
+        if not wanted:
+            return {}
+
+        stmt = (
+            select(WarehouseLabel)
+            .options(joinedload(WarehouseLabel.document), joinedload(WarehouseLabel.material))
+            .where(WarehouseLabel.document_id.is_not(None))
+            .order_by(WarehouseLabel.created_at.desc())
+            .limit(1000)
+        )
+        if material_code and material_code.strip():
+            stmt = stmt.join(WarehouseLabel.material).where(
+                Material.material_code == material_code.strip().upper()
+            )
+
+        found: dict[str, str] = {}
+        for label in self._db.scalars(stmt).unique().all():
+            document_no = label.document.document_no if label.document else None
+            if not document_no:
+                continue
+            payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
+            for raw in (payload.get("serial_no"), payload.get("serial_number")):
+                serial = str(raw or "").strip().upper()
+                if serial in wanted and serial not in found:
+                    found[serial] = document_no
+            if len(found) == len(wanted):
+                break
+        return found
+
     def list_material_serials(
         self,
         *,
@@ -3487,10 +3527,24 @@ class WarehouseOpsService:
         if bin_code and bin_code.strip():
             stmt = stmt.join(MaterialSerial.bin).where(Bin.bin_code == bin_code.strip().upper())
 
-        rows = self._db.scalars(stmt).all()
-        return [self._serialize_material_serial(row) for row in rows]
+        rows = self._db.scalars(stmt).unique().all()
+        gr_by_serial = self._goods_receipt_nos_for_serials(
+            [row.serial_number for row in rows],
+            material_code=material_code,
+        )
+        return [
+            self._serialize_material_serial(
+                row,
+                document_no=gr_by_serial.get(row.serial_number.strip().upper()),
+            )
+            for row in rows
+        ]
 
-    def _serialize_material_serial(self, row: MaterialSerial) -> MaterialSerialPublic:
+    def _serialize_material_serial(
+        self,
+        row: MaterialSerial,
+        document_no: str | None = None,
+    ) -> MaterialSerialPublic:
         return MaterialSerialPublic(
             id=row.id,
             material_id=row.material_id,
@@ -3505,6 +3559,7 @@ class WarehouseOpsService:
             storage_location_code=row.storage_location.storage_location_code if row.storage_location else None,
             bin_id=row.bin_id,
             bin_code=row.bin.bin_code if row.bin else None,
+            document_no=document_no,
             status=row.status,
             created_at=row.created_at,
             updated_at=row.updated_at,

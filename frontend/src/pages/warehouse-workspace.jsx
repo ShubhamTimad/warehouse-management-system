@@ -1259,6 +1259,14 @@ export function WarehouseWorkspacePage() {
         toast.error(`Batch Code is required for batch-managed material ${item.material_code} on Line ${idx + 1}.`);
         return;
       }
+      if ((item.is_batch_managed || item.is_serial_managed) && !item.manufacturing_date) {
+        toast.error(`Manufacture date is required for ${item.material_code} on Line ${idx + 1}.`);
+        return;
+      }
+      if (item.manufacturing_date && item.manufacturing_date > today) {
+        toast.error(`Manufacture date cannot be later than today for ${item.material_code} on Line ${idx + 1}.`);
+        return;
+      }
     }
 
     const isEditing = goodsReceiptFormMode === "edit" && editingGoodsReceiptId;
@@ -1286,6 +1294,7 @@ export function WarehouseWorkspacePage() {
           quantity: item.quantity,
           uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
+          manufacturing_date: item.manufacturing_date || null,
           su_no: item.su_no ? item.su_no.trim().toUpperCase() : null,
           movement_code: item.movement_code ? item.movement_code.trim().toUpperCase() : "WMSD-101",
           item_text: item.item_text ? item.item_text.trim() : null,

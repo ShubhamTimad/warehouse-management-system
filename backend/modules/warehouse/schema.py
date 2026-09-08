@@ -421,6 +421,7 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     is_batch_managed: bool | None = None
     is_serial_managed: bool | None = None
     batch_code: str | None = Field(default=None, max_length=64)
+    manufacturing_date: date | None = None
     su_no: str | None = Field(default=None, max_length=64)
     from_bin_code: str | None = Field(default=None, max_length=64)
     quantity: Decimal = Field(gt=0)
@@ -1651,6 +1652,7 @@ class MaterialSerialPublic(BaseModel):
     storage_location_code: str | None = None
     bin_id: uuid.UUID | None = None
     bin_code: str | None = None
+    document_no: str | None = None
     status: str
     created_at: datetime
     updated_at: datetime

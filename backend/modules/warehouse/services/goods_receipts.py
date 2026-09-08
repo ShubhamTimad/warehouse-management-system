@@ -139,6 +139,14 @@ def _replace_goods_receipt_items(
             raise InvalidWarehouseOperationError(
                 f"Batch code is required for batch-managed material {material.material_code}."
             )
+        if (material.is_batch_managed or material.is_serial_managed) and row.manufacturing_date is None:
+            raise InvalidWarehouseOperationError(
+                f"Manufacture date is required for {material.material_code}."
+            )
+        if row.manufacturing_date is not None and row.manufacturing_date > date.today():
+            raise InvalidWarehouseOperationError(
+                f"Manufacture date cannot be later than today for {material.material_code}."
+            )
 
         movement_type = service._get_movement_type_by_code(row.movement_code or "WMSD-101")
         if movement_type.direction != "IN" or movement_type.reference_type not in (None, "GOODS_RECEIPT"):
@@ -166,11 +174,13 @@ def _replace_goods_receipt_items(
                 batch = MaterialBatch(
                     material_id=material.id,
                     batch_code=row.batch_code,
-                    manufacturing_date=_utcnow().date(),
+                    manufacturing_date=row.manufacturing_date or _utcnow().date(),
                     is_active=True,
                 )
                 service._db.add(batch)
                 service._db.flush()
+            elif row.manufacturing_date is not None:
+                batch.manufacturing_date = row.manufacturing_date
 
         storage_unit = None
         if row.su_no is not None:
@@ -218,6 +228,7 @@ def _replace_goods_receipt_items(
                 "po_item_id": str(row.po_item_id) if row.po_item_id is not None else None,
                 "is_serial_managed": bool(row.is_serial_managed or material.is_serial_managed),
                 "is_batch_managed": bool(row.is_batch_managed or material.is_batch_managed),
+                "manufacturing_date": row.manufacturing_date.isoformat() if row.manufacturing_date else None,
             },
         )
         service._db.add(item)

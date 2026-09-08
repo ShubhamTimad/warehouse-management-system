@@ -126,13 +126,14 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
         const msBin = (ms.bin_code || "").trim().toUpperCase();
 
         if (msMat === matCode && (!targetBinCode || msBin === targetBinCode)) {
-          const val = (ms.serial_number || "").trim();
+          const val = (ms.serial_number || ms.serial_no || "").trim();
+          const serialGr = String(ms.document_no || ms.gr_no || grNo || "").trim();
           if (val && !val.toUpperCase().startsWith("LBL-") && !foundSerialsMap.has(val)) {
             foundSerialsMap.set(val, {
               id: ms.id || `db-ms-${val}`,
               srNo: val,
               status: ms.status === "STORED" ? "Available" : ms.status || "Available",
-              grNo: grNo || "—",
+              grNo: serialGr || "—",
               batchCode: ms.batch_code || materialLine.batch_code || "N/A",
               uom: materialLine.uom || "PCS",
               putawayDate: materialLine.putawayDate ? formatDate(materialLine.putawayDate) : "—",
@@ -245,7 +246,22 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
       });
     }
 
-    const compiled = Array.from(foundSerialsMap.values());
+    const labelGrBySerial = new Map();
+    if (Array.isArray(activeLabels)) {
+      activeLabels.forEach((lbl) => {
+        const serial = String(lbl.qr_payload?.serial_no || lbl.serial_no || "").trim().toUpperCase();
+        const labelGr = String(lbl.document_no || lbl.qr_payload?.document_no || "").trim();
+        if (serial && labelGr && !labelGrBySerial.has(serial)) {
+          labelGrBySerial.set(serial, labelGr);
+        }
+      });
+    }
+
+    const compiled = Array.from(foundSerialsMap.values()).map((item) => {
+      if (item.grNo && item.grNo !== "—") return item;
+      const fromLabel = labelGrBySerial.get(String(item.srNo || "").trim().toUpperCase());
+      return fromLabel ? { ...item, grNo: fromLabel } : item;
+    });
 
     // Do not invent SN-000001..N placeholders — that mismatched Label Reprint
     // (real printed serials like SN-000024+) and confused operators on server.
@@ -277,6 +293,16 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const binCode = binSummary?.binCode || materialLine.bin_code || "Selected Bin";
   const whCode = binSummary?.warehouseCode || materialLine.warehouse_code || "WH-MAIN";
   const qtyDisplay = formatQuantityWithUom(materialLine.available_qty, materialLine.uom);
+  const goodsReceiptNos = [
+    ...new Set(
+      serialItems
+        .map((item) => String(item.grNo || "").trim())
+        .filter((value) => value && value !== "—" && value !== "N/A"),
+    ),
+  ];
+  const goodsReceiptLabel =
+    materialLine.goodsReceiptNo ||
+    (goodsReceiptNos.length ? goodsReceiptNos.join(", ") : "—");
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
@@ -327,7 +353,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
             <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">
               <p className="text-[11px] font-medium text-muted-foreground">Goods Receipt (GR)</p>
               <p className="font-mono text-xs font-bold text-foreground truncate">
-                {materialLine.goodsReceiptNo || "—"}
+                {goodsReceiptLabel}
               </p>
             </div>
             <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">

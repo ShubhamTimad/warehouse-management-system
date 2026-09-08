@@ -329,7 +329,10 @@ export function GoodsReceiptFormView({
                         )}
                       </MasterField>
 
-                      <div className={cn("grid gap-4 md:col-span-2", isBatchManaged ? "md:grid-cols-3" : "md:grid-cols-2")}>
+                      <div className={cn(
+                        "grid gap-4 md:col-span-2",
+                        isBatchManaged ? "md:grid-cols-4" : isSerialManaged ? "md:grid-cols-3" : "md:grid-cols-2",
+                      )}>
                         <MasterField label={<span className="flex items-center gap-1">Quantity <span className="text-rose-500 font-bold">*</span></span>}>
                           <Input
                             type="number"
@@ -372,6 +375,24 @@ export function GoodsReceiptFormView({
                                   item.rowKey,
                                   "batch_code",
                                   event.target.value.toUpperCase(),
+                                )
+                              }
+                            />
+                          </MasterField>
+                        ) : null}
+
+                        {isBatchManaged || isSerialManaged ? (
+                          <MasterField label={<span className="flex items-center gap-1">Manufacture Date <span className="text-rose-500 font-bold">*</span></span>}>
+                            <Input
+                              type="date"
+                              max={today}
+                              className={masterInputClass}
+                              value={item.manufacturing_date || ""}
+                              onChange={(event) =>
+                                onUpdateLine(
+                                  item.rowKey,
+                                  "manufacturing_date",
+                                  event.target.value,
                                 )
                               }
                             />
