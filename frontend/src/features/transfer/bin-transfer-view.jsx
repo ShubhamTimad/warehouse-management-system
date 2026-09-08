@@ -1267,6 +1267,7 @@ function BinTransferCreateForm({
                         su_no: item.su_no,
                         quant_id: item.quant_id,
                         serial_number: item.serial_number,
+                        serial_numbers: item.serial_number ? [item.serial_number] : undefined,
                       })),
                     };
                     onExecuteBatchTransfer(batchPayload);

@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response
+
+from core.permissions import require_permission
+from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
+from modules.warehouse.schema import GoodsReceiptReportRowPublic, IssuedReservationReportRowPublic
+from modules.warehouse.service import WarehouseOpsService
+from modules.warehouse.services import ops_reports
+
+router = APIRouter(tags=["ops-reports"])
+
+
+@router.get("/reports/goods-receipts", response_model=list[GoodsReceiptReportRowPublic])
+def goods_receipt_report(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+) -> list[GoodsReceiptReportRowPublic]:
+    try:
+        return ops_reports.list_goods_receipt_report(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/reports/goods-receipts.pdf")
+def goods_receipt_report_pdf(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+) -> Response:
+    try:
+        filename, content = ops_reports.build_goods_receipt_report_pdf(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/reports/issued-reservations", response_model=list[IssuedReservationReportRowPublic])
+def issued_reservation_report(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+) -> list[IssuedReservationReportRowPublic]:
+    try:
+        return ops_reports.list_issued_reservation_report(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/reports/issued-reservations.pdf")
+def issued_reservation_report_pdf(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+) -> Response:
+    try:
+        filename, content = ops_reports.build_issued_reservation_report_pdf(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

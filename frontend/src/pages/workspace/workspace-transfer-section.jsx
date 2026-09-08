@@ -1442,6 +1442,7 @@ export function WorkspaceTransferSection({
         quantity: Number(normalizedQuantity),
         uom: quant.uom,
         movement_code: "WMSD-311",
+        serial_numbers: overridePayload?.serial_numbers || [],
         items: transferItems,
       });
 

@@ -1884,14 +1884,13 @@ export function PlantTransferInboundView({
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell>Reference</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {filteredTransfers.length === 0 ? (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={6}>
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   No plant transfer records for your plant.
                 </div>
@@ -1904,36 +1903,17 @@ export function PlantTransferInboundView({
                     onClick={() => void openDocument(document)}
                     className="cursor-pointer hover:bg-muted/40"
                   >
-                    <AdminTableCell className="font-mono font-bold text-primary">
+                    <AdminTableCell className="font-mono font-semibold text-foreground">
                       {document.document_no}
                     </AdminTableCell>
-                    <AdminTableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                          {document.plant_code || "—"}
-                        </span>
-                        {document.plant_name ? (
-                          <span className="text-[11px] text-muted-foreground">{document.plant_name}</span>
-                        ) : null}
-                      </div>
+                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                      {document.plant_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                          {document.meta_json?.destination_plant_code || "—"}
-                        </span>
-                        {document.meta_json?.destination_plant_name ? (
-                          <span className="text-[11px] text-muted-foreground">
-                            {document.meta_json.destination_plant_name}
-                          </span>
-                        ) : null}
-                      </div>
+                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                      {document.meta_json?.destination_plant_code || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="text-xs text-muted-foreground">
                       {formatDate(document.posting_date)}
-                    </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">
-                      {document.external_reference_no || "—"}
                     </AdminTableCell>
                     <AdminTableCell align="right" className="font-mono font-bold">
                       {document.item_count ?? 1}

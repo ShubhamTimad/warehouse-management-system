@@ -1,433 +1,307 @@
-import { useEffect, useState, useMemo } from "react";
-import {
-  Download,
-  FileSpreadsheet,
-  PackageCheck,
-  PackageMinus,
-  Search,
-  Layers,
-  Barcode,
-  Calendar,
-  CheckCircle2,
-  X,
-  Filter,
-} from "lucide-react";
-import { api } from "@/lib/api";
-import { PageLoader } from "@/components/ui/page-loader";
-import { renderError } from "@/pages/workspace/workspace-helpers";
-import { formatDate, formatDateTime } from "@/pages/workspace/workspace-shared";
+import { useEffect, useMemo, useState } from "react";
+import { Download, Eye } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AdminDataTable,
+  AdminTableBodyRow,
+} from "@/components/layout/list-page-ui";
+import {
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+} from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { PhysicalScanSection } from "@/features/inventory/physical-inventory/physical-scan-section";
+import { getTodayDateString } from "@/features/goods-receipts/goods-receipt-types";
+import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
 
-export function WarehouseReportsView() {
-  const [activeTab, setActiveTab] = useState("stock"); // 'stock' | 'issued'
-  const [searchQuery, setSearchQuery] = useState("");
+const TABS = [
+  { key: "gr", label: "GR Report" },
+  { key: "issued", label: "Issued Report" },
+  { key: "pi", label: "Physical Inventory Report" },
+];
+
+function formatDisplayDate(value) {
+  if (!value) return "—";
+  const text = String(value).slice(0, 10);
+  const [year, month, day] = text.split("-");
+  if (!year || !month || !day) return text;
+  return `${day}/${month}/${year}`;
+}
+
+function formatQty(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  return String(number);
+}
+
+export function WarehouseReportsView({
+  warehouseCode = "",
+  canViewGr = false,
+  canViewIssued = false,
+  canViewPi = false,
+}) {
+  const tabs = useMemo(
+    () =>
+      TABS.filter((tab) => {
+        if (tab.key === "gr") return canViewGr;
+        if (tab.key === "issued") return canViewIssued;
+        return canViewPi;
+      }),
+    [canViewGr, canViewIssued, canViewPi],
+  );
+  const [tab, setTab] = useState(tabs[0]?.key || "gr");
+  const [dateFrom, setDateFrom] = useState(() => {
+    const today = getTodayDateString();
+    return `${today.slice(0, 8)}01`;
+  });
+  const [dateTo, setDateTo] = useState(getTodayDateString);
+  const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [stockData, setStockData] = useState({ summary: {}, items: [] });
-  const [issuedData, setIssuedData] = useState({ summary: {}, items: [] });
-  const [selectedSerialsModal, setSelectedSerialsModal] = useState(null);
+  const [previewBlob, setPreviewBlob] = useState(null);
+  const [previewTitle, setPreviewTitle] = useState("");
 
   useEffect(() => {
-    loadReportsData();
-  }, [activeTab]);
+    if (!tabs.some((item) => item.key === tab)) {
+      setTab(tabs[0]?.key || "gr");
+    }
+  }, [tab, tabs]);
 
-  async function loadReportsData() {
+  function closePreview() {
+    setPreviewBlob(null);
+    setPreviewTitle("");
+  }
+
+  function validateDates(notify = true) {
+    if (!warehouseCode) {
+      if (notify) toast.error("Select a warehouse first.");
+      return false;
+    }
+    if (!dateFrom || !dateTo) {
+      if (notify) toast.error("Select from date and to date.");
+      return false;
+    }
+    if (dateFrom > dateTo) {
+      if (notify) toast.error("From date cannot be later than to date.");
+      return false;
+    }
+    const today = getTodayDateString();
+    if (dateFrom > today || dateTo > today) {
+      if (notify) toast.error("Dates cannot be after today.");
+      return false;
+    }
+    return true;
+  }
+
+  async function loadRows(notify = false) {
+    if (tab === "pi" || !validateDates(notify)) return;
     setLoading(true);
     try {
-      if (activeTab === "stock") {
-        const res = await api.get(`/warehouse/reports/stock?search=${encodeURIComponent(searchQuery)}`, { auth: true });
-        setStockData(res || { summary: {}, items: [] });
-      } else {
-        const res = await api.get(`/warehouse/reports/issued?search=${encodeURIComponent(searchQuery)}`, { auth: true });
-        setIssuedData(res || { summary: {}, items: [] });
-      }
-    } catch (caught) {
-      toast.error(renderError(caught, "Failed to load report data"));
+      const path =
+        tab === "issued"
+          ? "/warehouse/reports/issued-reservations"
+          : "/warehouse/reports/goods-receipts";
+      const query = new URLSearchParams({
+        warehouse_code: warehouseCode,
+        from: dateFrom,
+        to: dateTo,
+      });
+      const data = await api.get(`${path}?${query.toString()}`, { auth: true });
+      setRows(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setRows([]);
+      toast.error(renderError(err, "Failed to load report"));
     } finally {
       setLoading(false);
     }
   }
 
-  function handleSearchSubmit(e) {
-    if (e) e.preventDefault();
-    loadReportsData();
+  useEffect(() => {
+    setRows([]);
+    if (tab === "pi") return;
+    void loadRows();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, warehouseCode]);
+
+  function pdfPath() {
+    const path =
+      tab === "issued"
+        ? "/warehouse/reports/issued-reservations.pdf"
+        : "/warehouse/reports/goods-receipts.pdf";
+    const query = new URLSearchParams({
+      warehouse_code: warehouseCode,
+      from: dateFrom,
+      to: dateTo,
+    });
+    return `${path}?${query.toString()}`;
   }
 
-  function handleExportCsv() {
-    const exportUrl = activeTab === "stock"
-      ? `/warehouse/reports/stock/export?search=${encodeURIComponent(searchQuery)}`
-      : `/warehouse/reports/issued/export?search=${encodeURIComponent(searchQuery)}`;
-
-    // Create download link
-    const token = localStorage.getItem("token") || "";
-    fetch(exportUrl, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then((res) => res.blob())
-      .then((blob) => {
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = activeTab === "stock" ? "Material_Stock_Report.csv" : "Issued_Material_Report.csv";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast.success("Report CSV downloaded successfully");
-      })
-      .catch((err) => toast.error(renderError(err, "Failed to export report CSV")));
+  function pdfFilename() {
+    const name = tab === "issued" ? "issued-report" : "gr-report";
+    return `${name}-${dateFrom}-to-${dateTo}.pdf`;
   }
 
-  const stockSummary = stockData.summary || {};
-  const issuedSummary = issuedData.summary || {};
+  async function openPdf(download) {
+    if (!validateDates()) return;
+    try {
+      const blob = await api.download(pdfPath(), { auth: true });
+      if (download) {
+        downloadBlob(blob, pdfFilename());
+        return;
+      }
+      setPreviewTitle(tab === "issued" ? "Issued Report" : "GR Report");
+      setPreviewBlob(blob);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to open PDF"));
+    }
+  }
+
+  const isIssued = tab === "issued";
 
   return (
-    <div className="space-y-6">
-      {/* Header & Title */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-primary" />
-            Warehouse Reports & Analytics
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Real-time stock allocation and material issue audit trail reports.
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5 shadow-sm"
-          onClick={handleExportCsv}
-        >
-          <Download className="h-4 w-4" />
-          Export CSV Report
-        </Button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Stock Position
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-              <Layers className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black tabular-nums text-foreground mt-2">
-            {stockSummary.total_positions || 0}
-          </p>
-          <p className="text-[11px] text-muted-foreground mt-1">Active bin allocations</p>
-        </div>
-
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Available Stock
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <PackageCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400 mt-2">
-            {stockSummary.total_available_qty || 0} Units
-          </p>
-          <p className="text-[11px] text-muted-foreground mt-1">Ready for issuance & transfer</p>
-        </div>
-
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Issued Records
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
-              <PackageMinus className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black tabular-nums text-foreground mt-2">
-            {issuedSummary.total_issued_records || 0}
-          </p>
-          <p className="text-[11px] text-muted-foreground mt-1">Confirmed issue transactions</p>
-        </div>
-
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Total Issued Qty
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <Barcode className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black tabular-nums text-amber-600 dark:text-amber-400 mt-2">
-            {issuedSummary.total_issued_qty || 0} Units
-          </p>
-          <p className="text-[11px] text-muted-foreground mt-1">Issued to production / orders</p>
-        </div>
-      </div>
-
-      {/* Tabs & Search Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border/70 bg-card p-3 shadow-2xs">
-        <div className="flex gap-1.5 bg-muted/40 p-1 rounded-lg">
-          <button
-            type="button"
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-bold transition-all",
-              activeTab === "stock"
-                ? "bg-background text-primary shadow-2xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-            onClick={() => setActiveTab("stock")}
-          >
-            <PackageCheck className="h-3.5 w-3.5" />
-            Material In Stock Report
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-bold transition-all",
-              activeTab === "issued"
-                ? "bg-background text-primary shadow-2xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-            onClick={() => setActiveTab("issued")}
-          >
-            <PackageMinus className="h-3.5 w-3.5" />
-            Issued Material Report
-          </button>
-        </div>
-
-        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search Material, Bin, Doc..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-8 text-xs"
-            />
-          </div>
-          <Button type="submit" size="xs" variant="secondary" className="h-8 font-bold">
-            Search
-          </Button>
-        </form>
-      </div>
-
-      {/* REPORT CONTENT TABLE */}
-      <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-2xs">
-        {loading ? (
-          <PageLoader className="min-h-40" />
-        ) : activeTab === "stock" ? (
-          /* MATERIAL IN STOCK REPORT TABLE */
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="p-3">Material Code / Name</th>
-                  <th className="p-3">Bin Code</th>
-                  <th className="p-3">Storage Loc</th>
-                  <th className="p-3 text-right">Available Qty</th>
-                  <th className="p-3 text-right">Allocated Qty</th>
-                  <th className="p-3">UOM</th>
-                  <th className="p-3">Serial Management</th>
-                  <th className="p-3">Last Inventory</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40 font-mono">
-                {stockData.items && stockData.items.length > 0 ? (
-                  stockData.items.map((row) => (
-                    <tr key={row.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="p-3">
-                        <span className="font-bold text-foreground block">{row.material_code}</span>
-                        <span className="text-[11px] font-sans text-muted-foreground">{row.material_name}</span>
-                      </td>
-                      <td className="p-3">
-                        <span className="inline-flex items-center rounded bg-purple-500/10 px-2 py-0.5 font-mono text-xs font-bold text-purple-700 dark:text-purple-300">
-                          {row.bin_code}
-                        </span>
-                      </td>
-                      <td className="p-3 text-muted-foreground">{row.storage_location_code || "SL-COLD"}</td>
-                      <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                        {row.available_qty}
-                      </td>
-                      <td className="p-3 text-right text-muted-foreground">{row.allocated_qty}</td>
-                      <td className="p-3 font-semibold text-foreground">{row.uom}</td>
-                      <td className="p-3 font-sans">
-                        {row.is_serial_managed ? (
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                            onClick={() =>
-                              setSelectedSerialsModal({
-                                material_code: row.material_code,
-                                bin_code: row.bin_code,
-                                serials: row.serial_numbers,
-                              })
-                            }
-                          >
-                            <Barcode className="h-3 w-3" />
-                            {row.serial_count} Serials (Click View)
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">Standard Stock</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-muted-foreground text-[11px]">
-                        {formatDate(row.last_inventory_date)}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={8} className="p-8 text-center text-xs text-muted-foreground italic">
-                      No stock positions found matching search criteria.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          /* ISSUED MATERIAL REPORT TABLE */
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="p-3">Txn No / Ref Doc</th>
-                  <th className="p-3">Material Code / Name</th>
-                  <th className="p-3">From Bin</th>
-                  <th className="p-3 text-right">Issued Qty</th>
-                  <th className="p-3">UOM</th>
-                  <th className="p-3">Issued Serials</th>
-                  <th className="p-3">Posting Date</th>
-                  <th className="p-3">Remarks</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40 font-mono">
-                {issuedData.items && issuedData.items.length > 0 ? (
-                  issuedData.items.map((row) => (
-                    <tr key={row.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="p-3">
-                        <span className="font-bold text-foreground block">{row.transaction_no}</span>
-                        <span className="text-[11px] text-purple-600 dark:text-purple-400 font-sans">{row.reference_document_no}</span>
-                      </td>
-                      <td className="p-3">
-                        <span className="font-bold text-foreground block">{row.material_code}</span>
-                        <span className="text-[11px] font-sans text-muted-foreground">{row.material_name}</span>
-                      </td>
-                      <td className="p-3">
-                        <span className="inline-flex items-center rounded bg-slate-500/10 px-2 py-0.5 font-mono text-xs text-foreground">
-                          {row.from_bin_code}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right font-bold text-amber-600 dark:text-amber-400">
-                        {row.quantity}
-                      </td>
-                      <td className="p-3 font-semibold text-foreground">{row.uom}</td>
-                      <td className="p-3 font-sans">
-                        {row.issued_serials && row.issued_serials.length > 0 ? (
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                            onClick={() =>
-                              setSelectedSerialsModal({
-                                material_code: row.material_code,
-                                bin_code: row.from_bin_code,
-                                serials: row.issued_serials,
-                              })
-                            }
-                          >
-                            <Barcode className="h-3 w-3" />
-                            {row.issued_serials.length} Issued Serials
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">Standard Stock</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-muted-foreground text-[11px]">
-                        {formatDateTime(row.posting_date)}
-                      </td>
-                      <td className="p-3 text-[11px] text-muted-foreground max-w-xs truncate">
-                        {row.remarks || "Material Issued"}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={8} className="p-8 text-center text-xs text-muted-foreground italic">
-                      No material issue records found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* SERIAL NUMBERS LIST MODAL */}
-      {selectedSerialsModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <Barcode className="h-5 w-5 text-primary" />
-                  Serial Numbers List
-                </h3>
-                <p className="text-xs text-muted-foreground font-mono">
-                  {selectedSerialsModal.material_code} • Bin {selectedSerialsModal.bin_code}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setSelectedSerialsModal(null)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-              {selectedSerialsModal.serials && selectedSerialsModal.serials.length > 0 ? (
-                selectedSerialsModal.serials.map((sn, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-md border border-border/60 bg-muted/20 px-3 py-1.5 font-mono text-xs"
-                  >
-                    <span className="font-bold text-primary">{sn}</span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
-                      ✓ Active
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground italic py-4 text-center">
-                  No serial records linked to this line.
-                </p>
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/30 p-1">
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
+                tab === item.key
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
               )}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-border/60">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => setSelectedSerialsModal(null)}
-              >
-                Close
-              </Button>
-            </div>
-          </div>
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
-      ) : null}
+        {warehouseCode ? (
+          <span className="rounded-md bg-primary/10 px-2 py-1 font-mono text-xs font-semibold text-primary">
+            WH: {warehouseCode}
+          </span>
+        ) : null}
+      </div>
+
+      {tab === "pi" ? (
+        <PhysicalScanSection activeWarehouseCode={warehouseCode} reportsOnly pdfOnly />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border/70 bg-card p-4">
+            <label className="flex min-w-40 flex-col gap-1 text-xs font-semibold text-muted-foreground">
+              From date
+              <Input type="date" max={getTodayDateString()} value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+            </label>
+            <label className="flex min-w-40 flex-col gap-1 text-xs font-semibold text-muted-foreground">
+              To date
+              <Input type="date" max={getTodayDateString()} value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+            </label>
+            <Button type="button" onClick={() => void loadRows(true)} disabled={loading}>
+              {loading ? "Loading…" : "Show"}
+            </Button>
+            <Button type="button" variant="outline" className="gap-1" onClick={() => void openPdf(false)}>
+              <Eye className="size-3.5" />
+              Preview PDF
+            </Button>
+            <Button type="button" variant="outline" className="gap-1" onClick={() => void openPdf(true)}>
+              <Download className="size-3.5" />
+              Download PDF
+            </Button>
+          </div>
+
+          <AdminDataTable
+            title={isIssued ? "Issued Report" : "GR Report"}
+            description={
+              isIssued
+                ? "Issue against reservation for the selected warehouse and dates."
+                : "Goods receipts for the selected warehouse and dates."
+            }
+          >
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  {isIssued ? (
+                    <>
+                      <AdminTableHeadCell>Reservation No</AdminTableHeadCell>
+                      <AdminTableHeadCell>Item</AdminTableHeadCell>
+                      <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                      <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                      <AdminTableHeadCell className="text-right">Issued Qty</AdminTableHeadCell>
+                      <AdminTableHeadCell>UOM</AdminTableHeadCell>
+                      <AdminTableHeadCell>Issued Date</AdminTableHeadCell>
+                      <AdminTableHeadCell>Who Issued</AdminTableHeadCell>
+                      <AdminTableHeadCell className="text-right">Remaining</AdminTableHeadCell>
+                    </>
+                  ) : (
+                    <>
+                      <AdminTableHeadCell>PO No</AdminTableHeadCell>
+                      <AdminTableHeadCell>GR No</AdminTableHeadCell>
+                      <AdminTableHeadCell>GR Date</AdminTableHeadCell>
+                      <AdminTableHeadCell>Item</AdminTableHeadCell>
+                      <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                      <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                      <AdminTableHeadCell className="text-right">Quantity</AdminTableHeadCell>
+                      <AdminTableHeadCell>UOM</AdminTableHeadCell>
+                    </>
+                  )}
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {rows.length ? (
+                  rows.map((row, index) => (
+                    <AdminTableBodyRow key={`${isIssued ? row.reservation_no : `${row.gr_no}-${row.material_code}`}-${index}`}>
+                      {isIssued ? (
+                        <>
+                          <AdminTableCell className="font-mono text-sm font-semibold">{row.reservation_no}</AdminTableCell>
+                          <AdminTableCell>{row.line_no}</AdminTableCell>
+                          <AdminTableCell className="font-mono text-xs">{row.material_code}</AdminTableCell>
+                          <AdminTableCell>{row.material_description || "—"}</AdminTableCell>
+                          <AdminTableCell className="text-right tabular-nums">{formatQty(row.issued_qty)}</AdminTableCell>
+                          <AdminTableCell>{row.uom || "—"}</AdminTableCell>
+                          <AdminTableCell>{formatDisplayDate(row.issued_date)}</AdminTableCell>
+                          <AdminTableCell>{row.issued_by || "—"}</AdminTableCell>
+                          <AdminTableCell className="text-right tabular-nums">{formatQty(row.remaining)}</AdminTableCell>
+                        </>
+                      ) : (
+                        <>
+                          <AdminTableCell className="font-mono text-xs">{row.po_no || "—"}</AdminTableCell>
+                          <AdminTableCell className="font-mono text-sm font-semibold">{row.gr_no}</AdminTableCell>
+                          <AdminTableCell>{formatDisplayDate(row.gr_date)}</AdminTableCell>
+                          <AdminTableCell>{row.line_no}</AdminTableCell>
+                          <AdminTableCell className="font-mono text-xs">{row.material_code}</AdminTableCell>
+                          <AdminTableCell>{row.material_description || "—"}</AdminTableCell>
+                          <AdminTableCell className="text-right tabular-nums">{formatQty(row.quantity)}</AdminTableCell>
+                          <AdminTableCell>{row.uom || "—"}</AdminTableCell>
+                        </>
+                      )}
+                    </AdminTableBodyRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={isIssued ? 9 : 8}>
+                    {loading ? "Loading…" : "No rows for the selected warehouse and dates."}
+                  </AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          </AdminDataTable>
+        </>
+      )}
+
+      <PdfPreviewDialog
+        open={Boolean(previewBlob)}
+        title={previewTitle || "Report"}
+        blob={previewBlob}
+        onClose={closePreview}
+      />
     </div>
   );
 }

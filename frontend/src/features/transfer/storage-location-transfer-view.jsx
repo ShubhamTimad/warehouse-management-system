@@ -757,10 +757,15 @@ function StorageLocationTransferCreateForm({
           to_bin_code: destinationBinCode,
           batch_code: item.batch_code || undefined,
           su_no: item.su_no || undefined,
+          serial_number: item.serial_number || undefined,
+          serial_numbers: item.serial_number ? [item.serial_number] : [],
         });
       } else {
         const existing = aggregatedMap.get(key);
         existing.quantity += qty;
+        if (item.serial_number && !existing.serial_numbers.includes(item.serial_number)) {
+          existing.serial_numbers.push(item.serial_number);
+        }
       }
     });
 

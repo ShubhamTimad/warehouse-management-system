@@ -55,6 +55,7 @@ import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section
 import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
+import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
 import {
   countBinTransferDocumentsByStatus,
@@ -104,6 +105,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-order",
   "supplier-return",
   "physical-inventory",
+  "reports",
   "physical-documents",
   "physical-counts",
   "material-master",
@@ -275,6 +277,11 @@ const WORKSPACE_PAGE_META = {
     title: "Physical Inventory",
     description:
       "",
+  },
+  reports: {
+    groupKey: "reports",
+    title: "Reports",
+    description: "Goods receipt, issue against reservation, and physical inventory reports.",
   },
   "physical-documents": {
     groupKey: "physical",
@@ -506,6 +513,7 @@ export function WarehouseWorkspacePage() {
     hasPermission(permissions, "warehouse_ops.physical_inventory.view") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.count") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
+  const canViewReports = canViewLabels || canViewTasks || canViewPhysicalInventory;
   const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
   const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
 
@@ -1575,8 +1583,15 @@ export function WarehouseWorkspacePage() {
         visible: canViewMaterials,
         badge: Array.isArray(materials) ? materials.length : 0,
       },
+      {
+        key: "reports",
+        label: "Reports",
+        hint: "GR, issued, and physical inventory reports",
+        pageKey: "reports",
+        visible: canViewReports,
+      },
     ].filter(i => i.visible);
-  }, [canViewLabels, canViewMaterials, Array.isArray(goodsReceipts) ? goodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [canViewLabels, canViewMaterials, canViewReports, Array.isArray(goodsReceipts) ? goodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
     return [
@@ -1691,6 +1706,7 @@ export function WarehouseWorkspacePage() {
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
+    if (activePage === "reports") return "Reports";
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
 
@@ -1949,6 +1965,16 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             activeWarehouseCode={activeWarehouseCode}
+          />
+        ) : null}
+
+        {activePage === "reports" ? (
+          <WarehouseReportsView
+            key={`reports-${navResetKey}`}
+            warehouseCode={activeWarehouseCode}
+            canViewGr={canViewLabels}
+            canViewIssued={canViewTasks}
+            canViewPi={canViewPhysicalInventory}
           />
         ) : null}
 

@@ -348,6 +348,36 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
     ),
   ];
   const goodsReceiptLabel = goodsReceiptNos.length ? goodsReceiptNos.join(", ") : "—";
+  const manufactureDates = [
+    ...new Set(
+      [
+        ...goodsReceiptRows
+          .filter((row) => {
+            const rowBatch = String(row.batch_code || "").trim().toUpperCase();
+            const rowDoc = String(row.document_no || "").trim();
+            if (!row.manufacturing_date) return false;
+            if (batchCode) return rowBatch === batchCode;
+            if (goodsReceiptNos.length) return goodsReceiptNos.includes(rowDoc);
+            return true;
+          })
+          .map((row) => row.manufacturing_date),
+        ...activeLabels
+          .filter((lbl) => {
+            const labelMaterial = String(lbl.material_code || lbl.qr_payload?.material_code || "").trim().toUpperCase();
+            const labelBatch = String(lbl.batch_code || lbl.qr_payload?.batch_code || "").trim().toUpperCase();
+            if (labelMaterial !== materialCode) return false;
+            if (batchCode && labelBatch && labelBatch !== batchCode) return false;
+            return Boolean(lbl.manufacturing_date || lbl.qr_payload?.manufacturing_date);
+          })
+          .map((lbl) => lbl.manufacturing_date || lbl.qr_payload?.manufacturing_date),
+      ]
+        .map((value) => String(value || "").trim().slice(0, 10))
+        .filter(Boolean),
+    ),
+  ];
+  const manufactureDateLabel = manufactureDates.length
+    ? manufactureDates.map((value) => formatDate(value)).join(", ")
+    : "";
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
@@ -411,6 +441,12 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                 {materialLine.putawayDate ? formatDate(materialLine.putawayDate) : "—"}
               </p>
             </div>
+            {manufactureDateLabel ? (
+              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">
+                <p className="text-[11px] font-medium text-muted-foreground">Manufacture Date</p>
+                <p className="text-xs font-semibold text-foreground">{manufactureDateLabel}</p>
+              </div>
+            ) : null}
           </div>
 
           {/* SERIAL MANAGED MATERIAL VIEW */}
@@ -535,6 +571,12 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                   <span className="text-muted-foreground font-medium">Goods Receipt (GR):</span>
                   <p className="font-mono text-foreground font-semibold">{goodsReceiptLabel}</p>
                 </div>
+                {manufactureDateLabel ? (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground font-medium">Manufacture Date:</span>
+                    <p className="font-semibold text-foreground">{manufactureDateLabel}</p>
+                  </div>
+                ) : null}
                 <div className="space-y-1">
                   <span className="text-muted-foreground font-medium">Storage Location / Bin:</span>
                   <p className="font-semibold text-foreground">{binCode} ({whCode})</p>

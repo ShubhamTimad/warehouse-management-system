@@ -262,13 +262,11 @@ def execute_bin_transfer(
             )
             service._db.add(new_ms)
         
-        # Sync warehouse_labels current_bin_id
-        lbl_stmt = select(WarehouseLabel).where(
-            (WarehouseLabel.label_no == sn_clean) | (func.upper(WarehouseLabel.label_no) == sn_clean.upper())
+        _sync_label_bin_for_serial(
+            service,
+            sn_clean,
+            bin_id=destination_context.bin.id,
         )
-        lbl_row = service._db.scalar(lbl_stmt)
-        if lbl_row is not None:
-            lbl_row.current_bin_id = destination_context.bin.id
 
     service._db.flush()
 
@@ -464,6 +462,7 @@ def _create_posted_bin_transfer_document(
                     "created_via": "bin_transfer_batch_execute",
                     "transaction_no": result.transaction_no,
                     "serial_number": item.serial_number,
+                    "serial_numbers": _normalize_serial_set(item.serial_number, item.serial_numbers),
                 },
             )
         )
@@ -976,9 +975,20 @@ def create_storage_location_transfer_document(
                     "source_storage_location_code": source_context.storage_location.storage_location_code,
                     "destination_storage_location_code": destination_context.storage_location.storage_location_code,
                     "destination_warehouse_code": destination_context.warehouse.warehouse_code,
+                    "serial_number": getattr(row, "serial_number", None),
+                    "serial_numbers": _normalize_serial_set(
+                        getattr(row, "serial_number", None),
+                        getattr(row, "serial_numbers", None),
+                    ),
                 },
             )
         )
+
+    if document.meta_json is None:
+        document.meta_json = {}
+    document_serials = _normalize_serial_set(getattr(payload, "serial_numbers", None))
+    if document_serials:
+        document.meta_json = {**document.meta_json, "serial_numbers": document_serials}
 
     assert document is not None
     service._db.commit()
@@ -1084,6 +1094,20 @@ def confirm_storage_location_transfer_document(
             )
         )
 
+        item_meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+        item_serials = _normalize_serial_set(
+            item_meta.get("serial_numbers"),
+            item_meta.get("serial_number"),
+        )
+        if item_serials:
+            _mark_serials_received_to_bin(
+                service,
+                item_serials,
+                destination_context=destination_context,
+                material_id=item.material_id,
+                batch_id=item.batch_id,
+            )
+
         item.processed_quantity = Decimal(item.processed_quantity) + remaining_qty
         service._set_item_status_from_progress(item)
         processed_any = True
@@ -1111,6 +1135,28 @@ def confirm_storage_location_transfer_document(
     document.approved_by_user_id = actor_user_id
     if payload.remarks is not None:
         document.remarks = payload.remarks
+    doc_meta = document.meta_json if isinstance(document.meta_json, dict) else {}
+    applied_on_items = {
+        sn
+        for row in document.items
+        for sn in _normalize_serial_set(
+            (row.meta_json or {}).get("serial_numbers") if isinstance(row.meta_json, dict) else None,
+            (row.meta_json or {}).get("serial_number") if isinstance(row.meta_json, dict) else None,
+        )
+    }
+    leftover_serials = [
+        sn for sn in _normalize_serial_set(doc_meta.get("serial_numbers")) if sn not in applied_on_items
+    ]
+    if leftover_serials:
+        dest_item = next((row for row in document.items if row.to_bin_id), None)
+        if dest_item is not None and dest_item.to_bin_id is not None:
+            _mark_serials_received_to_bin(
+                service,
+                leftover_serials,
+                destination_context=service._get_bin_context(dest_item.to_bin_id),
+                material_id=dest_item.material_id,
+                batch_id=dest_item.batch_id,
+            )
     service._set_document_status_from_items(document)
     service._db.commit()
     return service.get_document_public(
@@ -1152,6 +1198,15 @@ def _sync_label_bin_for_serial(
     lbl_row = service._db.scalar(
         select(WarehouseLabel).where(func.upper(WarehouseLabel.label_no) == sn)
     )
+    if lbl_row is None:
+        for candidate in service._db.scalars(
+            select(WarehouseLabel).where(WarehouseLabel.qr_payload.is_not(None)).limit(300)
+        ):
+            payload = candidate.qr_payload if isinstance(candidate.qr_payload, dict) else {}
+            payload_sn = str(payload.get("serial_no") or payload.get("serial_number") or "").strip().upper()
+            if payload_sn == sn:
+                lbl_row = candidate
+                break
     if lbl_row is not None:
         lbl_row.current_bin_id = bin_id
 

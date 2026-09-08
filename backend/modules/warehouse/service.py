@@ -1639,6 +1639,17 @@ class WarehouseOpsService:
         item: WarehouseDocumentItem,
     ) -> MaterialGoodsReceiptHistoryPublic:
         document = item.document
+        meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+        manufacturing_date = item.batch.manufacturing_date if item.batch else None
+        if manufacturing_date is None and meta.get("manufacturing_date"):
+            raw_date = meta.get("manufacturing_date")
+            if isinstance(raw_date, date):
+                manufacturing_date = raw_date
+            else:
+                try:
+                    manufacturing_date = date.fromisoformat(str(raw_date)[:10])
+                except ValueError:
+                    manufacturing_date = None
         return MaterialGoodsReceiptHistoryPublic(
             id=item.id,
             document_id=item.document_id,
@@ -1655,6 +1666,7 @@ class WarehouseOpsService:
             from_bin_code=item.from_bin.bin_code if item.from_bin else None,
             to_bin_code=item.to_bin.bin_code if item.to_bin else None,
             batch_code=item.batch.batch_code if item.batch else None,
+            manufacturing_date=manufacturing_date,
             movement_code=item.movement_type.movement_code if item.movement_type else None,
             item_text=item.item_text,
         )

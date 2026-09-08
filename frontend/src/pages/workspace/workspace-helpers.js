@@ -283,6 +283,8 @@ export function workspaceNavIconName(pageKey) {
     case "physical-documents":
     case "physical-counts":
       return "physical-inventory";
+    case "reports":
+      return "reports";
     default:
       return "dashboard";
   }
@@ -363,6 +365,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-order",
   "supplier-return",
   "physical-inventory",
+  "reports",
   "physical-documents",
   "physical-counts",
   "material-master",

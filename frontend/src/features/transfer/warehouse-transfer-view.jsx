@@ -789,11 +789,10 @@ export function WarehouseTransferInboundView({
   function exportList() {
     downloadCsv(
       "warehouse-transfers.csv",
-      ["Document", "Status", "Reference", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
+      ["Document", "Status", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
-        document.external_reference_no ?? "",
         document.warehouse_code ?? "",
         document.meta_json?.destination_warehouse_code ?? "",
         formatDate(document.posting_date),
@@ -1532,14 +1531,13 @@ export function WarehouseTransferInboundView({
                     {showTransferTypeTabs && transferTypeTab === "plant" ? "Destination Plant" : "Destination Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-                  <AdminTableHeadCell>Reference</AdminTableHeadCell>
                   <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
                   <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredTransfers.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={7}>
+                  <AdminTableEmptyRow colSpan={6}>
                     <div className="py-8 text-center text-xs text-muted-foreground">
                       {showTransferTypeTabs
                         ? transferTypeTab === "plant"
@@ -1554,15 +1552,9 @@ export function WarehouseTransferInboundView({
                     const fromCode = plantDoc
                       ? document.plant_code || "—"
                       : document.warehouse_code || "—";
-                    const fromName = plantDoc
-                      ? document.plant_name
-                      : document.warehouse_name;
                     const toCode = plantDoc
                       ? document.meta_json?.destination_plant_code || "—"
                       : document.meta_json?.destination_warehouse_code || "—";
-                    const toName = plantDoc
-                      ? document.meta_json?.destination_plant_name
-                      : document.meta_json?.destination_warehouse_name;
 
                     return (
                       <AdminTableBodyRow
@@ -1570,34 +1562,17 @@ export function WarehouseTransferInboundView({
                         onClick={() => void openDocument(document)}
                         className="cursor-pointer hover:bg-muted/40"
                       >
-                        <AdminTableCell className="font-mono font-bold text-primary">
+                        <AdminTableCell className="font-mono font-semibold text-foreground">
                           {document.document_no}
                         </AdminTableCell>
-                        <AdminTableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                              {fromCode}
-                            </span>
-                            {fromName ? (
-                              <span className="text-[11px] text-muted-foreground">{fromName}</span>
-                            ) : null}
-                          </div>
+                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                          {fromCode}
                         </AdminTableCell>
-                        <AdminTableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                              {toCode}
-                            </span>
-                            {toName ? (
-                              <span className="text-[11px] text-muted-foreground">{toName}</span>
-                            ) : null}
-                          </div>
+                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                          {toCode}
                         </AdminTableCell>
                         <AdminTableCell className="text-xs text-muted-foreground">
                           {formatDate(document.posting_date)}
-                        </AdminTableCell>
-                        <AdminTableCell className="font-mono text-xs">
-                          {document.external_reference_no || "—"}
                         </AdminTableCell>
                         <AdminTableCell align="right" className="font-mono font-bold">
                           {document.item_count ?? 1}
