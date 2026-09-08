@@ -38,6 +38,7 @@ def _pdf(
         summary=summary,
         header_fill=colors.HexColor("#DBEAFE"),
         header_text=colors.HexColor("#1E3A8A"),
+        center_title=True,
     )
     return build_pdf(document)
 
@@ -135,7 +136,7 @@ def build_goods_receipt_report_pdf(
         for row in rows
     ]
     content = _pdf(
-        "GR Report",
+        "GR Reports",
         ["PO No", "GR No", "GR Date", "Item", "Material Code", "Material Description", "Quantity", "UOM"],
         pdf_rows,
         (

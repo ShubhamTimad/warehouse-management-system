@@ -435,7 +435,10 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     def normalize_optional_code_fields(cls, value: str | None, info) -> str | None:
         if value is None:
             return None
-        return _required_text(value, info.field_name).upper()
+        normalized = _required_text(value, info.field_name).upper()
+        if info.field_name == "batch_code" and len(normalized) <= 4:
+            raise ValueError("batch_code must be more than 4 characters")
+        return normalized
 
     @field_validator("uom")
     @classmethod

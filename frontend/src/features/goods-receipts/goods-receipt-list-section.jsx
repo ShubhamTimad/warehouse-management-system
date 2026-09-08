@@ -201,6 +201,7 @@ export function GoodsReceiptListSection({
   onAddLine,
   onRemoveLine,
   onDownloadTemplate,
+  onExport,
   onImportFileChange,
   onImport,
   onViewChange,
@@ -364,7 +365,7 @@ export function GoodsReceiptListSection({
         working={working}
         importFile={importFile}
         importInputKey={importInputKey}
-        onExport={exportGoodsReceipts}
+        onExport={onExport || exportGoodsReceipts}
         onCreate={() => void handleCreate()}
         onDownloadTemplate={onDownloadTemplate}
         onImportFileChange={onImportFileChange}
@@ -376,6 +377,9 @@ export function GoodsReceiptListSection({
           Import result: {importResult.summary.success_count} succeeded,{" "}
           {importResult.summary.failed_count} failed out of{" "}
           {importResult.summary.total_rows} rows.
+          {importResult.summary.failed_count
+            ? " The error file has those columns in red on the errors sheet."
+            : ""}
         </div>
       ) : null}
 

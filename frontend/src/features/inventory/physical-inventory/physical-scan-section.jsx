@@ -941,16 +941,20 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   }
 
   async function removeCountedLine(line) {
-    if (!operation?.id || !line?.id) return;
+    const lineIds = (line?.line_ids || [line?.id]).filter(Boolean);
+    if (!operation?.id || !lineIds.length) return;
     if (!window.confirm(`Remove ${line.material_code} from counted list? You can recount after.`)) {
       return;
     }
-    setWorking(`remove-line-${line.id}`);
+    setWorking(`remove-line-${lineIds[0]}`);
     try {
-      const updated = await api.delete(
-        `/warehouse/physical-scan/sessions/${operation.id}/lines/${line.id}`,
-        { auth: true },
-      );
+      let updated = operation;
+      for (const lineId of lineIds) {
+        updated = await api.delete(
+          `/warehouse/physical-scan/sessions/${operation.id}/lines/${lineId}`,
+          { auth: true },
+        );
+      }
       let next = updated;
       try {
         const detail = await api.get(
@@ -1218,16 +1222,37 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     [history],
   );
 
-  const countedQtyByMaterial = useMemo(() => {
-    const map = new Map();
+  const countedGroups = useMemo(() => {
+    const groups = new Map();
     (operation?.lines || []).forEach((line) => {
       const bin = String(line.bin_code || "").trim().toUpperCase();
       const mat = String(line.material_code || "").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
-      map.set(key, (map.get(key) || 0) + Number(line.quantity || 0));
+      const current = groups.get(key);
+      const scannedAt = line.scanned_at || null;
+      if (!current) {
+        groups.set(key, {
+          key,
+          id: line.id,
+          line_ids: line.id ? [line.id] : [],
+          bin_code: line.bin_code,
+          material_code: line.material_code,
+          material_name: line.material_name || "",
+          uom: line.uom || "",
+          quantity: Number(line.quantity || 0),
+          scanned_at: scannedAt,
+        });
+        return;
+      }
+      current.quantity += Number(line.quantity || 0);
+      if (line.id) current.line_ids.push(line.id);
+      if (!current.material_name && line.material_name) current.material_name = line.material_name;
+      if (scannedAt && (!current.scanned_at || scannedAt > current.scanned_at)) {
+        current.scanned_at = scannedAt;
+      }
     });
-    return map;
+    return [...groups.values()].reverse();
   }, [operation?.lines]);
 
   return (
@@ -1748,7 +1773,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
           <AdminDataTable
             title="Counted Items"
-            description={`${(operation.lines || []).length} counted line(s) · scan material = +1 · Remove to reset · Diff = Counted − System`}
+            description={`${countedGroups.length} material(s) · serial scan increases count · Remove to reset · Diff = Counted − System`}
             className="min-h-[12rem]"
           >
             <Table>
@@ -1757,7 +1782,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>#</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>SR No</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">Counted</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">Diff</AdminTableHeadCell>
@@ -1766,29 +1790,24 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {(operation.lines || []).length ? (
-                  [...operation.lines].reverse().map((line, idx) => {
-                    const key = `${String(line.bin_code || "").toUpperCase()}|${String(line.material_code || "").toUpperCase()}`;
-                    const snap = systemQtyMap[key];
+                {countedGroups.length ? (
+                  countedGroups.map((line, idx) => {
+                    const snap = systemQtyMap[line.key];
                     const hasSystem = Boolean(snap);
                     const systemQty = hasSystem ? Number(snap.qty) || 0 : 0;
-                    const lineQty = Number(line.quantity || 0);
-                    const isSerialLine = Boolean(String(line.serial_number || "").trim());
-                    const materialCounted = Number(countedQtyByMaterial.get(key) || 0);
-                    const comparedQty = isSerialLine ? materialCounted : lineQty;
-                    const diff = hasSystem ? comparedQty - systemQty : null;
+                    const countedQty = Number(line.quantity || 0);
+                    const diff = hasSystem ? countedQty - systemQty : null;
                     const hasVariance = hasSystem && Math.abs(diff) > 0.0001;
                     return (
-                    <AdminTableBodyRow key={line.id || lineKey(line)}>
+                    <AdminTableBodyRow key={line.key}>
                       <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
-                        {(operation.lines || []).length - idx}
+                        {countedGroups.length - idx}
                       </AdminTableCell>
                       <AdminTableCell className="font-mono text-xs">{line.bin_code}</AdminTableCell>
                       <AdminTableCell>
                         <div className="font-mono text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
                       </AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{line.serial_number || "—"}</AdminTableCell>
                       <AdminTableCell className="text-right font-mono text-xs">
                         {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
                       </AdminTableCell>
@@ -1798,7 +1817,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           hasVariance && "text-rose-600",
                         )}
                       >
-                        {formatQtyDisplay(lineQty)} {line.uom}
+                        {formatQtyDisplay(countedQty)} {line.uom}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
@@ -1828,7 +1847,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>No items counted yet. Add from the count form above.</AdminTableEmptyRow>
+                  <AdminTableEmptyRow colSpan={8}>No items counted yet. Add from the count form above.</AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>

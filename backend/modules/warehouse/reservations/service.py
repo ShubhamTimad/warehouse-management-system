@@ -261,6 +261,12 @@ class WarehouseReservationService:
         )
 
     def _refresh_status(self, warehouse_reservation: WarehouseReservation) -> None:
+        items = list(warehouse_reservation.items)
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            from modules.warehouse.reservations.sync import _close_reservation_after_issue
+
+            _close_reservation_after_issue(self._db, warehouse_reservation.id)
+            return
         warehouse_reservation.status = self._display_status(warehouse_reservation)
 
     @staticmethod
@@ -268,10 +274,10 @@ class WarehouseReservationService:
         items = list(warehouse_reservation.items)
         if not items:
             return "OPEN"
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            return "CLOSED"
         if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
             return "CLOSED"
-        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
-            return "IN_PROGRESS"
         status = (warehouse_reservation.status or "OPEN").upper()
         if status in {"PARTIAL", "IN_PROGRESS"}:
             return "OPEN"

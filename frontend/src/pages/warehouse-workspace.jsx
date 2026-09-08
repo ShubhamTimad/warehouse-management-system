@@ -1267,6 +1267,10 @@ export function WarehouseWorkspacePage() {
         toast.error(`Batch Code is required for batch-managed material ${item.material_code} on Line ${idx + 1}.`);
         return;
       }
+      if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
+        toast.error(`Batch Code must be more than 4 characters on Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
       if ((item.is_batch_managed || item.is_serial_managed) && !item.manufacturing_date) {
         toast.error(`Manufacture date is required for ${item.material_code} on Line ${idx + 1}.`);
         return;
@@ -1323,6 +1327,18 @@ export function WarehouseWorkspacePage() {
     }
   }
 
+  async function handleDownloadGoodsReceiptExport() {
+    setWorking("goods-receipt-export");
+    try {
+      const blob = await api.download("/warehouse/goods-receipts/export", { auth: true });
+      downloadBlob(blob, "goods_receipts.xlsx");
+    } catch (err) {
+      toast.error(renderError(err, "Failed to export goods receipts."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
   async function handleDownloadGoodsReceiptTemplate() {
     setWorking("goods-receipt-template");
     try {
@@ -1346,7 +1362,32 @@ export function WarehouseWorkspacePage() {
         headers: {}, // fetch will set boundary automatically
       });
       setGoodsReceiptImportResult(result);
-      toast.success("Good receipt imported successfully.");
+      if (result?.error_workbook_base64) {
+        const binary = atob(result.error_workbook_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        downloadBlob(
+          new Blob([bytes], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+          "goods_receipt_import_errors.xlsx",
+        );
+      }
+      const failed = Number(result?.summary?.failed_count || 0);
+      const succeeded = Number(result?.summary?.success_count || 0);
+      if (failed > 0) {
+        toast.error(
+          `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+        );
+      } else {
+        toast.success(
+          succeeded
+            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported.`
+            : "No rows were imported.",
+        );
+      }
       await loadInitialData();
       setGoodsReceiptImportFile(null);
       setGoodsReceiptImportInputKey((c) => c + 1);
@@ -1833,6 +1874,7 @@ export function WarehouseWorkspacePage() {
             onAddLine={addGoodsReceiptLine}
             onRemoveLine={removeGoodsReceiptLine}
             onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onExport={() => void handleDownloadGoodsReceiptExport()}
             onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
             onImport={() => void handleImportGoodsReceipts()}
             onViewChange={setGoodsReceiptView}

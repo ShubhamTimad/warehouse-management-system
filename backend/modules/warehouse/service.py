@@ -150,6 +150,7 @@ GOODS_RECEIPT_IMPORT_HEADERS = [
     "is_batch_managed",
     "is_serial_managed",
     "batch_code",
+    "manufacturing_date",
     "su_no",
     "from_bin_code",
     "quantity",
@@ -177,6 +178,7 @@ GOODS_RECEIPT_IMPORT_SAMPLE_ROWS = [
         "Yes",
         "No",
         "WMSD-BATCH-0101",
+        "2026-06-01",
         "WMSD-SU-0101",
         "",
         120,
@@ -202,6 +204,7 @@ GOODS_RECEIPT_IMPORT_SAMPLE_ROWS = [
         "Yes",
         "No",
         "WMSD-BATCH-0102",
+        "2026-06-01",
         "WMSD-SU-0102",
         "",
         60,
@@ -228,7 +231,8 @@ GOODS_RECEIPT_IMPORT_INSTRUCTIONS = [
     ("material_group", "No", "Optional material group for new material creation.", "RAW"),
     ("is_batch_managed", "No", "Use Yes/No, True/False, or 1/0 when creating a new material. Defaults to Yes when batch_code is filled.", "Yes"),
     ("is_serial_managed", "No", "Use Yes/No, True/False, or 1/0 when creating a new material.", "No"),
-    ("batch_code", "Conditional", "Required for batch-managed materials. New batch codes are created automatically.", "WMSD-BATCH-0101"),
+    ("batch_code", "Conditional", "Required for batch-managed materials. Must be more than 4 characters.", "WMSD-BATCH-0101"),
+    ("manufacturing_date", "Conditional", "Required for batch-managed or serial-managed materials. Use YYYY-MM-DD. Cannot be later than today.", "2026-06-01"),
     ("su_no", "No", "Storage unit number. New SU numbers are created automatically when missing.", "WMSD-SU-0101"),
     (
         "from_bin_code",
@@ -755,6 +759,9 @@ class WarehouseOpsService:
 
     def build_goods_receipt_import_template(self) -> bytes:
         return goods_receipts.build_goods_receipt_import_template(self)
+
+    def build_goods_receipt_export(self) -> bytes:
+        return goods_receipts.build_goods_receipt_export(self)
 
     def _get_task(self, task_id: uuid.UUID, *, load_scans: bool = True) -> WarehouseTask:
         options = [

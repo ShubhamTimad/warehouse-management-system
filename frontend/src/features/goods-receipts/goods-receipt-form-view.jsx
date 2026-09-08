@@ -369,7 +369,8 @@ export function GoodsReceiptFormView({
                             <Input
                               className={masterInputClass}
                               value={item.batch_code}
-                              placeholder="Enter batch code"
+                              minLength={5}
+                              placeholder="More than 4 characters"
                               onChange={(event) =>
                                 onUpdateLine(
                                   item.rowKey,

@@ -11,7 +11,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
@@ -71,6 +71,7 @@ class ReportDocument:
     title_size: float | None = None
     header_fill: colors.Color | None = None
     header_text: colors.Color | None = None
+    center_title: bool = False
 
 
 def _safe_cell(value: str | None) -> str:
@@ -238,21 +239,35 @@ def _column_widths(headers: list[str], rows: list[list[str]], available_width: f
 def _pdf_header_block(document: ReportDocument, styles: dict[str, ParagraphStyle], width: float) -> Table:
     logo = _logo_image()
     title_size = document.title_size or PDF_TITLE_FONT
+    title_align = TA_CENTER if document.center_title else TA_LEFT
     title_style = ParagraphStyle(
         "ReportTitleSized",
         parent=styles["title"],
         fontSize=title_size,
         leading=title_size + 2,
         spaceAfter=1,
+        alignment=title_align,
+    )
+    title_line_style = ParagraphStyle(
+        "ReportTitleLineAligned",
+        parent=styles["title_line"],
+        alignment=title_align,
+    )
+    subtitle_style = ParagraphStyle(
+        "ReportSubtitleAligned",
+        parent=styles["subtitle"],
+        alignment=title_align,
     )
     meta_rows = [[Paragraph(_clean_pdf_text(document.title), title_style)]]
     if document.title_line:
-        meta_rows.append([Paragraph(_clean_pdf_text(document.title_line), styles["title_line"])])
+        meta_rows.append([Paragraph(_clean_pdf_text(document.title_line), title_line_style)])
     if document.subtitle:
-        meta_rows.append([Paragraph(_clean_pdf_text(document.subtitle), styles["subtitle"])])
+        meta_rows.append([Paragraph(_clean_pdf_text(document.subtitle), subtitle_style)])
+    side_width = 1.55 * inch
+    title_width = width - (side_width * 2) if document.center_title else width - side_width
     meta = Table(
         meta_rows,
-        colWidths=[width - 1.55 * inch],
+        colWidths=[title_width],
     )
     meta.setStyle(
         TableStyle(
@@ -264,7 +279,10 @@ def _pdf_header_block(document: ReportDocument, styles: dict[str, ParagraphStyle
             ]
         )
     )
-    header = Table([[logo, meta]], colWidths=[1.55 * inch, width - 1.55 * inch])
+    if document.center_title:
+        header = Table([[logo, meta, ""]], colWidths=[side_width, title_width, side_width])
+    else:
+        header = Table([[logo, meta]], colWidths=[side_width, width - side_width])
     header.setStyle(
         TableStyle(
             [

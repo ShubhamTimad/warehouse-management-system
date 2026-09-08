@@ -107,6 +107,19 @@ def update_goods_receipt(
         raise translate_warehouse_error(exc) from exc
 
 
+@router.get("/goods-receipts/export")
+def download_goods_receipt_export(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+):
+    content = svc.build_goods_receipt_export()
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="goods_receipts.xlsx"'},
+    )
+
+
 @router.get("/goods-receipts/import-template")
 def download_goods_receipt_import_template(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],

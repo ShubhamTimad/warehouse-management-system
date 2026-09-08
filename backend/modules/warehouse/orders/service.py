@@ -253,6 +253,12 @@ class WarehouseOrderService:
         )
 
     def _refresh_status(self, warehouse_order: WarehouseOrder) -> None:
+        items = list(warehouse_order.items)
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            from modules.warehouse.orders.sync import _close_order_after_issue
+
+            _close_order_after_issue(self._db, warehouse_order.id)
+            return
         warehouse_order.status = self._display_status(warehouse_order)
 
     @staticmethod
@@ -260,10 +266,10 @@ class WarehouseOrderService:
         items = list(warehouse_order.items)
         if not items:
             return "OPEN"
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            return "CLOSED"
         if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
             return "CLOSED"
-        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
-            return "IN_PROGRESS"
         status = (warehouse_order.status or "OPEN").upper()
         if status in {"PARTIAL", "IN_PROGRESS"}:
             return "OPEN"
