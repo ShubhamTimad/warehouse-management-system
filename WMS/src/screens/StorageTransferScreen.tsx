@@ -236,7 +236,6 @@ export default function StorageTransferScreen({ navigation }: any) {
         initialQtyMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialQtyMap);
-      setLoadingSource(false);
 
       void StorageLocationTransferService.loadSourceSerials(cleanBin)
         .then(serials => setAvailableSerials(serials || []))
@@ -248,6 +247,7 @@ export default function StorageTransferScreen({ navigation }: any) {
       setAvailableSerials([]);
       const msg = toAlertString(err?.response?.data?.detail, 'Failed to load Origin bin stock.');
       Alert.alert('Error', msg);
+    } finally {
       setLoadingSource(false);
     }
   };

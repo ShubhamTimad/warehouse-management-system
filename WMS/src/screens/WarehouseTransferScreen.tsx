@@ -279,7 +279,6 @@ export default function WarehouseTransferScreen({
         initialMap[q.id] = String(q.available_qty);
       });
       setQuantDraftQty(initialMap);
-      setLoadingSource(false);
 
       void api
         .get('/warehouse/serials', { params: { bin_code: clean, limit: 200 } })
@@ -301,6 +300,7 @@ export default function WarehouseTransferScreen({
         'Failed to load origin bin stock.',
       );
       Alert.alert('Error', msg);
+    } finally {
       setLoadingSource(false);
     }
   };
