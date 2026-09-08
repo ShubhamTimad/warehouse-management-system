@@ -2,7 +2,6 @@ import React, {useCallback, useState} from 'react';
 import {
   View,
   Text,
-  TextInput,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -11,7 +10,48 @@ import {
 
 import {useFocusEffect} from '@react-navigation/native';
 
+import SearchBar from '../components/common/SearchBar';
+
 import LabelService from '../api/labelService';
+
+function getItemTimestamp(item: any): number | null {
+  const dateStr =
+    item?.created_at ??
+    item?.document_date ??
+    item?.posting_date ??
+    item?.gr_date ??
+    item?.date ??
+    item?.updated_at;
+
+  if (!dateStr) {
+    return null;
+  }
+
+  const time = new Date(dateStr).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function compareItemsDescending(left: any, right: any): number {
+  const leftTime = getItemTimestamp(left);
+  const rightTime = getItemTimestamp(right);
+
+  if (leftTime !== null && rightTime !== null) {
+    if (rightTime !== leftTime) {
+      return rightTime - leftTime;
+    }
+  } else if (leftTime !== null) {
+    return -1;
+  } else if (rightTime !== null) {
+    return 1;
+  }
+
+  const leftDoc = String(left?.document_no ?? '');
+  const rightDoc = String(right?.document_no ?? '');
+  return rightDoc.localeCompare(leftDoc, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+}
 
 export default function PrintScreen({navigation}: any) {
   const [search, setSearch] = useState('');
@@ -32,9 +72,13 @@ export default function PrintScreen({navigation}: any) {
 
       console.log('Pending Print Response:', response);
 
-      setData(response);
+      const list = Array.isArray(response) ? response : [];
+      const sorted = [...list].sort(compareItemsDescending);
+
+      setData(sorted);
     } catch (error) {
       console.log('Pending Print Error:', error);
+      setData([]);
     } finally {
       setLoading(false);
     }
@@ -123,11 +167,11 @@ export default function PrintScreen({navigation}: any) {
     <View style={styles.container}>
       <Text style={styles.title}>Label Print</Text>
 
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search Document / Material / SU"
         value={search}
         onChangeText={setSearch}
+        showIcon={false}
       />
 
       <FlatList
@@ -161,15 +205,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 15,
   },
-  searchInput: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    height: 50,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginBottom: 15,
-  },
+
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,

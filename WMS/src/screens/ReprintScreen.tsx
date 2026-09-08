@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -10,12 +9,57 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
+import SearchBar from '../components/common/SearchBar';
+
 import LabelService from '../api/labelService';
 import {
   formatLabelDate,
   matchesLabelSearch,
   type WarehouseLabelItem,
 } from '../utils/label-print';
+
+function getLabelTimestamp(item: WarehouseLabelItem): number | null {
+  const dateStr =
+    item.last_printed_at ??
+    (item as any).created_at ??
+    (item as any).document_date ??
+    (item as any).posting_date ??
+    (item as any).gr_date ??
+    (item as any).date ??
+    (item as any).updated_at;
+
+  if (!dateStr) {
+    return null;
+  }
+
+  const time = new Date(dateStr).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function compareLabelsDescending(
+  left: WarehouseLabelItem,
+  right: WarehouseLabelItem,
+): number {
+  const leftTime = getLabelTimestamp(left);
+  const rightTime = getLabelTimestamp(right);
+
+  if (leftTime !== null && rightTime !== null) {
+    if (rightTime !== leftTime) {
+      return rightTime - leftTime;
+    }
+  } else if (leftTime !== null) {
+    return -1;
+  } else if (rightTime !== null) {
+    return 1;
+  }
+
+  const leftLabel = String(left.label_no ?? left.document_no ?? '');
+  const rightLabel = String(right.label_no ?? right.document_no ?? '');
+  return rightLabel.localeCompare(leftLabel, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+}
 
 export default function ReprintScreen({ navigation }: any) {
   const [search, setSearch] = useState('');
@@ -34,12 +78,9 @@ export default function ReprintScreen({ navigation }: any) {
 
       const response = await LabelService.getLabels({ limit: 500 });
       const labels = Array.isArray(response) ? response : [];
+      const sorted = [...labels].sort(compareLabelsDescending);
 
-      setData(
-        labels.sort((left, right) =>
-          left.label_no.localeCompare(right.label_no),
-        ),
-      );
+      setData(sorted);
     } catch (error) {
       console.log('Label list error:', error);
       setData([]);
@@ -110,11 +151,11 @@ export default function ReprintScreen({ navigation }: any) {
     <View style={styles.container}>
       <Text style={styles.title}>Label Reprint</Text>
 
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search label No., GR No., material, or batch"
         value={search}
         onChangeText={setSearch}
+        showIcon={false}
         autoCapitalize="none"
       />
 
@@ -151,15 +192,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 15,
   },
-  searchInput: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    height: 50,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginBottom: 15,
-  },
+
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,

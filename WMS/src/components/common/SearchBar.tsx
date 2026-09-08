@@ -3,6 +3,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   type TextInputProps,
   View,
 } from 'react-native';
@@ -22,13 +23,23 @@ const SearchBar: React.FC<Props> = ({
   showIcon = true,
   placeholder = 'Search...',
   style,
+  value,
+  onChangeText,
   ...props
 }) => {
+  const hasText = Boolean(value && String(value).length > 0);
+
+  const handleClear = () => {
+    onChangeText?.('');
+  };
+
   return (
     <View style={styles.container}>
       {showIcon && <Text style={styles.searchIcon}>🔍</Text>}
 
       <TextInput
+        value={value}
+        onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={Colors.placeholder}
         style={[
@@ -38,6 +49,17 @@ const SearchBar: React.FC<Props> = ({
         ]}
         {...props}
       />
+
+      {hasText && (
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={handleClear}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          accessibilityLabel="Clear search text">
+          <Text style={styles.clearIcon}>✕</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -68,5 +90,16 @@ const styles = StyleSheet.create({
   },
   searchIcon: {
     fontSize: 18,
+  },
+  clearButton: {
+    marginLeft: 8,
+    padding: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  clearIcon: {
+    fontSize: 16,
+    color: Colors.placeholder,
+    fontWeight: '600',
   },
 });

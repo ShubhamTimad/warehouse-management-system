@@ -758,26 +758,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </Text>
           </View>
 
-          {selectedLine && lineCandidates.length ? (
-            <View style={styles.suggestionsBox}>
-              <Text style={styles.suggestionsTitle}>Suggested bins</Text>
-              {lineCandidates.slice(0, 5).map(candidate => (
-                <TouchableOpacity
-                  key={`${candidate.bin_id}-${candidate.storage_unit_id}`}
-                  onPress={() => {
-                    if (candidate.bin_code) {
-                      void applyBinScan(candidate.bin_code);
-                    }
-                  }}>
-                  <Text style={styles.suggestionRow}>
-                    {candidate.bin_code ?? '—'}
-                    {candidate.su_no ? ` · ${candidate.su_no}` : ''} ·{' '}
-                    {candidate.available_qty}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
+
 
           <RfidTextField
             placeholder="Scan source bin RFID"
@@ -1145,19 +1126,7 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 4,
   },
-  suggestionsBox: {
-    marginBottom: 12,
-  },
-  suggestionsTitle: {
-    fontSize: 12,
-    color: '#777',
-    marginBottom: 6,
-  },
-  suggestionRow: {
-    fontSize: 13,
-    color: '#444',
-    marginBottom: 4,
-  },
+
   scanButton: {
     backgroundColor: '#1976D2',
     padding: 14,

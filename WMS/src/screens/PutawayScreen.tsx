@@ -5,10 +5,11 @@ import {
   FlatList,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+
+import SearchBar from '../components/common/SearchBar';
 
 import LabelService from '../api/labelService';
 import PutawayService from '../api/putawayService';
@@ -115,12 +116,11 @@ export default function PutawayScreen({navigation}: any) {
 
   return (
     <View style={styles.container}>
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search GR, material, plant, or warehouse"
-        placeholderTextColor={Colors.placeholder}
         value={searchText}
         onChangeText={setSearchText}
+        showIcon={false}
         autoCapitalize="none"
       />
 
@@ -155,17 +155,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-  searchInput: {
-    backgroundColor: Colors.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-    borderRadius: Radius.lg,
-    paddingHorizontal: 14,
-    height: 46,
-    marginBottom: 14,
-    color: Colors.text,
-    fontSize: 14,
-  },
+
   listContent: {
     paddingBottom: 24,
   },
