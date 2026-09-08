@@ -259,7 +259,7 @@ def build_issued_reservation_report_pdf(
     ]
     content = _pdf(
         "Issued Report",
-        ["Reservation No", "Item", "Material Code", "Material Description", "Issued Qty", "UOM", "Issued Date", "Who Issued", "Remaining"],
+        ["Reservation No", "Item", "Material Code", "Material Description", "Issued Qty", "UOM", "Issued Date", "Issued By", "Remaining"],
         pdf_rows,
         (
             ("Warehouse", warehouse_code.strip().upper()),

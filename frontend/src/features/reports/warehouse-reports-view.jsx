@@ -238,7 +238,7 @@ export function WarehouseReportsView({
                       <AdminTableHeadCell className="text-right">Issued Qty</AdminTableHeadCell>
                       <AdminTableHeadCell>UOM</AdminTableHeadCell>
                       <AdminTableHeadCell>Issued Date</AdminTableHeadCell>
-                      <AdminTableHeadCell>Who Issued</AdminTableHeadCell>
+                      <AdminTableHeadCell>Issued By</AdminTableHeadCell>
                       <AdminTableHeadCell className="text-right">Remaining</AdminTableHeadCell>
                     </>
                   ) : (
