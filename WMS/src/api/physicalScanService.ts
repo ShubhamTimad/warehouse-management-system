@@ -217,7 +217,10 @@ class PhysicalScanService {
       if (!code) {
         return;
       }
-      const qtyNum = Number(q.available_qty || 0);
+      const qtyNum =
+        Number(q.available_qty || 0) +
+        Number(q.allocated_qty || 0) +
+        Number(q.blocked_qty || 0);
       const existing = map.get(code);
       if (existing) {
         existing.available_qty += qtyNum;

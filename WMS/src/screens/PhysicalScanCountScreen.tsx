@@ -74,11 +74,66 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const [pendingSerials, setPendingSerials] = useState<string[]>([]);
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
 
+  const hydrateSystemQty = useCallback(
+    async (detail: PhysicalScanSession) => {
+      const bins = [
+        ...new Set(
+          (detail.lines || [])
+            .map(line => String(line.bin_code || '').trim())
+            .filter(Boolean),
+        ),
+      ];
+      if (!bins.length) {
+        return;
+      }
+      const warehouse =
+        warehouseCode ||
+        String(detail.warehouse_code || '').trim().toUpperCase() ||
+        undefined;
+      const next: Record<string, SystemSnap> = {};
+      await Promise.all(
+        bins.map(async bin => {
+          try {
+            const quants = await PhysicalScanService.listQuants({
+              bin_code: bin,
+              only_positive: false,
+              limit: 500,
+              warehouse_code: warehouse,
+            });
+            PhysicalScanService.aggregateBinMaterials(quants).forEach(mat => {
+              next[`${bin.toUpperCase()}|${mat.material_code}`] = {
+                qty: Number(mat.available_qty || 0),
+                uom: mat.uom || 'EA',
+              };
+            });
+          } catch {
+            // Keep counted lines visible even if system stock cannot be loaded.
+          }
+        }),
+      );
+      (detail.lines || []).forEach(line => {
+        const key = `${String(line.bin_code || '').trim().toUpperCase()}|${String(
+          line.material_code || '',
+        )
+          .trim()
+          .toUpperCase()}`;
+        if (!key.endsWith('|') && !next[key]) {
+          next[key] = { qty: 0, uom: line.uom || 'EA' };
+        }
+      });
+      if (Object.keys(next).length) {
+        setSystemQtyMap(prev => ({ ...next, ...prev }));
+      }
+    },
+    [warehouseCode],
+  );
+
   const loadSession = useCallback(async () => {
     const detail = await PhysicalScanService.getSession(sessionId);
     setOperation(detail);
+    void hydrateSystemQty(detail);
     return detail;
-  }, [sessionId]);
+  }, [hydrateSystemQty, sessionId]);
 
   useEffect(() => {
     (async () => {
