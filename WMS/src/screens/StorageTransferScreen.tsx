@@ -108,10 +108,9 @@ export default function StorageTransferScreen({ navigation }: any) {
   const getDefaultRfidTarget = useCallback((): ActiveRfidTarget => {
     if (!showRfidFields) return null;
     if (!isBinValidated) return 'source_bin';
-    if (!isItemsPicked) return 'serial';
-    if (!isDestValid) return 'destination_bin';
+    if (!isDestValid) return 'serial';
     return 'verification';
-  }, [showRfidFields, isBinValidated, isItemsPicked, isDestValid]);
+  }, [showRfidFields, isBinValidated, isDestValid]);
 
   const [activeRfidTarget, setActiveRfidTarget] = useState<ActiveRfidTarget>(getDefaultRfidTarget);
 
@@ -166,11 +165,8 @@ export default function StorageTransferScreen({ navigation }: any) {
       setActiveRfidTarget(null);
       return;
     }
-    setActiveRfidTarget(prev => {
-      if (prev === null) return getDefaultRfidTarget();
-      return prev;
-    });
-  }, [showRfidFields, isBinValidated, isItemsPicked, isDestValid, getDefaultRfidTarget]);
+    setActiveRfidTarget(getDefaultRfidTarget());
+  }, [showRfidFields, isBinValidated, isDestValid, getDefaultRfidTarget]);
 
   // Filtered Target Storage Locations (strictly EXCLUDING source SLoc, within same plant/warehouse)
   const targetStorageLocations = useMemo(() => {
@@ -795,8 +791,16 @@ export default function StorageTransferScreen({ navigation }: any) {
           {rfidEnabled ? (
             <RfidTextField
               value={sourceBinInput}
-              onChangeText={setSourceBinInput}
+              onChangeText={text => {
+                setSourceBinInput(text);
+                if (text.trim()) {
+                  void handleLoadSourceBin(text);
+                }
+              }}
               placeholder="RFID Origin bin tag"
+              validated={isBinValidated}
+              active={activeRfidTarget === 'source_bin'}
+              onFocus={() => setActiveRfidTarget('source_bin')}
               right={
                 <TouchableOpacity
                   style={styles.loadBtn}
@@ -881,7 +885,12 @@ export default function StorageTransferScreen({ navigation }: any) {
             {rfidEnabled ? (
               <RfidTextField
                 value={serialScanInput}
-                onChangeText={setSerialScanInput}
+                onChangeText={text => {
+                  setSerialScanInput(text);
+                  if (text.trim()) {
+                    handleScanItem(text, true);
+                  }
+                }}
                 placeholder="RFID serial or material tag"
                 editable={isBinValidated}
                 active={activeRfidTarget === 'serial' && isBinValidated}
@@ -1083,7 +1092,12 @@ export default function StorageTransferScreen({ navigation }: any) {
               {rfidEnabled ? (
                 <RfidTextField
                   value={destinationBinInput}
-                  onChangeText={setDestinationBinInput}
+                  onChangeText={text => {
+                    setDestinationBinInput(text);
+                    if (text.trim()) {
+                      void handleSelectDestinationBin(text);
+                    }
+                  }}
                   placeholder="RFID destination bin tag"
                   editable={isBinValidated && isItemsPicked}
                   validated={isDestValid}
@@ -1192,7 +1206,12 @@ export default function StorageTransferScreen({ navigation }: any) {
               {rfidEnabled ? (
                 <RfidTextField
                   value={rescanInput}
-                  onChangeText={setRescanInput}
+                  onChangeText={text => {
+                    setRescanInput(text);
+                    if (text.trim()) {
+                      handleVerifyItem(text, true);
+                    }
+                  }}
                   placeholder="RFID serial or material tag"
                   editable={isBinValidated && isItemsPicked && isDestValid}
                   active={

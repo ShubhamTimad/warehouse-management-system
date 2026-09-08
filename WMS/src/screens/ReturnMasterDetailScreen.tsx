@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 
 import EmptyBinService from '../api/emptyBinService';
 import ReturnService from '../api/returnService';
@@ -36,6 +37,7 @@ import {extractBinCode} from '../utils/warehouse-qr';
 
 type ScannerTarget = 'material' | 'bin' | null;
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+type ActiveRfidTarget = 'bin' | 'material' | null;
 
 function isSerialManagedLine(line: MasterLineItem | null): boolean {
   if (!line) return false;
@@ -111,6 +113,55 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
   const serialManaged = isSerialManagedLine(selectedLine);
   const maxQty = selectedLine ? returnableQuantity(selectedLine) : 0;
+
+  const getDefaultRfidTarget = useCallback((): ActiveRfidTarget => {
+    if (!rfidEnabled) return null;
+    if (!selectedLine) return null;
+    if (!binScanned) return 'bin';
+    if (!serialManaged && !materialScanned) return 'material';
+    if (serialManaged && scannedSerials.length < maxQty) return 'material';
+    return null;
+  }, [
+    rfidEnabled,
+    selectedLine,
+    binScanned,
+    serialManaged,
+    materialScanned,
+    scannedSerials.length,
+    maxQty,
+  ]);
+
+  const [activeRfidTarget, setActiveRfidTarget] = useState<ActiveRfidTarget>(
+    getDefaultRfidTarget,
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (rfidEnabled) {
+        setActiveRfidTarget(getDefaultRfidTarget());
+      }
+      return () => {
+        setActiveRfidTarget(null);
+      };
+    }, [rfidEnabled, getDefaultRfidTarget]),
+  );
+
+  useEffect(() => {
+    if (!rfidEnabled) {
+      setActiveRfidTarget(null);
+    } else {
+      setActiveRfidTarget(getDefaultRfidTarget());
+    }
+  }, [
+    rfidEnabled,
+    selectedLine,
+    binScanned,
+    serialManaged,
+    materialScanned,
+    scannedSerials.length,
+    maxQty,
+    getDefaultRfidTarget,
+  ]);
 
   const canConfirmReturn = useMemo(() => {
     if (!selectedLine || !source) return false;
@@ -667,7 +718,18 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
               placeholder="RFID return bin tag"
               value={rfidBinInput}
               onChangeText={setRfidBinInput}
-              editable={Boolean(selectedLine)}
+              editable={Boolean(selectedLine) && !binScanned}
+              validated={binScanned}
+              active={
+                activeRfidTarget === 'bin' &&
+                Boolean(selectedLine) &&
+                !binScanned
+              }
+              onFocus={() => {
+                if (selectedLine && !binScanned) {
+                  setActiveRfidTarget('bin');
+                }
+              }}
             />
             <TouchableOpacity
               style={styles.scanButton}
@@ -759,6 +821,20 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
                 binScanned &&
                 (!serialManaged || scannedSerials.length < maxQty)
               }
+              validated={!serialManaged && materialScanned}
+              active={
+                activeRfidTarget === 'material' &&
+                binScanned &&
+                (!serialManaged || scannedSerials.length < maxQty)
+              }
+              onFocus={() => {
+                if (
+                  binScanned &&
+                  (!serialManaged || scannedSerials.length < maxQty)
+                ) {
+                  setActiveRfidTarget('material');
+                }
+              }}
             />
             <TouchableOpacity
               style={styles.scanButton}
