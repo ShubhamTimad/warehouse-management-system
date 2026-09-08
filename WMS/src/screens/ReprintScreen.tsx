@@ -2,13 +2,14 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   FlatList,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+
+import SearchBar from '../components/common/SearchBar';
 
 import LabelService from '../api/labelService';
 import {
@@ -110,11 +111,11 @@ export default function ReprintScreen({ navigation }: any) {
     <View style={styles.container}>
       <Text style={styles.title}>Label Reprint</Text>
 
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search label No., GR No., material, or batch"
         value={search}
         onChangeText={setSearch}
+        showIcon={false}
         autoCapitalize="none"
       />
 
@@ -151,15 +152,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 15,
   },
-  searchInput: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    height: 50,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginBottom: 15,
-  },
+
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,

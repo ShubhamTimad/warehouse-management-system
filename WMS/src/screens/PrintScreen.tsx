@@ -2,7 +2,6 @@ import React, {useCallback, useState} from 'react';
 import {
   View,
   Text,
-  TextInput,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -10,6 +9,8 @@ import {
 } from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';
+
+import SearchBar from '../components/common/SearchBar';
 
 import LabelService from '../api/labelService';
 
@@ -123,11 +124,11 @@ export default function PrintScreen({navigation}: any) {
     <View style={styles.container}>
       <Text style={styles.title}>Label Print</Text>
 
-      <TextInput
-        style={styles.searchInput}
+      <SearchBar
         placeholder="Search Document / Material / SU"
         value={search}
         onChangeText={setSearch}
+        showIcon={false}
       />
 
       <FlatList
@@ -161,15 +162,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 15,
   },
-  searchInput: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    height: 50,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginBottom: 15,
-  },
+
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,

@@ -178,10 +178,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     })();
   }, [loadSource]);
 
-  const recommendedBins = useMemo(
-    () => (Array.isArray(emptyBins) ? emptyBins.slice(0, 8) : []),
-    [emptyBins],
-  );
+
 
   const resetScanState = (keepLine = false) => {
     if (!keepLine) {
@@ -614,26 +611,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
           </Text>
         </View>
 
-        {recommendedBins.length ? (
-          <View style={styles.suggestionsBox}>
-            <Text style={styles.suggestionsTitle}>Suggested empty bins</Text>
-            <View style={styles.suggestRow}>
-              {recommendedBins.map((bin: any) => {
-                const code = String(bin.bin_code || bin.code || '').trim();
-                if (!code) return null;
-                return (
-                  <TouchableOpacity
-                    key={code}
-                    style={styles.suggestChip}
-                    disabled={!selectedLine}
-                    onPress={() => applyBinScan(code)}>
-                    <Text style={styles.suggestChipText}>{code}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
+
 
         <RfidTextField
           placeholder="RFID return bin tag"
@@ -1004,32 +982,7 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 4,
   },
-  suggestionsBox: {
-    marginBottom: 12,
-  },
-  suggestionsTitle: {
-    fontSize: 12,
-    color: '#777',
-    marginBottom: 6,
-  },
-  suggestRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  suggestChip: {
-    backgroundColor: '#EEF5FF',
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#BBDEFB',
-  },
-  suggestChipText: {
-    fontSize: 12,
-    color: '#1565C0',
-    fontWeight: '600',
-  },
+
   scanButton: {
     backgroundColor: '#1976D2',
     padding: 14,

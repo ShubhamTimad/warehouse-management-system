@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -8,14 +8,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import PhysicalScanService, {
   type PhysicalScanSession,
 } from '../api/physicalScanService';
 import SearchBar from '../components/common/SearchBar';
-import {useUserProfile} from '../hooks/useUserProfile';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+import { useUserProfile } from '../hooks/useUserProfile';
+import { Colors, Radius, Shadows, Spacing } from '../constants';
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -43,8 +43,8 @@ function formatDateTime(value?: string | null) {
   return date.toLocaleString();
 }
 
-export default function PhysicalInventoryScreen({navigation}: any) {
-  const {profile} = useUserProfile();
+export default function PhysicalInventoryScreen({ navigation }: any) {
+  const { profile } = useUserProfile();
   const warehouseCode = (profile.warehouse_code || '').trim().toUpperCase();
 
   const [sessions, setSessions] = useState<PhysicalScanSession[]>([]);
@@ -74,7 +74,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
             setSessions([]);
             setErrorText(
               error?.response?.data?.detail ||
-                'Unable to load physical inventory sessions.',
+              'Unable to load physical inventory sessions.',
             );
           }
         } finally {
@@ -122,7 +122,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
         warehouse_code: warehouseCode,
         plant_code: profile.plant,
       });
-      navigation.navigate('PhysicalScanCount', {sessionId: created.id});
+      navigation.navigate('PhysicalScanCount', { sessionId: created.id });
     } catch (error: any) {
       Alert.alert(
         'Start failed',
@@ -133,42 +133,15 @@ export default function PhysicalInventoryScreen({navigation}: any) {
     }
   };
 
-  const continueDraft = (session: PhysicalScanSession) => {
-    navigation.navigate('PhysicalScanCount', {sessionId: session.id});
-  };
-
-  const removeSession = (session: PhysicalScanSession) => {
-    Alert.alert(
-      'Remove session?',
-      `${session.session_no} and its counted lines will be deleted. Stock is not changed.`,
-      [
-        {text: 'Cancel', style: 'cancel'},
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setWorking(`remove-${session.id}`);
-              await PhysicalScanService.deleteSession(session.id);
-              await loadSessions();
-            } catch (error: any) {
-              Alert.alert(
-                'Remove failed',
-                error?.response?.data?.detail || 'Unable to remove session.',
-              );
-            } finally {
-              setWorking(null);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const renderSession = ({item}: {item: PhysicalScanSession}) => {
+  const renderSession = ({ item }: { item: PhysicalScanSession }) => {
     const draft = isDraftStatus(item.status);
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() =>
+          navigation.navigate('PhysicalScanCount', { sessionId: item.id })
+        }>
         <View style={styles.cardTop}>
           <Text style={styles.piNo} numberOfLines={1}>
             {item.session_no}
@@ -195,24 +168,7 @@ export default function PhysicalInventoryScreen({navigation}: any) {
         <Text style={styles.linesMeta}>
           {item.line_count ?? 0} {item.line_count === 1 ? 'line counted' : 'lines counted'}
         </Text>
-
-        <View style={styles.actionsRow}>
-          {draft ? (
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              activeOpacity={0.8}
-              onPress={() => continueDraft(item)}>
-              <Text style={styles.primaryBtnText}>Continue</Text>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            style={styles.dangerBtn}
-            activeOpacity={0.8}
-            onPress={() => removeSession(item)}>
-            <Text style={styles.dangerBtnText}>Remove</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -393,40 +349,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     color: Colors.primary,
     fontWeight: '600',
-    fontSize: 13,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 12,
-  },
-  primaryBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    paddingHorizontal: 16,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  dangerBtn: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#FCA5A5',
-    borderRadius: Radius.md,
-    paddingHorizontal: 14,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-  },
-  dangerBtnText: {
-    color: '#DC2626',
-    fontWeight: '700',
     fontSize: 13,
   },
   emptyText: {
