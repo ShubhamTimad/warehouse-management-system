@@ -23,6 +23,7 @@ import {
 } from "@/components/layout/admin-ui";
 import {
   MasterField,
+  MasterFormActions,
   MasterFormGrid,
   MasterStepCard,
   masterInputClass,
@@ -1729,34 +1730,35 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     </div>
                   ) : null}
                   </div>
-                </MasterStepCard>
 
-                <div className="flex flex-col items-end gap-1">
-                  {!(operation.lines || []).length &&
-                  !(selectedMaterial && pendingSerials.length) ? (
-                    <p className="text-[11px] text-muted-foreground">
-                      Add to counted list first, then Complete.
-                    </p>
-                  ) : null}
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={backToList}>
-                      Save draft & leave
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={resetScanInputs}>
-                      Clear scans
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="gap-1"
-                      disabled={working === "complete" || working === "add"}
-                      onClick={() => void completeSession()}
-                    >
-                      <CheckCircle2 className="size-3.5" />
-                      {working === "complete" ? "Completing…" : "Complete count"}
-                    </Button>
-                  </div>
-                </div>
+                  <MasterFormActions>
+                    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                      {!(operation.lines || []).length &&
+                      !(selectedMaterial && pendingSerials.length) ? (
+                        <p className="mr-auto text-xs text-muted-foreground">
+                          Add to counted list first, then complete.
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button type="button" variant="outline" className="h-9" onClick={backToList}>
+                          Save
+                        </Button>
+                        <Button type="button" variant="outline" className="h-9" onClick={resetScanInputs}>
+                          Clear scans
+                        </Button>
+                        <Button
+                          type="button"
+                          className="h-9 gap-1"
+                          disabled={working === "complete" || working === "add"}
+                          onClick={() => void completeSession()}
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          {working === "complete" ? "Completing…" : "Complete count"}
+                        </Button>
+                      </div>
+                    </div>
+                  </MasterFormActions>
+                </MasterStepCard>
               </div>
           </AdminPanel>
 

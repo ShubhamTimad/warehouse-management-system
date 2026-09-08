@@ -219,6 +219,15 @@ export function buildNextSerialQrPayload(task) {
 
 export function renderError(caught, fallback) {
   if (caught instanceof ApiError) {
+    const message = String(caught.message || "");
+    if (
+      caught.status === 401 ||
+      message === "Not authenticated" ||
+      message === "Invalid or expired token" ||
+      message === "session_idle"
+    ) {
+      return fallback;
+    }
     return caught.message;
   }
 
