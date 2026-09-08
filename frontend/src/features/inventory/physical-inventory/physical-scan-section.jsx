@@ -1556,17 +1556,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         </Button>
                       </div>
                     </MasterField>
-                    <MasterField label="Active Bin">
-                      <Input
-                        readOnly
-                        value={
-                          activeBinCode
-                            ? `${activeBinCode}${storageLocationCode ? ` · ${storageLocationCode}` : ""}`
-                            : "—"
-                        }
-                        className={cn(masterInputClass, "font-mono")}
-                      />
-                    </MasterField>
                   </MasterFormGrid>
 
                   <div className={cn(!activeBinCode && "opacity-50 pointer-events-none")}>

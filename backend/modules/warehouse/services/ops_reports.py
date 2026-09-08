@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from reportlab.lib import colors
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.platform.warehouse.model import Warehouse
@@ -28,6 +28,8 @@ def _pdf(
     headers: list[str],
     rows: list[list[str]],
     summary: tuple[tuple[str, str], ...],
+    *,
+    summary_count: str = "",
 ) -> bytes:
     document = ReportDocument(
         title=title,
@@ -39,6 +41,7 @@ def _pdf(
         header_fill=colors.HexColor("#DBEAFE"),
         header_text=colors.HexColor("#1E3A8A"),
         center_title=True,
+        summary_count=summary_count,
     )
     return build_pdf(document)
 
@@ -69,10 +72,7 @@ def list_goods_receipt_report(
         .where(
             WarehouseDocument.document_type == "GOODS_RECEIPT",
             func.upper(Warehouse.warehouse_code) == warehouse,
-            or_(
-                WarehouseDocument.posting_date.between(date_from, date_to),
-                WarehouseDocument.document_date.between(date_from, date_to),
-            ),
+            func.coalesce(WarehouseDocument.posting_date, WarehouseDocument.document_date).between(date_from, date_to),
         )
         .order_by(
             WarehouseDocument.posting_date.desc(),
@@ -144,6 +144,7 @@ def build_goods_receipt_report_pdf(
             ("From date", _fmt_date(date_from)),
             ("To date", _fmt_date(date_to)),
         ),
+        summary_count=str(len(rows)),
     )
     return f"gr-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
 
@@ -264,9 +265,9 @@ def build_issued_reservation_report_pdf(
         pdf_rows,
         (
             ("Warehouse", warehouse_code.strip().upper()),
-            ("Report", "Issue against reservation"),
             ("From date", _fmt_date(date_from)),
             ("To date", _fmt_date(date_to)),
         ),
+        summary_count=str(len(rows)),
     )
     return f"issued-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content

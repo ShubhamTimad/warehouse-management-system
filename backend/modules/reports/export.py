@@ -72,6 +72,7 @@ class ReportDocument:
     header_fill: colors.Color | None = None
     header_text: colors.Color | None = None
     center_title: bool = False
+    summary_count: str = ""
 
 
 def _safe_cell(value: str | None) -> str:
@@ -399,19 +400,50 @@ def _pdf_summary_block(
 ) -> Table | None:
     if not document.summary:
         return None
-    rows = [
-        [
-            Paragraph(_clean_pdf_text(label), styles["summary_label"]),
-            Paragraph(_clean_pdf_text(value), styles["summary_value"]),
-        ]
-        for label, value in document.summary
-    ]
-    table = Table(rows, colWidths=[available_width * 0.32, available_width * 0.68])
+    count_text = (document.summary_count or "").strip()
+    label_w = available_width * 0.18
+    value_w = available_width * 0.32
+    count_label_w = available_width * 0.14
+    count_value_w = available_width - label_w - value_w - count_label_w
+    rows = []
+    for index, (label, value) in enumerate(document.summary):
+        if index == 0 and count_text:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                    Paragraph("COUNT", styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(count_text), styles["summary_value"]),
+                ]
+            )
+        elif count_text:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                    "",
+                    "",
+                ]
+            )
+        else:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                ]
+            )
+    if count_text:
+        table = Table(rows, colWidths=[label_w, value_w, count_label_w, count_value_w])
+        span_commands = [("SPAN", (1, row_idx), (3, row_idx)) for row_idx in range(1, len(rows))]
+    else:
+        table = Table(rows, colWidths=[available_width * 0.32, available_width * 0.68])
+        span_commands = []
     table.setStyle(
         TableStyle(
             [
                 ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3F4F6")),
                 ("BACKGROUND", (1, 0), (1, -1), colors.white),
+                ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#F3F4F6")) if count_text else ("BACKGROUND", (1, 0), (1, 0), colors.white),
                 ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#374151")),
                 ("TEXTCOLOR", (1, 0), (1, -1), colors.HexColor("#111827")),
                 ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
@@ -422,6 +454,7 @@ def _pdf_summary_block(
                 ("RIGHTPADDING", (0, 0), (-1, -1), 8),
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                *span_commands,
             ]
         )
     )
