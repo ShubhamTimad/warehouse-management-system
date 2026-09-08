@@ -18,6 +18,49 @@ import {
   type WarehouseLabelItem,
 } from '../utils/label-print';
 
+function getLabelTimestamp(item: WarehouseLabelItem): number | null {
+  const dateStr =
+    item.last_printed_at ??
+    (item as any).created_at ??
+    (item as any).document_date ??
+    (item as any).posting_date ??
+    (item as any).gr_date ??
+    (item as any).date ??
+    (item as any).updated_at;
+
+  if (!dateStr) {
+    return null;
+  }
+
+  const time = new Date(dateStr).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function compareLabelsDescending(
+  left: WarehouseLabelItem,
+  right: WarehouseLabelItem,
+): number {
+  const leftTime = getLabelTimestamp(left);
+  const rightTime = getLabelTimestamp(right);
+
+  if (leftTime !== null && rightTime !== null) {
+    if (rightTime !== leftTime) {
+      return rightTime - leftTime;
+    }
+  } else if (leftTime !== null) {
+    return -1;
+  } else if (rightTime !== null) {
+    return 1;
+  }
+
+  const leftLabel = String(left.label_no ?? left.document_no ?? '');
+  const rightLabel = String(right.label_no ?? right.document_no ?? '');
+  return rightLabel.localeCompare(leftLabel, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+}
+
 export default function ReprintScreen({ navigation }: any) {
   const [search, setSearch] = useState('');
   const [data, setData] = useState<WarehouseLabelItem[]>([]);
@@ -35,12 +78,9 @@ export default function ReprintScreen({ navigation }: any) {
 
       const response = await LabelService.getLabels({ limit: 500 });
       const labels = Array.isArray(response) ? response : [];
+      const sorted = [...labels].sort(compareLabelsDescending);
 
-      setData(
-        labels.sort((left, right) =>
-          left.label_no.localeCompare(right.label_no),
-        ),
-      );
+      setData(sorted);
     } catch (error) {
       console.log('Label list error:', error);
       setData([]);
