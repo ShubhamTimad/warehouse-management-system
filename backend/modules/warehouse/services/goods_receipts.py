@@ -279,9 +279,12 @@ def create_goods_receipt(
         raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
     document_date = payload.document_date or payload.posting_date
 
-    po_no = payload.po_no or payload.po_reference_no
+    po_no = payload.po_no
+    # Legacy import alias: po_reference_no means PO only — never copy reference_no into po_no.
+    if not po_no and payload.po_reference_no and payload.po_reference_no != (payload.reference_no or None):
+        po_no = payload.po_reference_no
     reference_no = payload.reference_no
-    external_ref = po_no or reference_no or payload.po_reference_no
+    external_ref = po_no or reference_no
 
     document = WarehouseDocument(
         document_no=document_no,
@@ -400,9 +403,11 @@ def update_goods_receipt(
         raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
     document_date = payload.document_date or payload.posting_date
 
-    po_no = payload.po_no or payload.po_reference_no
+    po_no = payload.po_no
+    if not po_no and payload.po_reference_no and payload.po_reference_no != (payload.reference_no or None):
+        po_no = payload.po_reference_no
     reference_no = payload.reference_no
-    external_ref = po_no or reference_no or payload.po_reference_no
+    external_ref = po_no or reference_no
 
     document.document_no = document_no
     document.plant_id = plant.id

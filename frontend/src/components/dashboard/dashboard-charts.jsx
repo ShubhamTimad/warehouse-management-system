@@ -33,20 +33,24 @@ import { cn } from "@/lib/utils";
  * 1. Issued and Reservation Against Order Donut Chart Component
  */
 export function IssuedAndReservationChart({
-  issuedCount = 0,
-  reservationCount = 0,
+  issueReservationCount = 0,
+  returnReservationCount = 0,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
-  const total = issuedCount + reservationCount;
-  const issuedPct = total > 0 ? Math.round((issuedCount / total) * 100) : (issuedCount > 0 ? 100 : 50);
-  const reservationPct = total > 0 ? 100 - issuedPct : (reservationCount > 0 ? 100 : 50);
+  const total = issueReservationCount + returnReservationCount;
+  const issuePct =
+    total > 0
+      ? Math.round((issueReservationCount / total) * 100)
+      : issueReservationCount > 0
+        ? 100
+        : 50;
 
   // SVG Donut Calculations
   const radius = 68;
   const circumference = 2 * Math.PI * radius; // ~427.25
-  const issuedOffset = total > 0
-    ? circumference - (issuedPct / 100) * circumference
+  const issueOffset = total > 0
+    ? circumference - (issuePct / 100) * circumference
     : circumference * 0.5;
 
   return (
@@ -63,7 +67,7 @@ export function IssuedAndReservationChart({
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Material Issuance
+              Material Reservation
             </h3>
           </div>
         </div>
@@ -73,7 +77,7 @@ export function IssuedAndReservationChart({
         {/* Donut SVG Ring */}
         <div className="relative flex items-center justify-center">
           <svg className="size-44 -rotate-90 transform" viewBox="0 0 160 160">
-            {/* Background Circle (Reservation Against Order - Blue) */}
+            {/* Background Circle (Return Against Reservation - Blue) */}
             <circle
               cx="80"
               cy="80"
@@ -81,10 +85,10 @@ export function IssuedAndReservationChart({
               className="stroke-blue-100 transition-all duration-300 cursor-pointer hover:stroke-blue-200"
               strokeWidth="20"
               fill="transparent"
-              onMouseEnter={() => setHoveredSegment("reservation")}
+              onMouseEnter={() => setHoveredSegment("return")}
               onMouseLeave={() => setHoveredSegment(null)}
             />
-            {/* Foreground Arc (Issued Against Order - Amber) */}
+            {/* Foreground Arc (Issue Against Reservation - Amber) */}
             <circle
               cx="80"
               cy="80"
@@ -92,10 +96,10 @@ export function IssuedAndReservationChart({
               className="stroke-amber-500 transition-all duration-700 ease-out cursor-pointer hover:stroke-amber-600"
               strokeWidth="20"
               strokeDasharray={circumference}
-              strokeDashoffset={issuedOffset}
+              strokeDashoffset={issueOffset}
               strokeLinecap="round"
               fill="transparent"
-              onMouseEnter={() => setHoveredSegment("issued")}
+              onMouseEnter={() => setHoveredSegment("issue")}
               onMouseLeave={() => setHoveredSegment(null)}
             />
           </svg>
@@ -103,17 +107,17 @@ export function IssuedAndReservationChart({
           {/* Center Info Text */}
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
             <span className="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-              {hoveredSegment === "reservation"
-                ? reservationCount.toLocaleString()
-                : hoveredSegment === "issued"
-                  ? issuedCount.toLocaleString()
+              {hoveredSegment === "return"
+                ? returnReservationCount.toLocaleString()
+                : hoveredSegment === "issue"
+                  ? issueReservationCount.toLocaleString()
                   : total.toLocaleString()}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {hoveredSegment === "reservation"
-                ? "Reserved"
-                : hoveredSegment === "issued"
-                  ? "Issued"
+              {hoveredSegment === "return"
+                ? "Return"
+                : hoveredSegment === "issue"
+                  ? "Issue"
                   : "Total Ops"}
             </span>
           </div>
@@ -124,46 +128,46 @@ export function IssuedAndReservationChart({
           <div
             className={cn(
               "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
-              hoveredSegment === "issued"
+              hoveredSegment === "issue"
                 ? "border-amber-400 bg-amber-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/60 hover:bg-amber-50/50 hover:border-amber-200",
             )}
-            onMouseEnter={() => setHoveredSegment("issued")}
+            onMouseEnter={() => setHoveredSegment("issue")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2.5">
               <span className="size-3 rounded-full bg-amber-500 shadow-2xs" />
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  Issued Against Order
+                  Issue Against Reservation
                 </p>
               </div>
             </div>
             <span className="text-base font-extrabold text-amber-700 tabular-nums">
-              {issuedCount.toLocaleString()}
+              {issueReservationCount.toLocaleString()}
             </span>
           </div>
 
           <div
             className={cn(
               "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
-              hoveredSegment === "reservation"
+              hoveredSegment === "return"
                 ? "border-blue-400 bg-blue-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/60 hover:bg-blue-50/50 hover:border-blue-200",
             )}
-            onMouseEnter={() => setHoveredSegment("reservation")}
+            onMouseEnter={() => setHoveredSegment("return")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2.5">
               <span className="size-3 rounded-full bg-blue-500 shadow-2xs" />
               <div>
                 <p className="text-xs font-bold text-slate-900">
-                  Issue Against Reservation
+                  Return Against Reservation
                 </p>
               </div>
             </div>
             <span className="text-base font-extrabold text-blue-700 tabular-nums">
-              {reservationCount.toLocaleString()}
+              {returnReservationCount.toLocaleString()}
             </span>
           </div>
         </div>
@@ -1016,6 +1020,8 @@ export function MaterialsRequiringAttentionTable({
 export function OperationsTaskBacklogChart({
   tasks = [],
   putawayTasksCount = 0,
+  putawayProgress = null,
+  transferProgress = null,
   pendingPrintItemsCount = 0,
   className,
 }) {
@@ -1033,11 +1039,37 @@ export function OperationsTaskBacklogChart({
       return { open, inProgress, done };
     };
 
-    const putawayStats = countByType("PUTAWAY");
-    if (putawayStats.open === 0 && putawayTasksCount > 0) {
+    // Prefer GR-document putaway stats (same as Putaway list tabs).
+    const putawayStats =
+      putawayProgress &&
+      typeof putawayProgress.open === "number" &&
+      typeof putawayProgress.done === "number"
+        ? {
+            open: putawayProgress.open,
+            inProgress: putawayProgress.inProgress || 0,
+            done: putawayProgress.done,
+          }
+        : countByType("PUTAWAY");
+    if (
+      !(putawayProgress && typeof putawayProgress.open === "number") &&
+      putawayStats.open === 0 &&
+      putawayTasksCount > 0
+    ) {
       putawayStats.open = putawayTasksCount;
     }
-    const transferStats = countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
+
+    // Prefer BIN_TRANSFER documents (bin-to-bin list), not warehouse task rows.
+    const transferStats =
+      transferProgress &&
+      typeof transferProgress.open === "number" &&
+      typeof transferProgress.done === "number"
+        ? {
+            open: transferProgress.open,
+            inProgress: transferProgress.inProgress || 0,
+            done: transferProgress.done,
+          }
+        : countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
+
     const labelStats = countByType("LABEL");
     if (labelStats.open === 0 && pendingPrintItemsCount > 0) {
       labelStats.open = pendingPrintItemsCount;
@@ -1048,7 +1080,7 @@ export function OperationsTaskBacklogChart({
       { label: "Bin Transfer Tasks", ...transferStats },
       { label: "Label Printing Queue", ...labelStats },
     ];
-  }, [pendingPrintItemsCount, putawayTasksCount, tasks]);
+  }, [pendingPrintItemsCount, putawayProgress, putawayTasksCount, tasks, transferProgress]);
 
   return (
     <div
@@ -1073,10 +1105,10 @@ export function OperationsTaskBacklogChart({
             <span className="size-2 rounded-full bg-blue-500" /> Open
           </span>
           <span className="flex items-center gap-1 text-amber-600">
-            <span className="size-2 rounded-full bg-amber-500" /> Active
+            <span className="size-2 rounded-full bg-amber-500" /> In Progress
           </span>
           <span className="flex items-center gap-1 text-emerald-600">
-            <span className="size-2 rounded-full bg-emerald-500" /> Done
+            <span className="size-2 rounded-full bg-emerald-500" /> Completed
           </span>
         </div>
       </div>
@@ -1093,7 +1125,7 @@ export function OperationsTaskBacklogChart({
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-800">{cat.label}</span>
                 <span className="text-slate-500 text-[11px] font-normal">
-                  {cat.open} open · {cat.done} completed
+                  {cat.open} open · {cat.inProgress} in progress · {cat.done} completed
                 </span>
               </div>
 

@@ -29,8 +29,25 @@ export function parseScannedQrText(raw, preferredTargetType = null) {
     trimmed.match(/GR\s*DOCUMENT\s*:\s*([^\s\n\r|]+)/i);
 
   // If a specific target type is requested
-  if (preferredTargetType === "SERIAL" && serialMatch?.[1]) {
-    return serialMatch[1].trim().toUpperCase();
+  if (preferredTargetType === "SERIAL") {
+    if (serialMatch?.[1]) return serialMatch[1].trim().toUpperCase();
+    // Do not fall back to MATERIAL / BIN when the operator is scanning an SR.
+    if (trimmed.includes("|")) {
+      const parts = trimmed.split("|").map((p) => p.trim());
+      const head = parts[0]?.toUpperCase();
+      if (head === "SER" || head === "SN" || head === "SERIAL") {
+        return (parts[1] || "").toUpperCase();
+      }
+      // MAT|CODE|SN-xxx → last part is often the serial
+      if (head === "MAT" && parts.length >= 3) {
+        return parts[parts.length - 1].toUpperCase();
+      }
+    }
+    // Plain serial barcode (e.g. SN-000051) — only if it is not clearly another entity key
+    if (!matMatch && !binMatch && !slocMatch && !labelMatch && !batchMatch && !grMatch) {
+      return trimmed.toUpperCase();
+    }
+    return "";
   }
   if (preferredTargetType === "MATERIAL" && matMatch?.[1]) {
     return matMatch[1].trim().toUpperCase();

@@ -20,6 +20,7 @@ import {
   formatDate,
   formatQuantityWithUom,
   normalizeStatus,
+  returnSourceStatus,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
 
@@ -155,28 +156,6 @@ export function ReturnAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-fit px-2 text-muted-foreground"
-          onClick={backToList}
-        >
-          <svg 
-            viewBox="0 0 24 24" 
-            width="24" 
-            height="24" 
-            fill="none" 
-            stroke="currentColor" 
-            stroke-width="2.5" 
-            stroke-linecap="round" 
-            stroke-linejoin="round" 
-            aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-        </Button>
-
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
@@ -185,6 +164,7 @@ export function ReturnAgainstMasterSection({
                 : "Warehouse Reservation Return"
             }
             description=""
+            onBack={backToList}
           >
             {detailLoading ? (
               <p className="p-4 text-sm text-muted-foreground">Loading...</p>
@@ -199,7 +179,7 @@ export function ReturnAgainstMasterSection({
                     ["Date", formatDate(sourceDate)],
                     ["Plant", selectedSource.plant_code ?? "—"],
                     ["Warehouse", selectedSource.warehouse_code ?? "—"],
-                    ["Status", normalizeStatus(selectedSource.status)],
+                    ["Status", normalizeStatus(returnSourceStatus(selectedSource))],
                   ].map(([label, value]) => (
                     <div
                       key={label}
@@ -215,7 +195,7 @@ export function ReturnAgainstMasterSection({
                   ))}
                 </dl>
                 <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={selectedSource.status} />
+                  <StatusBadge status={returnSourceStatus(selectedSource)} />
                 </div>
               </>
             )}
@@ -381,7 +361,7 @@ export function ReturnAgainstMasterSection({
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    <StatusBadge status={order.status} />
+                    <StatusBadge status={returnSourceStatus(order)} />
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -420,7 +400,7 @@ export function ReturnAgainstMasterSection({
                   {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  <StatusBadge status={res.status} />
+                  <StatusBadge status={returnSourceStatus(res)} />
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(

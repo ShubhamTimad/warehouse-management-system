@@ -876,3 +876,50 @@ class QualityInspection(Base):
     inspected_by = relationship("User", foreign_keys=[inspected_by_user_id])
 
 
+class PhysicalScanSession(Base):
+    __tablename__ = "physical_scan_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_no: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    warehouse_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    plant_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="DRAFT", index=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
+    lines = relationship("PhysicalScanLine", back_populates="session", cascade="all, delete-orphan")
+
+
+class PhysicalScanLine(Base):
+    __tablename__ = "physical_scan_lines"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("physical_scan_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    bin_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    material_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    material_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    uom: Mapped[str] = mapped_column(String(32), nullable=False, server_default="EA")
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False, server_default="1")
+    serial_number: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    scanned_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    session = relationship("PhysicalScanSession", back_populates="lines")
+    scanned_by = relationship("User", foreign_keys=[scanned_by_user_id])
+
+

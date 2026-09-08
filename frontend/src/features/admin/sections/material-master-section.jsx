@@ -263,7 +263,7 @@ export function MaterialMasterSection({
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px] text-right">
-              Inventory
+              Available Qty
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px] w-10">

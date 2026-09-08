@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import {
   MasterField,
@@ -7,7 +7,7 @@ import {
   MasterStepCard,
   masterInputClass,
 } from "@/features/admin/components/master-setup-ui";
-import { adminTextareaClass } from "@/components/layout/admin-ui";
+import { AdminPanel, adminTextareaClass } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -105,24 +105,21 @@ export function GoodsReceiptFormView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-          onClick={onBack}
-          disabled={isSaving}
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-        </Button>
-      </div>
-
-      <div className="flex flex-col gap-6">
+      <AdminPanel
+        title={title}
+        description={description}
+        onBack={onBack}
+        headerActions={
+          isSaving ? (
+            <span className="text-xs text-muted-foreground">Saving…</span>
+          ) : null
+        }
+      >
+      <div className="flex flex-col gap-6 p-4">
         <div className="space-y-6">
           <MasterStepCard step={1} title="Header Details">
             <MasterFormGrid>
-              <MasterField label="Document No.">
+              <MasterField label="GR NO.">
                 <Input
                   className={masterInputClass}
                   value={form.document_no}
@@ -145,7 +142,7 @@ export function GoodsReceiptFormView({
                 />
               </MasterField>
 
-              <MasterField label="Document Date">
+              <MasterField label="PO Date">
                 <Input
                   type="date"
                   max={today}
@@ -435,6 +432,7 @@ export function GoodsReceiptFormView({
           </Button>
         </div>
       </div>
+      </AdminPanel>
     </div>
   );
 }

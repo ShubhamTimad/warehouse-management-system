@@ -150,6 +150,20 @@ export function transferStatusBucket(status) {
   return "open";
 }
 
+/** Document-level open / in progress / completed for dashboard Task Progress. */
+export function countBinTransferDocumentsByStatus(documents = []) {
+  let open = 0;
+  let inProgress = 0;
+  let done = 0;
+  (documents || []).forEach((doc) => {
+    const bucket = transferStatusBucket(doc?.status);
+    if (bucket === "completed") done += 1;
+    else if (bucket === "in_progress") inProgress += 1;
+    else open += 1;
+  });
+  return { open, inProgress, done };
+}
+
 export const transferCompactCellClass = "py-2.5";
 
 export function matchesTransferSourceSearch(quant, query) {

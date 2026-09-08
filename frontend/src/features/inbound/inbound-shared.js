@@ -546,7 +546,7 @@ export function summarizePutawayDocumentStatus(tasks) {
   if (tasks.length === 0) return "OPEN";
 
   const allClosed = tasks.every((task) => {
-    const normalizedStatus = task.status.trim().toUpperCase();
+    const normalizedStatus = String(task.status || "").trim().toUpperCase();
     return (
       ["CONFIRMED", "COMPLETED", "CLOSED"].includes(normalizedStatus) ||
       getPutawayRemainingQuantity(task) <= 0
@@ -555,7 +555,7 @@ export function summarizePutawayDocumentStatus(tasks) {
   if (allClosed) return "CLOSED";
 
   const anyInProgress = tasks.some((task) => {
-    const normalizedStatus = task.status.trim().toUpperCase();
+    const normalizedStatus = String(task.status || "").trim().toUpperCase();
     return (
       normalizedStatus === "IN_PROGRESS" ||
       parseQuantityValue(task.confirmed_qty) > 0 ||
@@ -566,6 +566,30 @@ export function summarizePutawayDocumentStatus(tasks) {
   });
 
   return anyInProgress ? "IN_PROGRESS" : "OPEN";
+}
+
+/** GR-document level open / active / done counts — matches Putaway list tabs. */
+export function countPutawayDocumentsByStatus(putawayTasks = []) {
+  const grouped = new Map();
+  (putawayTasks || []).forEach((task) => {
+    if (!task) return;
+    const taskType = String(task.task_type || "PUTAWAY").toUpperCase();
+    if (taskType && taskType !== "PUTAWAY") return;
+    const key = getPutawayDocumentKey(task);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(task);
+  });
+
+  let open = 0;
+  let inProgress = 0;
+  let done = 0;
+  for (const lines of grouped.values()) {
+    const status = summarizePutawayDocumentStatus(lines);
+    if (status === "CLOSED") done += 1;
+    else if (status === "IN_PROGRESS") inProgress += 1;
+    else open += 1;
+  }
+  return { open, inProgress, done };
 }
 
 export function escapeCsv(value) {

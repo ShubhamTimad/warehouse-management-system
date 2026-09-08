@@ -14,6 +14,7 @@ import WarehouseTransferScreen from '../screens/WarehouseTransferScreen';
 import PlantTransferScreen from '../screens/PlantTransferScreen';
 import EmptyBinScreen from '../screens/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
+import PhysicalScanCountScreen from '../screens/PhysicalScanCountScreen';
 import PhysicalInventoryDetailScreen from '../screens/PhysicalInventoryDetailScreen';
 import PhysicalInventoryBinCountScreen from '../screens/PhysicalInventoryBinCountScreen';
 import PrintDetailScreen from '../screens/PrintDetailScreen';
@@ -100,6 +101,11 @@ export default function AppNavigator() {
         name="Physical Inventory"
         component={PhysicalInventoryScreen}
         options={{title: 'Physical Inventory'}}
+      />
+      <Stack.Screen
+        name="PhysicalScanCount"
+        component={PhysicalScanCountScreen}
+        options={{title: 'Physical Count'}}
       />
       <Stack.Screen
         name="PhysicalInventoryDetail"

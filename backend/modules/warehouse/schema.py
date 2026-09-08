@@ -1689,3 +1689,94 @@ class QualityInspectionRecordPublic(BaseModel):
     updated_at: datetime
 
 
+class PhysicalScanLinePublic(BaseModel):
+    id: uuid.UUID
+    session_id: uuid.UUID
+    bin_code: str
+    material_code: str
+    material_name: str | None = None
+    uom: str
+    quantity: Decimal
+    serial_number: str | None = None
+    scanned_at: datetime
+    scanned_by_user_id: int | None = None
+
+
+class PhysicalScanSessionPublic(BaseModel):
+    id: uuid.UUID
+    session_no: str
+    warehouse_code: str
+    plant_code: str | None = None
+    status: str
+    remarks: str | None = None
+    started_at: datetime
+    completed_at: datetime | None = None
+    created_by_user_id: int | None = None
+    line_count: int = 0
+    lines: list[PhysicalScanLinePublic] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class PhysicalScanSessionCreateRequest(BaseModel):
+    warehouse_code: str = Field(min_length=1, max_length=64)
+    plant_code: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2_000)
+
+    @field_validator("warehouse_code", "plant_code")
+    @classmethod
+    def normalize_codes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        return normalized or None
+
+    @field_validator("remarks")
+    @classmethod
+    def normalize_remarks(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class PhysicalScanLineCreateRequest(BaseModel):
+    bin_code: str = Field(min_length=1, max_length=64)
+    material_code: str = Field(min_length=1, max_length=64)
+    material_name: str | None = Field(default=None, max_length=255)
+    uom: str = Field(default="EA", min_length=1, max_length=32)
+    quantity: Decimal = Field(default=Decimal("1"), gt=0)
+    serial_number: str | None = Field(default=None, max_length=255)
+
+    @field_validator("bin_code", "material_code", "uom", "serial_number")
+    @classmethod
+    def normalize_upper(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        return normalized or None
+
+
+class PhysicalScanLineUpdateRequest(BaseModel):
+    """Set absolute counted qty on an existing batch line (replace, not add)."""
+
+    quantity: Decimal = Field(gt=0)
+
+
+class PhysicalScanCompareRow(BaseModel):
+    key: str
+    bin_code: str
+    material_code: str
+    serial_number: str | None = None
+    left_qty: Decimal | None = None
+    right_qty: Decimal | None = None
+    qty_delta: Decimal | None = None
+    side: str  # BOTH | LEFT_ONLY | RIGHT_ONLY
+
+
+class PhysicalScanComparePublic(BaseModel):
+    left_session: PhysicalScanSessionPublic
+    right_session: PhysicalScanSessionPublic
+    rows: list[PhysicalScanCompareRow]
+
+

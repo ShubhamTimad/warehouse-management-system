@@ -1,7 +1,6 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   Building2,
   Check,
@@ -68,6 +67,7 @@ export function StorageLocationTransferView({
   onSelectSourceBin,
   onCommitSourceBin,
   onOpenSourceBinScanner,
+  onSourceStorageLocationCodeChange,
 
   onDestinationStorageLocationCodeChange,
   onDestinationBinCodeChange,
@@ -164,13 +164,8 @@ export function StorageLocationTransferView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5" onClick={backToList}>
-          <ArrowLeft className="size-3.5" aria-hidden />
-          Back to list
-        </Button>
-      </div>
       <StorageLocationTransferCreateForm
+        onBack={backToList}
         sourceStorageLocationCode={sourceStorageLocationCode}
         sourceBinCode={sourceBinCode}
         sourceBinOptions={sourceBinOptions}
@@ -195,6 +190,7 @@ export function StorageLocationTransferView({
         onSelectSourceBin={onSelectSourceBin}
         onCommitSourceBin={onCommitSourceBin}
         onOpenSourceBinScanner={onOpenSourceBinScanner}
+        onSourceStorageLocationCodeChange={onSourceStorageLocationCodeChange}
         onDestinationStorageLocationCodeChange={onDestinationStorageLocationCodeChange}
         onDestinationBinCodeChange={onDestinationBinCodeChange}
         onSelectDestinationBin={onSelectDestinationBin}
@@ -208,6 +204,7 @@ export function StorageLocationTransferView({
 }
 
 function StorageLocationTransferCreateForm({
+  onBack,
   sourceStorageLocationCode = "",
   sourceBinCode = "",
   sourceBinOptions = [],
@@ -236,6 +233,7 @@ function StorageLocationTransferCreateForm({
   onSelectSourceBin,
   onCommitSourceBin,
   onOpenSourceBinScanner,
+  onSourceStorageLocationCodeChange,
 
   onDestinationStorageLocationCodeChange,
   onDestinationBinCodeChange,
@@ -249,7 +247,7 @@ function StorageLocationTransferCreateForm({
 }) {
   // ----------------------------------------------------
   // Workflow Steps:
-  // Step 1: Scan Source Bin
+  // Step 1: Choose Source SLoc, then Scan / Select Source Bin
   // Step 2: Scan Verified SR No. / Add Stock Items
   // Step 3: Locked Transfer List
   // Step 4: Choose Target SLoc & Destination Bin (different SLoc, same warehouse/plant)
@@ -283,16 +281,21 @@ function StorageLocationTransferCreateForm({
   const destinationBinInputRef = useRef(null);
   const destinationRescanInputRef = useRef(null);
 
+  // Derive unique destination storage locations (strictly EXCLUDING source SLoc and within same plant/warehouse)
+  const normalizedSourceSLoc = useMemo(() => {
+    return (sourceStorageLocationCode || selectedSourceBin?.storage_location_code || sourceQuants[0]?.storage_location_code || "").trim().toUpperCase();
+  }, [sourceStorageLocationCode, selectedSourceBin, sourceQuants]);
+
   // Current Step Calculation
   const currentStep = useMemo(() => {
-    if (!sourceBinCode.trim()) return 1;
+    if (!normalizedSourceSLoc || !sourceBinCode.trim()) return 1;
     if (!isListLocked) return 2;
     if (!destinationBinCode.trim()) return 4;
     return 5;
-  }, [sourceBinCode, isListLocked, destinationBinCode]);
+  }, [normalizedSourceSLoc, sourceBinCode, isListLocked, destinationBinCode]);
 
   useEffect(() => {
-    if (currentStep === 1) {
+    if (currentStep === 1 && normalizedSourceSLoc) {
       sourceBinInputRef.current?.focus();
     } else if (currentStep === 2 && !isListLocked) {
       serialScanInputRef.current?.focus();
@@ -301,7 +304,7 @@ function StorageLocationTransferCreateForm({
     } else if (currentStep === 5) {
       destinationRescanInputRef.current?.focus();
     }
-  }, [currentStep, isListLocked]);
+  }, [currentStep, isListLocked, normalizedSourceSLoc]);
 
   // Auto-dismiss verification alert message after 3 seconds
   useEffect(() => {
@@ -311,11 +314,6 @@ function StorageLocationTransferCreateForm({
     }, 3000);
     return () => clearTimeout(timer);
   }, [lastVerificationAlert]);
-
-  // Derive unique destination storage locations (strictly EXCLUDING source SLoc and within same plant/warehouse)
-  const normalizedSourceSLoc = useMemo(() => {
-    return (sourceStorageLocationCode || selectedSourceBin?.storage_location_code || sourceQuants[0]?.storage_location_code || "").trim().toUpperCase();
-  }, [sourceStorageLocationCode, selectedSourceBin, sourceQuants]);
 
   const sourcePlant = useMemo(() => {
     return (
@@ -344,10 +342,8 @@ function StorageLocationTransferCreateForm({
     [activePlantCode, sourcePlant],
   );
 
-  const derivedStorageLocations = useMemo(() => {
-    const set = new Map();
-
-    const matchesScope = (plant, warehouse) => {
+  const matchesScope = useMemo(() => {
+    return (plant, warehouse) => {
       const plantCode = String(plant || "").trim().toUpperCase();
       const warehouseCode = String(warehouse || "").trim().toUpperCase();
       if (requiredWarehouse) {
@@ -358,6 +354,35 @@ function StorageLocationTransferCreateForm({
       }
       return true;
     };
+  }, [requiredPlant, requiredWarehouse]);
+
+  const sourceStorageLocations = useMemo(() => {
+    const set = new Map();
+
+    (availableStorageLocations || []).forEach((sl) => {
+      const code = (sl.storage_location_code || sl.code || sl.name || "").trim().toUpperCase();
+      const slPlant = sl.plant_code || sl.plant?.code || null;
+      const slWarehouse = sl.warehouse_code || sl.warehouse?.warehouse_code || null;
+      if (code && matchesScope(slPlant, slWarehouse)) {
+        set.set(code, { code, name: sl.storage_location_name || sl.name || code });
+      }
+    });
+
+    (sourceBinOptions || []).forEach((bin) => {
+      const code = (bin.storage_location_code || "").trim().toUpperCase();
+      if (code && matchesScope(bin.plant_code, bin.warehouse_code)) {
+        set.set(code, {
+          code,
+          name: bin.storage_location_name || code,
+        });
+      }
+    });
+
+    return Array.from(set.values()).sort((a, b) => a.code.localeCompare(b.code));
+  }, [availableStorageLocations, sourceBinOptions, matchesScope]);
+
+  const derivedStorageLocations = useMemo(() => {
+    const set = new Map();
 
     (availableStorageLocations || []).forEach((sl) => {
       const code = (sl.storage_location_code || sl.code || sl.name || "").trim().toUpperCase();
@@ -407,14 +432,20 @@ function StorageLocationTransferCreateForm({
     destinationBinOptions,
     suggestedDestinationBins,
     normalizedSourceSLoc,
-    requiredPlant,
-    requiredWarehouse,
+    matchesScope,
   ]);
 
-  const filteredSourceBinOptions = useMemo(
-    () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),
-    [sourceBinFilter, sourceBinOptions],
-  );
+  const filteredSourceBinOptions = useMemo(() => {
+    let bins = sourceBinOptions;
+    if (normalizedSourceSLoc) {
+      bins = bins.filter(
+        (b) =>
+          !b.storage_location_code ||
+          String(b.storage_location_code).trim().toUpperCase() === normalizedSourceSLoc,
+      );
+    }
+    return bins.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter));
+  }, [sourceBinFilter, sourceBinOptions, normalizedSourceSLoc]);
 
   const filteredDestinationBinOptions = useMemo(() => {
     let bins = destinationBinOptions.filter(
@@ -439,6 +470,8 @@ function StorageLocationTransferCreateForm({
     }
     return bins;
   }, [suggestedDestinationBins, destinationStorageLocationCode, normalizedSourceSLoc]);
+
+  const sourceSLocSelected = Boolean(normalizedSourceSLoc);
 
   // Serial lookup map for source bin
   const sourceBinSerialMap = useMemo(() => {
@@ -511,8 +544,9 @@ function StorageLocationTransferCreateForm({
     let targetQty = 1;
     if (!sn && !quant.is_serial_managed) {
       const draftVal = quantDraftQtyMap[quant.id];
-      const parsed = requestedQty !== null ? parseFloat(requestedQty) : draftVal ? parseFloat(draftVal) : available;
-      targetQty = isNaN(parsed) || parsed <= 0 ? available : Math.min(parsed, available);
+      const parsed = requestedQty !== null ? Number(requestedQty) : draftVal ? Number(draftVal) : available;
+      const whole = Math.floor(Number.isFinite(parsed) ? parsed : available);
+      targetQty = whole < 1 ? Math.floor(available) || 1 : Math.min(whole, Math.floor(available) || whole);
     }
 
     // Available Quantity check
@@ -571,13 +605,15 @@ function StorageLocationTransferCreateForm({
   }
 
   function updateManifestItemQty(itemId, newQtyStr) {
-    const parsed = parseFloat(newQtyStr);
-    if (isNaN(parsed) || parsed <= 0) return;
+    const cleaned = String(newQtyStr ?? "").replace(/[^\d]/g, "");
+    if (!cleaned) return;
+    const parsed = Number.parseInt(cleaned, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return;
 
     setLockedTransferItems((prev) =>
       prev.map((item) => {
         if (item.id !== itemId) return item;
-        const maxQty = item.available_qty || parsed;
+        const maxQty = Math.max(1, Math.floor(Number(item.available_qty) || parsed));
         return { ...item, transfer_qty: Math.min(parsed, maxQty) };
       })
     );
@@ -759,6 +795,7 @@ function StorageLocationTransferCreateForm({
       <AdminPanel
         title="Storage Location Transfer"
         description="Transfer stock between different storage locations within the same warehouse / plant"
+        onBack={onBack}
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
@@ -835,7 +872,7 @@ function StorageLocationTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              1. Source Bin
+              1. Origin SLoc
             </div>
             <div
               className={cn(
@@ -845,7 +882,7 @@ function StorageLocationTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              2. Scan / Add Items
+              2. Scan Material
             </div>
             <div
               className={cn(
@@ -865,7 +902,7 @@ function StorageLocationTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              4. Dest SLoc & Bin
+              4. Destination SLoc
             </div>
             <div
               className={cn(
@@ -882,64 +919,118 @@ function StorageLocationTransferCreateForm({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            {/* STEP 1: SCAN SOURCE BIN */}
+            {/* STEP 1: SOURCE SLOC THEN BIN */}
             <section className="space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     1
                   </span>
-                  Scan Source Bin
+                  Origin SLoc
                 </p>
-                {sourceBinCode ? <span className="text-xs font-mono font-bold text-primary">{sourceBinCode}</span> : null}
+                {normalizedSourceSLoc ? (
+                  <span className="rounded bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                    SLoc: {normalizedSourceSLoc}
+                  </span>
+                ) : null}
               </div>
 
-              <div className="flex gap-2">
-                <Input
-                  ref={sourceBinInputRef}
-                  value={sourceBinCode}
-                  onChange={(e) => onSourceBinCodeChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && sourceBinCode.trim()) {
-                      e.preventDefault();
-                      onCommitSourceBin();
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Origin Storage Location
+                  </label>
+                  {normalizedSourceSLoc && !isListLocked ? (
+                    <button
+                      type="button"
+                      onClick={() => onSourceStorageLocationCodeChange?.("")}
+                      className="text-[10px] text-blue-600 hover:underline font-medium"
+                    >
+                      Clear
+                    </button>
+                  ) : null}
+                </div>
+                {sourceStorageLocations.length > 0 ? (
+                  <SearchableSelect
+                    value={normalizedSourceSLoc}
+                    disabled={!canViewInventory || isListLocked}
+                    placeholder="-- Choose origin storage location --"
+                    searchPlaceholder="Search storage location…"
+                    onChange={(next) => onSourceStorageLocationCodeChange?.(next || "")}
+                    options={sourceStorageLocations.map((loc) => ({
+                      value: loc.code,
+                      label: `${loc.code}${loc.name && loc.name !== loc.code ? ` (${loc.name})` : ""}`,
+                      searchText: `${loc.code} ${loc.name || ""}`,
+                    }))}
+                  />
+                ) : (
+                  <Input
+                    value={normalizedSourceSLoc}
+                    onChange={(e) => onSourceStorageLocationCodeChange?.(e.target.value.toUpperCase())}
+                    placeholder="Choose origin storage location"
+                    disabled={!canViewInventory || isListLocked}
+                    className="font-mono text-xs font-bold bg-white dark:bg-slate-900 h-8"
+                  />
+                )}
+              </div>
+
+              <div className="space-y-1 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Origin Bin
+                  </label>
+                  {sourceBinCode ? <span className="text-xs font-mono font-bold text-primary">{sourceBinCode}</span> : null}
+                </div>
+
+                <div className="flex gap-2">
+                  <Input
+                    ref={sourceBinInputRef}
+                    value={sourceBinCode}
+                    onChange={(e) => onSourceBinCodeChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && sourceBinCode.trim()) {
+                        e.preventDefault();
+                        onCommitSourceBin();
+                      }
+                    }}
+                    placeholder={
+                      sourceSLocSelected
+                        ? "Scan or type origin bin code..."
+                        : "Select origin SLoc first..."
                     }
+                    disabled={!canViewInventory || isListLocked || !sourceSLocSelected}
+                    className="font-mono text-sm uppercase"
+                  />
+                  <ScanPillButton
+                    onClick={onOpenSourceBinScanner}
+                    disabled={!canViewInventory || isListLocked || !sourceSLocSelected}
+                  />
+                </div>
+
+                <SearchableSelect
+                  value={sourceBinCode}
+                  disabled={!canViewInventory || sourceQuantsLoading || isListLocked || !sourceSLocSelected}
+                  placeholder={
+                    sourceSLocSelected
+                      ? "Select origin bin from list…"
+                      : "Select origin SLoc first…"
+                  }
+                  searchPlaceholder="Search bin code…"
+                  mono
+                  onChange={(next) => {
+                    if (next) onSelectSourceBin(next);
                   }}
-                  placeholder="Scan or type source bin code..."
-                  disabled={!canViewInventory || isListLocked}
-                  className="font-mono text-sm uppercase"
-                />
-                <ScanPillButton
-                  onClick={onOpenSourceBinScanner}
-                  disabled={!canViewInventory || isListLocked}
+                  options={filteredSourceBinOptions.map((bin) => ({
+                    value: bin.bin_code,
+                    label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
+                    searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
+                  }))}
                 />
               </div>
-
-              <SearchableSelect
-                value={sourceBinCode}
-                disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
-                placeholder="Select source bin from list…"
-                searchPlaceholder="Search bin code…"
-                mono
-                onChange={(next) => {
-                  if (next) onSelectSourceBin(next);
-                }}
-                options={filteredSourceBinOptions.map((bin) => ({
-                  value: bin.bin_code,
-                  label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
-                  searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
-                }))}
-              />
 
               {/* Source Context */}
               {selectedSourceBin || normalizedSourceSLoc ? (
                 <div className="grid gap-1.5 rounded-lg bg-muted/40 p-2.5 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Source SLoc</span>
-                    <span className="rounded bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                      {normalizedSourceSLoc || "—"}
-                    </span>
-                  </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Warehouse / Plant</span>
                     <span className="font-medium">{sourceWarehouse ?? "—"} / {sourcePlant ?? "—"}</span>
@@ -971,6 +1062,7 @@ function StorageLocationTransferCreateForm({
                     }}
                     placeholder="Enter SR No. (e.g. SN-000213)..."
                     className="h-8 font-mono text-xs bg-background"
+                    disabled={!sourceSLocSelected || isListLocked}
                   />
                   <Button
                     type="button"
@@ -978,7 +1070,7 @@ function StorageLocationTransferCreateForm({
                     size="xs"
                     className="h-8 px-2.5 text-xs font-bold"
                     onClick={() => handleLookupSrLocation(srLookupQuery)}
-                    disabled={srLookupLoading || !srLookupQuery.trim()}
+                    disabled={srLookupLoading || !srLookupQuery.trim() || !sourceSLocSelected || isListLocked}
                   >
                     <Search className="h-3.5 w-3.5" />
                   </Button>
@@ -1016,7 +1108,10 @@ function StorageLocationTransferCreateForm({
             {/* STEP 2 & 3: SCAN SR NO / BATCH QUANTITY & LOCK LIST */}
             <section
               className={cn(
-                "space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                "rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
+                isListLocked
+                  ? "flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
+                  : "space-y-3",
                 (!sourceBinCode.trim() || isListLocked) && "opacity-75"
               )}
             >
@@ -1025,7 +1120,7 @@ function StorageLocationTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     2
                   </span>
-                  Scan / Add Material Items
+                  Scan Material
                 </p>
                 {isListLocked ? (
                   <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
@@ -1081,7 +1176,7 @@ function StorageLocationTransferCreateForm({
               {/* Available Stock positions in bin */}
               {!isListLocked && sourceBinCode.trim() ? (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Items:</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Items:</p>
                   {sourceQuants.map((quant) => {
                     const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                     return (
@@ -1149,10 +1244,15 @@ function StorageLocationTransferCreateForm({
               ) : null}
 
               {/* STEP 3: LOCKED TRANSFER LIST DISPLAY */}
-              <div className="space-y-2 pt-2 border-t">
-                <div className="flex items-center justify-between">
+              <div
+                className={cn(
+                  "space-y-2 pt-2 border-t",
+                  isListLocked && "flex min-h-0 flex-1 flex-col",
+                )}
+              >
+                <div className="flex shrink-0 items-center justify-between">
                   <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    Transfer Items ({lockedTransferItems.length} items / SR)
+                    Transfer Item ({lockedTransferItems.length} Items)
                   </span>
                   {!isListLocked && lockedTransferItems.length > 0 ? (
                     <Button
@@ -1174,7 +1274,12 @@ function StorageLocationTransferCreateForm({
                   ) : null}
                 </div>
 
-                <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                <div
+                  className={cn(
+                    "space-y-1.5 overflow-y-auto overscroll-contain",
+                    isListLocked ? "min-h-0 flex-1" : "max-h-56",
+                  )}
+                >
                   {lockedTransferItems.map((item) => {
                     const isVerified = verificationStatus[item.id];
                     return (
@@ -1209,11 +1314,17 @@ function StorageLocationTransferCreateForm({
                           {!isListLocked && !item.serial_number ? (
                             <Input
                               type="number"
-                              min="0.001"
-                              max={item.available_qty}
-                              step="0.001"
+                              min={1}
+                              max={Math.floor(Number(item.available_qty) || 1)}
+                              step={1}
+                              inputMode="numeric"
                               value={item.transfer_qty}
                               onChange={(e) => updateManifestItemQty(item.id, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "." || e.key === "," || e.key === "e" || e.key === "E" || e.key === "+" || e.key === "-") {
+                                  e.preventDefault();
+                                }
+                              }}
                               className="h-7 text-xs font-mono w-20 text-right bg-background"
                             />
                           ) : (
@@ -1257,7 +1368,7 @@ function StorageLocationTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     4
                   </span>
-                  Destination SLoc & Bin
+                  Destination SLoc
                 </p>
                 {destinationStorageLocationCode ? (
                   <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -1270,7 +1381,7 @@ function StorageLocationTransferCreateForm({
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Target Storage Location (Different SLoc)
+                    Destination Storage Location
                   </label>
                   {destinationStorageLocationCode ? (
                     <button
@@ -1287,7 +1398,7 @@ function StorageLocationTransferCreateForm({
                   <SearchableSelect
                     value={destinationStorageLocationCode}
                     disabled={!isListLocked}
-                    placeholder="-- Choose target storage location --"
+                    placeholder="-- Choose destination storage location --"
                     searchPlaceholder="Search storage location…"
                     onChange={(next) => onDestinationStorageLocationCodeChange?.(next)}
                     options={derivedStorageLocations.map((loc) => ({
@@ -1300,7 +1411,7 @@ function StorageLocationTransferCreateForm({
                   <Input
                     value={destinationStorageLocationCode}
                     onChange={(e) => onDestinationStorageLocationCodeChange?.(e.target.value.toUpperCase())}
-                    placeholder="Choose target storage location"
+                    placeholder="Choose destination storage location"
                     disabled={!isListLocked}
                     className="font-mono text-xs font-bold bg-white dark:bg-slate-900 h-8"
                   />
@@ -1402,7 +1513,7 @@ function StorageLocationTransferCreateForm({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[11px] text-white font-bold">
                     5
                   </span>
-                  Re-Scan Material / SR No. at Destination
+                  Re-Scan Material
                 </p>
 
                 <div className="flex gap-2">
@@ -1478,7 +1589,7 @@ function StorageLocationTransferCreateForm({
           key={cameraModalTarget}
           title={
             cameraModalTarget === "source-bin"
-              ? "Scan Source Bin Barcode / QR"
+              ? "Scan Origin Bin Barcode / QR"
               : cameraModalTarget === "dest-bin"
                 ? "Scan Destination Bin Barcode / QR"
                 : cameraModalTarget === "source-serial"

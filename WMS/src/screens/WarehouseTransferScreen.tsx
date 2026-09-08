@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,20 +10,20 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import {api} from '../api/config';
-import type {InventoryQuant, TransferItem} from '../api/binTransferService';
-import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {CameraScanButton} from '../components/CameraScanButton';
-import {RfidTextField} from '../components/RfidTextField';
-import {useRfidMode} from '../hooks/useRfidMode';
+import { api } from '../api/config';
+import type { InventoryQuant, TransferItem } from '../api/binTransferService';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
+import { CameraScanButton } from '../components/CameraScanButton';
+import { RfidTextField } from '../components/RfidTextField';
+import { useRfidMode } from '../hooks/useRfidMode';
 import {
   parseScannedBin,
   parseScannedSerial,
 } from '../utils/putaway-shared';
-import {matchMaterialScanToQuant} from '../utils/bin-transfer-shared';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+import { matchMaterialScanToQuant } from '../utils/bin-transfer-shared';
+import { Colors, Radius, Shadows, Spacing } from '../constants';
 
 type ScannerTarget =
   | 'source_bin'
@@ -102,7 +102,7 @@ export default function WarehouseTransferScreen({
   navigation,
 }: WarehouseTransferScreenProps) {
   const isPlantMode = mode === 'plant';
-  const {rfidEnabled} = useRfidMode();
+  const { rfidEnabled } = useRfidMode();
   const showRfidFields = rfidEnabled;
 
   // ==========================================
@@ -130,7 +130,7 @@ export default function WarehouseTransferScreen({
 
   // Items / Pick State
   const [serialScanInput, setSerialScanInput] = useState('');
-  const [quantDraftQty, setQuantDraftQty] = useState<{[quantId: string]: string}>({});
+  const [quantDraftQty, setQuantDraftQty] = useState<{ [quantId: string]: string }>({});
   const [transferItems, setTransferItems] = useState<TransferItem[]>([]);
 
   // Destination plant / WH & Dispatch State
@@ -159,10 +159,10 @@ export default function WarehouseTransferScreen({
   const loadReferenceData = useCallback(async () => {
     try {
       const [whRes, formOptsRes] = await Promise.all([
-        api.get('/admin/warehouses?limit=200').catch(() => ({data: []})),
+        api.get('/admin/warehouses?limit=200').catch(() => ({ data: [] })),
         api
           .get('/warehouse/goods-receipts/form-options')
-          .catch(() => ({data: null})),
+          .catch(() => ({ data: null })),
       ]);
 
       setAllWarehouses(asList<WarehouseItem>(whRes.data));
@@ -177,7 +177,7 @@ export default function WarehouseTransferScreen({
       } else {
         const orgRes = await api
           .get('/admin/org-units?type=PLANT')
-          .catch(() => ({data: []}));
+          .catch(() => ({ data: [] }));
         setAllPlants(asList<PlantItem>(orgRes.data));
       }
     } catch {
@@ -260,7 +260,7 @@ export default function WarehouseTransferScreen({
     const rawVal = overrideBin ?? sourceBinInput;
     const clean = parseScannedBin(rawVal);
     if (!clean) {
-      Alert.alert('Validation', 'Please scan or enter a source bin code.');
+      Alert.alert('Validation', 'Please scan or enter a origin bin code.');
       return;
     }
 
@@ -270,11 +270,11 @@ export default function WarehouseTransferScreen({
 
       const [quantsRes, binLookupRes] = await Promise.all([
         api.get('/warehouse/inventory/quants', {
-          params: {bin_code: clean, only_positive: true, limit: 200},
+          params: { bin_code: clean, only_positive: true, limit: 200 },
         }),
         api
           .get(`/warehouse/bins/${encodeURIComponent(clean)}`)
-          .catch(() => ({data: null})),
+          .catch(() => ({ data: null })),
       ]);
 
       const quants: InventoryQuant[] = Array.isArray(quantsRes.data)
@@ -289,7 +289,7 @@ export default function WarehouseTransferScreen({
         setAvailableSerials([]);
         Alert.alert(
           'Empty Bin',
-          `No available stock found in source bin '${clean}'.`,
+          `No available stock found in origin bin '${clean}'.`,
         );
         return;
       }
@@ -314,7 +314,7 @@ export default function WarehouseTransferScreen({
       setSelectedDestinationPlant('');
       setSelectedDestinationWarehouse('');
 
-      const initialMap: {[quantId: string]: string} = {};
+      const initialMap: { [quantId: string]: string } = {};
       quants.forEach(q => {
         initialMap[q.id] = String(q.available_qty);
       });
@@ -322,7 +322,7 @@ export default function WarehouseTransferScreen({
       setLoadingSource(false);
 
       void api
-        .get('/warehouse/serials', {params: {bin_code: clean, limit: 200}})
+        .get('/warehouse/serials', { params: { bin_code: clean, limit: 200 } })
         .then(serialsRes => {
           const serials: any[] = Array.isArray(serialsRes.data)
             ? serialsRes.data
@@ -338,7 +338,7 @@ export default function WarehouseTransferScreen({
       setAvailableSerials([]);
       const msg = toAlertString(
         err?.response?.data?.detail,
-        'Failed to load source bin stock.',
+        'Failed to load origin bin stock.',
       );
       Alert.alert('Error', msg);
       setLoadingSource(false);
@@ -353,7 +353,7 @@ export default function WarehouseTransferScreen({
     try {
       setSrLoading(true);
       const res = await api.get('/warehouse/serials', {
-        params: {search: clean, limit: 5},
+        params: { search: clean, limit: 5 },
       });
       const items = Array.isArray(res.data) ? res.data : [];
       if (items.length > 0) {
@@ -368,7 +368,7 @@ export default function WarehouseTransferScreen({
           'Serial Located',
           `Serial ${clean} is located in bin: ${bin}`,
           [
-            {text: 'Cancel', style: 'cancel'},
+            { text: 'Cancel', style: 'cancel' },
             {
               text: 'Load Bin',
               onPress: () => {
@@ -425,7 +425,7 @@ export default function WarehouseTransferScreen({
 
     if (!targetQuant) {
       if (!isContinuous) {
-        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to source bin ${validatedSourceBin}.`);
+        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to origin bin ${validatedSourceBin}.`);
       }
       setSerialScanInput('');
       return false;
@@ -473,7 +473,7 @@ export default function WarehouseTransferScreen({
 
   const handleAddQuant = (
     quant: InventoryQuant,
-    options?: {qty?: number; silent?: boolean},
+    options?: { qty?: number; silent?: boolean },
   ): boolean => {
     const draftQtyStr = quantDraftQty[quant.id] ?? String(quant.available_qty);
     const qtyNum = Number(options?.qty ?? draftQtyStr);
@@ -565,7 +565,7 @@ export default function WarehouseTransferScreen({
   // ----------------------------------------------------
   const handleDispatchOrder = async () => {
     if (!validatedSourceBin) {
-      Alert.alert('Validation', 'Please scan source bin.');
+      Alert.alert('Validation', 'Please scan origin bin.');
       return;
     }
     if (transferItems.length === 0) {
@@ -684,7 +684,7 @@ export default function WarehouseTransferScreen({
 
   // Button text helper
   const getDispatchButtonText = () => {
-    if (!isBinValidated) return 'Validate source bin first';
+    if (!isBinValidated) return 'Validate origin bin first';
     if (!isItemsPicked) return 'Add items to transfer manifest';
     if (isPlantMode && !selectedDestinationPlant) return 'Select destination plant';
     if (!isPlantMode && !selectedDestinationWarehouse) return 'Select destination warehouse';
@@ -701,19 +701,19 @@ export default function WarehouseTransferScreen({
           </Text>
           <Text style={styles.headerSubtitle}>
             {isPlantMode
-              ? 'Scan source bin, pick items, choose destination plant, and dispatch.'
-              : 'Scan source bin, pick items, choose destination warehouse, and dispatch.'}
+              ? 'Scan origin bin, pick items, choose destination plant, and dispatch.'
+              : 'Scan origin bin, pick items, choose destination warehouse, and dispatch.'}
           </Text>
         </View>
 
-        {/* SECTION 1: SOURCE BIN */}
+        {/* SECTION 1: ORIGIN BIN */}
         <View style={styles.stepCard}>
           <View style={styles.stepHeaderRow}>
-            <Text style={styles.stepTitle}>1. Source Bin</Text>
+            <Text style={styles.stepTitle}>1. Origin Bin</Text>
             {isBinValidated && <Text style={styles.verifiedText}>✓ Verified</Text>}
           </View>
           <Text style={styles.stepDescription}>
-            Scan or enter the source bin location to view available inventory.
+            Scan or enter the origin bin location to view available inventory.
           </Text>
 
           {/* SR Finder */}
@@ -745,7 +745,7 @@ export default function WarehouseTransferScreen({
             <RfidTextField
               value={sourceBinInput}
               onChangeText={setSourceBinInput}
-              placeholder="RFID source bin tag"
+              placeholder="RFID origin bin tag"
               validated={isBinValidated}
               active={activeRfidTarget === 'source_bin'}
               onFocus={() => setActiveRfidTarget('source_bin')}
@@ -769,7 +769,7 @@ export default function WarehouseTransferScreen({
                   styles.textInput,
                   isBinValidated && styles.validatedInput,
                 ]}
-                placeholder="Enter / Scan Source Bin..."
+                placeholder="Enter / Scan Origin Bin..."
                 placeholderTextColor={Colors.placeholder}
                 value={sourceBinInput}
                 onChangeText={setSourceBinInput}
@@ -793,7 +793,7 @@ export default function WarehouseTransferScreen({
 
           {isBinValidated ? (
             <View style={styles.validatedBinBox}>
-              <Text style={styles.validatedBinLabel}>Source Location:</Text>
+              <Text style={styles.validatedBinLabel}>Origin Location:</Text>
               <Text style={styles.validatedBinValue}>
                 Bin: {validatedSourceBin} | Warehouse: {sourceWarehouseCode || 'WH-MAIN'}
                 {sourcePlantCode ? ` · Plant: ${sourcePlantCode}` : ''}
@@ -814,11 +814,12 @@ export default function WarehouseTransferScreen({
           <Text style={styles.stepDescription}>
             {isBinValidated
               ? 'Scan serial numbers / materials or enter quantities to add items to manifest.'
-              : 'Validate source bin to enable item selection.'}
+              : 'Validate origin bin to enable item selection.'}
           </Text>
 
           <View style={styles.serialScanWrap}>
             <Text style={styles.sectionSublabel}>
+
               {showRfidFields
                 ? 'RFID Serial / Material Tag:'
                 : 'Scan / Enter Item:'}
@@ -890,7 +891,7 @@ export default function WarehouseTransferScreen({
                 return (
                   <View key={quant.id} style={styles.quantCard}>
                     <View style={styles.quantTopRow}>
-                      <View style={{flex: 1}}>
+                      <View style={{ flex: 1 }}>
                         <Text style={styles.quantMatCode}>{quant.material_code}</Text>
                         <Text style={styles.quantMatName} numberOfLines={1}>
                           {quant.material_name}
@@ -912,7 +913,7 @@ export default function WarehouseTransferScreen({
                             keyboardType="numeric"
                             value={draftQty}
                             onChangeText={text =>
-                              setQuantDraftQty(prev => ({...prev, [quant.id]: text}))
+                              setQuantDraftQty(prev => ({ ...prev, [quant.id]: text }))
                             }
                           />
                         </View>
@@ -950,7 +951,7 @@ export default function WarehouseTransferScreen({
               <View style={styles.transferItemsWrap}>
                 {transferItems.map(item => (
                   <View key={item.id} style={styles.transferItemChip}>
-                    <View style={{flex: 1}}>
+                    <View style={{ flex: 1 }}>
                       <Text style={styles.transferChipMat}>{item.material_code}</Text>
                       <Text style={styles.transferChipDetail}>
                         {item.serial_number ? `SN: ${item.serial_number}` : `Qty: ${item.transfer_qty} ${item.uom}`}
@@ -1032,7 +1033,7 @@ export default function WarehouseTransferScreen({
 
                   {selectedDestinationPlant ? (
                     <>
-                      <Text style={[styles.sectionSublabel, {marginTop: 10}]}>
+                      <Text style={[styles.sectionSublabel, { marginTop: 10 }]}>
                         Destination Warehouse (optional):
                       </Text>
                       {destinationPlantWarehouses.length === 0 ? (
@@ -1064,7 +1065,7 @@ export default function WarehouseTransferScreen({
                                   style={[
                                     styles.slocFilterChipText,
                                     isSelected &&
-                                      styles.slocFilterChipTextSelected,
+                                    styles.slocFilterChipTextSelected,
                                   ]}>
                                   {code}
                                 </Text>
@@ -1146,7 +1147,7 @@ export default function WarehouseTransferScreen({
             editable={isDestinationSelected}
           />
 
-          <Text style={[styles.sectionSublabel, {marginTop: 10}]}>Dispatch Remarks:</Text>
+          <Text style={[styles.sectionSublabel, { marginTop: 10 }]}>Dispatch Remarks:</Text>
           <TextInput
             style={[styles.textInputSingle, !isDestinationSelected && styles.disabledInput]}
             placeholder="e.g. Inter-facility truck shipment"
@@ -1183,10 +1184,10 @@ export default function WarehouseTransferScreen({
           continuousCooldownMs={250}
           title={
             scannerTarget === 'source_bin'
-              ? 'Scan Source Bin'
+              ? 'Scan Origin Bin'
               : scannerTarget === 'serial_continuous'
-              ? 'Continuous Scan Serial / Material'
-              : 'Scan Barcode'
+                ? 'Continuous Scan Serial / Material'
+                : 'Scan Barcode'
           }
           subtitle={
             scannerTarget === 'serial_continuous'
@@ -1214,19 +1215,19 @@ export default function WarehouseTransferScreen({
 
               <View style={styles.successSummaryBox}>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Transfer Order: </Text>
+                  <Text style={{ fontWeight: '700' }}>Transfer Order: </Text>
                   {transferSuccess.documentNo}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Destination: </Text>
+                  <Text style={{ fontWeight: '700' }}>Destination: </Text>
                   {transferSuccess.destination}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Items Count: </Text>
+                  <Text style={{ fontWeight: '700' }}>Items Count: </Text>
                   {transferSuccess.itemCount} items
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Status: </Text>
+                  <Text style={{ fontWeight: '700' }}>Status: </Text>
                   In-Transit
                 </Text>
               </View>

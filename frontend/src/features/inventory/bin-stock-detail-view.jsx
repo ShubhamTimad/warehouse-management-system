@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Barcode, CheckCircle2, Clock, History, MapPin, Package } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+import { AdminPanel, AdminPillBadge, DetailBackButton } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -12,7 +12,6 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
@@ -104,59 +103,32 @@ export function BinStockDetailView({ summary, lines, onBack }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-fit gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-          onClick={onBack}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-        </Button>
-      </div>
-
       <div className="app-panel flex flex-col justify-between overflow-hidden p-5">
         <div className="flex items-start gap-3">
+          <DetailBackButton onClick={onBack} className="-ml-2 mt-1.5" />
           <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
             <MapPin className="size-6" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
-                {summary.binCode}
-              </span>
-              {rackCode ? (
-                <AdminPillBadge tone="neutral">
-                  Rack: {rackCode}
-                </AdminPillBadge>
-              ) : null}
-              {summary.storageTypeCode ? (
-                <AdminPillBadge tone="info">
-                  {summary.storageTypeCode}
-                </AdminPillBadge>
-              ) : null}
-            </div>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-              {summary.warehouseCode}
+            <h2 className="text-xl font-semibold tracking-tight text-foreground font-mono">
+              {summary.binCode}
             </h2>
             <p className="mt-1 text-sm text-black font-semibold dark:text-white">
-              {[summary.plantCode, rackCode ? `Rack ${rackCode}` : null]
+              {[
+                summary.plantCode,
+                summary.warehouseCode,
+                rackCode ? `Rack ${rackCode}` : null,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {summary.storageTypeCode ? (
+              <div className="mt-2">
+                <AdminPillBadge tone="info">
+                  {summary.storageTypeCode}
+                </AdminPillBadge>
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -183,18 +155,14 @@ export function BinStockDetailView({ summary, lines, onBack }) {
               value={summary.storageLocationCode ?? "—"}
             />
             <ProfileRow
-              label="Materials"
-              value={String(summary.materialCount)}
-            />
-            <ProfileRow
-              label="Stock Position"
+              label="Bin Stock"
               value={String(summary.positionCount)}
             />
           </dl>
         </AdminPanel>
 
         <AdminDataTable
-          title="Stock Position"
+          title="Bin Stock"
           // description="Material, goods receipt, and putaway details for this bin. Click any material to view serial numbers and details."
           className="min-h-[18rem]"
         >

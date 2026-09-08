@@ -34,46 +34,69 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const [activeTasks, setActiveTasks] = useState(tasks || []);
 
   useEffect(() => {
-    if (open && materialLine) {
-      const matCode = String(materialLine.material_code || "").trim().toUpperCase();
-      const targetBinCode = String(
-        binSummary?.binCode || materialLine.bin_code || "",
-      ).trim().toUpperCase();
-      const query = new URLSearchParams({ limit: "500" });
-      if (matCode) query.set("material_code", matCode);
-      if (targetBinCode) query.set("bin_code", targetBinCode);
+    if (!open || !materialLine) return;
 
+    const matCode = String(materialLine.material_code || "").trim().toUpperCase();
+    const targetBinCode = String(
+      binSummary?.binCode || materialLine.bin_code || "",
+    )
+      .trim()
+      .toUpperCase();
+    let cancelled = false;
+
+    const query = new URLSearchParams({ limit: "500" });
+    if (matCode) query.set("material_code", matCode);
+    if (targetBinCode) query.set("bin_code", targetBinCode);
+
+    api
+      .get(`/warehouse/serials?${query.toString()}`, { auth: true })
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res) ? res : res?.items ?? [];
+        setDbSerials(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setDbSerials([]);
+      });
+
+    labelService
+      .getLabels({
+        limit: 500,
+        material_code: matCode || undefined,
+      })
+      .then((rows) => {
+        if (!cancelled) setActiveLabels(rows);
+      })
+      .catch(() => {
+        if (!cancelled && labels?.length) setActiveLabels(labels);
+      });
+
+    if (!tasks || tasks.length === 0) {
       api
-        .get(`/warehouse/serials?${query.toString()}`, { auth: true })
+        .get("/warehouse/tasks?limit=500", { auth: true })
         .then((res) => {
+          if (cancelled) return;
           const rows = Array.isArray(res) ? res : res?.items ?? [];
-          setDbSerials(rows);
+          setActiveTasks(rows);
         })
-        .catch(() => {});
-
-      labelService
-        .getLabels({
-          limit: 500,
-          material_code: matCode || undefined,
-        })
-        .then((rows) => setActiveLabels(rows))
         .catch(() => {
-          if (labels?.length) setActiveLabels(labels);
+          if (!cancelled) setActiveTasks([]);
         });
-
-      if (!tasks || tasks.length === 0) {
-        api
-          .get("/warehouse/tasks?limit=500", { auth: true })
-          .then((res) => {
-            const rows = Array.isArray(res) ? res : res?.items ?? [];
-            setActiveTasks(rows);
-          })
-          .catch(() => {});
-      } else {
-        setActiveTasks(tasks);
-      }
+    } else {
+      setActiveTasks(tasks);
     }
-  }, [open, materialLine, binSummary, labels, tasks]);
+
+    return () => {
+      cancelled = true;
+    };
+    // Depend on stable codes only — object/array identity was re-fetching in a loop
+    // and flooding the API (which also stalled login).
+  }, [
+    open,
+    materialLine?.material_code,
+    materialLine?.bin_code,
+    binSummary?.binCode,
+  ]);
 
   const isSerialManaged = useMemo(() => {
     if (!materialLine) return false;

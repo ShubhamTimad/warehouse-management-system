@@ -17,6 +17,7 @@ export function IssuePickConfirmPanel({
   working,
   canConfirm = false,
   onConfirmTask,
+  onBack,
 }) {
   const [confirmedQty, setConfirmedQty] = useState("");
   const [storageUnitId, setStorageUnitId] = useState("");
@@ -163,7 +164,11 @@ export function IssuePickConfirmPanel({
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <AdminPanel title="Pick task" description="Issue execution task summary.">
+      <AdminPanel
+        title="Pick task"
+        description="Issue execution task summary."
+        onBack={onBack}
+      >
         <dl className="divide-y divide-border/50">
           {[
             ["Task", task.task_no],

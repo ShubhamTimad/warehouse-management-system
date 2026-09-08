@@ -1,13 +1,12 @@
-import { ArrowLeft } from "lucide-react";
 import {
   AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  DetailBackButton,
 } from "@/components/layout/admin-ui";
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
   formatDate,
@@ -32,20 +31,16 @@ export function TransferDocumentDetailPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5" onClick={onBack}>
-          <ArrowLeft className="size-3.5" aria-hidden />
-          Back to list
-        </Button>
-      </div>
-
       <AdminPanel className="space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
-            <p className="mt-1 font-mono text-sm font-semibold text-primary">
-              {document?.document_no || "—"}
-            </p>
+          <div className="flex min-w-0 items-start gap-2">
+            <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5" />
+            <div>
+              <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
+              <p className="mt-1 font-mono text-sm font-semibold text-primary">
+                {document?.document_no || "—"}
+              </p>
+            </div>
           </div>
           <span className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-semibold text-foreground">
             {isCompletedTransfer(document?.status)
@@ -55,12 +50,6 @@ export function TransferDocumentDetailPanel({
         </div>
 
         <div className="grid gap-3 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <div className="font-medium text-muted-foreground">Date</div>
-            <div className="mt-0.5 font-semibold text-foreground">
-              {formatDate(document?.posting_date || document?.document_date)}
-            </div>
-          </div>
           <div>
             <div className="font-medium text-muted-foreground">Warehouse</div>
             <div className="mt-0.5 font-mono font-semibold text-foreground">
@@ -82,21 +71,27 @@ export function TransferDocumentDetailPanel({
           {isSl ? (
             <>
               <div>
-                <div className="font-medium text-muted-foreground">From SLoc</div>
+                <div className="font-medium text-muted-foreground">Origin SLoc</div>
                 <div className="mt-0.5 font-mono font-semibold text-foreground">
                   {meta.source_storage_location_code || "—"}
                 </div>
               </div>
               <div>
-                <div className="font-medium text-muted-foreground">To SLoc</div>
+                <div className="font-medium text-muted-foreground">Destination SLoc</div>
                 <div className="mt-0.5 font-mono font-semibold text-foreground">
                   {meta.destination_storage_location_code || "—"}
                 </div>
               </div>
             </>
           ) : null}
+          <div>
+            <div className="font-medium text-muted-foreground">Date</div>
+            <div className="mt-0.5 font-semibold text-foreground">
+              {formatDate(document?.posting_date || document?.document_date)}
+            </div>
+          </div>
           {document?.remarks ? (
-            <div className="sm:col-span-2 lg:col-span-4">
+            <div className="sm:col-span-2 lg:col-span-3">
               <div className="font-medium text-muted-foreground">Remarks</div>
               <div className="mt-0.5 text-foreground">{document.remarks}</div>
             </div>
@@ -109,8 +104,8 @@ export function TransferDocumentDetailPanel({
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Material</AdminTableHeadCell>
                 <AdminTableHeadCell>Batch / SR</AdminTableHeadCell>
-                <AdminTableHeadCell>From bin</AdminTableHeadCell>
-                <AdminTableHeadCell>To bin</AdminTableHeadCell>
+                <AdminTableHeadCell>Origin bin</AdminTableHeadCell>
+                <AdminTableHeadCell>Destination bin</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">Qty</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
