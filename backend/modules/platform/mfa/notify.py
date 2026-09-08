@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from sqlalchemy import select
@@ -15,9 +14,9 @@ from modules.platform.users.model import User
 def _setup_link(raw: str) -> str:
     from urllib.parse import quote
 
-    base = (os.environ.get("FRONTEND_APP_URL") or os.environ.get("FRONTEND_ORIGIN") or "http://localhost:5173").rstrip(
-        "/"
-    )
+    from modules.platform.emails.public_url import frontend_base_url
+
+    base = frontend_base_url().rstrip("/")
     return f"{base}/mfa/setup?token={quote(raw, safe='')}"
 
 

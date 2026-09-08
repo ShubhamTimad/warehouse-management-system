@@ -42,6 +42,7 @@ from modules.platform.roles.model import Role
 from modules.platform.warehouse.model import Warehouse
 from modules.platform.users.model import User
 from modules.errors import NotFoundError
+from modules.platform.emails.public_url import company_name, frontend_base_url
 from modules.platform.emails.service import EmailNotificationService
 
 
@@ -317,12 +318,12 @@ class AuthService:
             warehouses=warehouses,
         )
 
-    def forgot_password(self, *, email: str) -> None:
+    def forgot_password(self, *, email: str, frontend_base: str | None = None) -> None:
         email_norm = (email or "").strip().lower()
         if not email_norm or "@" not in email_norm:
             raise ForgotPasswordUserNotFoundError()
 
-        user = self._db.scalar(select(User).where(User.email == email_norm))
+        user = self._db.scalar(select(User).where(func.lower(User.email) == email_norm))
         if user is None:
             raise ForgotPasswordUserNotFoundError()
         if not user.is_active:
@@ -340,17 +341,17 @@ class AuthService:
         self._db.add(row)
         self._db.commit()
 
-        base = (os.environ.get("FRONTEND_APP_URL") or os.environ.get("FRONTEND_ORIGIN") or "http://localhost:5173").rstrip(
-            "/"
-        )
+        base = (frontend_base or frontend_base_url()).rstrip("/")
         reset_link = f"{base}/reset-password?token={quote(raw, safe='')}"
         result = EmailNotificationService(self._db).trigger_event(
             event_code="FORGOT_PASSWORD",
             payload={
                 "user_name": user.full_name,
                 "email": user.email,
+                "username": user.username,
                 "reset_link": reset_link,
-                "company_name": "Ultra Workspace",
+                "login_link": f"{base}/workspace/login",
+                "company_name": company_name(),
                 "expiry_minutes": expires_minutes,
             },
         )
@@ -391,11 +392,14 @@ class AuthService:
         self._db.commit()
 
         if user.email:
+            base = frontend_base_url().rstrip("/")
             EmailNotificationService(self._db).trigger_event(
                 event_code="PASSWORD_RESET",
                 payload={
                     "user_name": user.full_name,
                     "email": user.email,
-                    "company_name": "Ultra Workspace",
+                    "username": user.username,
+                    "login_link": f"{base}/workspace/login",
+                    "company_name": company_name(),
                 },
             )

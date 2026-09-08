@@ -37,7 +37,17 @@ CORE_TEMPLATES: list[dict[str, str]] = [
         "body_html": """
 <p>Hello {{user_name}},</p>
 <p>Your account has been created and is now active.</p>
-<p>You can sign in with your registered email: <strong>{{email}}</strong>.</p>
+<p>Sign in with username <strong>{{username}}</strong> or email <strong>{{email}}</strong>.</p>
+{% if temp_password %}
+<p><strong>Temporary password:</strong> {{temp_password}}</p>
+<p>Please change your password after you sign in.</p>
+{% endif %}
+{% if login_link %}
+<p><a href="{{login_link}}">Sign in</a></p>
+{% endif %}
+{% if setup_link %}
+<p><strong>MFA setup:</strong> <a href="{{setup_link}}">Set up your authenticator app</a></p>
+{% endif %}
 """.strip(),
     },
     {
@@ -93,9 +103,20 @@ def ensure_templates(db) -> None:
             db.add(tpl)
             db.flush()
             print(f"  created template: {name}")
-        elif not tpl.is_active:
-            tpl.is_active = True
-            print(f"  reactivated template: {name}")
+        else:
+            if not tpl.is_active:
+                tpl.is_active = True
+                print(f"  reactivated template: {name}")
+            body = tpl.body_html or ""
+            needs_refresh = False
+            if event_code == "FORGOT_PASSWORD" and "reset_link" not in body:
+                needs_refresh = True
+            if event_code == "USER_CREATED" and "temp_password" not in body:
+                needs_refresh = True
+            if needs_refresh:
+                tpl.subject = spec["subject"]
+                tpl.body_html = spec["body_html"]
+                print(f"  refreshed template: {name}")
 
         mapping = db.scalar(
             select(EmailTemplateMapping).where(EmailTemplateMapping.event_code == event_code)

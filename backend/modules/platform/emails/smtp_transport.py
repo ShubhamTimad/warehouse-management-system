@@ -8,7 +8,7 @@ from email.mime.text import MIMEText
 
 from modules.platform.settings.smtp_config import SmtpConfig
 
-SMTP_TIMEOUT_SECONDS = 8
+SMTP_TIMEOUT_SECONDS = 20
 
 
 def _login_and_send(

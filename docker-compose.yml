@@ -51,9 +51,6 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       REDIS_ENABLED: ${REDIS_ENABLED:-true}
       BACKEND_PORT: ${BACKEND_PORT:-9006}
-      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:3111}
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3111}
-      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:3111/admin}
     ports:
       - ${BACKEND_HOST_BIND:-0.0.0.0}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
     healthcheck:
