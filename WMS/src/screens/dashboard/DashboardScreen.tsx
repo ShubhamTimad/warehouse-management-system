@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DashboardCard from '../../components/common/DashboardCard';
-import DashboardHeader from '../../components/common/DashboardHeader';
+import DashboardCard from '../../components/dashboard/DashboardCard';
+import DashboardHeader from '../../components/dashboard/DashboardHeader';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { Colors, DASHBOARD_MODULES, Spacing } from '../../constants';
 

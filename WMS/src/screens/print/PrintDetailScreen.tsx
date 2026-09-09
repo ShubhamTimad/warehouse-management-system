@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { WarehouseLabelCard } from '../../components/WarehouseLabelCard';
-import { LabelPrintPreviewModal } from '../../components/LabelPrintPreviewModal';
+import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { LabelPrintPreviewModal } from '../../components/label/LabelPrintPreviewModal';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,

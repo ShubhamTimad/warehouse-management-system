@@ -12,39 +12,42 @@ import {
 } from 'react-native';
 
 import { WarehouseLabelCard } from './WarehouseLabelCard';
-import LabelService from '../api/labelService';
+import LabelService from '../../api/labelService';
 import {
-  buildLabelQrPayloadFromLabel,
-  formatLabelDate,
+  buildLabelQrPayload,
   formatLabelQuantity,
+  formatLabelSizeLabel,
   isItemSerialManaged,
-  type WarehouseLabelItem,
-} from '../utils/label-print';
+  type PendingLabelPrintItem,
+} from '../../utils/label-print';
 
-type LabelReprintPreviewModalProps = {
+type LabelPrintPreviewModalProps = {
   visible: boolean;
-  label: WarehouseLabelItem;
-  reason: string;
-  labelSize?: string;
+  item: PendingLabelPrintItem & {
+    document_id: string;
+    item_id: string;
+    printed_labels?: number;
+    status?: string;
+  };
+  labelSize: string;
   initialCopies?: number;
   initialPrinterName?: string;
   onClose: () => void;
-  onReprinted: (copies: number) => void;
+  onPrinted: (copies: number) => void;
 };
 
-export function LabelReprintPreviewModal({
+export function LabelPrintPreviewModal({
   visible,
-  label,
-  reason,
-  labelSize = 'large',
+  item,
+  labelSize,
   initialCopies = 1,
   initialPrinterName = '',
   onClose,
-  onReprinted,
-}: LabelReprintPreviewModalProps) {
+  onPrinted,
+}: LabelPrintPreviewModalProps) {
   const [copies, setCopies] = useState(String(initialCopies));
   const [printerName, setPrinterName] = useState(initialPrinterName);
-  const [reprinting, setReprinting] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -53,38 +56,35 @@ export function LabelReprintPreviewModal({
     }
   }, [visible, initialCopies, initialPrinterName]);
 
-  const qrPayload = useMemo(
-    () => buildLabelQrPayloadFromLabel(label),
-    [label],
+  const qrPayload = useMemo(() => buildLabelQrPayload(item), [item]);
+  const quantityLabel = formatLabelQuantity(
+    item.open_quantity ?? item.quantity,
+    item.uom,
   );
-  const quantityLabel = formatLabelQuantity(label.quantity, label.uom);
   const copyCount = Math.max(1, Number(copies) || 1);
 
-  const handleReprint = async () => {
-    if (!reason.trim()) {
-      Alert.alert('Validation', 'Please enter a reprint reason.');
-      return;
-    }
-
+  const handlePrint = async () => {
     try {
-      setReprinting(true);
+      setPrinting(true);
 
-      await LabelService.reprint({
-        label_no: label.label_no,
-        reason: reason.trim(),
+      await LabelService.print({
+        document_id: item.document_id,
+        item_ids: [item.item_id],
         copies: copyCount,
+        printer_name: printerName.trim() || null,
+        label_technology: 'SCANNER_CODE',
       });
 
-      onReprinted(copyCount);
+      onPrinted(copyCount);
       onClose();
     } catch (error: any) {
-      console.log('Reprint Error:', error);
+      console.log('Print Error:', error);
       const message =
         typeof error?.response?.data?.detail === 'string'
           ? error.response.data.detail
-          : 'Unable to reprint the label.';
-      setReprinting(false);
-      Alert.alert('Reprint failed', message);
+          : 'Unable to print label.';
+      setPrinting(false);
+      Alert.alert('Print failed', message);
     }
   };
 
@@ -101,37 +101,37 @@ export function LabelReprintPreviewModal({
             showsVerticalScrollIndicator={false}>
             <View style={styles.headerRow}>
               <View style={styles.headerTextWrap}>
-                <Text style={styles.title}>Label Reprint Preview</Text>
+                <Text style={styles.title}>Label preview</Text>
                 <Text style={styles.subtitle}>
                   Review the label and send it to the printer after saving the
-                  reprint.
+                  print.
                 </Text>
               </View>
               <TouchableOpacity
                 style={styles.closeButton}
                 onPress={onClose}
-                disabled={reprinting}>
+                disabled={printing}>
                 <Text style={styles.closeButtonText}>Close</Text>
               </TouchableOpacity>
             </View>
 
             <WarehouseLabelCard
-              materialCode={label.material_code}
-              materialName={label.material_name}
-              documentNo={label.document_no}
-              quantity={label.quantity}
-              uom={label.uom}
-              serialNumber={label.serial_number || label.serial_no}
-              batchCode={label.batch_code}
-              suNo={label.su_no}
+              materialCode={item.material_code}
+              materialName={item.material_name}
+              documentNo={item.document_no}
+              quantity={item.open_quantity ?? item.quantity}
+              uom={item.uom}
+              serialNumber={item.serial_number || item.serial_no}
+              batchCode={item.batch_code}
+              suNo={item.su_no}
               qrPayload={qrPayload}
-              isSerialManaged={isItemSerialManaged(label)}
+              isSerialManaged={isItemSerialManaged(item)}
               labelSize={labelSize}
             />
 
             <View style={styles.previewMetaCard}>
               <Text style={styles.previewMetaText}>
-                Label No: {label.label_no}
+                Label size: {formatLabelSizeLabel(labelSize)}
               </Text>
               <Text style={styles.previewMetaText}>
                 Label copies: {copyCount}
@@ -139,7 +139,6 @@ export function LabelReprintPreviewModal({
               <Text style={styles.previewMetaText}>
                 Printer: {printerName.trim() || 'Default device printer'}
               </Text>
-              <Text style={styles.previewMetaText}>Reason: {reason}</Text>
             </View>
 
             <View style={styles.formCard}>
@@ -150,7 +149,7 @@ export function LabelReprintPreviewModal({
                 value={copies}
                 onChangeText={setCopies}
                 placeholder="Number of labels"
-                maxLength={2}
+                maxLength={3}
               />
 
               <Text style={styles.fieldLabel}>Printer name</Text>
@@ -164,13 +163,17 @@ export function LabelReprintPreviewModal({
             </View>
 
             <TouchableOpacity
-              style={[styles.printButton, reprinting && styles.disabledButton]}
-              onPress={handleReprint}
-              disabled={reprinting}>
-              {reprinting ? (
+              style={[styles.printButton, printing && styles.disabledButton]}
+              onPress={handlePrint}
+              disabled={printing}>
+              {printing ? (
                 <ActivityIndicator color="#FFF" />
               ) : (
-                <Text style={styles.printButtonText}>Reprint label</Text>
+                <Text style={styles.printButtonText}>
+                  {copyCount > 1
+                    ? `Print ${copyCount} labels`
+                    : 'Print label'}
+                </Text>
               )}
             </TouchableOpacity>
           </ScrollView>

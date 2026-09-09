@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DashboardHeader from '../../components/common/DashboardHeader';
-import DashboardCard from '../../components/common/DashboardCard';
+import DashboardHeader from '../../components/dashboard/DashboardHeader';
+import DashboardCard from '../../components/dashboard/DashboardCard';
 import TransferIcon from '../../assets/icons/swap-horizontal-outline.svg';
 import EmptyBinIcon from '../../assets/icons/archive-outline.svg';
 import CubeIcon from '../../assets/icons/cube-outline.svg';

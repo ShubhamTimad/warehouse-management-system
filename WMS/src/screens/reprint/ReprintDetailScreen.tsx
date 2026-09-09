@@ -12,8 +12,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { WarehouseLabelCard } from '../../components/WarehouseLabelCard';
-import { LabelReprintPreviewModal } from '../../components/LabelReprintPreviewModal';
+import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { LabelReprintPreviewModal } from '../../components/label/LabelReprintPreviewModal';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,

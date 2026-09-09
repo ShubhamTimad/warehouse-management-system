@@ -13,9 +13,9 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 
 import PutawayService from '../../api/putawayService';
-import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
-import { CameraScanButton } from '../../components/CameraScanButton';
-import { RfidTextField } from '../../components/RfidTextField';
+import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/scanner/CameraScanButton';
+import { RfidTextField } from '../../components/scanner/RfidTextField';
 import {
   getMaterialTrackingType,
   getPutawayRemainingQuantity,

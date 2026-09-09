@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 
 import IssueService from '../../api/issueService';
-import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
-import { CameraScanButton } from '../../components/CameraScanButton';
-import { RfidTextField } from '../../components/RfidTextField';
+import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/scanner/CameraScanButton';
+import { RfidTextField } from '../../components/scanner/RfidTextField';
 import type { InventoryQuant } from '../../api/binTransferService';
 import type {
   IssueStockCandidate,

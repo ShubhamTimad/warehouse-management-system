@@ -14,9 +14,9 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import { api } from '../../api/config';
 import type { InventoryQuant, TransferItem } from '../../api/binTransferService';
-import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
-import { CameraScanButton } from '../../components/CameraScanButton';
-import { RfidTextField } from '../../components/RfidTextField';
+import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/scanner/CameraScanButton';
+import { RfidTextField } from '../../components/scanner/RfidTextField';
 import {
   parseScannedBin,
   parseScannedSerial,

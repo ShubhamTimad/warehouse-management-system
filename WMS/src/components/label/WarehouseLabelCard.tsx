@@ -1,11 +1,11 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {LabelQrPreview} from './LabelQrPreview';
+import { StyleSheet, Text, View } from 'react-native';
+import { LabelQrPreview } from './LabelQrPreview';
 import {
   formatLabelQuantity,
   isItemSerialManaged,
   type LabelSizeKey,
-} from '../utils/label-print';
+} from '../../utils/label-print';
 
 type WarehouseLabelCardProps = {
   materialCode: string;
@@ -107,7 +107,7 @@ export function WarehouseLabelCard({
 
           {layout.showDescription ? (
             <>
-              <Text style={[styles.fieldLabel, {marginTop: 6}]}>
+              <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
                 MATERIAL DESCRIPTION
               </Text>
               <Text style={styles.materialDescText} numberOfLines={2}>
@@ -116,7 +116,7 @@ export function WarehouseLabelCard({
             </>
           ) : (
             <>
-              <Text style={[styles.fieldLabel, {marginTop: 10}]}>
+              <Text style={[styles.fieldLabel, { marginTop: 10 }]}>
                 {isSerial ? 'SERIAL NO.' : 'BATCH'}
               </Text>
               <Text style={styles.materialDescText} numberOfLines={1}>

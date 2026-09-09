@@ -18,9 +18,9 @@ import StorageLocationTransferService, {
   type StorageLocationItem,
   type StorageTransferResult,
 } from '../../api/storageTransferService';
-import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
-import { CameraScanButton } from '../../components/CameraScanButton';
-import { RfidTextField } from '../../components/RfidTextField';
+import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/scanner/CameraScanButton';
+import { RfidTextField } from '../../components/scanner/RfidTextField';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,

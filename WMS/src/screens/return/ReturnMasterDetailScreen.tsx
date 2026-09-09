@@ -12,9 +12,9 @@ import {
 
 import EmptyBinService from '../../api/emptyBinService';
 import ReturnService from '../../api/returnService';
-import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
-import { CameraScanButton } from '../../components/CameraScanButton';
-import { RfidTextField } from '../../components/RfidTextField';
+import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/scanner/CameraScanButton';
+import { RfidTextField } from '../../components/scanner/RfidTextField';
 import type {
   MasterLineItem,
   MasterSourceType,
