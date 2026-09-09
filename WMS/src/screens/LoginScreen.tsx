@@ -184,7 +184,7 @@ export default function LoginScreen({ navigation }: any) {
                 <Text style={styles.copyright}>
                   © 2026 TiMAD. All rights reserved.
                 </Text>
-                <Text style={styles.version}>Version 1.0.2</Text>
+                <Text style={styles.version}>Version 1.0.3</Text>
               </View>
             </ScrollView>
           </KeyboardAvoidingView>
