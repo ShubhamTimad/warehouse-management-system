@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   AlertCircle,
   ArrowLeft,
@@ -606,9 +607,7 @@ export function PhysicalInventoryDetail({
         </div>
 
         {loadingItems ? (
-          <div className="flex h-60 items-center justify-center">
-            <RefreshCw className="size-6 animate-spin text-blue-600" />
-          </div>
+          <PageLoader />
         ) : items.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <Package className="size-10 text-slate-300 mx-auto mb-2" />

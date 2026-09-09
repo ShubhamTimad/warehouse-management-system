@@ -9,6 +9,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   KpiCard,
   KpiGrid,
@@ -220,7 +221,7 @@ export function MaterialMasterDetailView({
           title="Stock by Location"
           description={
             loading
-              ? "Loading bin-level stock…"
+              ? "Loading...."
               : quants.length
                 ? `${quants.length} active position${quants.length === 1 ? "" : "s"} in warehouse`
                 : "No stock recorded after goods receipt and putaway"
@@ -241,7 +242,7 @@ export function MaterialMasterDetailView({
             <TableBody>
               {loading ? (
                 <AdminTableEmptyRow colSpan={4}>
-                  Loading stock…
+                  <PageLoader className="min-h-32" />
                 </AdminTableEmptyRow>
               ) : quants.length ? (
                 quants.map((quant) => (

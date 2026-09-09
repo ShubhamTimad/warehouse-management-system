@@ -111,7 +111,7 @@ async function refreshTokens() {
 
 async function requestResponse(path, options = {}) {
   const {
-    auth = false,
+    auth = true,
     retryOnUnauthorized = true,
     body,
     headers,
@@ -124,7 +124,9 @@ async function requestResponse(path, options = {}) {
     resolvedHeaders.set("Content-Type", "application/json");
   }
 
-  if (auth && tokenPair?.access_token) {
+  // Always send the login token when one is stored, unless the caller opts out.
+  // A missing header is what makes the API reply "Not authenticated" mid-work.
+  if (auth !== false && tokenPair?.access_token) {
     resolvedHeaders.set("Authorization", `Bearer ${tokenPair.access_token}`);
   }
 
@@ -138,10 +140,10 @@ async function requestResponse(path, options = {}) {
         : JSON.stringify(body),
   });
 
-  if (response.status === 401 && auth && retryOnUnauthorized) {
+  if (response.status === 401 && auth !== false && retryOnUnauthorized && getTokens()?.refresh_token) {
     const refreshed = await refreshTokens();
     if (refreshed) {
-      return requestResponse(path, { ...options, retryOnUnauthorized: false });
+      return requestResponse(path, { ...options, auth: true, retryOnUnauthorized: false });
     }
   }
 

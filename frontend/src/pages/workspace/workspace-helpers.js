@@ -219,6 +219,15 @@ export function buildNextSerialQrPayload(task) {
 
 export function renderError(caught, fallback) {
   if (caught instanceof ApiError) {
+    const message = String(caught.message || "");
+    if (
+      caught.status === 401 ||
+      message === "Not authenticated" ||
+      message === "Invalid or expired token" ||
+      message === "session_idle"
+    ) {
+      return fallback;
+    }
     return caught.message;
   }
 
@@ -283,6 +292,8 @@ export function workspaceNavIconName(pageKey) {
     case "physical-documents":
     case "physical-counts":
       return "physical-inventory";
+    case "reports":
+      return "reports";
     default:
       return "dashboard";
   }
@@ -363,6 +374,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-order",
   "supplier-return",
   "physical-inventory",
+  "reports",
   "physical-documents",
   "physical-counts",
   "material-master",

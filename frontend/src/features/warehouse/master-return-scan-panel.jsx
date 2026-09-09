@@ -5,7 +5,7 @@ import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatQuantityWithUom,
   StatusBadge,
@@ -319,7 +319,7 @@ export function MasterReturnScanPanel({
                   {item.material_code}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Line {item.line_no} · Issued{" "}
+                  Line {displayLineNo(item.line_no)} · Issued{" "}
                   {formatQuantityWithUom(returnableQuantity(item), item.uom)}
                 </div>
               </button>

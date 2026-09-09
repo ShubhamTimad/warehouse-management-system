@@ -56,6 +56,7 @@ class WarehouseReservationItemPublic(BaseModel):
     available_for_reissue_quantity: Decimal = Decimal("0")
     uom: str
     item_text: str | None = None
+    updated_at: datetime | None = None
 
 
 class WarehouseReservationPublic(BaseModel):

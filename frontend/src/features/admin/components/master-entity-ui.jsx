@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -65,9 +64,6 @@ export function MasterEntityHeader({ title, description, actions }) {
         <h2 className="text-lg font-bold tracking-tight text-foreground">
           {title}
         </h2>
-        {description ? (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        ) : null}
       </div>
       {actions ? (
         <div className="flex items-center gap-2">{actions}</div>
@@ -83,9 +79,6 @@ export function MasterEntitySection({ title, description, children, className })
         <div className="space-y-1">
           {title ? (
             <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-          ) : null}
-          {description ? (
-            <p className="text-xs text-muted-foreground">{description}</p>
           ) : null}
         </div>
       )}
@@ -109,11 +102,6 @@ export function MasterDialogSection({
     >
       <div className="space-y-1">
         <h4 className="text-sm font-semibold text-foreground">{title}</h4>
-        {description ? (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
       </div>
       {children}
     </section>
@@ -162,11 +150,6 @@ export function MasterCreateDialog({
             <DialogTitle className="text-base font-semibold tracking-tight">
               {title}
             </DialogTitle>
-            {description ? (
-              <DialogDescription className="text-sm leading-relaxed text-foreground/70">
-                {description}
-              </DialogDescription>
-            ) : null}
           </DialogHeader>
 
           <div className="max-h-[min(70vh,36rem)] overflow-y-auto px-6 py-6 space-y-4">

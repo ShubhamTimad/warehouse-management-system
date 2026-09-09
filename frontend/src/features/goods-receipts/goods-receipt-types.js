@@ -18,6 +18,7 @@ export function createGoodsReceiptLine(rowKey) {
     is_batch_managed: false,
     is_serial_managed: false,
     batch_code: "",
+    manufacturing_date: "",
     su_no: "",
     from_bin_code: "",
     quantity: "",

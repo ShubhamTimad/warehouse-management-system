@@ -16,3 +16,4 @@ class ImportSummary(BaseModel):
 class ImportResult(BaseModel):
     summary: ImportSummary
     errors: list[ImportRowError] = []
+    error_workbook_base64: str | None = None

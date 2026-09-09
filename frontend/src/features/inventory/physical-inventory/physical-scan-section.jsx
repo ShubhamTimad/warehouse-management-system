@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Camera,
   CheckCircle2,
   Download,
   Eye,
-  Package,
   Play,
   Plus,
   RefreshCw,
-  ScanLine,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,24 +23,46 @@ import {
 } from "@/components/layout/admin-ui";
 import {
   MasterField,
+  MasterFormActions,
   MasterFormGrid,
   MasterStepCard,
   masterInputClass,
 } from "@/features/admin/components/master-setup-ui";
 import { Button } from "@/components/ui/button";
+import { ScanPillButton } from "@/components/ui/scan-button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { renderError } from "@/pages/workspace/workspace-helpers";
-import { formatDate, formatDateTime } from "@/pages/workspace/workspace-shared";
+import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
+import { formatDateTime } from "@/pages/workspace/workspace-shared";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
 
 const TABS = [
   { key: "operations", label: "Operations" },
   { key: "reports", label: "Reports" },
 ];
+
+function formatReportDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${day}/${month}/${year} ${hours}:${minutes}`;
+}
 
 function downloadTextFile(filename, content, mime = "text/csv;charset=utf-8") {
   const blob = new Blob([content], { type: mime });
@@ -94,8 +113,8 @@ function formatDiffDisplay(diff) {
   return n > 0 ? `+${abs}` : `-${abs}`;
 }
 
-export function PhysicalScanSection({ activeWarehouseCode = "" }) {
-  const [tab, setTab] = useState("operations");
+export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = false, pdfOnly = false }) {
+  const [tab, setTab] = useState(reportsOnly ? "reports" : "operations");
   const [view, setView] = useState("list"); // list | count
   const [operation, setOperation] = useState(null);
   const [history, setHistory] = useState([]);
@@ -119,10 +138,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
   const [cameraTarget, setCameraTarget] = useState(null);
 
   const [reportSessionId, setReportSessionId] = useState("");
-  const [reportPreview, setReportPreview] = useState(null);
-  const [leftCompareId, setLeftCompareId] = useState("");
-  const [rightCompareId, setRightCompareId] = useState("");
-  const [comparePreview, setComparePreview] = useState(null);
+  const [reportPdfBlob, setReportPdfBlob] = useState(null);
+  const [reportPdfTitle, setReportPdfTitle] = useState("");
+  const [reportViewOpen, setReportViewOpen] = useState(false);
+  const [downloadChoice, setDownloadChoice] = useState(null);
 
   const binRef = useRef(null);
   const materialRef = useRef(null);
@@ -134,16 +153,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
   const completedSessions = useMemo(
     () => (history || []).filter((row) => String(row.status).toUpperCase() === "COMPLETED"),
     [history],
-  );
-
-  const sessionOptions = useMemo(
-    () =>
-      completedSessions.map((row) => ({
-        value: row.id,
-        label: `${row.session_no} · ${row.warehouse_code} · ${formatDate(row.started_at)} (${row.line_count || 0})`,
-        searchText: `${row.session_no} ${row.warehouse_code}`,
-      })),
-    [completedSessions],
   );
 
   const loadHistory = useCallback(async () => {
@@ -694,6 +703,16 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
       return;
     }
 
+    if (selectedMaterial?.is_serial_managed) {
+      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
+      const serialText = acceptAnySerial(raw || materialInput);
+      if (serialText && serialText !== matCode) {
+        addPendingSerial(serialText);
+        setMaterialInput("");
+        return;
+      }
+    }
+
     // Batch material already selected: each scan +1 on counted list (or pending qty before first add).
     const selectedCode = String(selectedMaterial?.material_code || "").toUpperCase();
     if (
@@ -853,16 +872,17 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
     }
   }
 
+  function acceptAnySerial(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    const parsed = parseScannedQrText(text, "SERIAL");
+    return String(parsed || text).trim().toUpperCase();
+  }
+
   function addPendingSerial(raw) {
-    const clean = parseScannedQrText(raw || serialInput, "SERIAL").toUpperCase();
+    const clean = acceptAnySerial(raw || serialInput);
     if (!clean) {
-      toast.error("Scan a serial number (SR No), not the material code.");
-      return;
-    }
-    const matCode = String(selectedMaterial?.material_code || "").toUpperCase();
-    if (matCode && clean === matCode) {
-      toast.error("That is the material code. Scan the SR No (e.g. SN-000051).");
-      setSerialInput("");
+      toast.error("Enter or scan any serial number.");
       return;
     }
     if (pendingSerials.includes(clean)) {
@@ -922,16 +942,20 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
   }
 
   async function removeCountedLine(line) {
-    if (!operation?.id || !line?.id) return;
+    const lineIds = (line?.line_ids || [line?.id]).filter(Boolean);
+    if (!operation?.id || !lineIds.length) return;
     if (!window.confirm(`Remove ${line.material_code} from counted list? You can recount after.`)) {
       return;
     }
-    setWorking(`remove-line-${line.id}`);
+    setWorking(`remove-line-${lineIds[0]}`);
     try {
-      const updated = await api.delete(
-        `/warehouse/physical-scan/sessions/${operation.id}/lines/${line.id}`,
-        { auth: true },
-      );
+      let updated = operation;
+      for (const lineId of lineIds) {
+        updated = await api.delete(
+          `/warehouse/physical-scan/sessions/${operation.id}/lines/${lineId}`,
+          { auth: true },
+        );
+      }
       let next = updated;
       try {
         const detail = await api.get(
@@ -957,12 +981,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
     if (selectedMaterial.is_serial_managed) {
       if (!pendingSerials.length) {
         toast.error("MAT-SER materials need SR No. Scan at least one serial.");
-        return null;
-      }
-      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
-      const bad = pendingSerials.find((sn) => sn === matCode);
-      if (bad) {
-        toast.error("SR No cannot be the material code. Scan a real serial (e.g. SN-000051).");
         return null;
       }
       return addLines(
@@ -1088,7 +1106,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
       }
       if (reportSessionId === row.id) {
         setReportSessionId("");
-        setReportPreview(null);
+        closeReportPreview();
       }
       toast.success(
         `${result?.session_no || row.session_no} removed` +
@@ -1102,19 +1120,26 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
     }
   }
 
-  async function openReport(sessionId) {
+  function closeReportPreview() {
+    setReportViewOpen(false);
+    setReportPdfBlob(null);
+  }
+
+  async function openReport(sessionId, sessionNo = "") {
     if (!sessionId) return;
     setWorking("report");
     try {
-      const detail = await api.get(`/warehouse/physical-scan/sessions/${sessionId}/report`, {
+      const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
         auth: true,
       });
+      const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+      setReportPdfBlob(pdfBlob);
       setReportSessionId(sessionId);
-      setReportPreview(detail);
-      setComparePreview(null);
+      setReportPdfTitle(sessionNo || "PI report");
+      setReportViewOpen(true);
       setTab("reports");
     } catch (err) {
-      toast.error(renderError(err, "Failed to load report"));
+      toast.error(renderError(err, "Failed to load PDF preview"));
     } finally {
       setWorking(null);
     }
@@ -1127,6 +1152,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
         auth: true,
       });
       const header = [
+        "Sr No",
         "Session No",
         "Warehouse",
         "Plant",
@@ -1137,10 +1163,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
         "Serial Number",
         "Quantity",
         "UOM",
-        "Scanned At",
+        "Verified At",
       ];
-      const rows = (detail.lines || []).map((line) =>
+      const rows = (detail.lines || []).map((line, index) =>
         [
+          index + 1,
           detail.session_no,
           detail.warehouse_code,
           detail.plant_code || "",
@@ -1151,7 +1178,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
           line.serial_number || "",
           line.quantity,
           line.uom,
-          line.scanned_at || "",
+          formatReportDateTime(line.scanned_at),
         ]
           .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
           .join(","),
@@ -1162,62 +1189,24 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
     }
   }
 
-  async function runCompare() {
-    if (!leftCompareId || !rightCompareId) {
-      toast.error("Pick two completed sessions.");
-      return;
-    }
-    if (leftCompareId === rightCompareId) {
-      toast.error("Select two different sessions.");
-      return;
-    }
-    setWorking("compare");
-    try {
-      const result = await api.get(
-        `/warehouse/physical-scan/sessions/compare?left_id=${leftCompareId}&right_id=${rightCompareId}`,
-        { auth: true },
-      );
-      setComparePreview(result);
-      setReportPreview(null);
-    } catch (err) {
-      toast.error(renderError(err, "Failed to compare sessions"));
-    } finally {
-      setWorking(null);
-    }
+  async function handleDownloadChoice(format) {
+    const choice = downloadChoice;
+    setDownloadChoice(null);
+    if (!choice?.sessionId) return;
+    if (format === "csv") await downloadReportCsv(choice.sessionId);
+    else await downloadReportPdf(choice.sessionId);
   }
 
-  function downloadCompareCsv() {
-    if (!comparePreview) return;
-    const header = [
-      "Left Session",
-      "Right Session",
-      "Bin",
-      "Material",
-      "Serial Number",
-      "Left Qty",
-      "Right Qty",
-      "Qty Delta",
-      "Side",
-    ];
-    const rows = (comparePreview.rows || []).map((row) =>
-      [
-        comparePreview.left_session.session_no,
-        comparePreview.right_session.session_no,
-        row.bin_code,
-        row.material_code,
-        row.serial_number || "",
-        row.left_qty ?? "",
-        row.right_qty ?? "",
-        row.qty_delta ?? "",
-        row.side,
-      ]
-        .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-        .join(","),
-    );
-    downloadTextFile(
-      `compare-${comparePreview.left_session.session_no}-vs-${comparePreview.right_session.session_no}.csv`,
-      [header.join(","), ...rows].join("\n"),
-    );
+  async function downloadReportPdf(sessionId) {
+    if (!sessionId) return;
+    try {
+      const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
+        auth: true,
+      });
+      downloadBlob(blob, "physical-inventory-report.pdf");
+    } catch (err) {
+      toast.error(renderError(err, "Failed to download PDF"));
+    }
   }
 
   function handleCameraScan(text) {
@@ -1234,20 +1223,42 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
     [history],
   );
 
-  const countedQtyByMaterial = useMemo(() => {
-    const map = new Map();
+  const countedGroups = useMemo(() => {
+    const groups = new Map();
     (operation?.lines || []).forEach((line) => {
       const bin = String(line.bin_code || "").trim().toUpperCase();
       const mat = String(line.material_code || "").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
-      map.set(key, (map.get(key) || 0) + Number(line.quantity || 0));
+      const current = groups.get(key);
+      const scannedAt = line.scanned_at || null;
+      if (!current) {
+        groups.set(key, {
+          key,
+          id: line.id,
+          line_ids: line.id ? [line.id] : [],
+          bin_code: line.bin_code,
+          material_code: line.material_code,
+          material_name: line.material_name || "",
+          uom: line.uom || "",
+          quantity: Number(line.quantity || 0),
+          scanned_at: scannedAt,
+        });
+        return;
+      }
+      current.quantity += Number(line.quantity || 0);
+      if (line.id) current.line_ids.push(line.id);
+      if (!current.material_name && line.material_name) current.material_name = line.material_name;
+      if (scannedAt && (!current.scanned_at || scannedAt > current.scanned_at)) {
+        current.scanned_at = scannedAt;
+      }
     });
-    return map;
+    return [...groups.values()].reverse();
   }, [operation?.lines]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {!reportsOnly ? (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/30 p-1">
           {TABS.map((item) => (
@@ -1300,6 +1311,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
           ) : null}
         </div>
       </div>
+      ) : null}
 
       {tab === "operations" && view === "list" ? (
         <AdminDataTable
@@ -1361,7 +1373,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                             size="xs"
                             variant="outline"
                             className="gap-1"
-                            onClick={() => void openReport(row.id)}
+                            onClick={() => void openReport(row.id, row.session_no)}
                           >
                             <Eye className="size-3" />
                             Preview
@@ -1371,22 +1383,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                           type="button"
                           size="xs"
                           variant="outline"
-                          className="gap-1"
-                          onClick={() => void downloadReportCsv(row.id)}
-                        >
-                          <Download className="size-3" />
-                          CSV
-                        </Button>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          className="gap-1 text-rose-600 hover:text-rose-700"
+                          className="text-rose-600 hover:text-rose-700"
+                          aria-label="Remove"
+                          title="Remove"
                           disabled={working === `delete-${row.id}`}
                           onClick={() => void removeSession(row)}
                         >
                           <Trash2 className="size-3" />
-                          Remove
                         </Button>
                       </div>
                     </AdminTableCell>
@@ -1478,8 +1481,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                   </MasterFormGrid>
 
                   <div className="mt-4">
-                    <MasterField label="Scan / type bin code">
-                      <div className="flex gap-2">
+                    <MasterField label="Scan Bin Code">
+                      <div className="flex w-1/2 min-w-[16rem] items-center gap-2">
                         <Input
                           ref={binRef}
                           value={binCode}
@@ -1491,31 +1494,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                               void resolveBin(binCode);
                             }
                           }}
-                          placeholder={
-                            storageLocationCode
-                              ? "Scan / type bin code"
-                              : "Select storage location first"
-                          }
-                          className={cn(masterInputClass, "font-mono uppercase")}
+                          placeholder=""
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                        />
+                        <ScanPillButton
+                          onClick={() => setCameraTarget("bin")}
+                          disabled={!storageLocationCode}
                         />
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
-                          className="shrink-0"
-                          disabled={!storageLocationCode}
-                          onClick={() => setCameraTarget("bin")}
-                        >
-                          <Camera className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="shrink-0"
+                          className="h-9 shrink-0 px-4"
                           disabled={!storageLocationCode || working === "bin"}
                           onClick={() => void resolveBin(binCode)}
                         >
-                          <ScanLine className="size-4" />
+                          {working === "bin" ? "Validating…" : "Validate"}
                         </Button>
                       </div>
                     </MasterField>
@@ -1534,7 +1527,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                 <MasterStepCard step={2} title="Count Materials">
                   <MasterFormGrid className="mb-4">
                     <MasterField label="Scan Material / SR">
-                      <div className="flex gap-2">
+                      <div className="flex items-center gap-2">
                         <Input
                           ref={materialRef}
                           value={materialInput}
@@ -1546,44 +1539,23 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                               void resolveMaterial(materialInput);
                             }
                           }}
-                          placeholder={
-                            activeBinCode
-                              ? "Scan material = +1 count (or enter SR)"
-                              : "Select bin first"
-                          }
-                          className={cn(masterInputClass, "font-mono uppercase")}
+                          placeholder=""
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                        />
+                        <ScanPillButton
+                          onClick={() => setCameraTarget("material")}
+                          disabled={!activeBinCode}
                         />
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
-                          className="shrink-0"
-                          disabled={!activeBinCode}
-                          onClick={() => setCameraTarget("material")}
-                        >
-                          <Camera className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="shrink-0"
+                          className="h-9 shrink-0 px-4"
                           disabled={!activeBinCode || working === "material" || working === "add"}
                           onClick={() => void resolveMaterial(materialInput)}
                         >
-                          <Package className="size-4" />
+                          {working === "material" ? "Validating…" : "Validate"}
                         </Button>
                       </div>
-                    </MasterField>
-                    <MasterField label="Active Bin">
-                      <Input
-                        readOnly
-                        value={
-                          activeBinCode
-                            ? `${activeBinCode}${storageLocationCode ? ` · ${storageLocationCode}` : ""}`
-                            : "—"
-                        }
-                        className={cn(masterInputClass, "font-mono")}
-                      />
                     </MasterField>
                   </MasterFormGrid>
 
@@ -1698,12 +1670,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                                   addPendingSerial(serialInput);
                                 }
                               }}
-                              placeholder="Scan SR No…"
+                              placeholder="Scan or type any SR No…"
                               className={cn(masterInputClass, "font-mono uppercase")}
                             />
-                            <Button type="button" variant="outline" size="sm" onClick={() => setCameraTarget("serial")}>
-                              <Camera className="size-4" />
-                            </Button>
+                            <ScanPillButton onClick={() => setCameraTarget("serial")} />
                             <Button type="button" size="sm" onClick={() => addPendingSerial(serialInput)}>
                               Add SR
                             </Button>
@@ -1760,40 +1730,41 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                     </div>
                   ) : null}
                   </div>
-                </MasterStepCard>
 
-                <div className="flex flex-col items-end gap-1">
-                  {!(operation.lines || []).length &&
-                  !(selectedMaterial && pendingSerials.length) ? (
-                    <p className="text-[11px] text-muted-foreground">
-                      Add to counted list first, then Complete.
-                    </p>
-                  ) : null}
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={backToList}>
-                      Save draft & leave
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={resetScanInputs}>
-                      Clear scans
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="gap-1"
-                      disabled={working === "complete" || working === "add"}
-                      onClick={() => void completeSession()}
-                    >
-                      <CheckCircle2 className="size-3.5" />
-                      {working === "complete" ? "Completing…" : "Complete count"}
-                    </Button>
-                  </div>
-                </div>
+                  <MasterFormActions>
+                    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                      {!(operation.lines || []).length &&
+                      !(selectedMaterial && pendingSerials.length) ? (
+                        <p className="mr-auto text-xs text-muted-foreground">
+                          Add to counted list first, then complete.
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button type="button" variant="outline" className="h-9" onClick={backToList}>
+                          Save
+                        </Button>
+                        <Button type="button" variant="outline" className="h-9" onClick={resetScanInputs}>
+                          Clear scans
+                        </Button>
+                        <Button
+                          type="button"
+                          className="h-9 gap-1"
+                          disabled={working === "complete" || working === "add"}
+                          onClick={() => void completeSession()}
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          {working === "complete" ? "Completing…" : "Complete count"}
+                        </Button>
+                      </div>
+                    </div>
+                  </MasterFormActions>
+                </MasterStepCard>
               </div>
           </AdminPanel>
 
           <AdminDataTable
             title="Counted Items"
-            description={`${(operation.lines || []).length} counted line(s) · scan material = +1 · Remove to reset · Diff = Counted − System`}
+            description={`${countedGroups.length} material(s) · serial scan increases count · Remove to reset · Diff = Counted − System`}
             className="min-h-[12rem]"
           >
             <Table>
@@ -1802,7 +1773,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                   <AdminTableHeadCell>#</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>SR No</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">Counted</AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">Diff</AdminTableHeadCell>
@@ -1811,29 +1781,24 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {(operation.lines || []).length ? (
-                  [...operation.lines].reverse().map((line, idx) => {
-                    const key = `${String(line.bin_code || "").toUpperCase()}|${String(line.material_code || "").toUpperCase()}`;
-                    const snap = systemQtyMap[key];
+                {countedGroups.length ? (
+                  countedGroups.map((line, idx) => {
+                    const snap = systemQtyMap[line.key];
                     const hasSystem = Boolean(snap);
                     const systemQty = hasSystem ? Number(snap.qty) || 0 : 0;
-                    const lineQty = Number(line.quantity || 0);
-                    const isSerialLine = Boolean(String(line.serial_number || "").trim());
-                    const materialCounted = Number(countedQtyByMaterial.get(key) || 0);
-                    const comparedQty = isSerialLine ? materialCounted : lineQty;
-                    const diff = hasSystem ? comparedQty - systemQty : null;
+                    const countedQty = Number(line.quantity || 0);
+                    const diff = hasSystem ? countedQty - systemQty : null;
                     const hasVariance = hasSystem && Math.abs(diff) > 0.0001;
                     return (
-                    <AdminTableBodyRow key={line.id || lineKey(line)}>
+                    <AdminTableBodyRow key={line.key}>
                       <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
-                        {(operation.lines || []).length - idx}
+                        {countedGroups.length - idx}
                       </AdminTableCell>
                       <AdminTableCell className="font-mono text-xs">{line.bin_code}</AdminTableCell>
                       <AdminTableCell>
                         <div className="font-mono text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
                       </AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{line.serial_number || "—"}</AdminTableCell>
                       <AdminTableCell className="text-right font-mono text-xs">
                         {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
                       </AdminTableCell>
@@ -1843,7 +1808,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                           hasVariance && "text-rose-600",
                         )}
                       >
-                        {formatQtyDisplay(lineQty)} {line.uom}
+                        {formatQtyDisplay(countedQty)} {line.uom}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
@@ -1873,7 +1838,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>No items counted yet. Add from the count form above.</AdminTableEmptyRow>
+                  <AdminTableEmptyRow colSpan={8}>No items counted yet. Add from the count form above.</AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>
@@ -1882,123 +1847,113 @@ export function PhysicalScanSection({ activeWarehouseCode = "" }) {
       ) : null}
 
       {tab === "reports" ? (
-        <div className="grid gap-4 xl:grid-cols-2">
-          <AdminPanel title="Count report" description="Preview and download one completed count">
-            <div className="space-y-3">
-              <SearchableSelect
-                value={reportSessionId}
-                options={sessionOptions}
-                onChange={(next) => {
-                  setReportSessionId(next || "");
-                  if (next) void openReport(next);
-                }}
-                placeholder="Select completed count…"
-                searchPlaceholder="Search PI no…"
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  disabled={!reportSessionId}
-                  onClick={() => void openReport(reportSessionId)}
-                >
-                  <Eye className="size-3.5" />
-                  Preview
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="gap-1"
-                  disabled={!reportSessionId}
-                  onClick={() => void downloadReportCsv(reportSessionId)}
-                >
-                  <Download className="size-3.5" />
-                  Download CSV
-                </Button>
-              </div>
-              {reportPreview ? (
-                <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-md border border-border/60 p-3">
-                  <p className="text-sm font-semibold">
-                    {reportPreview.session_no} · {(reportPreview.lines || []).length} lines
-                  </p>
-                  {(reportPreview.lines || []).map((line) => (
-                    <div key={line.id} className="flex justify-between gap-2 border-b border-border/40 py-1.5 text-xs last:border-0">
-                      <div>
-                        <div className="font-mono font-semibold">{line.bin_code} · {line.material_code}</div>
-                        <div className="text-muted-foreground">{line.serial_number || "Standard / batch"}</div>
-                      </div>
-                      <div className="font-mono font-bold">
-                        {line.quantity} {line.uom}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </AdminPanel>
-
-          <AdminPanel title="Compare two counts" description="Diff between two completed PI counts">
-            <div className="space-y-3">
-              <SearchableSelect
-                value={leftCompareId}
-                options={sessionOptions}
-                onChange={(next) => setLeftCompareId(next || "")}
-                placeholder="Left count…"
-                searchPlaceholder="Search PI no…"
-              />
-              <SearchableSelect
-                value={rightCompareId}
-                options={sessionOptions}
-                onChange={(next) => setRightCompareId(next || "")}
-                placeholder="Right count…"
-                searchPlaceholder="Search PI no…"
-              />
-              <div className="flex gap-2">
-                <Button type="button" size="sm" className="gap-1" onClick={() => void runCompare()} disabled={working === "compare"}>
-                  <Eye className="size-3.5" />
-                  Preview diff
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  disabled={!comparePreview}
-                  onClick={downloadCompareCsv}
-                >
-                  <Download className="size-3.5" />
-                  Download CSV
-                </Button>
-              </div>
-              {comparePreview ? (
-                <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-md border border-border/60 p-3">
-                  <p className="text-sm font-semibold">
-                    {comparePreview.left_session.session_no} vs {comparePreview.right_session.session_no}
-                  </p>
-                  {(comparePreview.rows || []).map((row) => (
-                    <div key={row.key} className="grid grid-cols-[1fr_auto] gap-2 border-b border-border/40 py-1.5 text-xs last:border-0">
-                      <div>
-                        <div className="font-mono font-semibold">
-                          {row.bin_code} · {row.material_code}
-                          {row.serial_number ? ` · ${row.serial_number}` : ""}
+        <div className="flex flex-col gap-4">
+          <AdminDataTable
+            title="PI Reports"
+            description={`${completedSessions.length} completed count(s)`}
+          >
+            <Table>
+              <TableHeader>
+                <AdminTableHeaderRow>
+                  <AdminTableHeadCell>PI No</AdminTableHeadCell>
+                  <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+                  <AdminTableHeadCell>Started</AdminTableHeadCell>
+                  <AdminTableHeadCell>Status</AdminTableHeadCell>
+                  <AdminTableHeadCell className="text-right">Lines</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-44">Action</AdminTableHeadCell>
+                </AdminTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {completedSessions.length ? (
+                  completedSessions.map((row) => (
+                    <AdminTableBodyRow key={row.id}>
+                      <AdminTableCell className="font-mono text-sm font-semibold">{row.session_no}</AdminTableCell>
+                      <AdminTableCell className="font-mono text-xs">{row.warehouse_code}</AdminTableCell>
+                      <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
+                      <AdminTableCell>
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                            scanStatusClass(row.status),
+                          )}
+                        >
+                          {formatScanStatus(row.status)}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell className="text-right tabular-nums">{row.line_count ?? 0}</AdminTableCell>
+                      <AdminTableCell>
+                        <div className="flex flex-col items-start gap-1">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="h-7 min-w-24 border-sky-500 text-sky-600 hover:bg-sky-50"
+                            disabled={working === "report"}
+                            onClick={() => void openReport(row.id, row.session_no)}
+                          >
+                            <Eye className="size-3" />
+                            Preview
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="h-7 min-w-24 border-emerald-500 text-emerald-600 hover:bg-emerald-50"
+                            onClick={() =>
+                              setDownloadChoice({
+                                kind: "session",
+                                sessionId: row.id,
+                                sessionNo: row.session_no,
+                              })
+                            }
+                          >
+                            <Download className="size-3" />
+                            Download
+                          </Button>
                         </div>
-                        <div className="text-muted-foreground">{row.side}</div>
-                      </div>
-                      <div className="text-right font-mono">
-                        <div>L: {row.left_qty ?? "—"}</div>
-                        <div>R: {row.right_qty ?? "—"}</div>
-                        <div className="font-bold">Δ {row.qty_delta ?? "—"}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </AdminPanel>
+                      </AdminTableCell>
+                    </AdminTableBodyRow>
+                  ))
+                ) : (
+                  <AdminTableEmptyRow colSpan={6}>No completed PI reports yet.</AdminTableEmptyRow>
+                )}
+              </TableBody>
+            </Table>
+          </AdminDataTable>
         </div>
       ) : null}
+
+      <PdfPreviewDialog
+        open={reportViewOpen}
+        title={reportPdfTitle || "PI report"}
+        blob={reportPdfBlob}
+        onClose={closeReportPreview}
+      />
+
+      <Dialog open={Boolean(downloadChoice)} onOpenChange={(open) => !open && setDownloadChoice(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Download</DialogTitle>
+            <DialogDescription>
+              {pdfOnly
+                ? `Download PDF for ${downloadChoice?.sessionNo || "this PI report"}.`
+                : `Choose CSV or PDF for ${downloadChoice?.sessionNo || "this PI report"}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {pdfOnly ? null : (
+            <Button type="button" className="gap-1" onClick={() => void handleDownloadChoice("csv")}>
+              <Download className="size-3.5" />
+              CSV
+            </Button>
+            )}
+            <Button type="button" variant="outline" className="gap-1" onClick={() => void handleDownloadChoice("pdf")}>
+              <Download className="size-3.5" />
+              PDF
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {cameraTarget ? (
         <CameraQrModal

@@ -11,7 +11,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
@@ -19,7 +19,18 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 
 BRAND_RED = colors.HexColor("#E1242A")
 ROW_ALT = colors.HexColor("#F8FAFC")
-LOGO_PATH = Path(__file__).resolve().parents[3] / "frontend" / "public" / "logo.png"
+def _logo_path() -> Path | None:
+    """Docker copies backend/assets only. Local dev also has frontend/public."""
+    here = Path(__file__).resolve()
+    candidates = (
+        here.parents[2] / "assets" / "timad-logo.png",
+        here.parents[3] / "frontend" / "public" / "timad-logo.png",
+        Path("/app/backend/assets/timad-logo.png"),
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
 
 PDF_MARGIN = 36
 PDF_BODY_FONT = 7
@@ -29,8 +40,8 @@ PDF_SUBTITLE_FONT = 9
 MIN_COL_WIDTH = 28
 MAX_COL_WIDTH = 110
 
-_COMPACT_HEADERS = frozenset({"plant", "status", "scans in period", "scans", "fy status"})
-_MEDIUM_HEADERS = frozenset({"asset code", "rfid code", "rfid", "last verification", "scan time", "created at", "completed at"})
+_COMPACT_HEADERS = frozenset({"plant", "status", "scans in period", "scans", "fy status", "sr no", "sr. no", "sr no."})
+_MEDIUM_HEADERS = frozenset({"asset code", "rfid code", "rfid", "last verification", "scan time", "created at", "completed at", "verified at", "scanned at"})
 _FLEXIBLE_HEADERS = frozenset({"asset name", "order number", "rejection reason", "description", "functional location", "actual location"})
 
 
@@ -56,6 +67,12 @@ class ReportDocument:
     headers: list[str]
     rows: list[list[str]]
     summary: tuple[tuple[str, str], ...] = ()
+    title_line: str = ""
+    title_size: float | None = None
+    header_fill: colors.Color | None = None
+    header_text: colors.Color | None = None
+    center_title: bool = False
+    summary_count: str = ""
 
 
 def _safe_cell(value: str | None) -> str:
@@ -72,16 +89,17 @@ def _clean_pdf_text(value: str) -> str:
 
 
 def _logo_image():
-    """Official app logo from frontend/public/logo.png."""
-    if LOGO_PATH.is_file():
-        return Image(str(LOGO_PATH), width=1.35 * inch, height=0.42 * inch, kind="proportional")
+    """Official TIMAD logo bundled in the backend image."""
+    logo_path = _logo_path()
+    if logo_path is not None:
+        return Image(str(logo_path), width=1.35 * inch, height=0.42 * inch, kind="proportional")
     fallback = ParagraphStyle(
         "LogoFallback",
         fontName="Helvetica-Bold",
         fontSize=14,
         textColor=BRAND_RED,
     )
-    return Paragraph("Takeda", fallback)
+    return Paragraph("TIMAD", fallback)
 
 
 def _pdf_styles() -> dict[str, ParagraphStyle]:
@@ -103,6 +121,14 @@ def _pdf_styles() -> dict[str, ParagraphStyle]:
             fontSize=PDF_SUBTITLE_FONT,
             leading=12,
             textColor=colors.HexColor("#6B7280"),
+        ),
+        "title_line": ParagraphStyle(
+            "ReportTitleLine",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=11,
+            leading=13,
+            textColor=colors.HexColor("#111827"),
         ),
         "header": ParagraphStyle(
             "ReportHeaderCell",
@@ -213,12 +239,36 @@ def _column_widths(headers: list[str], rows: list[list[str]], available_width: f
 
 def _pdf_header_block(document: ReportDocument, styles: dict[str, ParagraphStyle], width: float) -> Table:
     logo = _logo_image()
+    title_size = document.title_size or PDF_TITLE_FONT
+    title_align = TA_CENTER if document.center_title else TA_LEFT
+    title_style = ParagraphStyle(
+        "ReportTitleSized",
+        parent=styles["title"],
+        fontSize=title_size,
+        leading=title_size + 2,
+        spaceAfter=1,
+        alignment=title_align,
+    )
+    title_line_style = ParagraphStyle(
+        "ReportTitleLineAligned",
+        parent=styles["title_line"],
+        alignment=title_align,
+    )
+    subtitle_style = ParagraphStyle(
+        "ReportSubtitleAligned",
+        parent=styles["subtitle"],
+        alignment=title_align,
+    )
+    meta_rows = [[Paragraph(_clean_pdf_text(document.title), title_style)]]
+    if document.title_line:
+        meta_rows.append([Paragraph(_clean_pdf_text(document.title_line), title_line_style)])
+    if document.subtitle:
+        meta_rows.append([Paragraph(_clean_pdf_text(document.subtitle), subtitle_style)])
+    side_width = 1.55 * inch
+    title_width = width - (side_width * 2) if document.center_title else width - side_width
     meta = Table(
-        [
-            [Paragraph(_clean_pdf_text(document.title), styles["title"])],
-            [Paragraph(_clean_pdf_text(document.subtitle), styles["subtitle"])],
-        ],
-        colWidths=[width - 1.55 * inch],
+        meta_rows,
+        colWidths=[title_width],
     )
     meta.setStyle(
         TableStyle(
@@ -230,7 +280,10 @@ def _pdf_header_block(document: ReportDocument, styles: dict[str, ParagraphStyle
             ]
         )
     )
-    header = Table([[logo, meta]], colWidths=[1.55 * inch, width - 1.55 * inch])
+    if document.center_title:
+        header = Table([[logo, meta, ""]], colWidths=[side_width, title_width, side_width])
+    else:
+        header = Table([[logo, meta]], colWidths=[side_width, width - side_width])
     header.setStyle(
         TableStyle(
             [
@@ -251,7 +304,14 @@ def _pdf_data_table(
     available_width: float,
 ) -> Table:
     col_widths = _column_widths(document.headers, document.rows, available_width)
-    header_row = [Paragraph(_clean_pdf_text(h), styles["header"]) for h in document.headers]
+    header_fill = document.header_fill or BRAND_RED
+    header_text = document.header_text or colors.white
+    header_style = ParagraphStyle(
+        "ReportHeaderCellColored",
+        parent=styles["header"],
+        textColor=header_text,
+    )
+    header_row = [Paragraph(_clean_pdf_text(h), header_style) for h in document.headers]
     body_rows = [
         [Paragraph(_clean_pdf_text(cell), styles["cell"]) for cell in row]
         for row in document.rows
@@ -260,8 +320,8 @@ def _pdf_data_table(
     table.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), BRAND_RED),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("BACKGROUND", (0, 0), (-1, 0), header_fill),
+                ("TEXTCOLOR", (0, 0), (-1, 0), header_text),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#D1D5DB")),
                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ROW_ALT]),
@@ -283,7 +343,7 @@ def _draw_page_frame(canvas, doc) -> None:
     canvas.line(PDF_MARGIN, 28, doc.pagesize[0] - PDF_MARGIN, 28)
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#6B7280"))
-    canvas.drawString(PDF_MARGIN, 16, "Takeda ATT — Confidential")
+    canvas.drawString(PDF_MARGIN, 16, "TIMAD — Confidential")
     canvas.drawRightString(doc.pagesize[0] - PDF_MARGIN, 16, f"Page {canvas.getPageNumber()}")
     canvas.restoreState()
 
@@ -340,19 +400,50 @@ def _pdf_summary_block(
 ) -> Table | None:
     if not document.summary:
         return None
-    rows = [
-        [
-            Paragraph(_clean_pdf_text(label), styles["summary_label"]),
-            Paragraph(_clean_pdf_text(value), styles["summary_value"]),
-        ]
-        for label, value in document.summary
-    ]
-    table = Table(rows, colWidths=[available_width * 0.32, available_width * 0.68])
+    count_text = (document.summary_count or "").strip()
+    label_w = available_width * 0.18
+    value_w = available_width * 0.32
+    count_label_w = available_width * 0.14
+    count_value_w = available_width - label_w - value_w - count_label_w
+    rows = []
+    for index, (label, value) in enumerate(document.summary):
+        if index == 0 and count_text:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                    Paragraph("COUNT", styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(count_text), styles["summary_value"]),
+                ]
+            )
+        elif count_text:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                    "",
+                    "",
+                ]
+            )
+        else:
+            rows.append(
+                [
+                    Paragraph(_clean_pdf_text(label), styles["summary_label"]),
+                    Paragraph(_clean_pdf_text(value), styles["summary_value"]),
+                ]
+            )
+    if count_text:
+        table = Table(rows, colWidths=[label_w, value_w, count_label_w, count_value_w])
+        span_commands = [("SPAN", (1, row_idx), (3, row_idx)) for row_idx in range(1, len(rows))]
+    else:
+        table = Table(rows, colWidths=[available_width * 0.32, available_width * 0.68])
+        span_commands = []
     table.setStyle(
         TableStyle(
             [
                 ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3F4F6")),
                 ("BACKGROUND", (1, 0), (1, -1), colors.white),
+                ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#F3F4F6")) if count_text else ("BACKGROUND", (1, 0), (1, 0), colors.white),
                 ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#374151")),
                 ("TEXTCOLOR", (1, 0), (1, -1), colors.HexColor("#111827")),
                 ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
@@ -363,6 +454,7 @@ def _pdf_summary_block(
                 ("RIGHTPADDING", (0, 0), (-1, -1), 8),
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                *span_commands,
             ]
         )
     )

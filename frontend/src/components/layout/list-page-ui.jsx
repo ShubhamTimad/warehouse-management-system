@@ -19,9 +19,6 @@ export function ListPageHeader({ title, description, actions, className }) {
     >
       <div className="min-w-0 space-y-1.5">
         <h1 className="app-page-heading">{title}</h1>
-        {description ? (
-          <p className="app-page-subheading max-w-2xl">{description}</p>
-        ) : null}
       </div>
       {actions ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">

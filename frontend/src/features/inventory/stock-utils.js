@@ -200,6 +200,7 @@ export function matchesBinSummarySearch(summary, query) {
     summary.binCode,
     summary.warehouseCode,
     summary.plantCode,
+    summary.rackCode,
     summary.storageTypeCode,
     summary.storageLocationCode,
     summary.materialCodeDisplay,
@@ -223,6 +224,7 @@ export function matchesEmptyBinSearch(
     bin.bin_name,
     bin.warehouse_code,
     bin.plant_code,
+    bin.rack_code,
     bin.storage_type_code,
     bin.storage_location_code,
   ].some((value) => value?.toLowerCase().includes(normalized));

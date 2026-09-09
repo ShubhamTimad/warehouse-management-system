@@ -1,8 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
+
+const issueToast = { duration: 3000, position: "top-center" };
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
 import { IssueAgainstMasterSection } from "@/features/issue/issue-against-master-section";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
   AdminDataTable,
@@ -33,6 +36,7 @@ export function WorkspaceIssueDocumentsSection({
   activePage,
   onViewChange,
   navResetKey,
+  warehouseCode = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -86,7 +90,7 @@ export function WorkspaceIssueDocumentsSection({
       setTasks(taskRows);
       setInventoryQuants(quants);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load issue data"));
+      toast.error(renderError(err, "Failed to load issue data"), issueToast);
     }
   }
 
@@ -166,10 +170,10 @@ export function WorkspaceIssueDocumentsSection({
         },
         { auth: true }
       );
-      toast.success("Issue tasks created.");
+      toast.success("Issue tasks created.", issueToast);
       await loadIssueData();
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to create issue tasks."));
+      toast.error(renderError(caught, "Unable to create issue tasks."), issueToast);
     } finally {
       setWorking(null);
     }
@@ -178,48 +182,127 @@ export function WorkspaceIssueDocumentsSection({
   async function handleConfirmIssueTask(payload) {
     setWorking("confirm-issue");
     try {
-      const allocations = Array.isArray(payload.allocations) && payload.allocations.length
-        ? payload.allocations
-        : [
-            {
-              sourceBinId: payload.sourceBinId,
-              storageUnitId: payload.storageUnitId,
-              confirmedQty: payload.confirmedQty,
-              binCode: payload.binCode,
-            },
-          ];
+      let picks = Array.isArray(payload.batch) && payload.batch.length
+        ? payload.batch
+        : [payload];
 
-      let taskId = payload.task?.id;
-      if (!taskId) {
-        throw new Error("Issue pick task is missing.");
+      if (picks.some((pick) => !pick.task?.id)) {
+        const documentId = await handlePrepareIssueExecution();
+        let list = [];
+        if (documentId) {
+          try {
+            const created = await api.post(
+              `/warehouse/issues/${documentId}/tasks`,
+              { priority: taskPriority || "MEDIUM" },
+              { auth: true },
+            );
+            list = Array.isArray(created) ? created : [];
+          } catch {
+            const taskRows = await api.get("/warehouse/tasks?limit=500", { auth: true });
+            list = Array.isArray(taskRows) ? taskRows : [];
+          }
+        }
+        if (!list.length) {
+          const taskRows = await api.get("/warehouse/tasks?limit=500", { auth: true });
+          list = Array.isArray(taskRows) ? taskRows : [];
+        }
+        const used = new Set();
+        picks = picks.map((pick) => {
+          if (pick.task?.id && !used.has(String(pick.task.id))) {
+            used.add(String(pick.task.id));
+            return pick;
+          }
+          const material = String(
+            pick.materialCode || pick.task?.material_code || "",
+          )
+            .trim()
+            .toUpperCase();
+          const lineNo = Number(pick.lineNo);
+          const openPicks = list.filter((candidate) => {
+            if (used.has(String(candidate.id))) return false;
+            if (String(candidate.task_type || "").toUpperCase() !== "PICK") return false;
+            return ["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase());
+          });
+          const onDocument = documentId
+            ? openPicks.filter((candidate) => String(candidate.document_id) === String(documentId))
+            : openPicks;
+          const task =
+            onDocument.find(
+              (candidate) =>
+                String(candidate.material_code || "").trim().toUpperCase() === material,
+            ) ||
+            onDocument.find((candidate) => Number(candidate.line_no) === lineNo) ||
+            openPicks.find(
+              (candidate) =>
+                String(candidate.material_code || "").trim().toUpperCase() === material,
+            );
+          if (task) used.add(String(task.id));
+          return { ...pick, task: task || pick.task };
+        });
+        const leftover = list.filter((candidate) => {
+          if (used.has(String(candidate.id))) return false;
+          if (String(candidate.task_type || "").toUpperCase() !== "PICK") return false;
+          if (!["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase())) {
+            return false;
+          }
+          if (documentId && String(candidate.document_id) !== String(documentId)) return false;
+          return true;
+        });
+        picks = picks.map((pick) => {
+          if (pick.task?.id) return pick;
+          const task = leftover.shift();
+          if (task) used.add(String(task.id));
+          return { ...pick, task: task || pick.task };
+        });
       }
 
-      for (const allocation of allocations) {
-        const normalizedQty = Number(allocation.confirmedQty);
-        if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
-          throw new Error("Enter a valid confirmed quantity.");
-        }
-        const sourceBinId = String(allocation.sourceBinId || "").trim();
-        if (!sourceBinId) {
-          throw new Error("Select a source bin before confirming the pick.");
+      for (const pick of picks) {
+        const allocations = Array.isArray(pick.allocations) && pick.allocations.length
+          ? pick.allocations
+          : [
+              {
+                sourceBinId: pick.sourceBinId,
+                storageUnitId: pick.storageUnitId,
+                confirmedQty: pick.confirmedQty,
+                binCode: pick.binCode,
+              },
+            ];
+
+        const taskId = pick.task?.id;
+        if (!taskId) {
+          throw new Error("Issue pick task is missing.");
         }
 
-        await api.post(
-          `/warehouse/tasks/${taskId}/confirm-pick`,
-          {
-            source_bin_id: sourceBinId,
-            storage_unit_id: allocation.storageUnitId || null,
-            confirmed_qty: normalizedQty,
-            serial_numbers: payload.serialNumbers || [],
-          },
-          { auth: true },
-        );
+        const remainingSerials = [...(pick.serialNumbers || [])];
+        for (const allocation of allocations) {
+          const normalizedQty = Number(allocation.confirmedQty);
+          if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
+            throw new Error("Enter a valid confirmed quantity.");
+          }
+          const sourceBinId = String(allocation.sourceBinId || "").trim();
+          if (!sourceBinId) {
+            throw new Error("Select a source bin before confirming the pick.");
+          }
+          const issuedSerials = remainingSerials.splice(0, Math.floor(normalizedQty));
+
+          await api.post(
+            `/warehouse/tasks/${taskId}/confirm-pick`,
+            {
+              source_bin_id: sourceBinId,
+              storage_unit_id: allocation.storageUnitId || null,
+              confirmed_qty: normalizedQty,
+              serial_numbers: issuedSerials,
+            },
+            { auth: true },
+          );
+        }
       }
 
       toast.success(
-        allocations.length > 1
-          ? `Issued from ${allocations.length} bins.`
+        picks.length > 1
+          ? `Issued ${picks.length} materials.`
           : "Pick confirmed.",
+        issueToast,
       );
       await loadIssueData();
       let refreshedOrder = null;
@@ -233,32 +316,37 @@ export function WorkspaceIssueDocumentsSection({
         setSelectedIssueReservation(refreshedRes);
       }
 
-      // After short issue: close remaining open qty so status becomes CLOSED (not OPEN).
-      if (payload?.closeRemaining) {
-        const orderId = selectedIssueOrder?.id ?? refreshedOrder?.id;
-        const reservationId = selectedIssueReservation?.id ?? refreshedRes?.id;
-        if (reservationId) {
-          setWorking("close-remaining");
-          await api.post(
-            `/warehouse/reservations/${reservationId}/close-remaining`,
-            {},
-            { auth: true },
-          );
-          toast.success("Reservation closed. Remaining quantity cleared.");
-          const closed = await orderService.getWarehouseReservationById(reservationId);
-          setSelectedIssueReservation(closed);
-          await loadIssueData();
-          return;
-        }
-        if (orderId) {
-          setWorking("close-remaining");
-          await api.post(`/warehouse/orders/${orderId}/close-remaining`, {}, { auth: true });
-          toast.success("Order closed. Remaining quantity cleared.");
-          const closed = await orderService.getWarehouseOrderById(orderId);
-          setSelectedIssueOrder(closed);
-          await loadIssueData();
-          return;
-        }
+      // Issued quantity closes the source. Any leftover open qty is cleared.
+      const orderId = selectedIssueOrder?.id ?? refreshedOrder?.id;
+      const reservationId = selectedIssueReservation?.id ?? refreshedRes?.id;
+      const closeRemarks = encodeURIComponent(
+        "Closed after issue. Remaining open quantity cleared.",
+      );
+      if (reservationId && refreshedRes?.status !== "CLOSED") {
+        setWorking("close-remaining");
+        await api.post(
+          `/warehouse/reservations/${reservationId}/close-remaining?remarks=${closeRemarks}`,
+          {},
+          { auth: true },
+        );
+        toast.success("Reservation closed. Remaining quantity cleared.", issueToast);
+        const closed = await orderService.getWarehouseReservationById(reservationId);
+        setSelectedIssueReservation(closed);
+        await loadIssueData();
+        return;
+      }
+      if (orderId && refreshedOrder?.status !== "CLOSED") {
+        setWorking("close-remaining");
+        await api.post(
+          `/warehouse/orders/${orderId}/close-remaining?remarks=${closeRemarks}`,
+          {},
+          { auth: true },
+        );
+        toast.success("Order closed. Remaining quantity cleared.", issueToast);
+        const closed = await orderService.getWarehouseOrderById(orderId);
+        setSelectedIssueOrder(closed);
+        await loadIssueData();
+        return;
       }
 
       if (payload?.skipPrepareAfter) {
@@ -271,7 +359,7 @@ export function WorkspaceIssueDocumentsSection({
         await handlePrepareIssueExecution(null, refreshedRes);
       }
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to confirm the issue task."));
+      toast.error(renderError(caught, "Unable to confirm the issue task."), issueToast);
       throw caught;
     } finally {
       setWorking(null);
@@ -292,46 +380,40 @@ export function WorkspaceIssueDocumentsSection({
 
     setPreparingIssueExecution(true);
     try {
-      const issueDocs = order
-        ? await issueReturnService.getOrderIssues(100)
-        : await issueReturnService.getReservationIssues(100);
-
-      let issueDocument = order
-        ? findOpenIssueDocumentForOrder(order, issueDocs)
-        : findOpenIssueDocumentForReservation(reservation, issueDocs);
-
-      if (!issueDocument) {
-        if (order) {
-          issueDocument = await api.post(
-            `/warehouse/orders/${order.id}/issues`,
-            { remarks: `Issued from warehouse order ${order.order_number}` },
-            { auth: true }
-          );
-        } else {
-          issueDocument = await api.post(
-            `/warehouse/reservations/${reservation.id}/issues`,
-            { remarks: `Issued from warehouse reservation ${reservation.reservation_number}` },
-            { auth: true }
-          );
-        }
+      let issueDocument = null;
+      if (order) {
+        issueDocument = await api.post(
+          `/warehouse/orders/${order.id}/issues`,
+          { remarks: `Issued from warehouse order ${order.order_number}` },
+          { auth: true },
+        );
+      } else {
+        issueDocument = await api.post(
+          `/warehouse/reservations/${reservation.id}/issues`,
+          { remarks: `Issued from warehouse reservation ${reservation.reservation_number}` },
+          { auth: true },
+        );
       }
 
       if (!issueDocument) return;
 
-      const taskRows = await api.get("/warehouse/tasks?limit=200", { auth: true });
-      const hasOpenPickTasks = taskRows.some(
+      const taskRows = await api.get("/warehouse/tasks?limit=500", { auth: true });
+      const openPickTasks = (Array.isArray(taskRows) ? taskRows : []).filter(
         (task) =>
-          task.document_id === issueDocument.id &&
+          String(task.document_id) === String(issueDocument.id) &&
           task.task_type === "PICK" &&
           isOpenDocumentStatus(task.status)
       );
+      const openLineCount = Number(order?.open_item_count ?? reservation?.open_item_count ?? 0);
 
-      if (!hasOpenPickTasks && Number(order?.open_item_count ?? reservation?.open_item_count ?? 1) > 0) {
+      if (openPickTasks.length < openLineCount) {
         try {
           await api.post(
             `/warehouse/issues/${issueDocument.id}/tasks`,
             {
-              assigned_to_user_id: auth.user?.id ?? null,
+              ...(Number.isInteger(Number(auth.user?.id))
+                ? { assigned_to_user_id: Number(auth.user.id) }
+                : {}),
               priority: taskPriority,
               due_at: taskDueAt ? new Date(taskDueAt).toISOString() : null,
             },
@@ -342,8 +424,10 @@ export function WorkspaceIssueDocumentsSection({
         }
       }
       await loadIssueData();
+      return issueDocument.id;
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to prepare issue execution."));
+      toast.error(renderError(caught, "Unable to prepare issue execution."), issueToast);
+      return null;
     } finally {
       setPreparingIssueExecution(false);
     }
@@ -376,20 +460,20 @@ export function WorkspaceIssueDocumentsSection({
           {},
           { auth: true },
         );
-        toast.success("Reservation closed. Remaining quantity cleared.");
+        toast.success("Reservation closed. Remaining quantity cleared.", issueToast);
         const refreshed = await orderService.getWarehouseReservationById(reservation.id);
         setSelectedIssueReservation(refreshed);
       } else {
         await api.post(`/warehouse/orders/${order.id}/close-remaining`, {}, {
           auth: true,
         });
-        toast.success("Order closed. Remaining quantity cleared.");
+        toast.success("Order closed. Remaining quantity cleared.", issueToast);
         const refreshed = await orderService.getWarehouseOrderById(order.id);
         setSelectedIssueOrder(refreshed);
       }
       await loadIssueData();
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to close remaining open quantity."));
+      toast.error(renderError(caught, "Unable to close remaining open quantity."), issueToast);
       throw caught;
     } finally {
       setWorking(null);
@@ -397,11 +481,7 @@ export function WorkspaceIssueDocumentsSection({
   }
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading issue operations...</div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (activePage === "issue-order") {
@@ -420,6 +500,7 @@ export function WorkspaceIssueDocumentsSection({
         working={working}
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
+        warehouseCode={warehouseCode}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueOrderDetail}
@@ -448,6 +529,7 @@ export function WorkspaceIssueDocumentsSection({
         working={working}
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
+        warehouseCode={warehouseCode}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueReservationDetail}

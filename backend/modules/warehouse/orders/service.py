@@ -64,6 +64,46 @@ class WarehouseOrderService:
         from modules.warehouse.service import WarehouseOpsService
         return WarehouseOpsService(self._db)._serialize_document(doc)
 
+    def _append_missing_issue_lines(
+        self,
+        document: WarehouseDocument,
+        open_items,
+        *,
+        plant_id: int,
+        movement_type_id,
+        source_key: str,
+        line_key: str,
+    ) -> None:
+        existing_materials = {item.material_id for item in document.items}
+        added = False
+        for item in sorted(open_items, key=lambda row: row.line_no):
+            if item.material_id in existing_materials:
+                continue
+            self._db.add(
+                WarehouseDocumentItem(
+                    document_id=document.id,
+                    line_no=item.line_no,
+                    material_id=item.material_id,
+                    quantity=item.open_quantity,
+                    open_quantity=item.open_quantity,
+                    processed_quantity=Decimal("0"),
+                    uom=item.uom,
+                    from_plant_id=plant_id,
+                    movement_type_id=movement_type_id,
+                    external_item_ref=str(item.line_no),
+                    item_text=item.item_text,
+                    status="OPEN",
+                    meta_json={
+                        source_key: str(item.id),
+                        line_key: item.line_no,
+                    },
+                )
+            )
+            existing_materials.add(item.material_id)
+            added = True
+        if added:
+            self._db.commit()
+
     def _ensure_order_number_available(self, order_number: str) -> None:
         existing = self._db.scalar(select(WarehouseOrder.id).where(WarehouseOrder.order_number == order_number))
         if existing is not None:
@@ -214,23 +254,24 @@ class WarehouseOrderService:
 
     def _refresh_status(self, warehouse_order: WarehouseOrder) -> None:
         items = list(warehouse_order.items)
-        if not items:
-            warehouse_order.status = "OPEN"
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            from modules.warehouse.orders.sync import _close_order_after_issue
+
+            _close_order_after_issue(self._db, warehouse_order.id)
             return
-        # OPEN while any line still has open qty; CLOSED when fully issued/short-closed.
-        # Do not use PARTIAL — operators should not see Partial in list/detail.
-        if all(item.open_quantity <= Decimal("0") for item in items):
-            warehouse_order.status = "CLOSED"
-            return
-        warehouse_order.status = "OPEN"
+        warehouse_order.status = self._display_status(warehouse_order)
 
     @staticmethod
     def _display_status(warehouse_order: WarehouseOrder) -> str:
         items = list(warehouse_order.items)
-        if items and all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
+        if not items:
+            return "OPEN"
+        if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            return "CLOSED"
+        if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
             return "CLOSED"
         status = (warehouse_order.status or "OPEN").upper()
-        if status == "PARTIAL":
+        if status in {"PARTIAL", "IN_PROGRESS"}:
             return "OPEN"
         return status
 
@@ -268,6 +309,7 @@ class WarehouseOrderService:
             available_for_reissue_quantity=avail_reissue,
             uom=item.uom,
             item_text=item.item_text,
+            updated_at=item.updated_at,
         )
 
     def _serialize_order(self, warehouse_order: WarehouseOrder) -> WarehouseOrderPublic:
@@ -432,16 +474,31 @@ class WarehouseOrderService:
             raise ValueError("No open order lines are available to issue.")
 
         existing_issue = self._db.scalar(
-            select(WarehouseDocument.id).where(
+            select(WarehouseDocument)
+            .options(selectinload(WarehouseDocument.items))
+            .where(
                 WarehouseDocument.document_type == "ISSUE_ORDER",
                 WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
-                WarehouseDocument.external_reference_no == warehouse_order.order_number,
+                or_(
+                    WarehouseDocument.external_reference_no == warehouse_order.order_number,
+                    WarehouseDocument.meta_json["warehouse_order_id"].as_string()
+                    == str(warehouse_order.id),
+                ),
             )
         )
-        if existing_issue is not None:
-            return self._get_document_public(existing_issue)
-
         movement_type = self._resolve_issue_movement_type(payload.movement_code)
+        if existing_issue is not None:
+            self._append_missing_issue_lines(
+                existing_issue,
+                open_items,
+                plant_id=warehouse_order.plant_id,
+                movement_type_id=movement_type.id if movement_type is not None else None,
+                source_key="warehouse_order_item_id",
+                line_key="warehouse_order_line_no",
+            )
+            return self._get_document_public(existing_issue.id)
+
+
         document_no = (
             normalize_code(payload.document_no) if payload.document_no else self._generate_issue_document_number()
         )

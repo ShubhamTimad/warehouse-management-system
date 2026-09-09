@@ -75,7 +75,14 @@ def create_storage_location(
     ],
 ) -> StorageLocation:
     try:
-        return svc.create_storage_location(payload)
+        created = svc.create_storage_location(payload)
+        try:
+            from core.redis_cache import invalidate_master_caches
+
+            invalidate_master_caches()
+        except Exception:
+            pass
+        return created
     except (ConflictError, NotFoundError) as exc:
         raise _translate_storage_location_error(exc) from exc
 
@@ -95,6 +102,19 @@ def list_storage_locations(
     warehouse_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),
 ) -> StorageLocationListResponse:
+    from core import redis_cache
+
+    key = redis_cache.cache_key(
+        "storage-locations",
+        skip=skip,
+        limit=limit,
+        warehouse_id=str(warehouse_id) if warehouse_id else None,
+        is_active=is_active,
+    )
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return cached
+
     items, total = svc.list_storage_locations(
         skip=skip,
         limit=limit,
@@ -102,12 +122,14 @@ def list_storage_locations(
         is_active=is_active,
     )
 
-    return StorageLocationListResponse(
+    response = StorageLocationListResponse(
         items=items,
         total=total,
         skip=skip,
         limit=limit,
     )
+    redis_cache.set_json(key, redis_cache.dump_model(response), ttl_seconds=120)
+    return response
 
 @router.get("/import-template")
 def download_import_template(

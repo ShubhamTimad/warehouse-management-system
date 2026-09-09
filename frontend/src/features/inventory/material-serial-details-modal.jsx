@@ -32,6 +32,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const [dbSerials, setDbSerials] = useState([]);
   const [activeLabels, setActiveLabels] = useState(labels || []);
   const [activeTasks, setActiveTasks] = useState(tasks || []);
+  const [goodsReceiptRows, setGoodsReceiptRows] = useState([]);
 
   useEffect(() => {
     if (!open || !materialLine) return;
@@ -70,6 +71,23 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
       .catch(() => {
         if (!cancelled && labels?.length) setActiveLabels(labels);
       });
+
+    if (matCode) {
+      api
+        .get(
+          `/warehouse/materials/${encodeURIComponent(matCode)}/goods-receipts?limit=200`,
+          { auth: true },
+        )
+        .then((res) => {
+          if (cancelled) return;
+          setGoodsReceiptRows(Array.isArray(res) ? res : res?.items ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setGoodsReceiptRows([]);
+        });
+    } else {
+      setGoodsReceiptRows([]);
+    }
 
     if (!tasks || tasks.length === 0) {
       api
@@ -126,13 +144,14 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
         const msBin = (ms.bin_code || "").trim().toUpperCase();
 
         if (msMat === matCode && (!targetBinCode || msBin === targetBinCode)) {
-          const val = (ms.serial_number || "").trim();
+          const val = (ms.serial_number || ms.serial_no || "").trim();
+          const serialGr = String(ms.document_no || ms.gr_no || grNo || "").trim();
           if (val && !val.toUpperCase().startsWith("LBL-") && !foundSerialsMap.has(val)) {
             foundSerialsMap.set(val, {
               id: ms.id || `db-ms-${val}`,
               srNo: val,
               status: ms.status === "STORED" ? "Available" : ms.status || "Available",
-              grNo: grNo || "—",
+              grNo: serialGr || "—",
               batchCode: ms.batch_code || materialLine.batch_code || "N/A",
               uom: materialLine.uom || "PCS",
               putawayDate: materialLine.putawayDate ? formatDate(materialLine.putawayDate) : "—",
@@ -245,7 +264,22 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
       });
     }
 
-    const compiled = Array.from(foundSerialsMap.values());
+    const labelGrBySerial = new Map();
+    if (Array.isArray(activeLabels)) {
+      activeLabels.forEach((lbl) => {
+        const serial = String(lbl.qr_payload?.serial_no || lbl.serial_no || "").trim().toUpperCase();
+        const labelGr = String(lbl.document_no || lbl.qr_payload?.document_no || "").trim();
+        if (serial && labelGr && !labelGrBySerial.has(serial)) {
+          labelGrBySerial.set(serial, labelGr);
+        }
+      });
+    }
+
+    const compiled = Array.from(foundSerialsMap.values()).map((item) => {
+      if (item.grNo && item.grNo !== "—") return item;
+      const fromLabel = labelGrBySerial.get(String(item.srNo || "").trim().toUpperCase());
+      return fromLabel ? { ...item, grNo: fromLabel } : item;
+    });
 
     // Do not invent SN-000001..N placeholders — that mismatched Label Reprint
     // (real printed serials like SN-000024+) and confused operators on server.
@@ -277,6 +311,73 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const binCode = binSummary?.binCode || materialLine.bin_code || "Selected Bin";
   const whCode = binSummary?.warehouseCode || materialLine.warehouse_code || "WH-MAIN";
   const qtyDisplay = formatQuantityWithUom(materialLine.available_qty, materialLine.uom);
+  const batchCode = String(materialLine.batch_code || "").trim().toUpperCase();
+  const materialCode = String(matCode || "").trim().toUpperCase();
+  const isBatchManaged = Boolean(
+    materialLine.is_batch_managed ||
+    materialLine.isBatchManaged ||
+    batchCode,
+  );
+  const batchReceiptNos = goodsReceiptRows
+    .filter((row) => {
+      const rowBatch = String(row.batch_code || "").trim().toUpperCase();
+      if (!row.document_no) return false;
+      if (batchCode) return rowBatch === batchCode;
+      return true;
+    })
+    .map((row) => row.document_no);
+  const labelReceiptNos = activeLabels
+    .filter((lbl) => {
+      const labelMaterial = String(lbl.material_code || lbl.qr_payload?.material_code || "").trim().toUpperCase();
+      const labelBatch = String(lbl.batch_code || lbl.qr_payload?.batch_code || "").trim().toUpperCase();
+      if (labelMaterial !== materialCode) return false;
+      if (batchCode && labelBatch && labelBatch !== batchCode) return false;
+      return Boolean(lbl.document_no || lbl.qr_payload?.document_no);
+    })
+    .map((lbl) => lbl.document_no || lbl.qr_payload?.document_no);
+  const goodsReceiptNos = [
+    ...new Set(
+      [
+        materialLine.goodsReceiptNo,
+        ...serialItems.map((item) => item.grNo),
+        ...(batchReceiptNos.length ? batchReceiptNos : []),
+        ...labelReceiptNos,
+      ]
+        .map((value) => String(value || "").trim())
+        .filter((value) => value && value !== "—" && value !== "N/A"),
+    ),
+  ];
+  const goodsReceiptLabel = goodsReceiptNos.length ? goodsReceiptNos.join(", ") : "—";
+  const manufactureDates = [
+    ...new Set(
+      [
+        ...goodsReceiptRows
+          .filter((row) => {
+            const rowBatch = String(row.batch_code || "").trim().toUpperCase();
+            const rowDoc = String(row.document_no || "").trim();
+            if (!row.manufacturing_date) return false;
+            if (batchCode) return rowBatch === batchCode;
+            if (goodsReceiptNos.length) return goodsReceiptNos.includes(rowDoc);
+            return true;
+          })
+          .map((row) => row.manufacturing_date),
+        ...activeLabels
+          .filter((lbl) => {
+            const labelMaterial = String(lbl.material_code || lbl.qr_payload?.material_code || "").trim().toUpperCase();
+            const labelBatch = String(lbl.batch_code || lbl.qr_payload?.batch_code || "").trim().toUpperCase();
+            if (labelMaterial !== materialCode) return false;
+            if (batchCode && labelBatch && labelBatch !== batchCode) return false;
+            return Boolean(lbl.manufacturing_date || lbl.qr_payload?.manufacturing_date);
+          })
+          .map((lbl) => lbl.manufacturing_date || lbl.qr_payload?.manufacturing_date),
+      ]
+        .map((value) => String(value || "").trim().slice(0, 10))
+        .filter(Boolean),
+    ),
+  ];
+  const manufactureDateLabel = manufactureDates.length
+    ? manufactureDates.map((value) => formatDate(value)).join(", ")
+    : "";
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
@@ -296,6 +397,10 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                   {isSerialManaged ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 border border-blue-500/20">
                       <Barcode className="size-3" /> Serial Managed
+                    </span>
+                  ) : isBatchManaged ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                      <Layers className="size-3" /> Batch Managed
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
@@ -327,7 +432,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
             <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">
               <p className="text-[11px] font-medium text-muted-foreground">Goods Receipt (GR)</p>
               <p className="font-mono text-xs font-bold text-foreground truncate">
-                {materialLine.goodsReceiptNo || "—"}
+                {goodsReceiptLabel}
               </p>
             </div>
             <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">
@@ -336,6 +441,12 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                 {materialLine.putawayDate ? formatDate(materialLine.putawayDate) : "—"}
               </p>
             </div>
+            {manufactureDateLabel ? (
+              <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-0.5">
+                <p className="text-[11px] font-medium text-muted-foreground">Manufacture Date</p>
+                <p className="text-xs font-semibold text-foreground">{manufactureDateLabel}</p>
+              </div>
+            ) : null}
           </div>
 
           {/* SERIAL MANAGED MATERIAL VIEW */}
@@ -456,6 +567,16 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                   <span className="text-muted-foreground font-medium">Batch Code:</span>
                   <p className="font-mono text-foreground font-semibold">{materialLine.batch_code || "Standard Non-Batch"}</p>
                 </div>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground font-medium">Goods Receipt (GR):</span>
+                  <p className="font-mono text-foreground font-semibold">{goodsReceiptLabel}</p>
+                </div>
+                {manufactureDateLabel ? (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground font-medium">Manufacture Date:</span>
+                    <p className="font-semibold text-foreground">{manufactureDateLabel}</p>
+                  </div>
+                ) : null}
                 <div className="space-y-1">
                   <span className="text-muted-foreground font-medium">Storage Location / Bin:</span>
                   <p className="font-semibold text-foreground">{binCode} ({whCode})</p>

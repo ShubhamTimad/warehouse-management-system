@@ -60,14 +60,19 @@ class EmailSender:
         if cfg is None:
             if not is_email_delivery_enabled():
                 print(f"[email-engine] (delivery disabled) to={to_email} subject={subject!r}\n{body}\n")
-                return
+                raise RuntimeError(
+                    "Email delivery is disabled. Enable SMTP in Admin → Settings, "
+                    "or set EMAIL_DELIVERY_ENABLED=true and SMTP_HOST."
+                )
 
             cfg = get_smtp_config()
             if cfg is None:
                 print(
                     f"[email-engine] (SMTP not configured) to={to_email} subject={subject!r}\n{body}\n"
                 )
-                return
+                raise RuntimeError(
+                    "SMTP is not configured. Set SMTP host, username, and app password in Admin → Settings."
+                )
 
         send_via_smtp(cfg, to_email=to_email, subject=subject, body=body)
 

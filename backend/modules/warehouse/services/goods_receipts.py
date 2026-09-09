@@ -11,6 +11,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.error_report import build_import_result
+from modules.platform.imports.error_workbook import build_marked_workbook, field_from_message, workbook_to_base64
 from modules.platform.imports.schemas import ImportResult, ImportRowError
 from modules.platform.imports.template_generator import create_template
 from modules.platform.imports.validation import normalize_code, required_field
@@ -46,11 +47,69 @@ if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
 
 
+def _template_sample_rows(service: WarehouseOpsService) -> list[list[object]]:
+    plant = service._db.scalar(
+        select(OrgUnit).where(func.upper(OrgUnit.type) == "PLANT").order_by(OrgUnit.code.asc())
+    )
+    warehouse = None
+    if plant is not None:
+        warehouse = service._db.scalar(
+            select(Warehouse)
+            .where(Warehouse.plant_id == plant.id)
+            .order_by(Warehouse.warehouse_code.asc())
+        )
+    if warehouse is None:
+        warehouse = service._db.scalar(select(Warehouse).order_by(Warehouse.warehouse_code.asc()))
+    supplier = service._db.scalar(
+        select(Supplier).where(Supplier.is_active.is_(True)).order_by(Supplier.supplier_code.asc())
+    )
+    materials = service._db.scalars(
+        select(Material).where(Material.is_active.is_(True)).order_by(Material.material_code.asc()).limit(2)
+    ).all()
+    if plant is None or warehouse is None or supplier is None or not materials:
+        return [list(row) for row in GOODS_RECEIPT_IMPORT_SAMPLE_ROWS]
+
+    today = date.today().isoformat()
+    rows: list[list[object]] = []
+    for index, material in enumerate(materials, start=1):
+        needs_batch = bool(material.is_batch_managed)
+        needs_serial = bool(material.is_serial_managed)
+        rows.append(
+            [
+                "",
+                today,
+                today,
+                plant.code,
+                warehouse.warehouse_code,
+                supplier.supplier_code,
+                "",
+                index,
+                material.material_code,
+                material.material_name,
+                material.material_description or "",
+                material.base_uom or "UNIT",
+                material.material_group or "",
+                "Yes" if needs_batch else "No",
+                "Yes" if needs_serial else "No",
+                f"BATCH-{index:02d}" if needs_batch else "",
+                today if needs_batch or needs_serial else "",
+                "",
+                "",
+                1,
+                material.base_uom or "UNIT",
+                "WMSD-101",
+                "",
+                "",
+            ]
+        )
+    return rows
+
+
 def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
     workbook = create_template(GOODS_RECEIPT_IMPORT_HEADERS)
     worksheet = workbook.active
     worksheet.title = "goods_receipts"
-    for row in GOODS_RECEIPT_IMPORT_SAMPLE_ROWS:
+    for row in _template_sample_rows(service):
         worksheet.append(row)
 
     guide = workbook.create_sheet("instructions")
@@ -87,7 +146,7 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
         select(Material)
         .where(Material.is_active.is_(True))
         .order_by(Material.material_code.asc())
-        .limit(250)
+        .limit(500)
     ).all()
     bins = service._db.scalars(
         select(Bin)
@@ -139,6 +198,18 @@ def _replace_goods_receipt_items(
             raise InvalidWarehouseOperationError(
                 f"Batch code is required for batch-managed material {material.material_code}."
             )
+        if row.batch_code and len(str(row.batch_code).strip()) <= 4:
+            raise InvalidWarehouseOperationError(
+                f"Batch code must be more than 4 characters for {material.material_code}."
+            )
+        if (material.is_batch_managed or material.is_serial_managed) and row.manufacturing_date is None:
+            raise InvalidWarehouseOperationError(
+                f"Manufacture date is required for {material.material_code}."
+            )
+        if row.manufacturing_date is not None and row.manufacturing_date > date.today():
+            raise InvalidWarehouseOperationError(
+                f"Manufacture date cannot be later than today for {material.material_code}."
+            )
 
         movement_type = service._get_movement_type_by_code(row.movement_code or "WMSD-101")
         if movement_type.direction != "IN" or movement_type.reference_type not in (None, "GOODS_RECEIPT"):
@@ -166,11 +237,13 @@ def _replace_goods_receipt_items(
                 batch = MaterialBatch(
                     material_id=material.id,
                     batch_code=row.batch_code,
-                    manufacturing_date=_utcnow().date(),
+                    manufacturing_date=row.manufacturing_date or _utcnow().date(),
                     is_active=True,
                 )
                 service._db.add(batch)
                 service._db.flush()
+            elif row.manufacturing_date is not None:
+                batch.manufacturing_date = row.manufacturing_date
 
         storage_unit = None
         if row.su_no is not None:
@@ -218,6 +291,7 @@ def _replace_goods_receipt_items(
                 "po_item_id": str(row.po_item_id) if row.po_item_id is not None else None,
                 "is_serial_managed": bool(row.is_serial_managed or material.is_serial_managed),
                 "is_batch_managed": bool(row.is_batch_managed or material.is_batch_managed),
+                "manufacturing_date": row.manufacturing_date.isoformat() if row.manufacturing_date else None,
             },
         )
         service._db.add(item)
@@ -554,6 +628,9 @@ def import_goods_receipts(
                 batch_code = service._normalize_optional_code(
                     service._coalesce_row_value(row, "batch_code")
                 )
+                manufacturing_date = service._parse_optional_import_date(
+                    service._coalesce_row_value(row, "manufacturing_date")
+                )
                 su_no = service._normalize_optional_code(
                     service._coalesce_row_value(row, "su_no")
                 )
@@ -618,6 +695,14 @@ def import_goods_receipts(
                     raise ValueError(
                         f"batch_code is required for batch-managed material {material.material_code}"
                     )
+                if batch_code is not None and len(batch_code) <= 4:
+                    raise ValueError("batch_code must be more than 4 characters")
+                if manufacturing_date is not None and manufacturing_date > today:
+                    raise ValueError("manufacturing_date cannot be later than the current date.")
+                if (material.is_batch_managed or material.is_serial_managed) and manufacturing_date is None:
+                    raise ValueError(
+                        f"manufacturing_date is required for material {material.material_code}"
+                    )
                 movement_type = service._get_movement_type_by_code(movement_code)
                 if movement_type.direction != "IN" or movement_type.reference_type not in (
                     None,
@@ -650,9 +735,12 @@ def import_goods_receipts(
                             batch = MaterialBatch(
                                 material_id=material.id,
                                 batch_code=batch_code,
+                                manufacturing_date=manufacturing_date,
                                 is_active=True,
                             )
                             service._db.add(batch)
+                        elif manufacturing_date is not None:
+                            batch.manufacturing_date = manufacturing_date
                         batch_cache_updates.append((batch_key, batch))
 
                 storage_unit = None
@@ -745,7 +833,10 @@ def import_goods_receipts(
                     movement_type=movement_type,
                     item_text=item_text,
                     status="OPEN",
-                    meta_json={"import_source": "goods_receipt_excel"},
+                    meta_json={
+                        "import_source": "goods_receipt_excel",
+                        "manufacturing_date": manufacturing_date.isoformat() if manufacturing_date else None,
+                    },
                 )
                 service._db.add(item)
                 service._ensure_putaway_task(
@@ -765,11 +856,12 @@ def import_goods_receipts(
             line_numbers_by_document.setdefault(current_document_no, set()).add(current_line_no)
             success_count += 1
         except Exception as exc:
+            message = str(exc)
             errors.append(
                 ImportRowError(
                     row=row_index,
-                    field="general",
-                    message=str(exc),
+                    field=field_from_message(message, GOODS_RECEIPT_IMPORT_HEADERS),
+                    message=message,
                 )
             )
 
@@ -778,8 +870,125 @@ def import_goods_receipts(
     else:
         service._db.rollback()
 
-    return build_import_result(
+    result = build_import_result(
         total_rows=len(filtered_rows),
         success_count=success_count,
         errors=errors,
     )
+    if errors:
+        content = build_marked_workbook(
+            GOODS_RECEIPT_IMPORT_HEADERS,
+            filtered_rows,
+            [(error.row, error.field, error.message) for error in errors],
+        )
+        result.error_workbook_base64 = workbook_to_base64(content)
+    return result
+
+
+def _export_row(document: WarehouseDocument, item: WarehouseDocumentItem) -> dict[str, object]:
+    material = item.material
+    meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+    manufacturing_date = item.batch.manufacturing_date if item.batch is not None else None
+    if manufacturing_date is None and meta.get("manufacturing_date"):
+        manufacturing_date = meta.get("manufacturing_date")
+    return {
+        "document_no": document.document_no,
+        "posting_date": document.posting_date.isoformat() if document.posting_date else "",
+        "document_date": document.document_date.isoformat() if document.document_date else "",
+        "plant_code": document.plant.code if document.plant else "",
+        "warehouse_code": document.warehouse.warehouse_code if document.warehouse else "",
+        "supplier_code": document.supplier.supplier_code if document.supplier else "",
+        "po_reference_no": document.external_reference_no or "",
+        "line_no": item.line_no,
+        "material_code": material.material_code if material else "",
+        "material": material.material_name if material else "",
+        "material_description": material.material_description if material else "",
+        "base_uom": material.base_uom if material else "",
+        "material_group": material.material_group or "",
+        "is_batch_managed": "Yes" if material and material.is_batch_managed else "No",
+        "is_serial_managed": "Yes" if material and material.is_serial_managed else "No",
+        "batch_code": item.batch.batch_code if item.batch else "",
+        "manufacturing_date": manufacturing_date.isoformat() if hasattr(manufacturing_date, "isoformat") else (manufacturing_date or ""),
+        "su_no": item.storage_unit.su_no if item.storage_unit else "",
+        "from_bin_code": item.from_bin.bin_code if item.from_bin else "",
+        "quantity": item.quantity,
+        "uom": item.uom or "",
+        "movement_code": item.movement_type.movement_code if item.movement_type else "",
+        "item_text": item.item_text or "",
+        "remarks": document.remarks or "",
+    }
+
+
+def _export_row_errors(row: dict[str, object]) -> list[tuple[str, str]]:
+    problems: list[tuple[str, str]] = []
+    required = (
+        "document_no",
+        "posting_date",
+        "plant_code",
+        "warehouse_code",
+        "supplier_code",
+        "line_no",
+        "material_code",
+        "quantity",
+        "uom",
+        "movement_code",
+    )
+    for field in required:
+        value = row.get(field)
+        if value is None or str(value).strip() == "":
+            problems.append((field, f"{field} is required"))
+    if str(row.get("is_batch_managed") or "").strip().lower() in {"yes", "true", "1"} and not str(row.get("batch_code") or "").strip():
+        problems.append(("batch_code", "batch_code is required for batch-managed material"))
+    if str(row.get("batch_code") or "").strip() and len(str(row.get("batch_code") or "").strip()) <= 4:
+        problems.append(("batch_code", "batch_code must be more than 4 characters"))
+    needs_mfg = str(row.get("is_batch_managed") or "").strip().lower() in {"yes", "true", "1"} or str(
+        row.get("is_serial_managed") or ""
+    ).strip().lower() in {"yes", "true", "1"}
+    if needs_mfg and not str(row.get("manufacturing_date") or "").strip():
+        problems.append(("manufacturing_date", "manufacturing_date is required"))
+    return problems
+
+
+def build_goods_receipt_export(service: WarehouseOpsService) -> bytes:
+    documents = service._db.scalars(
+        select(WarehouseDocument)
+        .where(WarehouseDocument.document_type == "GOODS_RECEIPT")
+        .options(
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
+            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.movement_type),
+            joinedload(WarehouseDocument.plant),
+            joinedload(WarehouseDocument.warehouse),
+            joinedload(WarehouseDocument.supplier),
+        )
+        .order_by(WarehouseDocument.posting_date.desc(), WarehouseDocument.document_no.asc())
+    ).unique().all()
+
+    rows: list[dict[str, object]] = []
+    errors: list[tuple[int, str, str]] = []
+    for document in documents:
+        for item in sorted(document.items, key=lambda line: item_line_no(line)):
+            rows.append(_export_row(document, item))
+
+    for index, row in enumerate(rows, start=2):
+        for field, message in _export_row_errors(row):
+            errors.append((index, field, message))
+
+    if not rows:
+        workbook = create_template(GOODS_RECEIPT_IMPORT_HEADERS)
+        worksheet = workbook.active
+        worksheet.title = "data"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    return build_marked_workbook(GOODS_RECEIPT_IMPORT_HEADERS, rows, errors)
+
+
+def item_line_no(item: WarehouseDocumentItem) -> int:
+    try:
+        return int(item.line_no or 0)
+    except (TypeError, ValueError):
+        return 0

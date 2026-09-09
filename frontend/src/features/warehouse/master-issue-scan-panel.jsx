@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, PackageMinus, Plus, ScanLine, X } from "lucide-react";
+import { toast } from "sonner";
+import { AlertCircle, PackageMinus, ScanLine, X } from "lucide-react";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
@@ -47,6 +48,10 @@ function parseScannedQrText(rawInput, mode) {
   return trimmed.toUpperCase();
 }
 
+function sameId(left, right) {
+  return String(left || "") === String(right || "");
+}
+
 function findOpenTaskForLine(tasks, item, documentId) {
   if (!item) {
     return null;
@@ -54,36 +59,82 @@ function findOpenTaskForLine(tasks, item, documentId) {
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const targetLineNo = Number(item.line_no);
   const targetMatCode = item.material_code?.trim()?.toUpperCase();
-
-  let match = safeTasks.find(
+  const openPicks = safeTasks.filter(
     (task) =>
-      (documentId ? task.document_id === documentId : true) &&
-      task.task_type === "PICK" &&
-      (Number(task.line_no) === targetLineNo || !task.line_no) &&
-      task.material_code?.trim()?.toUpperCase() === targetMatCode &&
-      ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
+      String(task.task_type || "").toUpperCase() === "PICK" &&
+      ["OPEN", "IN_PROGRESS"].includes(String(task.status || "").toUpperCase()) &&
+      String(task.material_code || "").trim().toUpperCase() === targetMatCode,
   );
 
-  if (!match) {
-    match = safeTasks.find(
-      (task) =>
-        (documentId ? task.document_id === documentId : true) &&
-        task.task_type === "PICK" &&
-        task.material_code?.trim()?.toUpperCase() === targetMatCode &&
-        ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
-    );
-  }
+  const onDocument = documentId
+    ? openPicks.filter((task) => sameId(task.document_id, documentId))
+    : openPicks;
 
-  if (!match) {
-    match = safeTasks.find(
-      (task) =>
-        task.task_type === "PICK" &&
-        task.material_code?.trim()?.toUpperCase() === targetMatCode &&
-        ["OPEN", "IN_PROGRESS"].includes(task.status?.toUpperCase()),
-    );
-  }
+  return (
+    onDocument.find(
+      (task) => Number(task.line_no) === targetLineNo || !task.line_no,
+    ) ||
+    onDocument[0] ||
+    openPicks.find(
+      (task) => Number(task.line_no) === targetLineNo || !task.line_no,
+    ) ||
+    openPicks[0] ||
+    null
+  );
+}
 
-  return match ?? null;
+function emptyIssueDraft() {
+  return {
+    binScanInput: "",
+    validatedBinId: "",
+    validatedBinCode: "",
+    selectedStorageUnitId: null,
+    materialScanInput: "",
+    validatedMaterialCode: "",
+    scannedSerials: [],
+    confirmQty: "",
+    binAllocations: [],
+  };
+}
+
+function lineIsSerialManaged(line) {
+  if (!line) return false;
+  return Boolean(
+    line.is_serial_managed ||
+      line.tracking_type === "SERIAL" ||
+      line.tracking_type === "SERIAL_MANAGED" ||
+      line.serial_managed,
+  );
+}
+
+function allocationsFromDraft(draft) {
+  const rows = (draft?.binAllocations || []).filter(
+    (row) => Number(row.quantity) > 0,
+  );
+  if (draft?.validatedBinCode && Number(draft.confirmQty) > 0) {
+    const code = String(draft.validatedBinCode).trim().toUpperCase();
+    if (!rows.some((row) => row.binCode === code)) {
+      rows.push({
+        binId: draft.validatedBinId || draft.validatedBinCode,
+        binCode: draft.validatedBinCode,
+        storageUnitId: draft.selectedStorageUnitId,
+        quantity: Number(draft.confirmQty),
+      });
+    }
+  }
+  return rows;
+}
+
+function draftIsReady(line, draft) {
+  if (!line || !draft) return false;
+  if (!allocationsFromDraft(draft).length) return false;
+  if (lineIsSerialManaged(line)) {
+    return (draft.scannedSerials || []).length > 0;
+  }
+  return (
+    String(draft.validatedMaterialCode || "").trim().toUpperCase() ===
+    String(line.material_code || "").trim().toUpperCase()
+  );
 }
 
 export function MasterIssueScanPanel({
@@ -91,6 +142,7 @@ export function MasterIssueScanPanel({
   issueDocumentId,
   tasks,
   inventoryQuants,
+  warehouseCode = "",
   working,
   preparing = false,
   canExecute = false,
@@ -119,8 +171,14 @@ export function MasterIssueScanPanel({
   // Confirm Qty & Feedback
   const [confirmQty, setConfirmQty] = useState("");
   const [binAllocations, setBinAllocations] = useState([]);
+  const [lineDrafts, setLineDrafts] = useState({});
   const [candidates, setCandidates] = useState([]);
-  const [feedback, setFeedback] = useState(null);
+  function setFeedback(next) {
+    if (!next?.text) return;
+    const options = { duration: 3000, position: "top-center" };
+    if (next.type === "error") toast.error(next.text, options);
+    else toast.success(next.text, options);
+  }
   /** null | "issue" | "close" */
   const [promptModal, setPromptModal] = useState(null);
   const [pendingIssue, setPendingIssue] = useState(null);
@@ -216,16 +274,23 @@ export function MasterIssueScanPanel({
     }
     let cancelled = false;
     setLoadingBinSerials(true);
+    const materialCode = String(selectedLine.material_code || "").trim();
     api
-      .get(`/warehouse/serials?bin_code=${encodeURIComponent(validatedBinCode)}&limit=200`, { auth: true })
+      .get(
+        `/warehouse/serials?bin_code=${encodeURIComponent(validatedBinCode)}&material_code=${encodeURIComponent(materialCode)}&limit=200`,
+        { auth: true },
+      )
       .then((rows) => {
         if (cancelled) return;
         const list = Array.isArray(rows) ? rows : rows?.items ?? [];
-        const filtered = list.filter(
-          (s) =>
-            s.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
-            (!s.status || s.status?.toUpperCase() === "ACTIVE"),
-        );
+        const issuable = new Set(["", "ACTIVE", "AVAILABLE", "STORED", "PRINTED"]);
+        const filtered = list.filter((serial) => {
+          const status = String(serial.status || "").trim().toUpperCase();
+          const sameMaterial =
+            String(serial.material_code || "").trim().toUpperCase() ===
+            materialCode.toUpperCase();
+          return sameMaterial && issuable.has(status);
+        });
         setAvailableBinSerials(filtered);
       })
       .catch(() => {
@@ -240,29 +305,81 @@ export function MasterIssueScanPanel({
     };
   }, [validatedBinCode, selectedLine, isSerialManaged]);
 
+  function currentDraft() {
+    return {
+      binScanInput,
+      validatedBinId,
+      validatedBinCode,
+      selectedStorageUnitId,
+      materialScanInput,
+      validatedMaterialCode,
+      scannedSerials,
+      confirmQty,
+      binAllocations,
+    };
+  }
+
+  function applyDraft(draft) {
+    const next = draft || emptyIssueDraft();
+    setBinScanInput(next.binScanInput || "");
+    setValidatedBinId(next.validatedBinId || "");
+    setValidatedBinCode(next.validatedBinCode || "");
+    setSelectedStorageUnitId(next.selectedStorageUnitId ?? null);
+    setMaterialScanInput(next.materialScanInput || "");
+    setValidatedMaterialCode(next.validatedMaterialCode || "");
+    setScannedSerials(next.scannedSerials || []);
+    setConfirmQty(next.confirmQty || "");
+    setBinAllocations(next.binAllocations || []);
+  }
+
+  function draftForLine(line) {
+    if (!line) return emptyIssueDraft();
+    if (line.id === selectedLine?.id) return currentDraft();
+    return lineDrafts[line.id] || emptyIssueDraft();
+  }
+
   const handleSelectLine = (lineId) => {
+    if (!lineId || lineId === selectedLineId) return;
+    if (selectedLine?.id) {
+      setLineDrafts((prev) => ({
+        ...prev,
+        [selectedLine.id]: currentDraft(),
+      }));
+    }
+    const nextLine = source.items.find((item) => item.id === lineId);
+    applyDraft(lineDrafts[lineId]);
     setSelectedLineId(lineId);
-    setBinScanInput("");
-    setValidatedBinCode("");
-    setValidatedBinId("");
-    setSelectedStorageUnitId(null);
-    setMaterialScanInput("");
-    setValidatedMaterialCode("");
-    setScannedSerials([]);
-    setConfirmQty("");
-    setBinAllocations([]);
-    setFeedback(null);
     setPromptModal(null);
     setPendingIssue(null);
+    setFeedback(
+      nextLine && draftIsReady(nextLine, lineDrafts[lineId])
+        ? {
+            type: "success",
+            text: `${nextLine.material_code} is already prepared. You can confirm it with the other ready materials.`,
+          }
+        : null,
+    );
   };
+
+  const suggestionWarehouse = String(
+    warehouseCode || "",
+  )
+    .trim()
+    .toUpperCase();
 
   const lineCandidates = useMemo(() => {
     if (!selectedLine) {
       return [];
     }
-    const rows = candidates.filter(
-      (candidate) => candidate.material_code === selectedLine.material_code,
-    );
+    const rows = candidates.filter((candidate) => {
+      if (candidate.material_code !== selectedLine.material_code) return false;
+      if (Number(candidate.available_qty) <= 0) return false;
+      if (!suggestionWarehouse) return true;
+      return (
+        String(candidate.warehouse_code || "").trim().toUpperCase() ===
+        suggestionWarehouse
+      );
+    });
     return [...rows].sort((left, right) => {
       const leftRank = Number(left.fifo_rank) || Number.MAX_SAFE_INTEGER;
       const rightRank = Number(right.fifo_rank) || Number.MAX_SAFE_INTEGER;
@@ -279,16 +396,9 @@ export function MasterIssueScanPanel({
           : 0;
       return leftTime - rightTime;
     });
-  }, [candidates, selectedLine]);
+  }, [candidates, selectedLine, suggestionWarehouse]);
 
   const fifoSuggestedCandidate = lineCandidates[0] ?? null;
-
-  useEffect(() => {
-    if (!selectedLine || validatedBinCode || !fifoSuggestedCandidate?.bin_code) {
-      return;
-    }
-    setBinScanInput(fifoSuggestedCandidate.bin_code);
-  }, [selectedLine?.id, fifoSuggestedCandidate?.bin_code, validatedBinCode]);
 
   const isReservationSource = Boolean(
     source?.reservation_number ||
@@ -310,26 +420,12 @@ export function MasterIssueScanPanel({
       (sum, row) => sum + Number(row.available_qty),
       0,
     );
-    const allocatedQty = rows.reduce(
-      (sum, row) => sum + Number(row.allocated_qty || 0),
-      0,
-    );
-    const blockedQty = rows.reduce(
-      (sum, row) => sum + Number(row.blocked_qty || 0),
-      0,
-    );
-    const unreservedQty = Math.max(0, physicalQty - allocatedQty - blockedQty);
-    const lineReserved = selectedLine?.reserved_quantity
-      ? Number(selectedLine.reserved_quantity)
-      : 0;
+    const allocatedQty = 0;
+    const blockedQty = 0;
+    const unreservedQty = physicalQty;
+    const availableForThisPick = physicalQty;
 
-    const availableForThisPick = isReservationSource
-      ? Math.max(0, physicalQty - blockedQty)
-      : Math.min(physicalQty - blockedQty, unreservedQty + lineReserved);
-
-    const otherReservedQty = isReservationSource
-      ? 0
-      : Math.max(0, allocatedQty - lineReserved);
+    const otherReservedQty = 0;
 
     return {
       physicalQty,
@@ -351,12 +447,8 @@ export function MasterIssueScanPanel({
     return safeQuants
       .map((quant) => {
         const physical = Number(quant.available_qty || 0);
-        const allocated = Number(quant.allocated_qty || 0);
-        const blocked = Number(quant.blocked_qty || 0);
-        const unreserved = Math.max(0, physical - allocated - blocked);
-        const avail = isReservationSource
-          ? Math.max(0, physical - blocked)
-          : unreserved;
+        const allocated = 0;
+        const avail = physical;
         return {
           ...quant,
           physicalQty: physical,
@@ -364,30 +456,33 @@ export function MasterIssueScanPanel({
           unreservedQty: avail,
         };
       })
-      .filter(
-        (quant) =>
-          quant.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
+      .filter((quant) => {
+        const code = String(quant.warehouse_code || "").trim().toUpperCase();
+        return (
+          quant.material_code?.toUpperCase() ===
+            selectedLine.material_code?.toUpperCase() &&
           quant.bin_code &&
-          quant.physicalQty > 0,
-      )
+          quant.physicalQty > 0 &&
+          (!suggestionWarehouse || code === suggestionWarehouse)
+        );
+      })
       .sort((a, b) => {
         const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
         return timeA - timeB;
       })
       .slice(0, 8);
-  }, [inventoryQuants, isReservationSource, lineCandidates.length, selectedLine]);
+  }, [inventoryQuants, isReservationSource, lineCandidates.length, selectedLine, suggestionWarehouse]);
 
   const maxAvailableInBin = useMemo(() => {
     if (!selectedLine || !validatedBinCode) return null;
+    if (stockAtSelectedBin?.physicalQty > 0) {
+      return stockAtSelectedBin.physicalQty;
+    }
     const candidate = lineCandidates.find(
       (c) => c.bin_code?.toUpperCase() === validatedBinCode.toUpperCase(),
     );
     if (candidate) return Number(candidate.available_qty);
-
-    if (stockAtSelectedBin) {
-      return stockAtSelectedBin.availableQty;
-    }
 
     const quant = (inventoryQuants || []).find(
       (q) =>
@@ -395,13 +490,7 @@ export function MasterIssueScanPanel({
         q.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase(),
     );
     if (quant) {
-      const physical = Number(quant.available_qty || 0);
-      const allocated = Number(quant.allocated_qty || 0);
-      const blocked = Number(quant.blocked_qty || 0);
-      if (isReservationSource) {
-        return Math.max(0, physical - blocked);
-      }
-      return Math.max(0, physical - allocated - blocked);
+      return Number(quant.available_qty || 0);
     }
     return null;
   }, [inventoryQuants, isReservationSource, lineCandidates, selectedLine, stockAtSelectedBin, validatedBinCode]);
@@ -425,17 +514,15 @@ export function MasterIssueScanPanel({
     const mat = selectedLine.material_code?.toUpperCase();
     const safeQuants = Array.isArray(inventoryQuants) ? inventoryQuants : [];
     return safeQuants
-      .filter((quant) => quant.material_code?.toUpperCase() === mat)
-      .reduce((sum, quant) => {
-        const physical = Number(quant.available_qty || 0);
-        const allocated = Number(quant.allocated_qty || 0);
-        const blocked = Number(quant.blocked_qty || 0);
-        const avail = isReservationSource
-          ? Math.max(0, physical - blocked)
-          : Math.max(0, physical - allocated - blocked);
-        return sum + avail;
-      }, 0);
-  }, [inventoryQuants, isReservationSource, lineCandidates, selectedLine]);
+      .filter((quant) => {
+        const code = String(quant.warehouse_code || "").trim().toUpperCase();
+        return (
+          quant.material_code?.toUpperCase() === mat &&
+          (!suggestionWarehouse || code === suggestionWarehouse)
+        );
+      })
+      .reduce((sum, quant) => sum + Math.max(0, Number(quant.available_qty) || 0), 0);
+  }, [inventoryQuants, isReservationSource, lineCandidates, selectedLine, suggestionWarehouse]);
 
   const hasNoStockOpen =
     Boolean(selectedLine) && lineRemainingQty > 0 && totalAvailableStock <= 0;
@@ -538,8 +625,21 @@ export function MasterIssueScanPanel({
       (row) =>
         row.bin_code?.toUpperCase() === binCode.toUpperCase() &&
         row.material_code?.toUpperCase() === selectedLine.material_code?.toUpperCase() &&
-        Number(row.available_qty) > 0,
+        Number(row.available_qty) > 0 &&
+        (!suggestionWarehouse ||
+          String(row.warehouse_code || "").trim().toUpperCase() ===
+            suggestionWarehouse),
     );
+
+    if (!candidate && !quant) {
+      setFeedback({
+        type: "error",
+        text: suggestionWarehouse
+          ? `Not available in ${suggestionWarehouse}. Suggested bins are only from your warehouse.`
+          : `No ${selectedLine.material_code} stock in ${binCode}.`,
+      });
+      return;
+    }
 
     const activeBinId = candidate?.bin_id || quant?.bin_id || binCode;
     const finalBinCode = candidate?.bin_code || quant?.bin_code || binCode;
@@ -567,34 +667,83 @@ export function MasterIssueScanPanel({
       .reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
     const pickQty = Math.min(Math.max(0, maxDemand - otherAllocated), avail);
 
-    if (!isSerialManaged) {
-      setConfirmQty(String(pickQty > 0 ? pickQty : ""));
-    }
+    setConfirmQty(String(pickQty > 0 ? pickQty : ""));
 
-    upsertBinAllocation({
-      binId: activeBinId,
-      binCode: finalBinCode,
-      storageUnitId: candidate?.storage_unit_id || quant?.storage_unit_id || null,
-      availableQty: avail,
-      quantity: pickQty,
-      batchCode: candidate?.batch_code || quant?.batch_code || null,
-    });
-
-    const multiBinHint =
-      pickQty > 0 && pickQty + otherAllocated < maxDemand
-        ? ` Added ${pickQty} ${selectedLine.uom} from this bin. Select another bin to cover the rest.`
-        : pickQty > 0
-          ? ` Added ${pickQty} ${selectedLine.uom} from this bin to the issue list.`
-          : "";
+    const alreadyTaken = binAllocations.some(
+      (row) => row.binCode === finalBinCode.toUpperCase() && Number(row.quantity) > 0,
+    );
+    const remainingAfterOthers = Math.max(0, maxDemand - otherAllocated);
 
     setFeedback({
       type: "success",
-      text: `Source bin ${finalBinCode} validated. Scan material QR or serial QR to proceed.${multiBinHint}`,
+      text: alreadyTaken
+        ? `Bin ${finalBinCode} selected. Adjust the quantity, or scan another bin.`
+        : remainingAfterOthers > 0 && pickQty < remainingAfterOthers
+          ? `Bin ${finalBinCode} selected. Enter quantity from this bin. You can scan another bin for the rest.`
+          : `Bin ${finalBinCode} selected. Enter quantity, then verify material or serial.`,
     });
   }
 
-  function validateMaterialOrSerialScan(candidateValue) {
+  function addCurrentBinToIssue() {
     if (!isBinValidated) {
+      setFeedback({ type: "error", text: "Scan and validate a bin first." });
+      return;
+    }
+    const qty = Number(confirmQty);
+    if (!qty || qty <= 0) {
+      setFeedback({ type: "error", text: "Enter a quantity for this bin first." });
+      return;
+    }
+
+    const candidate = lineCandidates.find(
+      (c) => c.bin_code?.toUpperCase() === validatedBinCode.toUpperCase(),
+    );
+    const quant = (inventoryQuants || []).find(
+      (row) =>
+        row.bin_code?.toUpperCase() === validatedBinCode.toUpperCase() &&
+        row.material_code?.toUpperCase() === selectedLine?.material_code?.toUpperCase(),
+    );
+    const avail = candidate
+      ? Number(candidate.available_qty)
+      : quant
+        ? Number(quant.available_qty)
+        : qty;
+
+    upsertBinAllocation({
+      binId: validatedBinId || validatedBinCode,
+      binCode: validatedBinCode,
+      storageUnitId: selectedStorageUnitId || candidate?.storage_unit_id || quant?.storage_unit_id || null,
+      availableQty: avail,
+      quantity: qty,
+      batchCode: candidate?.batch_code || quant?.batch_code || null,
+    });
+
+    const savedBin = validatedBinCode;
+    setBinScanInput("");
+    setValidatedBinCode("");
+    setValidatedBinId("");
+    setSelectedStorageUnitId(null);
+    setConfirmQty("");
+    setFeedback({
+      type: "success",
+      text: `Saved ${qty} ${selectedLine?.uom ?? ""} from ${savedBin}. Scan another bin, or verify material or serial and confirm.`,
+    });
+  }
+
+  function serialIssueLimit() {
+    const remaining = selectedLine ? lineOpenQuantity(selectedLine) : 0;
+    const binStock = Number(
+      stockAtSelectedBin?.physicalQty || stockAtSelectedBin?.availableQty || 0,
+    );
+    let limit = remaining;
+    if (binStock > 0) {
+      limit = Math.min(limit || binStock, binStock);
+    }
+    return Math.max(0, limit);
+  }
+
+  function validateMaterialOrSerialScan(candidateValue) {
+    if (!isBinValidated && !binAllocations.length) {
       setFeedback({ type: "error", text: "Scan and validate the source bin first." });
       return;
     }
@@ -625,13 +774,39 @@ export function MasterIssueScanPanel({
         return;
       }
 
+      const issueQty = serialIssueLimit();
+      if (issueQty > 0 && scannedSerials.length >= issueQty) {
+        setFeedback({
+          type: "error",
+          text: `Issue quantity is ${issueQty}. You cannot scan more than ${issueQty} serial${issueQty === 1 ? "" : "s"}.`,
+        });
+        return;
+      }
+
+      const binCode = String(validatedBinCode || binAllocations[0]?.binCode || "").trim();
+      const inBin = availableBinSerials.some((serial) => {
+        const sn = String(serial.serial_no || serial.serial_number || "")
+          .trim()
+          .toUpperCase();
+        return sn === normalized;
+      });
+      if (!inBin) {
+        setFeedback({
+          type: "error",
+          text: `Serial ${normalized} is not in bin ${binCode || "selected"}. Only serials in this bin can be issued.`,
+        });
+        return;
+      }
+
       const nextSerials = [...scannedSerials, normalized];
       setScannedSerials(nextSerials);
-      setConfirmQty(String(nextSerials.length));
+      if (!binAllocations.length && issueQty > 0) {
+        setConfirmQty(String(issueQty));
+      }
       setMaterialScanInput("");
       setFeedback({
         type: "success",
-        text: `Serial ${normalized} scanned and validated (${nextSerials.length} unit(s)).`,
+        text: `Serial ${normalized} scanned from ${binCode}${issueQty ? ` (${nextSerials.length} of ${issueQty})` : ""}.`,
       });
     } else {
       if (normalized !== selectedLine?.material_code?.toUpperCase()) {
@@ -651,9 +826,7 @@ export function MasterIssueScanPanel({
   }
 
   function removeScannedSerial(sn) {
-    const nextSerials = scannedSerials.filter((s) => s !== sn);
-    setScannedSerials(nextSerials);
-    setConfirmQty(String(nextSerials.length));
+    setScannedSerials((current) => current.filter((item) => item !== sn));
   }
 
   async function handleCloseRemaining() {
@@ -677,20 +850,19 @@ export function MasterIssueScanPanel({
   }
 
   function buildConfirmAllocations() {
-    if (binAllocations.length > 0) {
-      return binAllocations.filter((row) => Number(row.quantity) > 0);
-    }
+    const rows = binAllocations.filter((row) => Number(row.quantity) > 0);
     if (isBinValidated && Number(confirmQty) > 0) {
-      return [
-        {
+      const code = validatedBinCode.toUpperCase();
+      if (!rows.some((row) => row.binCode === code)) {
+        rows.push({
           binId: validatedBinId || validatedBinCode,
           binCode: validatedBinCode,
           storageUnitId: selectedStorageUnitId,
           quantity: Number(confirmQty),
-        },
-      ];
+        });
+      }
     }
-    return [];
+    return rows;
   }
 
   async function executeConfirmPick(allocations, { closeRemaining = false } = {}) {
@@ -717,7 +889,9 @@ export function MasterIssueScanPanel({
           confirmedQty: String(row.quantity),
           binCode: row.binCode,
         })),
-        serialNumbers: isSerialManaged ? scannedSerials : [],
+        serialNumbers: isSerialManaged
+          ? scannedSerials.slice(0, Math.max(0, Math.floor(totalQty)))
+          : [],
       });
     } catch (err) {
       setFeedback({
@@ -728,6 +902,12 @@ export function MasterIssueScanPanel({
     }
 
     const issuedBins = allocations.map((row) => row.binCode).join(", ");
+    const issuedLine = selectedLine;
+    const nextLine =
+      remainingAfter <= 0
+        ? openLines.find((line) => line.id !== issuedLine?.id) ?? null
+        : null;
+
     setBinScanInput("");
     setValidatedBinCode("");
     setValidatedBinId("");
@@ -741,92 +921,209 @@ export function MasterIssueScanPanel({
     if (shouldCloseRemaining) {
       setFeedback({
         type: "success",
-        text: `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}. Remaining ${remainingAfter} ${selectedLine.uom} closed — ${sourceLabel} is CLOSED.`,
+        text: `Issued ${totalQty} ${issuedLine?.uom ?? ""} from ${issuedBins}. Remaining ${remainingAfter} ${issuedLine?.uom ?? ""} closed — ${sourceLabel} is CLOSED.`,
       });
       onComplete?.();
       return;
     }
 
+    if (nextLine) {
+      setSelectedLineId(nextLine.id);
+      setFeedback({
+        type: "success",
+        text: `${issuedLine?.material_code} issued (${totalQty} ${issuedLine?.uom ?? ""} from ${issuedBins}). Next material: ${nextLine.material_code}. Scan its bin, enter quantity, verify, then confirm.`,
+      });
+      return;
+    }
+
     setFeedback({
       type: "success",
-      text: `Issued ${totalQty} ${selectedLine.uom} from ${issuedBins}.`,
+      text: remainingAfter > 0
+        ? `Issued ${totalQty} ${issuedLine?.uom ?? ""} of ${issuedLine?.material_code} from ${issuedBins}. ${remainingAfter} ${issuedLine?.uom ?? ""} still open on this material.`
+        : `Issued ${totalQty} ${issuedLine?.uom ?? ""} of ${issuedLine?.material_code} from ${issuedBins}.`,
     });
   }
 
-  function handleConfirm() {
+  async function loadPickTasks() {
+    const rows = await api.get("/warehouse/tasks?limit=500", { auth: true });
+    return Array.isArray(rows) ? rows : rows?.items ?? [];
+  }
+
+  async function ensurePickTasks(taskRows, documentId = issueDocumentId) {
+    let rows = Array.isArray(taskRows) ? taskRows : [];
+    const preparedId = await onPrepare?.();
+    const activeDocumentId = preparedId || documentId || issueDocumentId;
+    rows = await loadPickTasks();
+    const missing = openLines.some(
+      (line) => !findOpenTaskForLine(rows, line, activeDocumentId),
+    );
+    if (!missing || !activeDocumentId) return rows;
+    try {
+      const created = await api.post(
+        `/warehouse/issues/${activeDocumentId}/tasks`,
+        { priority: "MEDIUM" },
+        { auth: true },
+      );
+      const createdRows = Array.isArray(created) ? created : [];
+      rows = [...createdRows, ...rows];
+    } catch {
+      // Tasks may already exist for every open line.
+    }
+    const refreshed = await loadPickTasks();
+    return [...rows, ...refreshed];
+  }
+
+  function collectReadyIssues(taskRows = tasks) {
+    return openLines
+      .map((line) => {
+        const draft = draftForLine(line);
+        if (!draftIsReady(line, draft)) return null;
+        const task = findOpenTaskForLine(taskRows, line, issueDocumentId);
+        const allocations = allocationsFromDraft(draft);
+        const totalQty = allocations.reduce(
+          (sum, row) => sum + (Number(row.quantity) || 0),
+          0,
+        );
+        return {
+          line,
+          task,
+          draft,
+          allocations,
+          totalQty,
+          serialNumbers: lineIsSerialManaged(line)
+            ? (draft.scannedSerials || []).slice(0, Math.max(0, Math.floor(totalQty)))
+            : [],
+        };
+      })
+      .filter(Boolean);
+  }
+
+  async function handleConfirm() {
     if (hasNoStockOpen) {
       setPendingIssue(null);
       setPromptModal("close");
       return;
     }
 
-    if (!selectedLine || !selectedTask) {
+    let ready = collectReadyIssues();
+    if (!ready.length) {
       setFeedback({
         type: "error",
-        text: "Issue execution is preparing. Wait a moment and try again.",
+        text: "Prepare at least one material: scan the bin, enter quantity, then verify material or serial.",
       });
       return;
     }
 
-    if (!isMaterialValidated) {
-      setFeedback({
-        type: "error",
-        text: isSerialManaged
-          ? "Scan at least one serial QR before confirming pick."
-          : "Scan and validate material QR code first.",
-      });
-      return;
+    if (ready.some((row) => !row.task)) {
+      try {
+        const taskRows = await ensurePickTasks(tasks);
+        ready = collectReadyIssues(taskRows);
+      } catch {
+        // Keep the prepared materials in the confirm list even if a task is still missing.
+      }
     }
 
-    const allocations = buildConfirmAllocations();
-    if (!allocations.length) {
-      setFeedback({
-        type: "error",
-        text: "Select one or more bins and enter quantity to issue.",
-      });
-      return;
-    }
-
-    const totalQty = allocations.reduce(
-      (sum, row) => sum + (Number(row.quantity) || 0),
-      0,
+    const overLine = ready.find(
+      (row) => row.totalQty > lineOpenQuantity(row.line),
     );
-    if (totalQty <= 0) {
-      setFeedback({ type: "error", text: "Enter a valid quantity to issue." });
-      return;
-    }
-    if (totalQty > lineRemainingQty) {
+    if (overLine) {
       setFeedback({
         type: "error",
-        text: `Total quantity ${totalQty} exceeds remaining line quantity ${lineRemainingQty}.`,
+        text: `${overLine.line.material_code} quantity ${overLine.totalQty} exceeds open quantity ${lineOpenQuantity(overLine.line)}.`,
       });
       return;
     }
-
-    const remainingAfter = Math.max(0, lineRemainingQty - totalQty);
-    const stockLeftAfter = Math.max(0, totalAvailableStock - totalQty);
 
     setPendingIssue({
-      allocations,
-      totalQty,
-      requiredQty: lineRemainingQty,
-      remainingAfter,
-      stockLeftAfter,
-      unableQty: remainingAfter,
-      closeRemaining: remainingAfter > 0,
+      lines: ready,
+      totalQty: ready.reduce((sum, row) => sum + row.totalQty, 0),
+      closeRemaining: false,
     });
     setPromptModal("issue");
   }
 
   async function handleConfirmIssueYes() {
-    const allocations = pendingIssue?.allocations;
-    const closeRemaining = Boolean(pendingIssue?.closeRemaining);
-    if (!allocations?.length) {
+    const ready = pendingIssue?.lines;
+    if (!ready?.length) {
       setPromptModal(null);
       setPendingIssue(null);
       return;
     }
-    await executeConfirmPick(allocations, { closeRemaining });
+
+    setPromptModal(null);
+    setPendingIssue(null);
+    setFeedback(null);
+
+    let linesToIssue = ready;
+    if (linesToIssue.some((row) => !row.task)) {
+      const taskRows = await ensurePickTasks(tasks);
+      const usedTaskIds = new Set();
+      linesToIssue = linesToIssue.map((row) => {
+        if (row.task?.id && !usedTaskIds.has(String(row.task.id))) {
+          usedTaskIds.add(String(row.task.id));
+          return row;
+        }
+        const task = (Array.isArray(taskRows) ? taskRows : []).find((candidate) => {
+          if (usedTaskIds.has(String(candidate.id))) return false;
+          return (
+            String(candidate.task_type || "").toUpperCase() === "PICK" &&
+            ["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase()) &&
+            String(candidate.material_code || "").trim().toUpperCase() ===
+              String(row.line.material_code || "").trim().toUpperCase()
+          );
+        });
+        if (task) usedTaskIds.add(String(task.id));
+        return { ...row, task: task || row.task };
+      });
+    }
+
+    const batch = linesToIssue;
+
+    try {
+      await onConfirmPick({
+        batch: batch.map((row) => ({
+          materialCode: row.line.material_code,
+          lineNo: row.line.line_no,
+          task: row.task,
+          allocations: row.allocations.map((allocation) => ({
+            sourceBinId: String(allocation.binId || allocation.binCode),
+            storageUnitId: allocation.storageUnitId || null,
+            confirmedQty: String(allocation.quantity),
+            binCode: allocation.binCode,
+          })),
+          serialNumbers: row.serialNumbers,
+        })),
+        skipPrepareAfter: true,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Unable to confirm the issue.",
+      });
+      return;
+    }
+
+    const issuedIds = new Set(batch.map((row) => row.line.id));
+    const issuedLabels = batch
+      .map((row) => `${row.line.material_code} (${row.totalQty} ${row.line.uom ?? ""})`)
+      .join(", ");
+    const nextLine = openLines.find((line) => !issuedIds.has(line.id));
+    setLineDrafts((prev) => {
+      const next = { ...prev };
+      if (selectedLine?.id && !issuedIds.has(selectedLine.id)) {
+        next[selectedLine.id] = currentDraft();
+      }
+      issuedIds.forEach((id) => {
+        delete next[id];
+      });
+      return next;
+    });
+    applyDraft(nextLine ? lineDrafts[nextLine.id] : emptyIssueDraft());
+    setSelectedLineId(nextLine?.id ?? "");
+    setFeedback({
+      type: "success",
+      text: `Issued ${issuedLabels}. ${sourceLabel[0].toUpperCase()}${sourceLabel.slice(1)} closed.`,
+    });
   }
 
   if (!openLines.length) {
@@ -861,31 +1158,44 @@ export function MasterIssueScanPanel({
 
         {/* OPEN LINES LIST */}
         <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            Open Line
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Materials to issue
+            </p>
+            <p className="text-xs font-medium text-foreground">
+              {Math.max(
+                1,
+                openLines.findIndex((line) => line.id === selectedLine?.id) + 1,
+              )}{" "}
+              of {openLines.length}
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {openLines.map((line) => (
-              <button
-                key={line.id}
-                type="button"
-                className={cn(
-                  "rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-                  selectedLine?.id === line.id
-                    ? "border-primary bg-primary/5 font-semibold"
-                    : "border-border/60 hover:border-border",
-                )}
-                onClick={() => handleSelectLine(line.id)}
-              >
-                <div className="font-mono font-semibold">
-                  {line.material_code}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  Line {line.line_no} · Open{" "}
-                  {formatQuantityWithUom(line.open_quantity, line.uom)}
-                </div>
-              </button>
-            ))}
+            {openLines.map((line, index) => {
+              const ready = draftIsReady(line, draftForLine(line));
+              const active = selectedLine?.id === line.id;
+              return (
+                <button
+                  key={line.id}
+                  type="button"
+                  className={cn(
+                    "rounded-lg border bg-white px-3 py-2 text-left text-sm transition-colors",
+                    active
+                      ? "border-foreground/40 font-semibold"
+                      : "border-border/60 hover:border-border",
+                  )}
+                  onClick={() => handleSelectLine(line.id)}
+                >
+                  <div className="font-mono font-semibold">
+                    {index + 1}. {line.material_code}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {ready ? "Ready · " : active ? "Preparing · " : "Not started · "}
+                    Open {formatQuantityWithUom(line.open_quantity, line.uom)}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -914,10 +1224,10 @@ export function MasterIssueScanPanel({
         {/* 2-STEP VERIFICATION CARDS GRID */}
         <div className="grid gap-4 md:grid-cols-2">
           {/* STEP 1: SOURCE BIN CARD */}
-          <div className="space-y-2 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 dark:bg-purple-950/10">
+          <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-xs font-bold text-purple-700 dark:text-purple-300">
-                Step 1 • Source Bin Scan
+              <span className="text-sm font-semibold text-foreground">
+                Source Bin Scan
               </span>
               {isBinValidated ? (
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -963,170 +1273,64 @@ export function MasterIssueScanPanel({
               </Button>
             </div>
 
-            {/* Suggested bins — oldest stock first */}
-            {lineCandidates.length ? (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-medium text-muted-foreground">
-                    Suggested bins — issue oldest stock first
-                  </p>
-                  {fifoSuggestedCandidate?.bin_code &&
-                  !binAllocations.some(
-                    (row) =>
-                      row.binCode ===
-                      String(fifoSuggestedCandidate.bin_code || "")
-                        .trim()
-                        .toUpperCase(),
-                  ) ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-6 gap-1 px-2 text-[10px] font-semibold"
-                      onClick={() =>
-                        validateSourceBin(fifoSuggestedCandidate.bin_code)
-                      }
-                    >
-                      <Plus className="size-3" />
-                      Pick suggested
-                    </Button>
-                  ) : null}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Press + on each bin to add it to the issue list.
-                </p>
-                {fifoSuggestedCandidate ? (
-                  <div className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200">
-                    Suggested:{" "}
-                    <span className="font-mono font-bold">
-                      {fifoSuggestedCandidate.bin_code ?? "—"}
-                    </span>
-                    {fifoSuggestedCandidate.batch_code
-                      ? ` · Batch ${fifoSuggestedCandidate.batch_code}`
-                      : ""}
-                    {" · "}
-                    {fifoSuggestedCandidate.available_qty}{" "}
-                    {selectedLine?.uom ?? fifoSuggestedCandidate.uom ?? ""}
-                    {fifoSuggestedCandidate.manufacturing_date
-                      ? ` · Mfg ${fifoSuggestedCandidate.manufacturing_date}`
-                      : fifoSuggestedCandidate.stock_received_at
-                        ? ` · Received ${String(fifoSuggestedCandidate.stock_received_at).slice(0, 10)}`
-                        : ""}
-                  </div>
-                ) : null}
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  {lineCandidates.map((candidate, index) => {
-                    const isSuggested =
-                      Boolean(candidate.is_fifo_suggested) || index === 0;
-                    const binCode = String(candidate.bin_code || "")
-                      .trim()
-                      .toUpperCase();
-                    const alreadyAdded = binAllocations.some(
-                      (row) => row.binCode === binCode,
-                    );
-                    return (
-                      <div
-                        key={`${candidate.document_item_id}-${candidate.bin_id}-${candidate.storage_unit_id}`}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded border px-2 py-1.5 text-xs",
-                          validatedBinCode === candidate.bin_code
-                            ? "border-emerald-500 bg-emerald-500/10"
-                            : isSuggested
-                              ? "border-sky-500/50 bg-sky-500/5"
-                              : "border-border/60 bg-background",
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-mono font-semibold">
-                            {candidate.bin_code ?? "—"}
-                            {candidate.batch_code
-                              ? ` · ${candidate.batch_code}`
-                              : ""}
-                            {candidate.su_no ? ` · ${candidate.su_no}` : ""}
-                          </p>
-                          <p className="tabular-nums text-[10px] text-muted-foreground">
-                            {candidate.available_qty} {selectedLine?.uom ?? ""}
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={alreadyAdded ? "secondary" : "default"}
-                          className={cn(
-                            "h-7 shrink-0 gap-1 px-2 text-[11px] font-semibold",
-                            alreadyAdded
-                              ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                              : "",
-                          )}
-                          disabled={working === "confirm-issue"}
-                          onClick={() => validateSourceBin(candidate.bin_code)}
-                        >
-                          {alreadyAdded ? (
-                            <>
-                              <CheckCircle2 className="size-3.5" />
-                              Added
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="size-3.5" />
-                              Pick
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : fallbackStockBins.length ? (
-              <div className="space-y-1.5 pt-1">
-                <p className="text-[11px] font-medium text-muted-foreground">
-                  Suggested bins — oldest stock first
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Press + on each bin to add it to the issue list.
-                </p>
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Suggested bins
+                {fifoSuggestedCandidate?.bin_code ? " — oldest stock first" : ""}
+              </p>
+              {lineCandidates.length || fallbackStockBins.length ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {fallbackStockBins.map((quant, index) => {
-                    const binCode = String(quant.bin_code || "")
-                      .trim()
-                      .toUpperCase();
-                    const alreadyAdded = binAllocations.some(
-                      (row) => row.binCode === binCode,
-                    );
-                    return (
-                      <Button
-                        key={quant.id}
-                        type="button"
-                        variant={alreadyAdded ? "secondary" : "outline"}
-                        size="sm"
-                        className={cn(
-                          "h-7 gap-1 px-2 font-mono text-xs",
-                          index === 0 && !alreadyAdded
-                            ? "border-sky-500/60 text-sky-700 dark:text-sky-300"
-                            : "",
-                          alreadyAdded
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "",
-                        )}
-                        onClick={() => validateSourceBin(quant.bin_code)}
-                      >
-                        {alreadyAdded ? (
-                          <CheckCircle2 className="size-3.5" />
-                        ) : (
-                          <Plus className="size-3.5" />
-                        )}
-                        {quant.bin_code} ({quant.unreservedQty} {quant.uom}
-                        {quant.allocatedQty > 0 ? ` · ${quant.allocatedQty} res` : ""})
-                      </Button>
-                    );
-                  })}
+                  {(lineCandidates.length ? lineCandidates : fallbackStockBins).map(
+                    (item, index) => {
+                      const binCode = String(item.bin_code || "").trim();
+                      const physicalInBin = (inventoryQuants || [])
+                        .filter(
+                          (quant) =>
+                            quant.material_code === selectedLine?.material_code &&
+                            String(quant.bin_code || "").toUpperCase() ===
+                              binCode.toUpperCase(),
+                        )
+                        .reduce(
+                          (sum, quant) => sum + Math.max(0, Number(quant.available_qty) || 0),
+                          0,
+                        );
+                      const qty =
+                        physicalInBin > 0
+                          ? physicalInBin
+                          : (item.available_qty ?? item.physicalQty);
+                      const selected =
+                        validatedBinCode?.toUpperCase() === binCode.toUpperCase();
+                      return (
+                        <button
+                          key={`${item.bin_id || item.id || binCode}-${index}`}
+                          type="button"
+                          className={cn(
+                            "rounded-md border px-2 py-1 font-mono text-xs",
+                            selected
+                              ? "border-foreground/40 bg-muted text-foreground"
+                              : "border-border/70 bg-white text-foreground hover:bg-muted/40",
+                          )}
+                          onClick={() => {
+                            setBinScanInput(binCode.toUpperCase());
+                            validateSourceBin(binCode);
+                          }}
+                        >
+                          {binCode}
+                          {qty != null ? ` · ${qty}` : ""}
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
-              </div>
-            ) : null}
+              ) : (
+                <p className="text-xs font-medium text-amber-700">
+                  Not available
+                </p>
+              )}
+            </div>
 
             <p className="text-xs text-muted-foreground pt-1">
-              Selected Bin:{" "}
+              Selected bin:{" "}
               <span className="font-mono font-semibold text-foreground">
                 {validatedBinCode || "—"}
               </span>
@@ -1138,80 +1342,74 @@ export function MasterIssueScanPanel({
                     {stockAtSelectedBin.availableQty}
                   </strong>{" "}
                   {selectedLine?.uom ?? ""}
-                  {isReservationSource ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-normal">
-                      {" "}
-                      (allocated for this reservation, {stockAtSelectedBin.physicalQty} physical)
-                    </span>
-                  ) : stockAtSelectedBin.otherReservedQty > 0 ? (
-                    <span className="text-amber-600 dark:text-amber-400 font-normal">
-                      {" "}
-                      ({stockAtSelectedBin.otherReservedQty} reserved for other orders, {stockAtSelectedBin.physicalQty} physical)
-                    </span>
-                  ) : null}
                 </span>
               ) : null}
             </p>
 
-            {binAllocations.length ? (
-              <div className="mt-2 space-y-2 rounded-lg border border-border/60 bg-muted/20 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold text-muted-foreground">
-                    Issue from bins ({binAllocations.length})
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  {binAllocations.map((row) => (
-                    <div
-                      key={row.binCode}
-                      className="flex items-center gap-2 rounded border border-border/50 bg-background px-2 py-1.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-mono text-xs font-semibold">
-                          {row.binCode}
-                          {row.batchCode ? ` · ${row.batchCode}` : ""}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          Available {row.availableQty} {selectedLine?.uom ?? ""}
-                        </p>
-                      </div>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={row.availableQty}
-                        value={row.quantity}
-                        className="h-7 w-20 text-xs"
-                        onChange={(event) =>
-                          updateAllocationQty(row.binCode, event.target.value)
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs text-muted-foreground"
-                        onClick={() => removeAllocation(row.binCode)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                <label className="block space-y-1 pt-1">
+            {isBinValidated ? (
+              <div className="space-y-2 rounded-md border border-border/60 bg-white p-2.5">
+                <label className="block space-y-1.5 text-sm">
                   <span className="text-xs font-medium text-muted-foreground">
-                    Total Stock
+                    Quantity from {validatedBinCode}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      readOnly
-                      value={`${allocationTotal} ${selectedLine?.uom ?? ""}`}
-                      className="h-9 bg-background font-semibold tabular-nums"
-                    />
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      of {lineRemainingQty} {selectedLine?.uom ?? ""}
-                    </span>
-                  </div>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={maxAllowedQty}
+                    value={confirmQty}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      if (val !== "" && Number(val) > maxAllowedQty) {
+                        setConfirmQty(String(maxAllowedQty));
+                      } else {
+                        setConfirmQty(val);
+                      }
+                    }}
+                    placeholder="Enter quantity for this bin"
+                  />
                 </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={!confirmQty || Number(confirmQty) <= 0}
+                  onClick={addCurrentBinToIssue}
+                >
+                  Add this bin and scan another
+                </Button>
+              </div>
+            ) : null}
+
+            {binAllocations.length ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Bins to issue
+                </p>
+                {binAllocations.map((row) => (
+                  <div
+                    key={row.binCode}
+                    className="flex items-center gap-2 rounded-md border border-border/60 bg-white px-2 py-1.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-mono text-xs font-semibold">
+                        {row.binCode}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {row.quantity} {selectedLine?.uom ?? ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      onClick={() => removeAllocation(row.binCode)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
               </div>
             ) : null}
           </div>
@@ -1219,17 +1417,15 @@ export function MasterIssueScanPanel({
           {/* STEP 2: MATERIAL / SERIAL QR SCAN CARD */}
           <div
             className={cn(
-              "space-y-2 rounded-lg border p-3 transition-colors",
-              isBinValidated
-                ? "border-border/60 bg-background"
-                : "border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/10 opacity-70",
+              "space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors",
+              !isBinValidated && !binAllocations.length && "opacity-80",
             )}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-                Step 2 • {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
+              <span className="text-sm font-semibold text-foreground">
+                {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
-              {isBinValidated ? (
+              {isBinValidated || binAllocations.length ? (
                 isMaterialValidated ? (
                   <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                     ✓ Verified
@@ -1241,7 +1437,7 @@ export function MasterIssueScanPanel({
                 )
               ) : (
                 <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                  🔒 Validate Bin First
+                  Validate Bin First
                 </span>
               )}
             </div>
@@ -1256,7 +1452,7 @@ export function MasterIssueScanPanel({
                     validateMaterialOrSerialScan();
                   }
                 }}
-                disabled={!isBinValidated}
+                disabled={!isBinValidated && !binAllocations.length}
                 placeholder={
                   isSerialManaged
                     ? "Scan serial QR code (e.g. SN-000213)"
@@ -1265,7 +1461,7 @@ export function MasterIssueScanPanel({
               />
               <ScanPillButton
                 onClick={() => setCameraScanTarget("SERIAL_MATERIAL")}
-                disabled={!isBinValidated || working === "confirm-issue"}
+                disabled={(!isBinValidated && !binAllocations.length) || working === "confirm-issue"}
               />
             </div>
 
@@ -1275,7 +1471,7 @@ export function MasterIssueScanPanel({
                 size="sm"
                 className="w-full"
                 onClick={() => validateMaterialOrSerialScan()}
-                disabled={!isBinValidated || working === "confirm-issue"}
+                disabled={(!isBinValidated && !binAllocations.length) || working === "confirm-issue"}
               >
                 <ScanLine className="mr-1 size-4" />
                 {isSerialManaged ? "Validate Serial" : "Validate Material"}
@@ -1298,11 +1494,14 @@ export function MasterIssueScanPanel({
                     {availableBinSerials.map((s) => {
                       const snVal = s.serial_no || s.serial_number;
                       const isScanned = scannedSerials.includes(snVal);
+                      const atIssueLimit =
+                        serialIssueLimit() > 0 &&
+                        scannedSerials.length >= serialIssueLimit();
                       return (
                         <button
                           key={snVal}
                           type="button"
-                          disabled={isScanned}
+                          disabled={isScanned || atIssueLimit}
                           onClick={() => validateMaterialOrSerialScan(snVal)}
                           className={cn(
                             "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-mono font-semibold transition-all",
@@ -1317,10 +1516,6 @@ export function MasterIssueScanPanel({
                       );
                     })}
                   </div>
-                ) : !loadingBinSerials ? (
-                  <p className="text-[11px] italic text-muted-foreground">
-                    Tip: Enter or scan any serial QR number above (e.g. SN-000213).
-                  </p>
                 ) : null}
               </div>
             ) : !isSerialManaged && isBinValidated && !isMaterialValidated ? (
@@ -1342,7 +1537,7 @@ export function MasterIssueScanPanel({
               <div className="mt-2 space-y-1.5 border-t border-border/40 pt-2">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] font-semibold text-muted-foreground">
-                    Scanned Serial Units ({scannedSerials.length}):
+                    Scanned Serial Units ({scannedSerials.length}{serialIssueLimit() ? ` of ${serialIssueLimit()}` : ""}):
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
@@ -1385,83 +1580,38 @@ export function MasterIssueScanPanel({
           </div>
         ) : null}
 
-        {/* QUANTITY TO ISSUE */}
-        {!binAllocations.length ? (
-          <label className="block space-y-1.5 text-sm">
+        {/* CONFIRM */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-white p-3">
+          <div className="flex items-center gap-2 text-sm">
             <span className="text-xs font-medium text-muted-foreground">
-              Quantity
+              Ready to issue
             </span>
-            <Input
-              type="number"
-              min={0}
-              max={maxAllowedQty}
-              value={confirmQty}
-              onChange={(event) => {
-                const val = event.target.value;
-                if (val !== "" && Number(val) > maxAllowedQty) {
-                  setConfirmQty(String(maxAllowedQty));
-                  setFeedback({
-                    type: "error",
-                    text: `Quantity capped at maximum available unreserved quantity in bin (${maxAllowedQty} ${selectedLine?.uom ?? ""}).`,
-                  });
-                } else {
-                  setConfirmQty(val);
-                }
-              }}
-              placeholder="Enter quantity for this bin"
-            />
-          </label>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Quantities are set per bin above. Click another suggested bin to add more stock to this issue.
-          </p>
-        )}
+            <span className="font-semibold tabular-nums">
+              {collectReadyIssues().length} of {openLines.length} materials
+            </span>
+          </div>
 
-        {/* CONFIRM PICK BUTTON */}
-        <div className="flex justify-end pt-1">
           <Button
             type="button"
             size="sm"
-            className="w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-xs"
+            className="h-8 shrink-0 bg-blue-600 px-3 hover:bg-blue-700 text-white font-medium shadow-xs"
             disabled={
               working === "confirm-issue" ||
               working === "prepare-issue-execution" ||
               working === "close-remaining" ||
               !canExecute ||
-              (!hasNoStockOpen &&
-                (!selectedTask ||
-                  !isMaterialValidated ||
-                  (binAllocations.length
-                    ? allocationTotal <= 0
-                    : !isBinValidated || !confirmQty || Number(confirmQty) <= 0)))
+              (!hasNoStockOpen && collectReadyIssues().length === 0)
             }
             onClick={() => handleConfirm()}
           >
-            <PackageMinus className="mr-1.5 size-4" aria-hidden />
+            <PackageMinus className="mr-1.5 size-3.5" aria-hidden />
             {working === "confirm-issue"
               ? "Confirming..."
-              : binAllocations.length > 1
-                ? `Confirm Issue from ${binAllocations.length} Bins`
-                : "Confirm Pick from Bin"}
+              : collectReadyIssues().length > 1
+                ? `Confirm ${collectReadyIssues().length} materials`
+                : "Confirm Issue"}
           </Button>
         </div>
-
-        {/* FEEDBACK ALERT */}
-        {feedback ? (
-          <div
-            className={cn(
-              "flex items-center gap-2 rounded-lg border p-3 text-sm font-medium",
-              feedback.type === "error"
-                ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-            )}
-          >
-            {feedback.type === "success" ? (
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-            ) : null}
-            <span>{feedback.text}</span>
-          </div>
-        ) : null}
 
         {!canExecute ? (
           <p className="text-xs text-muted-foreground">
@@ -1487,7 +1637,9 @@ export function MasterIssueScanPanel({
             <DialogTitle>
               {promptModal === "close"
                 ? `Close ${sourceLabel}?`
-                : "Confirm issue"}
+                : (pendingIssue?.lines || []).length > 1
+                  ? "Confirm issue"
+                  : "Confirm issue"}
             </DialogTitle>
             <DialogDescription className="pt-1 text-sm leading-relaxed">
               {promptModal === "close" ? (
@@ -1498,31 +1650,15 @@ export function MasterIssueScanPanel({
                 </>
               ) : (
                 <>
-                  The required quantity is{" "}
-                  {formatQuantityWithUom(
-                    String(pendingIssue?.requiredQty ?? lineRemainingQty),
-                    selectedLine?.uom,
-                  )}
-                  , and the issued quantity is{" "}
-                  {formatQuantityWithUom(
-                    String(pendingIssue?.totalQty ?? 0),
-                    selectedLine?.uom,
-                  )}
-                  .
-                  {pendingIssue?.closeRemaining ? (
-                    <>
-                      {" "}
-                      Remaining{" "}
-                      {formatQuantityWithUom(
-                        String(pendingIssue.remainingAfter),
-                        selectedLine?.uom,
-                      )}{" "}
-                      will be closed.
-                    </>
-                  ) : null}
-                  <br />
+                  {(pendingIssue?.lines || []).map((row) => (
+                    <span key={row.line.id} className="block text-foreground">
+                      {row.line.material_code} — {row.totalQty} {row.line.uom ?? ""}
+                    </span>
+                  ))}
                   <span className="mt-2 inline-block font-medium text-foreground">
-                    Do you want to confirm this issue?
+                    {(pendingIssue?.lines || []).length > 1
+                      ? `Issue these ${pendingIssue.lines.length} materials and close the ${sourceLabel}?`
+                      : `Issue this material and close the ${sourceLabel}?`}
                   </span>
                 </>
               )}

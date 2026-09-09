@@ -1,4 +1,4 @@
-import React, {useLayoutEffect, useState} from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,12 +13,12 @@ import {
   Image,
   ImageBackground,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AuthService from '../api/authService';
-import {setCachedAccessToken} from '../api/config';
+import { setCachedAccessToken } from '../api/config';
 
 import AppInput from '../components/common/AppInput';
 import PasswordInput from '../components/common/PasswordInput';
@@ -31,9 +31,9 @@ import {
   Spacing,
 } from '../constants';
 
-export default function LoginScreen({navigation}: any) {
-  const [username, setUsername] = useState('operator@wms.com');
-  const [password, setPassword] = useState('operator123');
+export default function LoginScreen({ navigation }: any) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   useLayoutEffect(() => {
@@ -110,8 +110,8 @@ export default function LoginScreen({navigation}: any) {
       const errorMsg = typeof detail === 'string'
         ? detail
         : Array.isArray(detail)
-        ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
-        : error?.message || 'Invalid username or password.';
+          ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
+          : error?.message || 'Invalid username or password.';
       Alert.alert(
         'Login Failed',
         errorMsg,

@@ -11,6 +11,7 @@ import {
   Warehouse as WarehouseIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageLoader } from "@/components/ui/page-loader";
 import { BinStockDetailView } from "@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
@@ -388,6 +389,7 @@ export function WorkspaceStockSection({
         "Bin",
         "Warehouse",
         "Plant",
+        "Rack",
         "Material",
         "Material Count",
         "Positions",
@@ -396,6 +398,7 @@ export function WorkspaceStockSection({
         summary.binCode,
         summary.warehouseCode,
         summary.plantCode,
+        summary.rackCode ?? "",
         summary.materialCodeDisplay ?? "",
         String(summary.materialCount),
         String(summary.positionCount),
@@ -411,6 +414,7 @@ export function WorkspaceStockSection({
         "Bin name",
         "Warehouse",
         "Plant",
+        "Rack",
         "Storage location",
       ],
       filteredEmptyBins.map((bin) => [
@@ -418,17 +422,14 @@ export function WorkspaceStockSection({
         bin.bin_name,
         bin.warehouse_code,
         bin.plant_code,
+        bin.rack_code ?? "",
         bin.storage_location_code,
       ]),
     );
   }
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="text-muted-copy animate-pulse">Loading stock data...</div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (activePage === "stock-view" && selectedBin) {
@@ -471,8 +472,9 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right"></AdminTableHeadCell>
+              <AdminTableHeadCell className="text-right">Bin Items</AdminTableHeadCell>
               <AdminTableHeadCell className="w-10">
                 <span className="sr-only">Open</span>
               </AdminTableHeadCell>
@@ -504,9 +506,18 @@ export function WorkspaceStockSection({
                     {summary.plantCode}
                   </AdminTableCell>
                   <AdminTableCell
+                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground")}
+                  >
+                    {summary.rackCode ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell
                     className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground/80")}
                   >
-                    {summary.materialCodeDisplay ?? "—"}
+                    {summary.materialsList?.length
+                      ? summary.materialsList.length > 5
+                        ? `${summary.materialsList.slice(0, 5).join(", ")} ...`
+                        : summary.materialsList.join(", ")
+                      : "—"}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(compactCellClass, "text-right tabular-nums")}
@@ -524,7 +535,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter === "ALL" ? "any warehouse" : selectedWarehouseFilter}.`
                   : "No stock in bins yet."}
@@ -567,10 +578,11 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell className="w-[32%]">Bin</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-[22%]">Warehouse</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-[22%]">Plant</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-[24%]">Storage location</AdminTableHeadCell>
+              <AdminTableHeadCell>Bin</AdminTableHeadCell>
+              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Rack</AdminTableHeadCell>
+              <AdminTableHeadCell>Storage location</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -599,6 +611,11 @@ export function WorkspaceStockSection({
                     {bin.plant_code}
                   </AdminTableCell>
                   <AdminTableCell
+                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground")}
+                  >
+                    {bin.rack_code ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell
                     className={cn(compactCellClass, "font-medium text-slate-800")}
                   >
                     {bin.storage_location_code}
@@ -606,7 +623,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={4}>
+              <AdminTableEmptyRow colSpan={5}>
                 {Array.isArray(emptyBins) && emptyBins.length
                   ? `No matching empty bins in ${selectedWarehouseFilter === "ALL" ? "any warehouse" : selectedWarehouseFilter}.`
                   : "No empty bins available."}

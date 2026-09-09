@@ -55,8 +55,13 @@ import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section
 import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
+import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
-import { countBinTransferDocumentsByStatus } from "@/features/transfer/transfer-shared";
+import {
+  countBinTransferDocumentsByStatus,
+  isWarehouseTransferDocument,
+  transferMatchesActiveWarehouse,
+} from "@/features/transfer/transfer-shared";
 
 import {
   formatQuantityWithUom,
@@ -100,6 +105,7 @@ const WORKSPACE_PAGE_KEYS = [
   "return-order",
   "supplier-return",
   "physical-inventory",
+  "reports",
   "physical-documents",
   "physical-counts",
   "material-master",
@@ -184,13 +190,13 @@ const WORKSPACE_PAGE_META = {
   },
   "storage-location-transfer": {
     groupKey: "transfer",
-    title: "Storage Location Transfer",
+    title: "SL to SL transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
   },
   "warehouse-transfer": {
     groupKey: "transfer",
-    title: "Warehouse Transfer",
+    title: "WH to WH transfer",
     description:
       "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
   },
@@ -271,6 +277,11 @@ const WORKSPACE_PAGE_META = {
     title: "Physical Inventory",
     description:
       "",
+  },
+  reports: {
+    groupKey: "reports",
+    title: "Reports",
+    description: "Goods receipt, issue against reservation, and physical inventory reports.",
   },
   "physical-documents": {
     groupKey: "physical",
@@ -384,6 +395,12 @@ export function WarehouseWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = auth.permissions;
   const isSuperuser = auth.user?.is_superuser ?? false;
+  const isAdminUser = Boolean(
+    isSuperuser ||
+    auth.user?.is_superadmin ||
+    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role || "").trim().toUpperCase()) ||
+    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role_code || "").trim().toUpperCase()),
+  );
   const [flash, setFlash] = useState(null);
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(null);
@@ -417,6 +434,8 @@ export function WarehouseWorkspacePage() {
   const [tasks, setTasks] = useState([]);
   const [putawayDashboardTasks, setPutawayDashboardTasks] = useState([]);
   const [binTransferDocuments, setBinTransferDocuments] = useState([]);
+  const [slTransferDocuments, setSlTransferDocuments] = useState([]);
+  const [whTransferDocuments, setWhTransferDocuments] = useState([]);
   const [issueOrders, setIssueOrders] = useState([]);
   const [issueReservations, setIssueReservations] = useState([]);
   const [returnOrders, setReturnOrders] = useState([]);
@@ -494,6 +513,7 @@ export function WarehouseWorkspacePage() {
     hasPermission(permissions, "warehouse_ops.physical_inventory.view") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.count") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
+  const canViewReports = canViewLabels || canViewTasks || canViewPhysicalInventory;
   const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
   const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
 
@@ -552,18 +572,20 @@ export function WarehouseWorkspacePage() {
       const secondaryResults = await Promise.allSettled([
         api.get("/warehouse/labels?limit=100", { auth: true }),
         api.get("/warehouse/orders?limit=50", { auth: true }),
-        api.get("/warehouse/reservations?limit=50", { auth: true }),
+        api.get("/warehouse/reservations?limit=200", { auth: true }),
         api.get("/warehouse/issues/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
         api.get("/warehouse/returns/orders?limit=50", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/materials?limit=100", { auth: true }),
+        api.get("/warehouse/materials?limit=500", { auth: true }),
         api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
         api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", {
           auth: true,
         }),
         transferService.getBinTransfers(200).catch(() => []),
+        transferService.getStorageLocationTransfers(200).catch(() => []),
+        transferService.getPlantTransfers(100).catch(() => []),
       ]);
       const sVal = (idx) =>
         secondaryResults[idx].status === "fulfilled" ? secondaryResults[idx].value : null;
@@ -581,7 +603,10 @@ export function WarehouseWorkspacePage() {
       if (sVal(5)) setReturnOrders(sVal(5));
       if (sVal(6)) setReturnReservations(sVal(6));
       if (sVal(7)) setSupplierReturns(sVal(7));
-      if (sVal(8)) setMaterials(sVal(8));
+      if (sVal(8)) {
+        const materialData = sVal(8);
+        setMaterials(Array.isArray(materialData) ? materialData : (materialData?.items ?? []));
+      }
 
       const openPutawayRows = Array.isArray(sVal(9)) ? sVal(9) : sVal(9)?.items ?? [];
       const closedPutawayRows = Array.isArray(sVal(10)) ? sVal(10) : sVal(10)?.items ?? [];
@@ -593,6 +618,11 @@ export function WarehouseWorkspacePage() {
 
       const transferRows = sVal(11);
       setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : transferRows?.items ?? []);
+      const slRows = sVal(12);
+      setSlTransferDocuments(Array.isArray(slRows) ? slRows : slRows?.items ?? []);
+      const whRows = sVal(13);
+      const whList = Array.isArray(whRows) ? whRows : whRows?.items ?? [];
+      setWhTransferDocuments(whList.filter((doc) => isWarehouseTransferDocument(doc)));
     } catch (e) {
       console.error("Secondary hydration error", e);
     }
@@ -603,8 +633,8 @@ export function WarehouseWorkspacePage() {
     try {
       const [quantsRes, emptyBinsRes] = await Promise.all([
         inventoryService.getInventoryQuants({
-          limit: 1000,
-          only_positive: true,
+          limit: 2000,
+          only_positive: false,
           ...(wh ? { warehouse_code: wh } : {}),
         }),
         inventoryService.getEmptyBins({
@@ -825,6 +855,26 @@ export function WarehouseWorkspacePage() {
   const binTransferProgressStats = useMemo(
     () => countBinTransferDocumentsByStatus(scopedBinTransferDocuments),
     [scopedBinTransferDocuments],
+  );
+
+  const slTransferProgressStats = useMemo(
+    () =>
+      countBinTransferDocumentsByStatus(
+        slTransferDocuments.filter((doc) =>
+          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
+        ),
+      ),
+    [activeWarehouseCode, slTransferDocuments],
+  );
+
+  const whTransferProgressStats = useMemo(
+    () =>
+      countBinTransferDocumentsByStatus(
+        whTransferDocuments.filter((doc) =>
+          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
+        ),
+      ),
+    [activeWarehouseCode, whTransferDocuments],
   );
 
   const scopedPendingPrintItems = useMemo(
@@ -1217,6 +1267,18 @@ export function WarehouseWorkspacePage() {
         toast.error(`Batch Code is required for batch-managed material ${item.material_code} on Line ${idx + 1}.`);
         return;
       }
+      if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
+        toast.error(`Batch Code must be more than 4 characters on Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
+      if ((item.is_batch_managed || item.is_serial_managed) && !item.manufacturing_date) {
+        toast.error(`Manufacture date is required for ${item.material_code} on Line ${idx + 1}.`);
+        return;
+      }
+      if (item.manufacturing_date && item.manufacturing_date > today) {
+        toast.error(`Manufacture date cannot be later than today for ${item.material_code} on Line ${idx + 1}.`);
+        return;
+      }
     }
 
     const isEditing = goodsReceiptFormMode === "edit" && editingGoodsReceiptId;
@@ -1244,6 +1306,7 @@ export function WarehouseWorkspacePage() {
           quantity: item.quantity,
           uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
+          manufacturing_date: item.manufacturing_date || null,
           su_no: item.su_no ? item.su_no.trim().toUpperCase() : null,
           movement_code: item.movement_code ? item.movement_code.trim().toUpperCase() : "WMSD-101",
           item_text: item.item_text ? item.item_text.trim() : null,
@@ -1259,6 +1322,18 @@ export function WarehouseWorkspacePage() {
       closeGoodsReceiptForm();
     } catch (caught) {
       toast.error(renderError(caught, "Unable to save goods receipt."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleDownloadGoodsReceiptExport() {
+    setWorking("goods-receipt-export");
+    try {
+      const blob = await api.download("/warehouse/goods-receipts/export", { auth: true });
+      downloadBlob(blob, "goods_receipts.xlsx");
+    } catch (err) {
+      toast.error(renderError(err, "Failed to export goods receipts."));
     } finally {
       setWorking(null);
     }
@@ -1287,7 +1362,32 @@ export function WarehouseWorkspacePage() {
         headers: {}, // fetch will set boundary automatically
       });
       setGoodsReceiptImportResult(result);
-      toast.success("Good receipt imported successfully.");
+      if (result?.error_workbook_base64) {
+        const binary = atob(result.error_workbook_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        downloadBlob(
+          new Blob([bytes], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+          "goods_receipt_import_errors.xlsx",
+        );
+      }
+      const failed = Number(result?.summary?.failed_count || 0);
+      const succeeded = Number(result?.summary?.success_count || 0);
+      if (failed > 0) {
+        toast.error(
+          `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+        );
+      } else {
+        toast.success(
+          succeeded
+            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported.`
+            : "No rows were imported.",
+        );
+      }
       await loadInitialData();
       setGoodsReceiptImportFile(null);
       setGoodsReceiptImportInputKey((c) => c + 1);
@@ -1524,8 +1624,15 @@ export function WarehouseWorkspacePage() {
         visible: canViewMaterials,
         badge: Array.isArray(materials) ? materials.length : 0,
       },
+      {
+        key: "reports",
+        label: "Reports",
+        hint: "GR, issued, and physical inventory reports",
+        pageKey: "reports",
+        visible: canViewReports,
+      },
     ].filter(i => i.visible);
-  }, [canViewLabels, canViewMaterials, Array.isArray(goodsReceipts) ? goodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [canViewLabels, canViewMaterials, canViewReports, Array.isArray(goodsReceipts) ? goodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
     return [
@@ -1552,8 +1659,8 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "Storage Location Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
-          { key: "warehouse-transfer", label: "Warehouse Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          { key: "storage-location-transfer", label: "SL to SL transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          { key: "warehouse-transfer", label: "WH to WH transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
             key: "transfer-order",
@@ -1622,8 +1729,8 @@ export function WarehouseWorkspacePage() {
       return "Putaway";
     }
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
-    if (activePage === "storage-location-transfer") return "Storage Location Transfer";
-    if (activePage === "warehouse-transfer") return "Warehouse-to-Warehouse Transfer";
+    if (activePage === "storage-location-transfer") return "SL to SL transfer";
+    if (activePage === "warehouse-transfer") return "WH to WH transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
@@ -1640,6 +1747,7 @@ export function WarehouseWorkspacePage() {
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
+    if (activePage === "reports") return "Reports";
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
 
@@ -1717,7 +1825,13 @@ export function WarehouseWorkspacePage() {
             putawayTasksCount={openPutawayTasksCount}
             putawayProgress={putawayProgressStats}
             transferProgress={binTransferProgressStats}
-            materials={materials}
+            slTransferProgress={slTransferProgressStats}
+            whTransferProgress={whTransferProgressStats}
+            materials={
+              Array.isArray(materials) && materials.length
+                ? materials
+                : (goodsReceiptFormOptions?.materials ?? [])
+            }
             tasks={scopedTasks}
             warehouseOrders={scopedWarehouseOrders}
             warehouseReservations={scopedWarehouseReservations}
@@ -1748,6 +1862,7 @@ export function WarehouseWorkspacePage() {
             importInputKey={goodsReceiptImportInputKey}
             importResult={goodsReceiptImportResult}
             canCreate={canPrintLabels}
+            canEdit={isAdminUser}
             onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
             onCloseDocument={handleCloseGoodsReceipt}
             onStartEdit={(document) => openGoodsReceiptEditModal(document)}
@@ -1759,6 +1874,7 @@ export function WarehouseWorkspacePage() {
             onAddLine={addGoodsReceiptLine}
             onRemoveLine={removeGoodsReceiptLine}
             onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+            onExport={() => void handleDownloadGoodsReceiptExport()}
             onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
             onImport={() => void handleImportGoodsReceipts()}
             onViewChange={setGoodsReceiptView}
@@ -1848,6 +1964,7 @@ export function WarehouseWorkspacePage() {
             working={working}
             canCreate={canConfirmTasks}
             inventoryByMaterialCode={inventoryByMaterialCode}
+            inventoryQuants={scopedInventoryQuants}
             setForm={setWarehouseReservationForm}
             onOpenReservation={openWarehouseReservationDetail}
             onCloseReservation={closeWarehouseReservationDetail}
@@ -1864,6 +1981,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceIssueDocumentsSection
             activePage={activePage}
             navResetKey={navResetKey}
+            warehouseCode={activeWarehouseCode}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -1880,6 +1998,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceReturnSection
             activePage={activePage}
             navResetKey={navResetKey}
+            warehouseCode={activeWarehouseCode}
           />
         ) : null}
 
@@ -1888,6 +2007,16 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             activeWarehouseCode={activeWarehouseCode}
+          />
+        ) : null}
+
+        {activePage === "reports" ? (
+          <WarehouseReportsView
+            key={`reports-${navResetKey}`}
+            warehouseCode={activeWarehouseCode}
+            canViewGr={canViewLabels}
+            canViewIssued={canViewTasks}
+            canViewPi={canViewPhysicalInventory}
           />
         ) : null}
 

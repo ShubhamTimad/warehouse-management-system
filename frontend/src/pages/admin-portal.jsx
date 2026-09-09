@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
 import { useAuth } from "@/context/auth-context";
@@ -1389,18 +1390,7 @@ export function AdminPortalPage({
   }
 
   if (loading) {
-    if (embedded) {
-      return <p className="text-sm text-muted-foreground">Loading...</p>;
-    }
-
-    return (
-      <main className="screen-center">
-        <div className="loading-panel">
-          <span className="dot-pulse" />
-          <p>Loading admin control panel...</p>
-        </div>
-      </main>
-    );
+    return <PageLoader fullScreen={!embedded} />;
   }
 
   const portalContent = (

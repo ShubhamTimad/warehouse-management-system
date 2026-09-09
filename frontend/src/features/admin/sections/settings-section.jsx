@@ -23,9 +23,6 @@ function ToggleRow({ label, description, checked, onCheckedChange }) {
     <label className={adminSwitchRowClass}>
       <span className="flex flex-col gap-0.5">
         <span className="text-sm font-medium text-foreground">{label}</span>
-        {description ? (
-          <span className="text-xs text-muted-foreground">{description}</span>
-        ) : null}
       </span>
       <Switch checked={checked} onCheckedChange={onCheckedChange} />
     </label>

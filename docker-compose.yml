@@ -20,6 +20,20 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    container_name: warehouse-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
   backend:
     build:
       context: .
@@ -28,15 +42,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     env_file:
-      - path: ${ENV_FILE:-./.env.docker}
-        required: false
+      - .env.docker
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-admin}@db:5432/${POSTGRES_DB:-warehouse_management}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
       BACKEND_PORT: ${BACKEND_PORT:-9006}
-      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:3111}
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3111}
-      FRONTEND_ADMIN_URL: ${FRONTEND_ADMIN_URL:-http://localhost:3111/admin}
     ports:
       - ${BACKEND_HOST_BIND:-0.0.0.0}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
     healthcheck:
@@ -90,3 +104,4 @@ services:
 volumes:
   postgres_data:
   pgadmin_data:
+  redis_data:

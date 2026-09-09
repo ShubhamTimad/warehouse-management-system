@@ -30,6 +30,7 @@ from modules.platform.users.schema import UserCreate, UserUpdate
 from modules.platform.approvals.service import ApprovalEngineService
 from modules.platform.mfa.policy_hooks import maybe_send_mfa_setup_for_user
 from modules.platform.mfa.notify import create_mfa_setup_link
+from modules.platform.emails.public_url import company_name, frontend_base_url
 from modules.platform.emails.service import EmailNotificationService
 from modules.platform.auth_policy.service import get_global_policy
 
@@ -165,15 +166,17 @@ class UserService:
                 except Exception:
                     setup_link = ""
 
+                login_base = frontend_base_url().rstrip("/")
                 EmailNotificationService(self._db).trigger_event(
                     event_code="USER_CREATED",
                     payload={
                         "user_name": reloaded.full_name,
                         "username": reloaded.username,
                         "email": reloaded.email,
-                        "company_name": "Ultra Workspace",
+                        "company_name": company_name(),
                         "temp_password": plain_password,
                         "setup_link": setup_link,
+                        "login_link": f"{login_base}/workspace/login",
                     },
                 )
             if not setup_link:
@@ -536,14 +539,16 @@ class UserService:
         if not user.email:
             raise ValueError("User has no email address")
 
+        login_base = frontend_base_url().rstrip("/")
         payload: dict[str, object] = {
             "user_name": user.full_name,
             "username": user.username,
             "email": user.email,
-            "company_name": "Ultra Workspace",
+            "company_name": company_name(),
             # keep template variables always present
             "temp_password": "",
             "setup_link": "",
+            "login_link": f"{login_base}/workspace/login",
         }
 
         # Pull temp_password from latest user_creation approval request if available.

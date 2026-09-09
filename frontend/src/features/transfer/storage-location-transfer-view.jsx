@@ -122,7 +122,7 @@ export function StorageLocationTransferView({
   function startCreate() {
     onReset?.();
     setStage("create");
-    onViewChange?.("create", "New SL transfer");
+    onViewChange?.("create", "SL to SL Transfer");
   }
 
   function backToList() {
@@ -142,7 +142,7 @@ export function StorageLocationTransferView({
         emptyMessage="No storage-location transfer documents yet. Create a new transfer to get started."
         exportFileName="sl-to-sl-transfers.csv"
         canCreate={canConfirmTasks}
-        createLabel="New SL transfer"
+        createLabel="SL to SL Transfer"
         onCreate={startCreate}
         onOpenDocument={(document) => void openDocument(document)}
       />
@@ -757,10 +757,15 @@ function StorageLocationTransferCreateForm({
           to_bin_code: destinationBinCode,
           batch_code: item.batch_code || undefined,
           su_no: item.su_no || undefined,
+          serial_number: item.serial_number || undefined,
+          serial_numbers: item.serial_number ? [item.serial_number] : [],
         });
       } else {
         const existing = aggregatedMap.get(key);
         existing.quantity += qty;
+        if (item.serial_number && !existing.serial_numbers.includes(item.serial_number)) {
+          existing.serial_numbers.push(item.serial_number);
+        }
       }
     });
 
@@ -1204,13 +1209,7 @@ function StorageLocationTransferCreateForm({
                           </span>
                         </div>
 
-                        {quant.is_serial_managed ? (
-                          <div className="flex items-center justify-between pt-1 border-t border-border/40">
-                            <span className="text-[11px] italic text-primary font-medium">
-                              Serial-Managed Item — Scan SR No. barcode above
-                            </span>
-                          </div>
-                        ) : (
+                        {quant.is_serial_managed ? null : (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/40">
                             <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
                             <Input

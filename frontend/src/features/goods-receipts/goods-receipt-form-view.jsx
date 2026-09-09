@@ -221,7 +221,7 @@ export function GoodsReceiptFormView({
             </MasterFormGrid>
           </MasterStepCard>
 
-          <MasterStepCard step={2} title="GR Line Items">
+          <MasterStepCard step={2} title="Line Items">
             <div className="space-y-4">
               {form.items.map((item, index) => {
                 const matchedMaterial =
@@ -329,12 +329,15 @@ export function GoodsReceiptFormView({
                         )}
                       </MasterField>
 
-                      <div className={cn("grid gap-4 md:col-span-2", isBatchManaged ? "md:grid-cols-3" : "md:grid-cols-2")}>
+                      <div className={cn(
+                        "grid gap-4 md:col-span-2",
+                        isBatchManaged ? "md:grid-cols-4" : isSerialManaged ? "md:grid-cols-3" : "md:grid-cols-2",
+                      )}>
                         <MasterField label={<span className="flex items-center gap-1">Quantity <span className="text-rose-500 font-bold">*</span></span>}>
                           <Input
                             type="number"
                             min={0}
-                            step="0.001"
+                            step="1"
                             className={masterInputClass}
                             value={item.quantity}
                             placeholder="Enter quantity"
@@ -366,12 +369,31 @@ export function GoodsReceiptFormView({
                             <Input
                               className={masterInputClass}
                               value={item.batch_code}
-                              placeholder="Enter batch code"
+                              minLength={5}
+                              placeholder="More than 4 characters"
                               onChange={(event) =>
                                 onUpdateLine(
                                   item.rowKey,
                                   "batch_code",
                                   event.target.value.toUpperCase(),
+                                )
+                              }
+                            />
+                          </MasterField>
+                        ) : null}
+
+                        {isBatchManaged || isSerialManaged ? (
+                          <MasterField label={<span className="flex items-center gap-1">Manufacture Date <span className="text-rose-500 font-bold">*</span></span>}>
+                            <Input
+                              type="date"
+                              max={today}
+                              className={masterInputClass}
+                              value={item.manufacturing_date || ""}
+                              onChange={(event) =>
+                                onUpdateLine(
+                                  item.rowKey,
+                                  "manufacturing_date",
+                                  event.target.value,
                                 )
                               }
                             />

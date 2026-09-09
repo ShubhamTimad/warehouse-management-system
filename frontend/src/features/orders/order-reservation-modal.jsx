@@ -7,6 +7,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -21,6 +22,7 @@ import {
   AdminPillBadge,
 } from "@/components/layout/admin-ui";
 import { api } from "@/lib/api";
+import { displayLineNo } from "@/lib/utils";
 import {
   BookmarkCheck,
   RotateCcw,
@@ -32,7 +34,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate } from "@/pages/workspace/workspace-shared";
+import { formatDateTime } from "@/pages/workspace/workspace-shared";
 
 export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) {
   const [activeTab, setActiveTab] = useState("reserve");
@@ -273,9 +275,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
             </div>
 
             {loading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading live stock availability...
-              </p>
+              <PageLoader className="min-h-32" />
             ) : !candidates?.items?.length ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 No items on this order available for reservation.
@@ -292,7 +292,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold">
-                            Line {item.line_no}
+                            Line {displayLineNo(item.line_no)}
                           </span>
                           <strong className="font-mono text-sm">{item.material_code}</strong>
                           <span className="text-xs text-muted-foreground">— {item.material_name}</span>
@@ -520,7 +520,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                     {audits.map((a) => (
                       <TableRow key={a.id}>
                         <TableCell className="py-2 text-muted-foreground whitespace-nowrap">
-                          {formatDate(a.created_at)}
+                          {formatDateTime(a.created_at)}
                         </TableCell>
                         <TableCell className="py-2 font-mono font-semibold">
                           {a.material_code}

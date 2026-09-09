@@ -36,6 +36,7 @@ from modules.platform.auth.schema import (
     ResetPasswordResponse,
 )
 from modules.errors import NotFoundError
+from modules.platform.emails.public_url import frontend_base_url
 from modules.platform.settings.service import SettingsService
 from modules.platform.settings.schema import AuthPolicyPublic, SessionIdleSettingsPublic
 from modules.platform.settings.session_idle import get_session_idle_timeout_minutes
@@ -241,10 +242,11 @@ def me(
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(
     payload: ForgotPasswordRequest,
+    request: Request,
     svc: Annotated[AuthService, Depends(get_auth_service)],
 ) -> ForgotPasswordResponse:
     try:
-        svc.forgot_password(email=str(payload.email))
+        svc.forgot_password(email=str(payload.email), frontend_base=frontend_base_url(request))
     except ForgotPasswordUserNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

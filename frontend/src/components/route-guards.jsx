@@ -1,16 +1,10 @@
 import { Navigate, useLocation } from "react-router-dom";
+import { PageLoader } from "./ui/page-loader";
 import { useAuth } from "../context/auth-context";
 import { getLoginRoute } from "../lib/login-target";
 
 function LoadingGate() {
-  return (
-    <div className="screen-center">
-      <div className="loading-panel">
-        <span className="dot-pulse" />
-        <p>Preparing workspace...</p>
-      </div>
-    </div>
-  );
+  return <PageLoader fullScreen />;
 }
 
 export function RootRedirect() {

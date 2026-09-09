@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -24,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
   normalizeStatus,
@@ -554,9 +555,7 @@ export function WarehouseOrderSection({
             onBack={backToList}
           >
             {detailLoading ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                Loading order...
-              </p>
+              <PageLoader className="min-h-40" />
             ) : (
               <>
                 <dl className="divide-y divide-border/50">
@@ -761,7 +760,7 @@ export function WarehouseOrderSection({
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className={compactCellClass}>
-                          {item.line_no}
+                          {displayLineNo(item.line_no)}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           <div className="font-mono text-sm font-semibold">

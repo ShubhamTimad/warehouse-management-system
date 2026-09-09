@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import {
   downloadCsv,
   matchesTransferDocumentSearch,
-  transferStatusBucket,
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
@@ -13,43 +12,17 @@ import {
   AdminTableHeaderRow,
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { formatDate } from "@/pages/workspace/workspace-shared";
-
-function isCompletedTransfer(status) {
-  return transferStatusBucket(status) === "completed";
-}
-
-function referenceLabel(document) {
-  if (isCompletedTransfer(document?.status)) {
-    return "Completed operation";
-  }
-  const ref = String(document?.external_reference_no || document?.reference_no || "").trim();
-  if (ref && ref.toLowerCase() !== "ok" && ref.toLowerCase() !== "o") {
-    return ref;
-  }
-  return "Open operation";
-}
 
 /** Bin/SL transfer docs use BTR-/SLT- numbers — not GR document numbers. */
 function transferNumberLabel() {
   return "Transfer No";
 }
 
-function CodeNameCell({ code, name, tone = "blue" }) {
-  const codeClass =
-    tone === "green"
-      ? "font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300"
-      : "font-mono text-xs font-bold text-blue-700 dark:text-blue-300";
-
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className={codeClass}>{code || "—"}</span>
-      {name ? (
-        <span className="text-[11px] text-muted-foreground">{name}</span>
-      ) : null}
-    </div>
-  );
+function CodeCell({ code }) {
+  return <span className="font-mono text-xs font-semibold text-foreground">{code || "—"}</span>;
 }
 
 export function TransferDocumentListPanel({
@@ -60,7 +33,7 @@ export function TransferDocumentListPanel({
   exportFileName = "transfers.csv",
   columns = "bin",
   canCreate = true,
-  createLabel = "New transfer",
+  createLabel = "Plant to Plant Transfer",
   onCreate,
   onOpenDocument,
 }) {
@@ -116,10 +89,9 @@ export function TransferDocumentListPanel({
   function exportList() {
     const headers = [
       "Transfer No",
-      isSl ? "Origin SLoc" : "Origin",
-      isSl ? "Destination SLoc" : "Destination",
+      isSl ? "Origin SLoc" : "Origin Bin",
+      isSl ? "Destination SLoc" : "Destination Bin",
       "Posting Date",
-      "Reference",
       "Items",
     ];
 
@@ -130,7 +102,6 @@ export function TransferDocumentListPanel({
         fromCode,
         toCode,
         document.posting_date || document.document_date || "",
-        referenceLabel(document),
         document.item_count ?? 0,
       ];
     });
@@ -158,26 +129,23 @@ export function TransferDocumentListPanel({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "Origin SLoc" : "Origin"}
+                {isSl ? "Origin SLoc" : "Origin Bin"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>
-                {isSl ? "Destination SLoc" : "Destination"}
+                {isSl ? "Destination SLoc" : "Destination Bin"}
               </AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell>Reference</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={7}>
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  Loading transfer documents...
-                </div>
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filtered.length === 0 ? (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={6}>
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   {documents.length
                     ? "No matching transfer documents."
@@ -186,30 +154,26 @@ export function TransferDocumentListPanel({
               </AdminTableEmptyRow>
             ) : (
               filtered.map((document) => {
-                const { fromCode, fromName, toCode, toName } =
-                  resolveFromTo(document);
+                const { fromCode, toCode } = resolveFromTo(document);
                 return (
                   <AdminTableBodyRow
                     key={document.id}
                     onClick={() => onOpenDocument?.(document)}
                     className="cursor-pointer hover:bg-muted/40"
                   >
-                    <AdminTableCell className="font-mono font-bold text-primary">
+                    <AdminTableCell className="font-mono font-semibold text-foreground">
                       {document.document_no}
                     </AdminTableCell>
                     <AdminTableCell>
-                      <CodeNameCell code={fromCode} name={fromName} tone="blue" />
+                      <CodeCell code={fromCode} />
                     </AdminTableCell>
                     <AdminTableCell>
-                      <CodeNameCell code={toCode} name={toName} tone="green" />
+                      <CodeCell code={toCode} />
                     </AdminTableCell>
                     <AdminTableCell className="text-xs text-muted-foreground">
                       {formatDate(
                         document.posting_date || document.document_date,
                       )}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-xs font-medium text-foreground">
-                      {referenceLabel(document)}
                     </AdminTableCell>
                     <AdminTableCell
                       align="right"

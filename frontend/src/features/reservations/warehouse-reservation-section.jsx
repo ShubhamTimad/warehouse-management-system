@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -31,9 +32,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   normalizeStatus,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
@@ -171,6 +173,7 @@ export function WarehouseReservationSection({
   assignedPlants,
   assignedWarehouses,
   inventoryByMaterialCode,
+  inventoryQuants = [],
   setForm,
   onOpenReservation,
   onCloseReservation,
@@ -200,12 +203,19 @@ export function WarehouseReservationSection({
   const filteredReservations = useMemo(
     () => {
       return [...safeReservations]
+        .filter((reservation) => {
+          const status = String(reservation?.status || "").trim().toUpperCase();
+          return status !== "CLOSED" && status !== "CANCELLED";
+        })
         .filter((reservation) => matchesReservationSearch(reservation, search))
-        .sort(
-          (left, right) =>
-            (right?.reservation_date ?? "").localeCompare(left?.reservation_date ?? "") ||
-            (left?.reservation_number ?? "").localeCompare(right?.reservation_number ?? ""),
-        );
+        .sort((left, right) => {
+          const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
+          const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
+          if (rightTime !== leftTime) return rightTime - leftTime;
+          return String(right?.reservation_number ?? "").localeCompare(
+            String(left?.reservation_number ?? ""),
+          );
+        });
     },
     [safeReservations, search],
   );
@@ -368,13 +378,37 @@ export function WarehouseReservationSection({
     }));
   }
 
+  function availableBinsForMaterial(materialCode) {
+    const code = String(materialCode || "").trim().toUpperCase();
+    const warehouse = String(form?.warehouse_code || "").trim().toUpperCase();
+    if (!code || !warehouse) return [];
+    return (Array.isArray(inventoryQuants) ? inventoryQuants : [])
+      .filter((quant) => {
+        const qty = Number(quant.available_qty) || 0;
+        return (
+          String(quant.material_code || "").trim().toUpperCase() === code &&
+          String(quant.warehouse_code || "").trim().toUpperCase() === warehouse &&
+          Boolean(quant.bin_code) &&
+          qty > 0
+        );
+      })
+      .sort((left, right) => Number(right.available_qty) - Number(left.available_qty));
+  }
+
+  function availableQtyForMaterial(materialCode) {
+    return availableBinsForMaterial(materialCode).reduce(
+      (sum, quant) => sum + (Number(quant.available_qty) || 0),
+      0,
+    );
+  }
+
   const stockShortfallLines = useMemo(() => {
     const lines = Array.isArray(form?.lines) ? form.lines : [];
     return lines
       .map((line) => {
         const code = String(line.material_code || "").trim().toUpperCase();
-        if (!code || !inventoryByMaterialCode) return null;
-        const availableStock = inventoryByMaterialCode.get(code) ?? 0;
+        if (!code || !form?.warehouse_code) return null;
+        const availableStock = availableQtyForMaterial(code);
         const requestedQty = Number(line.quantity) || 0;
         if (requestedQty <= 0) return null;
         if (availableStock >= requestedQty) return null;
@@ -386,7 +420,7 @@ export function WarehouseReservationSection({
         };
       })
       .filter(Boolean);
-  }, [form?.lines, inventoryByMaterialCode]);
+  }, [form?.lines, form?.warehouse_code, inventoryQuants]);
 
   async function requestCreateReservation() {
     if (stockShortfallLines.length > 0) {
@@ -545,13 +579,6 @@ export function WarehouseReservationSection({
                 </p>
               ) : null}
               {(form?.lines || []).map((line, index) => {
-                const code = line.material_code?.trim()?.toUpperCase();
-                const availableStock = code && inventoryByMaterialCode ? (inventoryByMaterialCode.get(code) ?? 0) : null;
-                const requestedQty = Number(line.quantity) || 0;
-                const isOutOfStock = code && availableStock !== null && availableStock <= 0;
-                const isInsufficient = code && availableStock !== null && availableStock > 0 && requestedQty > availableStock;
-                const isSufficient = code && availableStock !== null && availableStock >= requestedQty && availableStock > 0;
-
                 return (
                   <div
                     key={index}
@@ -596,10 +623,16 @@ export function WarehouseReservationSection({
                         </span>
                         <Input
                           value={line.quantity}
+                          inputMode="decimal"
                           disabled={!headerReady || !line.material_code}
-                          onChange={(e) =>
-                            updateLine(index, { quantity: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const next = e.target.value.replace(/[^\d.]/g, "");
+                            const [whole, ...rest] = next.split(".");
+                            const quantity = rest.length
+                              ? `${whole}.${rest.join("")}`
+                              : whole;
+                            updateLine(index, { quantity });
+                          }}
                           placeholder="Qty"
                         />
                       </label>
@@ -616,23 +649,6 @@ export function WarehouseReservationSection({
                       </label>
                     </div>
 
-                    {code ? (
-                      <div className="flex items-center gap-2 pt-0.5">
-                        {isOutOfStock ? (
-                          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                            <span>⚠️ Stock for {code} is not available (Current Stock: 0 {line.uom || "EA"})</span>
-                          </div>
-                        ) : isInsufficient ? (
-                          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                            <span>⚠️ Insufficient stock for {code}: only {availableStock} {line.uom || "EA"} available in bins ({requestedQty} requested)</span>
-                          </div>
-                        ) : isSufficient ? (
-                          <div className="flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            <span>✓ Available in bins: {availableStock} {line.uom || "EA"}</span>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
                   </div>
                 );
               })}
@@ -735,9 +751,7 @@ export function WarehouseReservationSection({
             onBack={backToList}
           >
             {detailLoading ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                Loading reservation...
-              </p>
+              <PageLoader className="min-h-40" />
             ) : (
               <>
                 <dl className="divide-y divide-border/50">
@@ -933,7 +947,7 @@ export function WarehouseReservationSection({
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className={compactCellClass}>
-                          {item.line_no}
+                          {displayLineNo(item.line_no)}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           <div className="font-mono text-sm font-semibold">
@@ -1008,7 +1022,10 @@ export function WarehouseReservationSection({
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredReservations.length}
-        totalCount={safeReservations.length}
+        totalCount={safeReservations.filter((reservation) => {
+          const status = String(reservation?.status || "").trim().toUpperCase();
+          return status !== "CLOSED" && status !== "CANCELLED";
+        }).length}
         canCreate={canCreate}
         onExport={exportReservations}
         onCreate={startCreate}
@@ -1018,7 +1035,7 @@ export function WarehouseReservationSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell>Reservation</AdminTableHeadCell>
-            <AdminTableHeadCell>Date</AdminTableHeadCell>
+            <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Process</AdminTableHeadCell>
@@ -1049,7 +1066,7 @@ export function WarehouseReservationSection({
                 <AdminTableCell
                   className={cn(compactCellClass, "text-muted-foreground")}
                 >
-                  {formatDate(reservation.reservation_date)}
+                  {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   {reservation.plant_code ?? "—"}

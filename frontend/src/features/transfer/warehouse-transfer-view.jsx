@@ -789,11 +789,10 @@ export function WarehouseTransferInboundView({
   function exportList() {
     downloadCsv(
       "warehouse-transfers.csv",
-      ["Document", "Status", "Reference", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
+      ["Document", "Status", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
-        document.external_reference_no ?? "",
         document.warehouse_code ?? "",
         document.meta_json?.destination_warehouse_code ?? "",
         formatDate(document.posting_date),
@@ -889,7 +888,7 @@ export function WarehouseTransferInboundView({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground font-bold">
                       1
                     </span>
-                    Scan / Select Source Bin
+                    Origin WH
                   </p>
                   {selectedSourceBin ? (
                     <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
@@ -1088,7 +1087,7 @@ export function WarehouseTransferInboundView({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                       2
                     </span>
-                    Pick / Scan Items
+                    Scan Material
                   </p>
                   {isListLocked ? (
                     <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
@@ -1164,13 +1163,7 @@ export function WarehouseTransferInboundView({
                             </span>
                           </div>
 
-                          {quant.is_serial_managed ? (
-                            <div className="pt-1 border-t border-border/40">
-                              <span className="text-[11px] italic text-primary font-medium">
-                                Serial-Managed Item — Scan SR No barcode above
-                              </span>
-                            </div>
-                          ) : (
+                          {quant.is_serial_managed ? null : (
                             <div className="flex items-center gap-2 pt-1 border-t border-border/40">
                               <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
                               <Input
@@ -1271,7 +1264,7 @@ export function WarehouseTransferInboundView({
                       </div>
                     ))}
                     {lockedTransferItems.length === 0 ? (
-                      <p className="text-xs text-muted-foreground italic py-2">No items added to outbound manifest yet.</p>
+                      <p className="text-xs text-muted-foreground italic py-2">No items added to transfer list yet.</p>
                     ) : null}
                   </div>
                 </div>
@@ -1300,7 +1293,7 @@ export function WarehouseTransferInboundView({
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Destination Warehouse (Different from {sourceWarehouseCode || "Source WH"})
+                    Destination Warehouse 
                   </label>
                   <SearchableSelect
                     value={selectedDestinationWarehouse}
@@ -1486,38 +1479,19 @@ export function WarehouseTransferInboundView({
   // ==========================================
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <AdminPanel
-        title={listTitle}
-        description={listDescription}
-        actions={
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={exportList}>
-              <Download className="size-4" />
-              Export CSV
-            </Button>
-            {canConfirmTasks && !showTransferTypeTabs ? (
-              <Button type="button" size="sm" className="gap-1.5 bg-primary text-primary-foreground font-bold" onClick={startCreate}>
-                <Plus className="size-4" />
-                New Warehouse Transfer
-              </Button>
-            ) : null}
-          </div>
-        }
-      >
-        <div className="flex min-h-0 flex-1 flex-col">
-          <TransferListToolbar
-            search={search}
-            onSearchChange={setSearch}
-            placeholder="Search transfer doc #, warehouse, reference..."
-            filteredCount={filteredTransfers.length}
-            totalCount={scopedTransfers.length}
-            onExport={exportList}
-            canCreate={!showTransferTypeTabs}
-            onCreate={startCreate}
-            createLabel="New Warehouse Transfer"
-          />
-
-          {showTransferTypeTabs ? (
+      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
+      <TransferListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search transfer doc #, warehouse, reference..."
+        filteredCount={filteredTransfers.length}
+        totalCount={scopedTransfers.length}
+        onExport={exportList}
+        canCreate={canConfirmTasks && !showTransferTypeTabs}
+        onCreate={startCreate}
+        createLabel="WH to WH Transfer"
+      />
+      {showTransferTypeTabs ? (
             <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">
               <button
                 type="button"
@@ -1546,7 +1520,6 @@ export function WarehouseTransferInboundView({
             </div>
           ) : null}
 
-          <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
@@ -1558,14 +1531,13 @@ export function WarehouseTransferInboundView({
                     {showTransferTypeTabs && transferTypeTab === "plant" ? "Destination Plant" : "Destination Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-                  <AdminTableHeadCell>Reference</AdminTableHeadCell>
                   <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
                   <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredTransfers.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={7}>
+                  <AdminTableEmptyRow colSpan={6}>
                     <div className="py-8 text-center text-xs text-muted-foreground">
                       {showTransferTypeTabs
                         ? transferTypeTab === "plant"
@@ -1580,15 +1552,9 @@ export function WarehouseTransferInboundView({
                     const fromCode = plantDoc
                       ? document.plant_code || "—"
                       : document.warehouse_code || "—";
-                    const fromName = plantDoc
-                      ? document.plant_name
-                      : document.warehouse_name;
                     const toCode = plantDoc
                       ? document.meta_json?.destination_plant_code || "—"
                       : document.meta_json?.destination_warehouse_code || "—";
-                    const toName = plantDoc
-                      ? document.meta_json?.destination_plant_name
-                      : document.meta_json?.destination_warehouse_name;
 
                     return (
                       <AdminTableBodyRow
@@ -1596,34 +1562,17 @@ export function WarehouseTransferInboundView({
                         onClick={() => void openDocument(document)}
                         className="cursor-pointer hover:bg-muted/40"
                       >
-                        <AdminTableCell className="font-mono font-bold text-primary">
+                        <AdminTableCell className="font-mono font-semibold text-foreground">
                           {document.document_no}
                         </AdminTableCell>
-                        <AdminTableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                              {fromCode}
-                            </span>
-                            {fromName ? (
-                              <span className="text-[11px] text-muted-foreground">{fromName}</span>
-                            ) : null}
-                          </div>
+                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                          {fromCode}
                         </AdminTableCell>
-                        <AdminTableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                              {toCode}
-                            </span>
-                            {toName ? (
-                              <span className="text-[11px] text-muted-foreground">{toName}</span>
-                            ) : null}
-                          </div>
+                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                          {toCode}
                         </AdminTableCell>
                         <AdminTableCell className="text-xs text-muted-foreground">
                           {formatDate(document.posting_date)}
-                        </AdminTableCell>
-                        <AdminTableCell className="font-mono text-xs">
-                          {document.external_reference_no || "—"}
                         </AdminTableCell>
                         <AdminTableCell align="right" className="font-mono font-bold">
                           {document.item_count ?? 1}
@@ -1650,9 +1599,7 @@ export function WarehouseTransferInboundView({
                 )}
               </TableBody>
             </Table>
-          </div>
-        </div>
-      </AdminPanel>
+      </div>
     </div>
   );
 }

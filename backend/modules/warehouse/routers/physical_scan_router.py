@@ -10,6 +10,7 @@ from core.permissions import require_permission
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
     PhysicalScanComparePublic,
+    PhysicalScanDateComparePublic,
     PhysicalScanLineCreateRequest,
     PhysicalScanLineUpdateRequest,
     PhysicalScanSessionCreateRequest,
@@ -74,6 +75,49 @@ def compare_physical_scan_sessions(
         raise translate_warehouse_error(exc) from exc
 
 
+@router.get("/sessions/compare-by-date", response_model=PhysicalScanDateComparePublic)
+def compare_physical_scan_sessions_by_date(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+    warehouse_code: str | None = Query(default=None),
+) -> PhysicalScanDateComparePublic:
+    try:
+        return physical_scan.compare_sessions_by_date(
+            svc,
+            date_from=date_from,
+            date_to=date_to,
+            warehouse_code=warehouse_code,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/sessions/compare-by-date.pdf")
+def download_physical_scan_compare_by_date_pdf(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+    warehouse_code: str | None = Query(default=None),
+) -> Response:
+    try:
+        filename, content = physical_scan.build_date_compare_pdf(
+            svc,
+            date_from=date_from,
+            date_to=date_to,
+            warehouse_code=warehouse_code,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/sessions/compare.csv")
 def download_physical_scan_compare_csv(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -114,6 +158,23 @@ def get_physical_scan_session_report(
         return physical_scan.get_session(svc, session_id)
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/sessions/{session_id}/report.pdf")
+def download_physical_scan_session_report_pdf(
+    session_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+) -> Response:
+    try:
+        filename, content = physical_scan.build_report_pdf(svc, session_id)
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/sessions/{session_id}/report.csv")

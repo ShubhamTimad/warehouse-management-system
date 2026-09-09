@@ -7,14 +7,28 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from reportlab.lib import colors
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from modules.errors import ConflictError, NotFoundError
-from modules.warehouse.model import Material, PhysicalScanLine, PhysicalScanSession
+from modules.platform.bin.model import Bin
+from modules.platform.warehouse.model import Warehouse
+from modules.warehouse.model import (
+    InventoryQuant,
+    Material,
+    MaterialBatch,
+    MaterialSerial,
+    PhysicalScanLine,
+    PhysicalScanSession,
+)
+from modules.reports.export import ReportDocument, build_pdf
 from modules.warehouse.schema import (
     PhysicalScanComparePublic,
     PhysicalScanCompareRow,
+    PhysicalScanDateComparePublic,
+    PhysicalScanDateCompareRow,
+    PhysicalScanDateSessionPublic,
     PhysicalScanLineCreateRequest,
     PhysicalScanLinePublic,
     PhysicalScanSessionCreateRequest,
@@ -39,6 +53,12 @@ def _is_draft_status(status: str | None) -> bool:
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _format_report_datetime(value: datetime | None) -> str:
+    if value is None:
+        return ""
+    return value.strftime("%d/%m/%Y %H:%M")
 
 
 def _line_key(bin_code: str, material_code: str, serial_number: str | None) -> str:
@@ -201,11 +221,6 @@ def add_line(
             raise ConflictError(
                 f"{payload.material_code} is serial-managed — scan SR No before adding"
             )
-        if serial == payload.material_code:
-            raise ConflictError(
-                f"SR No cannot be the material code {payload.material_code}. Scan a real serial."
-            )
-
     if serial:
         duplicate = next(
             (
@@ -377,6 +392,7 @@ def build_report_csv(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[s
     writer = csv.writer(buffer)
     writer.writerow(
         [
+            "Sr No",
             "Session No",
             "Warehouse",
             "Plant",
@@ -384,26 +400,42 @@ def build_report_csv(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[s
             "Bin",
             "Material",
             "Material Name",
-            "Serial Number",
-            "Quantity",
+            "System",
+            "Counted",
+            "Diff",
             "UOM",
-            "Scanned At",
+            "Verified At",
         ]
     )
-    for line in session.lines:
+    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
+        svc,
+        warehouse_code=session.warehouse_code,
+        lines=session.lines,
+    )
+    serial_system_by_key = _serial_system_qty_by_bin_material(
+        svc,
+        warehouse_code=session.warehouse_code,
+        lines=session.lines,
+    )
+    for index, row in enumerate(
+        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
+        start=1,
+    ):
         writer.writerow(
             [
+                index,
                 session.session_no,
                 session.warehouse_code,
                 session.plant_code or "",
                 session.status,
-                line.bin_code,
-                line.material_code,
-                line.material_name or "",
-                line.serial_number or "",
-                str(line.quantity),
-                line.uom,
-                line.scanned_at.isoformat() if line.scanned_at else "",
+                row["bin_code"],
+                row["material_code"],
+                row["material_name"],
+                _format_qty(row["system_qty"]),
+                _format_qty(row["counted"]),
+                _format_diff(row["diff"]),
+                row["uom"],
+                _format_report_datetime(row["verified_at"]),
             ]
         )
     filename = f"{session.session_no}-report.csv"
@@ -501,3 +533,444 @@ def build_compare_csv(svc: WarehouseOpsService, *, left_id: uuid.UUID, right_id:
         )
     filename = f"compare-{result.left_session.session_no}-vs-{result.right_session.session_no}.csv"
     return filename, buffer.getvalue()
+
+
+def _completed_sessions_in_range(
+    svc: WarehouseOpsService,
+    *,
+    date_from: date,
+    date_to: date,
+    warehouse_code: str | None = None,
+) -> list[PhysicalScanSession]:
+    if date_from > date_to:
+        raise ValueError("From date cannot be later than to date")
+
+    stmt = (
+        select(PhysicalScanSession)
+        .options(selectinload(PhysicalScanSession.lines))
+        .where(
+            PhysicalScanSession.status == "COMPLETED",
+            func.date(PhysicalScanSession.started_at) >= date_from,
+            func.date(PhysicalScanSession.started_at) <= date_to,
+        )
+        .order_by(PhysicalScanSession.started_at.asc(), PhysicalScanSession.session_no.asc())
+    )
+    if warehouse_code:
+        stmt = stmt.where(PhysicalScanSession.warehouse_code == warehouse_code.strip().upper())
+    return list(svc._db.scalars(stmt).unique().all())
+
+
+def compare_sessions_by_date(
+    svc: WarehouseOpsService,
+    *,
+    date_from: date,
+    date_to: date,
+    warehouse_code: str | None = None,
+) -> PhysicalScanDateComparePublic:
+    sessions = _completed_sessions_in_range(
+        svc,
+        date_from=date_from,
+        date_to=date_to,
+        warehouse_code=warehouse_code,
+    )
+    if not sessions:
+        raise NotFoundError("No completed counts found for the selected dates")
+
+    qty_maps: list[dict[str, Decimal]] = []
+    meta: dict[str, tuple[str, str, str | None]] = {}
+    for session in sessions:
+        qty_map: dict[str, Decimal] = {}
+        for line in session.lines:
+            key = _line_key(line.bin_code, line.material_code, line.serial_number)
+            qty_map[key] = qty_map.get(key, Decimal("0")) + Decimal(line.quantity)
+            meta[key] = (line.bin_code, line.material_code, line.serial_number)
+        qty_maps.append(qty_map)
+
+    rows: list[PhysicalScanDateCompareRow] = []
+    for key in sorted(meta):
+        bin_code, material_code, serial_number = meta[key]
+        rows.append(
+            PhysicalScanDateCompareRow(
+                key=key,
+                bin_code=bin_code,
+                material_code=material_code,
+                serial_number=serial_number,
+                quantities=[qty_map.get(key) for qty_map in qty_maps],
+            )
+        )
+
+    return PhysicalScanDateComparePublic(
+        date_from=date_from,
+        date_to=date_to,
+        warehouse_code=warehouse_code.strip().upper() if warehouse_code else None,
+        sessions=[
+            PhysicalScanDateSessionPublic(
+                id=session.id,
+                session_no=session.session_no,
+                warehouse_code=session.warehouse_code,
+                started_at=session.started_at,
+                completed_at=session.completed_at,
+                line_count=len(session.lines),
+            )
+            for session in sessions
+        ],
+        rows=rows,
+    )
+
+
+def build_date_compare_csv(
+    svc: WarehouseOpsService,
+    *,
+    date_from: date,
+    date_to: date,
+    warehouse_code: str | None = None,
+) -> tuple[str, str]:
+    result = compare_sessions_by_date(
+        svc,
+        date_from=date_from,
+        date_to=date_to,
+        warehouse_code=warehouse_code,
+    )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["Bin", "Material", "Serial Number", *[_session_date_label_from_public(session) for session in result.sessions]]
+    )
+    for row in result.rows:
+        writer.writerow(
+            [
+                row.bin_code,
+                row.material_code,
+                row.serial_number or "",
+                *["" if qty is None else str(qty) for qty in row.quantities],
+            ]
+        )
+    filename = f"pi-compare-{result.date_from.isoformat()}-to-{result.date_to.isoformat()}.csv"
+    return filename, buffer.getvalue()
+
+
+def _session_date_label_from_public(session: PhysicalScanDateSessionPublic) -> str:
+    stamp = session.completed_at or session.started_at
+    day = stamp.date().isoformat() if stamp else ""
+    return f"{session.session_no} ({day})"
+
+
+def _pdf_bytes(document: ReportDocument) -> bytes:
+    return build_pdf(document)
+
+
+def _batch_codes_for_scan_lines(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    lines: list[PhysicalScanLinePublic],
+) -> dict[tuple[str, str], str]:
+    """Batch code of stock actually in that bin, not every batch for the material."""
+    batch_lines = [line for line in lines if not line.serial_number]
+    material_codes = {str(line.material_code or "").strip().upper() for line in batch_lines if line.material_code}
+    bin_codes = {str(line.bin_code or "").strip().upper() for line in batch_lines if line.bin_code}
+    if not material_codes or not bin_codes:
+        return {}
+
+    warehouse = str(warehouse_code or "").strip().upper()
+    qty_in_bin = InventoryQuant.available_qty + InventoryQuant.allocated_qty + InventoryQuant.blocked_qty
+    stmt = (
+        select(Bin.bin_code, Material.material_code, MaterialBatch.batch_code)
+        .select_from(InventoryQuant)
+        .join(Material, InventoryQuant.material_id == Material.id)
+        .join(MaterialBatch, InventoryQuant.batch_id == MaterialBatch.id)
+        .join(Bin, InventoryQuant.bin_id == Bin.id)
+        .join(Warehouse, InventoryQuant.warehouse_id == Warehouse.id)
+        .where(
+            func.upper(Material.material_code).in_(material_codes),
+            func.upper(Bin.bin_code).in_(bin_codes),
+            MaterialBatch.batch_code.is_not(None),
+            qty_in_bin > 0,
+        )
+    )
+    if warehouse:
+        stmt = stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+
+    resolved: dict[tuple[str, str], str] = {}
+    for bin_code, material_code, batch_code in svc._db.execute(stmt).all():
+        batch = str(batch_code or "").strip()
+        material = str(material_code or "").strip().upper()
+        bin_key = str(bin_code or "").strip().upper()
+        if not batch or not material or not bin_key:
+            continue
+        key = (bin_key, material)
+        current = resolved.get(key)
+        if current:
+            parts = current.split(", ")
+            if batch not in parts:
+                resolved[key] = f"{current}, {batch}"
+        else:
+            resolved[key] = batch
+    return resolved
+
+
+def _format_qty(value: Decimal | int | float | None) -> str:
+    if value is None:
+        return "—"
+    number = Decimal(str(value))
+    text = format(number.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _format_diff(value: Decimal | None) -> str:
+    if value is None:
+        return "—"
+    number = Decimal(str(value))
+    text = _format_qty(number)
+    if number > 0:
+        return f"+{text}"
+    return text
+
+
+def _system_qty_for_scan_lines(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    lines: list,
+) -> tuple[dict[tuple[str, str], Decimal], set[tuple[str, str]]]:
+    """System stock by (bin, material) and serials present in that bin."""
+    material_codes = {str(line.material_code or "").strip().upper() for line in lines if line.material_code}
+    bin_codes = {str(line.bin_code or "").strip().upper() for line in lines if line.bin_code}
+    if not material_codes or not bin_codes:
+        return {}, set()
+
+    warehouse = str(warehouse_code or "").strip().upper()
+    qty_in_bin = InventoryQuant.available_qty + InventoryQuant.allocated_qty + InventoryQuant.blocked_qty
+    stmt = (
+        select(Bin.bin_code, Material.material_code, func.coalesce(func.sum(qty_in_bin), 0))
+        .select_from(InventoryQuant)
+        .join(Material, InventoryQuant.material_id == Material.id)
+        .join(Bin, InventoryQuant.bin_id == Bin.id)
+        .join(Warehouse, InventoryQuant.warehouse_id == Warehouse.id)
+        .where(
+            func.upper(Material.material_code).in_(material_codes),
+            func.upper(Bin.bin_code).in_(bin_codes),
+            qty_in_bin > 0,
+        )
+        .group_by(Bin.bin_code, Material.material_code)
+    )
+    if warehouse:
+        stmt = stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+
+    qty_by_key: dict[tuple[str, str], Decimal] = {}
+    for bin_code, material_code, qty in svc._db.execute(stmt).all():
+        qty_by_key[(str(bin_code or "").strip().upper(), str(material_code or "").strip().upper())] = Decimal(str(qty or 0))
+
+    serials = {str(line.serial_number or "").strip().upper() for line in lines if line.serial_number}
+    serial_keys: set[tuple[str, str]] = set()
+    if serials:
+        serial_stmt = (
+            select(Bin.bin_code, MaterialSerial.serial_number)
+            .select_from(MaterialSerial)
+            .join(Bin, MaterialSerial.bin_id == Bin.id)
+            .join(Material, MaterialSerial.material_id == Material.id)
+            .where(
+                func.upper(MaterialSerial.serial_number).in_(serials),
+                func.upper(Material.material_code).in_(material_codes),
+                func.upper(Bin.bin_code).in_(bin_codes),
+            )
+        )
+        if warehouse:
+            serial_stmt = serial_stmt.join(Warehouse, MaterialSerial.warehouse_id == Warehouse.id).where(
+                func.upper(Warehouse.warehouse_code) == warehouse
+            )
+        for bin_code, serial_number in svc._db.execute(serial_stmt).all():
+            serial_keys.add((str(bin_code or "").strip().upper(), str(serial_number or "").strip().upper()))
+    return qty_by_key, serial_keys
+
+
+def _serial_system_qty_by_bin_material(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    lines: list,
+) -> dict[tuple[str, str], Decimal]:
+    """System serial count by (bin, material). Each serial is one unit of material qty."""
+    material_codes = {str(line.material_code or "").strip().upper() for line in lines if line.serial_number}
+    bin_codes = {str(line.bin_code or "").strip().upper() for line in lines if line.serial_number}
+    if not material_codes or not bin_codes:
+        return {}
+
+    warehouse = str(warehouse_code or "").strip().upper()
+    stmt = (
+        select(Bin.bin_code, Material.material_code, func.count(MaterialSerial.id))
+        .select_from(MaterialSerial)
+        .join(Bin, MaterialSerial.bin_id == Bin.id)
+        .join(Material, MaterialSerial.material_id == Material.id)
+        .where(
+            func.upper(Material.material_code).in_(material_codes),
+            func.upper(Bin.bin_code).in_(bin_codes),
+        )
+        .group_by(Bin.bin_code, Material.material_code)
+    )
+    if warehouse:
+        stmt = stmt.join(Warehouse, MaterialSerial.warehouse_id == Warehouse.id).where(
+            func.upper(Warehouse.warehouse_code) == warehouse
+        )
+    counts: dict[tuple[str, str], Decimal] = {}
+    for bin_code, material_code, qty in svc._db.execute(stmt).all():
+        counts[(str(bin_code or "").strip().upper(), str(material_code or "").strip().upper())] = Decimal(str(qty or 0))
+    return counts
+
+
+def _aggregate_scan_report_rows(
+    lines: list,
+    qty_by_key: dict[tuple[str, str], Decimal],
+    serial_system_by_key: dict[tuple[str, str], Decimal],
+) -> list[dict]:
+    """One row per bin and material. Each scanned serial increases the material count."""
+    grouped: dict[tuple[str, str], dict] = {}
+    for line in lines:
+        bin_code = str(line.bin_code or "").strip()
+        material_code = str(line.material_code or "").strip()
+        key = (bin_code.upper(), material_code.upper())
+        row = grouped.get(key)
+        if row is None:
+            row = {
+                "bin_code": bin_code,
+                "material_code": material_code,
+                "material_name": line.material_name or "",
+                "uom": line.uom or "",
+                "counted": Decimal("0"),
+                "has_serial": False,
+                "verified_at": line.scanned_at,
+            }
+            grouped[key] = row
+        row["counted"] += Decimal(str(line.quantity or 0))
+        if str(line.serial_number or "").strip():
+            row["has_serial"] = True
+        if not row["material_name"] and line.material_name:
+            row["material_name"] = line.material_name
+        if line.scanned_at and (row["verified_at"] is None or line.scanned_at > row["verified_at"]):
+            row["verified_at"] = line.scanned_at
+
+    rows: list[dict] = []
+    for key, row in grouped.items():
+        if row["has_serial"]:
+            system_qty = serial_system_by_key.get(key, Decimal("0"))
+        else:
+            system_qty = qty_by_key.get(key, Decimal("0"))
+        row["system_qty"] = system_qty
+        row["diff"] = row["counted"] - system_qty
+        rows.append(row)
+    rows.sort(key=lambda item: (item["bin_code"], item["material_code"]))
+    return rows
+
+
+def _line_system_and_diff(line, qty_by_key: dict[tuple[str, str], Decimal], serial_keys: set[tuple[str, str]]) -> tuple[Decimal, Decimal]:
+    bin_key = str(line.bin_code or "").strip().upper()
+    material_key = str(line.material_code or "").strip().upper()
+    counted = Decimal(str(line.quantity or 0))
+    serial = str(line.serial_number or "").strip().upper()
+    if serial:
+        system = Decimal("1") if (bin_key, serial) in serial_keys else Decimal("0")
+    else:
+        system = qty_by_key.get((bin_key, material_key), Decimal("0"))
+    return system, counted - system
+
+
+def build_report_pdf(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[str, bytes]:
+    session = get_session(svc, session_id)
+    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
+        svc,
+        warehouse_code=session.warehouse_code,
+        lines=session.lines,
+    )
+    serial_system_by_key = _serial_system_qty_by_bin_material(
+        svc,
+        warehouse_code=session.warehouse_code,
+        lines=session.lines,
+    )
+    headers = [
+        "Sr No",
+        "Bin",
+        "Material",
+        "Material Name",
+        "System",
+        "Counted",
+        "Diff",
+        "UOM",
+        "Verified At",
+    ]
+    rows = []
+    for index, row in enumerate(
+        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
+        start=1,
+    ):
+        rows.append(
+            [
+                str(index),
+                row["bin_code"],
+                row["material_code"],
+                row["material_name"],
+                _format_qty(row["system_qty"]),
+                _format_qty(row["counted"]),
+                _format_diff(row["diff"]),
+                row["uom"],
+                _format_report_datetime(row["verified_at"]),
+            ]
+        )
+    document = ReportDocument(
+        title="Physical Inventory",
+        subtitle="",
+        title_line=session.session_no,
+        title_size=12,
+        headers=headers,
+        rows=rows,
+        summary=(
+            ("Session", session.session_no),
+            ("Warehouse", session.warehouse_code),
+            ("Status", session.status),
+        ),
+        header_fill=colors.HexColor("#DBEAFE"),
+        header_text=colors.HexColor("#1E3A8A"),
+        center_title=True,
+    )
+    return f"{session.session_no}-report.pdf", _pdf_bytes(document)
+
+
+def build_date_compare_pdf(
+    svc: WarehouseOpsService,
+    *,
+    date_from: date,
+    date_to: date,
+    warehouse_code: str | None = None,
+) -> tuple[str, bytes]:
+    result = compare_sessions_by_date(
+        svc,
+        date_from=date_from,
+        date_to=date_to,
+        warehouse_code=warehouse_code,
+    )
+    headers = ["Bin", "Material", "Serial Number", *[_session_date_label_from_public(session) for session in result.sessions]]
+    rows = [
+        [
+            row.bin_code,
+            row.material_code,
+            row.serial_number or "",
+            *["" if qty is None else str(qty) for qty in row.quantities],
+        ]
+        for row in result.rows
+    ]
+    warehouse_label = result.warehouse_code or "All warehouses"
+    document = ReportDocument(
+        title="Physical Inventory",
+        subtitle=f"{result.date_from.isoformat()} to {result.date_to.isoformat()} · {warehouse_label}",
+        headers=headers,
+        rows=rows,
+        summary=(
+            ("From", result.date_from.isoformat()),
+            ("To", result.date_to.isoformat()),
+            ("Counts", str(len(result.sessions))),
+        ),
+        center_title=True,
+    )
+    filename = f"pi-compare-{result.date_from.isoformat()}-to-{result.date_to.isoformat()}.pdf"
+    return filename, _pdf_bytes(document)

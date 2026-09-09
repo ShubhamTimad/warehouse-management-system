@@ -16,14 +16,25 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
+  formatDateTime,
   formatQuantityWithUom,
   normalizeStatus,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
 
+function auditDateTime(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    const formatted = formatDateTime(value);
+    if (formatted && formatted !== "—") return formatted;
+  }
+  return "—";
+}
+
+import { PageLoader } from "@/components/ui/page-loader";
 import { MasterIssueScanPanel } from "@/features/warehouse/master-issue-scan-panel";
 
 const compactCellClass = "py-2.5";
@@ -50,9 +61,11 @@ export function IssueAgainstMasterSection({
   onRefreshSource,
   onViewChange,
   navResetKey,
+  warehouseCode = "",
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+  const [statusTab, setStatusTab] = useState("open");
 
   useEffect(() => {
     setView("list");
@@ -97,6 +110,12 @@ export function IssueAgainstMasterSection({
     const normalized = search.trim().toLowerCase();
     return [...reservations]
       .filter((reservation) => {
+        const status = String(reservation?.status || "").trim().toUpperCase();
+        const isClosed = status === "CLOSED" || status === "CANCELLED";
+        if (statusTab === "closed") return isClosed;
+        return !isClosed;
+      })
+      .filter((reservation) => {
         if (!normalized) return true;
         return [
           reservation.reservation_number,
@@ -112,14 +131,15 @@ export function IssueAgainstMasterSection({
           .toLowerCase()
           .includes(normalized);
       })
-      .sort(
-        (left, right) =>
-          Number(right.open_item_count > 0) -
-          Number(left.open_item_count > 0) ||
-          right.reservation_date.localeCompare(left.reservation_date) ||
-          left.reservation_number.localeCompare(right.reservation_number),
-      );
-  }, [reservations, search]);
+      .sort((left, right) => {
+        const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
+        const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
+        if (rightTime !== leftTime) return rightTime - leftTime;
+        return String(right?.reservation_number ?? "").localeCompare(
+          String(left?.reservation_number ?? ""),
+        );
+      });
+  }, [reservations, search, statusTab]);
 
   useEffect(() => {
     if (view === "detail") {
@@ -176,7 +196,7 @@ export function IssueAgainstMasterSection({
           // description="Scan bins and confirm quantity until all open lines are issued."
           >
             {detailLoading ? (
-              <p className="p-4 text-sm text-muted-foreground">Loading...</p>
+              <PageLoader className="min-h-40" />
             ) : (
               <>
                 <dl className="divide-y divide-border/50">
@@ -240,7 +260,7 @@ export function IssueAgainstMasterSection({
                   return (
                     <AdminTableBodyRow key={item.id}>
                       <AdminTableCell className={compactCellClass}>
-                        {item.line_no}
+                        {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <div className="font-mono text-sm">
@@ -294,6 +314,7 @@ export function IssueAgainstMasterSection({
           issueDocumentId={issueDocumentId}
           tasks={tasks}
           inventoryQuants={inventoryQuants}
+          warehouseCode={warehouseCode || selectedSource?.warehouse_code}
           working={working}
           preparing={preparingExecution || detailLoading}
           canExecute={canIssue}
@@ -307,9 +328,11 @@ export function IssueAgainstMasterSection({
         {(() => {
           const docTypeLabel = sourceType === "order" ? "Warehouse Order" : "Reservation";
           const docNo = selectedSource.order_number || selectedSource.reservation_number || "Document";
-          const dateStr = (selectedSource.order_date || selectedSource.reservation_date)
-            ? formatDate(selectedSource.order_date || selectedSource.reservation_date)
-            : "Recently";
+          const createdTime = auditDateTime(
+            selectedSource.created_at,
+            selectedSource.order_date,
+            selectedSource.reservation_date,
+          );
 
           const creatorName =
             selectedSource.created_by_name ||
@@ -324,7 +347,7 @@ export function IssueAgainstMasterSection({
             id: "doc-created",
             title: `${docTypeLabel} Created & Open for Issue`,
             action: "CREATED",
-            display_time: dateStr,
+            display_time: createdTime,
             actor_name: creatorName,
             description: `${docTypeLabel} ${docNo} created for Plant ${selectedSource.plant_code || 'Plant'} (${selectedSource.warehouse_code || 'Warehouse'}). Total demand lines: ${(selectedSource.items || []).length}.`,
             iconColor: "text-blue-600 bg-blue-500/10 border-blue-500/20",
@@ -342,7 +365,11 @@ export function IssueAgainstMasterSection({
                 id: `item-issued-${item.id || idx}`,
                 title: `Stock Picked & Issued (${matCode})`,
                 action: "ISSUED",
-                display_time: "Recently",
+                display_time: auditDateTime(
+                  item.updated_at,
+                  selectedSource.updated_at,
+                  selectedSource.created_at,
+                ),
                 actor_name: operatorName,
                 description: `Issued ${formatQuantityWithUom(issuedQty, item.uom)} of ${matCode} (${matName}) for ${docNo}. Remaining open quantity: ${formatQuantityWithUom(openQty, item.uom)}.`,
                 iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -358,7 +385,12 @@ export function IssueAgainstMasterSection({
                 id: `task-scan-${task.id || idx}`,
                 title: "Source Bin Validated for Picking",
                 action: "BIN_VALIDATED",
-                display_time: "Just now",
+                display_time: auditDateTime(
+                  task.confirmed_at,
+                  task.completed_at,
+                  task.updated_at,
+                  task.created_at,
+                ),
                 actor_name: operatorName,
                 description: `Source bin ${binCode} scanned and validated for material line ${task.material_code || 'Item'}.`,
                 iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
@@ -369,9 +401,11 @@ export function IssueAgainstMasterSection({
           // 4. Overall status audit event
           const isCompleted = normalizeStatus(selectedSource.status) === "COMPLETED" || selectedSource.open_item_count === 0;
           if (isCompleted) {
-            const completedTime = (selectedSource.completed_at || selectedSource.updated_at)
-              ? formatDate(selectedSource.completed_at || selectedSource.updated_at)
-              : "Just now";
+            const completedTime = auditDateTime(
+              selectedSource.completed_at,
+              selectedSource.updated_at,
+              selectedSource.created_at,
+            );
 
             events.push({
               id: "fulfillment-completed",
@@ -438,13 +472,44 @@ export function IssueAgainstMasterSection({
       ? filteredOrders.length
       : filteredReservations.length;
   const totalCount =
-    sourceType === "order" ? orders.length : reservations.length;
+    sourceType === "order"
+      ? orders.length
+      : reservations.filter((reservation) => {
+          const status = String(reservation?.status || "").trim().toUpperCase();
+          const isClosed = status === "CLOSED" || status === "CANCELLED";
+          return statusTab === "closed" ? isClosed : !isClosed;
+        }).length;
 
   return (
     <AdminDataTable
       className="min-h-[20rem] flex-1"
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
+      {sourceType === "reservation" ? (
+        <div className="flex flex-wrap items-center gap-1 border-b border-border/60 bg-muted/20 px-4 py-2">
+          {[
+            { id: "open", label: "Open" },
+            { id: "closed", label: "Closed" },
+          ].map((tab) => {
+            const isActive = statusTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusTab(tab.id)}
+                className={cn(
+                  "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  isActive
+                    ? "bg-background text-foreground shadow-sm border border-border/80"
+                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search
@@ -475,7 +540,9 @@ export function IssueAgainstMasterSection({
             <AdminTableHeadCell>
               {sourceType === "order" ? "Order" : "Reservation"}
             </AdminTableHeadCell>
-            <AdminTableHeadCell>Date</AdminTableHeadCell>
+            <AdminTableHeadCell>
+              {sourceType === "reservation" ? "Date & Time" : "Date"}
+            </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Open line</AdminTableHeadCell>
@@ -552,7 +619,7 @@ export function IssueAgainstMasterSection({
                   {reservation.reservation_number}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  {formatDate(reservation.reservation_date)}
+                  {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   {reservation.plant_code ?? "—"}
@@ -582,9 +649,11 @@ export function IssueAgainstMasterSection({
             ))
           ) : (
             <AdminTableEmptyRow colSpan={7}>
-              {reservations.length
-                ? "No matching warehouse reservations."
-                : "No issue reservations yet. Create an ISSUE reservation under Warehouse Reservations."}
+              {statusTab === "closed"
+                ? "No closed reservations."
+                : reservations.length
+                  ? "No open reservations."
+                  : "No issue reservations yet. Create an ISSUE reservation under Warehouse Reservations."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

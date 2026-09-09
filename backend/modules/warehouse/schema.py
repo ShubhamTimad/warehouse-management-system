@@ -44,6 +44,7 @@ class MaterialGoodsReceiptHistoryPublic(BaseModel):
     from_bin_code: str | None = None
     to_bin_code: str | None = None
     batch_code: str | None = None
+    manufacturing_date: date | None = None
     movement_code: str | None = None
     item_text: str | None = None
 
@@ -67,6 +68,24 @@ class MaterialMovementLinePublic(BaseModel):
     su_no: str | None = None
     movement_code: str | None = None
     status: str
+    posted_at: datetime
+    performed_by_username: str | None = None
+    remarks: str | None = None
+
+
+class BinMovementPublic(BaseModel):
+    id: uuid.UUID
+    transaction_no: str
+    transaction_type: str
+    reference_document_type: str | None = None
+    reference_document_no: str | None = None
+    master_number: str | None = None
+    material_code: str | None = None
+    material_name: str | None = None
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    quantity: Decimal
+    uom: str
     posted_at: datetime
     performed_by_username: str | None = None
     remarks: str | None = None
@@ -403,6 +422,7 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     is_batch_managed: bool | None = None
     is_serial_managed: bool | None = None
     batch_code: str | None = Field(default=None, max_length=64)
+    manufacturing_date: date | None = None
     su_no: str | None = Field(default=None, max_length=64)
     from_bin_code: str | None = Field(default=None, max_length=64)
     quantity: Decimal = Field(gt=0)
@@ -415,7 +435,10 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     def normalize_optional_code_fields(cls, value: str | None, info) -> str | None:
         if value is None:
             return None
-        return _required_text(value, info.field_name).upper()
+        normalized = _required_text(value, info.field_name).upper()
+        if info.field_name == "batch_code" and len(normalized) <= 4:
+            raise ValueError("batch_code must be more than 4 characters")
+        return normalized
 
     @field_validator("uom")
     @classmethod
@@ -1106,7 +1129,31 @@ class PlantTransferConfirmRequest(BaseModel):
 
 
 class StorageLocationTransferItemCreateRequest(BinTransferItemCreateRequest):
-    pass
+    serial_number: str | None = Field(default=None, max_length=128)
+    serial_numbers: list[str] | None = Field(default=None)
+
+    @field_validator("serial_number")
+    @classmethod
+    def normalize_serial_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        return normalized or None
+
+    @field_validator("serial_numbers")
+    @classmethod
+    def normalize_serial_numbers(cls, value: list[str] | None) -> list[str] | None:
+        if not value:
+            return None
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            sn = str(raw or "").strip().upper()
+            if not sn or sn in seen:
+                continue
+            seen.add(sn)
+            cleaned.append(sn)
+        return cleaned or None
 
 
 class StorageLocationTransferCreateRequest(BaseModel):
@@ -1120,6 +1167,7 @@ class StorageLocationTransferCreateRequest(BaseModel):
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2_000)
+    serial_numbers: list[str] | None = Field(default=None)
     items: list[StorageLocationTransferItemCreateRequest] = Field(min_length=1)
 
     @field_validator(
@@ -1143,6 +1191,21 @@ class StorageLocationTransferCreateRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+    @field_validator("serial_numbers")
+    @classmethod
+    def normalize_serial_numbers(cls, value: list[str] | None) -> list[str] | None:
+        if not value:
+            return None
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            sn = str(raw or "").strip().upper()
+            if not sn or sn in seen:
+                continue
+            seen.add(sn)
+            cleaned.append(sn)
+        return cleaned or None
 
 
 class StorageLocationTransferConfirmRequest(BaseModel):
@@ -1633,6 +1696,7 @@ class MaterialSerialPublic(BaseModel):
     storage_location_code: str | None = None
     bin_id: uuid.UUID | None = None
     bin_code: str | None = None
+    document_no: str | None = None
     status: str
     created_at: datetime
     updated_at: datetime
@@ -1778,5 +1842,53 @@ class PhysicalScanComparePublic(BaseModel):
     left_session: PhysicalScanSessionPublic
     right_session: PhysicalScanSessionPublic
     rows: list[PhysicalScanCompareRow]
+
+
+class PhysicalScanDateSessionPublic(BaseModel):
+    id: uuid.UUID
+    session_no: str
+    warehouse_code: str
+    started_at: datetime
+    completed_at: datetime | None = None
+    line_count: int = 0
+
+
+class PhysicalScanDateCompareRow(BaseModel):
+    key: str
+    bin_code: str
+    material_code: str
+    serial_number: str | None = None
+    quantities: list[Decimal | None] = Field(default_factory=list)
+
+
+class PhysicalScanDateComparePublic(BaseModel):
+    date_from: date
+    date_to: date
+    warehouse_code: str | None = None
+    sessions: list[PhysicalScanDateSessionPublic] = Field(default_factory=list)
+    rows: list[PhysicalScanDateCompareRow] = Field(default_factory=list)
+
+
+class GoodsReceiptReportRowPublic(BaseModel):
+    po_no: str | None = None
+    gr_no: str
+    gr_date: date | None = None
+    line_no: int
+    material_code: str
+    material_description: str
+    quantity: Decimal
+    uom: str
+
+
+class IssuedReservationReportRowPublic(BaseModel):
+    reservation_no: str
+    line_no: int
+    material_code: str
+    material_description: str
+    issued_qty: Decimal
+    issued_date: date | None = None
+    issued_by: str | None = None
+    remaining: Decimal
+    uom: str
 
 

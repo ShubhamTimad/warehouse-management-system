@@ -3,6 +3,7 @@ import {
   formatQuantityWithUom,
   parseQuantityValue,
 } from "@/pages/workspace/workspace-shared";
+import { displayLineNo } from "@/lib/utils";
 
 export function buildMaterialLabelQrPayload(material) {
   if (!material) return "";
@@ -72,7 +73,7 @@ export function buildLabelPrintTarget(item, document, options) {
   const baseTarget = {
     documentNo,
     itemId: item.id,
-    lineNo: item.external_item_ref ?? String(item.line_no ?? "1"),
+    lineNo: item.external_item_ref ?? String(displayLineNo(item.line_no ?? 1)),
     materialCode: item.material_code,
     materialName: item.material_name,
     batchCode: item.batch_code,
@@ -190,7 +191,7 @@ export function buildLabelPrintTargetFromLabel(label, document, options) {
   const target = {
     documentNo,
     itemId: label.document_item_id ?? label.id,
-    lineNo: label.line_no != null ? String(label.line_no) : "-",
+    lineNo: label.line_no != null ? String(displayLineNo(label.line_no)) : "-",
     materialCode: label.material_code,
     materialName: label.material_name,
     batchCode: label.batch_code,
@@ -353,15 +354,10 @@ export function buildLabelPrintReceiptSummaries(
       };
     })
     .sort((left, right) => {
-      const grTimeLeft =
-        parseTimestamp(left.postingDate) || parseTimestamp(left.createdAt);
-      const grTimeRight =
-        parseTimestamp(right.postingDate) || parseTimestamp(right.createdAt);
-      const grDiff = grTimeRight - grTimeLeft;
-      if (grDiff !== 0) return grDiff;
-
-      const createdTimeLeft = parseTimestamp(left.createdAt);
-      const createdTimeRight = parseTimestamp(right.createdAt);
+      const createdTimeLeft =
+        parseTimestamp(left.createdAt) || parseTimestamp(left.postingDate);
+      const createdTimeRight =
+        parseTimestamp(right.createdAt) || parseTimestamp(right.postingDate);
       const createdDiff = createdTimeRight - createdTimeLeft;
       if (createdDiff !== 0) return createdDiff;
 
@@ -516,6 +512,34 @@ export function getPutawayRemainingQuantity(task) {
     0,
     parseQuantityValue(task.planned_qty) -
     parseQuantityValue(task.confirmed_qty),
+  );
+}
+
+/** First line that still needs putaway; falls back to the first line if none remain. */
+export function firstOpenPutawayTask(tasks = []) {
+  const sorted = [...tasks].sort(
+    (left, right) => (left.line_no ?? 0) - (right.line_no ?? 0),
+  );
+  return (
+    sorted.find((task) => getPutawayRemainingQuantity(task) > 0) ??
+    sorted[0] ??
+    null
+  );
+}
+
+/** Next remaining line on the same document, after the line just put away. */
+export function nextOpenPutawayTask(tasks = [], currentTask) {
+  if (!currentTask) return null;
+  const docKey = getPutawayDocumentKey(currentTask);
+  const open = tasks
+    .filter((task) => getPutawayDocumentKey(task) === docKey)
+    .filter((task) => task.id !== currentTask.id)
+    .filter((task) => getPutawayRemainingQuantity(task) > 0)
+    .sort((left, right) => (left.line_no ?? 0) - (right.line_no ?? 0));
+  if (!open.length) return null;
+  const currentLine = Number(currentTask.line_no) || 0;
+  return (
+    open.find((task) => (Number(task.line_no) || 0) > currentLine) ?? open[0]
   );
 }
 

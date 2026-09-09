@@ -20,8 +20,7 @@ from modules.errors import ConflictError, NotFoundError
 from modules.rbac_association import user_role
 from modules.platform.roles.model import Role
 from modules.platform.users.model import User
-import os
-
+from modules.platform.emails.public_url import company_name, frontend_base_url
 from modules.platform.emails.service import EmailNotificationService
 from modules.platform.mfa.policy_hooks import maybe_send_mfa_setup_for_user
 from modules.platform.mfa.notify import create_mfa_setup_link
@@ -522,7 +521,7 @@ class ApprovalEngineService:
 
     @staticmethod
     def _task_link(task_id: int) -> str:
-        base = (os.environ.get("FRONTEND_APP_URL") or os.environ.get("FRONTEND_ORIGIN") or "http://localhost:5173").rstrip("/")
+        base = frontend_base_url().rstrip("/")
         return f"{base}/dashboard/tasks/{int(task_id)}"
 
     @staticmethod
@@ -886,14 +885,16 @@ class ApprovalEngineService:
             user.is_active = True
             # Trigger configurable email notification (template-driven).
             if user.email:
+                login_base = frontend_base_url().rstrip("/")
                 payload: dict[str, Any] = {
                     "user_name": user.full_name,
                     "username": user.username,
                     "email": user.email,
-                    "company_name": "Ultra Workspace",
+                    "company_name": company_name(),
                     # Always include keys used by templates; values may be blank.
                     "temp_password": "",
                     "setup_link": "",
+                    "login_link": f"{login_base}/workspace/login",
                 }
                 # If the user was created with an auto-generated password, it is stored in the approval payload.
                 try:

@@ -957,7 +957,7 @@ export function PlantTransferInboundView({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground font-bold">
                       1
                     </span>
-                    Scan / Select Source Bin
+                    Origin Plant
                   </p>
                   {selectedSourceBin ? (
                     <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
@@ -1137,7 +1137,7 @@ export function PlantTransferInboundView({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                       2
                     </span>
-                    Pick / Scan Items
+                    Scan Material
                   </p>
                   {isListLocked ? (
                     <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
@@ -1213,13 +1213,7 @@ export function PlantTransferInboundView({
                             </span>
                           </div>
 
-                          {quant.is_serial_managed ? (
-                            <div className="pt-1 border-t border-border/40">
-                              <span className="text-[11px] italic text-primary font-medium">
-                                Serial-Managed Item — Scan SR No barcode above
-                              </span>
-                            </div>
-                          ) : (
+                          {quant.is_serial_managed ? null : (
                             <div className="flex items-center gap-2 pt-1 border-t border-border/40">
                               <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
                               <Input
@@ -1251,8 +1245,6 @@ export function PlantTransferInboundView({
                     })}
                   </div>
                 ) : null}
-
-                {/* Outbound Manifest Items */}
                 <div
                   className={cn(
                     "space-y-2 pt-2 border-t border-border/60",
@@ -1261,7 +1253,7 @@ export function PlantTransferInboundView({
                 >
                   <div className="flex shrink-0 items-center justify-between">
                     <span className="text-xs font-bold text-foreground">
-                      Outbound Manifest ({lockedTransferItems.length} items / SR)
+                      Transfer Items ({lockedTransferItems.length} items / SR)
                     </span>
                     {lockedTransferItems.length > 0 && (
                       <Button
@@ -1278,7 +1270,7 @@ export function PlantTransferInboundView({
                   </div>
 
                   {lockedTransferItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic py-2">No items added to outbound manifest yet.</p>
+                    <p className="text-xs text-muted-foreground italic py-2">No items added to transfer list yet.</p>
                   ) : (
                     <div
                       className={cn(
@@ -1359,7 +1351,7 @@ export function PlantTransferInboundView({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold uppercase text-muted-foreground">Reference / Waybill No.</label>
+                  <label className="text-[11px] font-bold uppercase text-muted-foreground">Reference No.</label>
                   <Input
                     placeholder="e.g. PTR-WB-99214..."
                     value={referenceNo}
@@ -1872,23 +1864,19 @@ export function PlantTransferInboundView({
   // ==========================================
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* List Toolbar */}
+      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
       <TransferListToolbar
-        title="Plant-to-Plant Transfers"
-        description="All plant transfer orders where your plant is the source or destination."
-        searchPlaceholder="Search plant transfer by document no, plant, or material..."
+        placeholder="Search plant transfer by document no, plant, or material..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
         totalCount={plantTransfers.length}
         onExport={() => downloadCsv(filteredTransfers, "plant-transfers.csv")}
-        canCreate={true}
-        createButtonLabel="+ New Plant Transfer Order"
+        canCreate={canConfirmTasks}
+        createLabel="Plant to Plant Transfer"
         onCreate={startCreate}
       />
 
-      {/* Main Transfers Table */}
-      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
@@ -1896,14 +1884,13 @@ export function PlantTransferInboundView({
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell>Reference</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
               <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {filteredTransfers.length === 0 ? (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={6}>
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   No plant transfer records for your plant.
                 </div>
@@ -1916,36 +1903,17 @@ export function PlantTransferInboundView({
                     onClick={() => void openDocument(document)}
                     className="cursor-pointer hover:bg-muted/40"
                   >
-                    <AdminTableCell className="font-mono font-bold text-primary">
+                    <AdminTableCell className="font-mono font-semibold text-foreground">
                       {document.document_no}
                     </AdminTableCell>
-                    <AdminTableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                          {document.plant_code || "—"}
-                        </span>
-                        {document.plant_name ? (
-                          <span className="text-[11px] text-muted-foreground">{document.plant_name}</span>
-                        ) : null}
-                      </div>
+                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                      {document.plant_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                          {document.meta_json?.destination_plant_code || "—"}
-                        </span>
-                        {document.meta_json?.destination_plant_name ? (
-                          <span className="text-[11px] text-muted-foreground">
-                            {document.meta_json.destination_plant_name}
-                          </span>
-                        ) : null}
-                      </div>
+                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                      {document.meta_json?.destination_plant_code || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="text-xs text-muted-foreground">
                       {formatDate(document.posting_date)}
-                    </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">
-                      {document.external_reference_no || "—"}
                     </AdminTableCell>
                     <AdminTableCell align="right" className="font-mono font-bold">
                       {document.item_count ?? 1}

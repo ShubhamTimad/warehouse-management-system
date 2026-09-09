@@ -13,6 +13,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageLoader } from "@/components/ui/page-loader";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -241,9 +242,7 @@ export function PhysicalInventoryList({
       {/* Documents Table */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
-          <div className="flex h-64 items-center justify-center">
-            <RefreshCw className="size-6 animate-spin text-blue-600" />
-          </div>
+          <PageLoader />
         ) : filteredDocs.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <Package className="size-10 text-slate-300 mx-auto mb-2" />
