@@ -17,19 +17,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import AuthService from '../api/authService';
-import { setCachedAccessToken } from '../api/config';
+import AuthService from '../../api/authService';
+import { setCachedAccessToken } from '../../api/config';
 
-import AppInput from '../components/common/AppInput';
-import PasswordInput from '../components/common/PasswordInput';
-import PrimaryButton from '../components/common/PrimaryButton';
-import LoadingOverlay from '../components/common/LoadingOverlay';
+import AppInput from '../../components/common/AppInput';
+import PasswordInput from '../../components/common/PasswordInput';
+import PrimaryButton from '../../components/common/PrimaryButton';
+import LoadingOverlay from '../../components/common/LoadingOverlay';
 
 import {
   Colors,
   Shadows,
   Spacing,
-} from '../constants';
+} from '../../constants';
 
 export default function LoginScreen({ navigation }: any) {
   const [username, setUsername] = useState('operator@wms.com');
@@ -126,7 +126,7 @@ export default function LoginScreen({ navigation }: any) {
       <StatusBar barStyle="dark-content" backgroundColor="#EDF4FF" />
 
       <ImageBackground
-        source={require('../assets/images/warehouse-bg.jpg')}
+        source={require('../../assets/images/warehouse-bg.jpg')}
         style={StyleSheet.absoluteFill}
         imageStyle={styles.backgroundImage}
         resizeMode="cover"
@@ -151,7 +151,7 @@ export default function LoginScreen({ navigation }: any) {
 
               <View style={styles.card}>
                 <Image
-                  source={require('../assets/images/timad-logo.png')}
+                  source={require('../../assets/images/timad-logo.png')}
                   style={styles.logo}
                   resizeMode="contain"
                   accessibilityLabel="TiMAD. Lets Make IT Simple"

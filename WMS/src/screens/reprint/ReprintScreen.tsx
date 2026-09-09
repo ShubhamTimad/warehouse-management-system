@@ -9,14 +9,14 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
-import SearchBar from '../components/common/SearchBar';
+import SearchBar from '../../components/common/SearchBar';
 
-import LabelService from '../api/labelService';
+import LabelService from '../../api/labelService';
 import {
   formatLabelDate,
   matchesLabelSearch,
   type WarehouseLabelItem,
-} from '../utils/label-print';
+} from '../../utils/label-print';
 
 function getLabelTimestamp(item: WarehouseLabelItem): number | null {
   const dateStr =

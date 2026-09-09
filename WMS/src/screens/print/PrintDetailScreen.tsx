@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {WarehouseLabelCard} from '../components/WarehouseLabelCard';
-import {LabelPrintPreviewModal} from '../components/LabelPrintPreviewModal';
+import { WarehouseLabelCard } from '../../components/WarehouseLabelCard';
+import { LabelPrintPreviewModal } from '../../components/LabelPrintPreviewModal';
 import {
   buildLabelQrPayload,
   formatLabelQuantity,
@@ -20,13 +20,13 @@ import {
   LABEL_SIZE_STORAGE_KEY,
   PRINTER_NAME_STORAGE_KEY,
   type LabelSizeKey,
-} from '../utils/label-print';
+} from '../../utils/label-print';
 
 export default function PrintDetailScreen({
   navigation,
   route,
 }: any) {
-  const {item: initialItem} = route.params;
+  const { item: initialItem } = route.params;
 
   const [item, setItem] = useState(initialItem);
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');

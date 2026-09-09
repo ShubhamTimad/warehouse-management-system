@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import SearchBar from '../components/common/SearchBar';
+import SearchBar from '../../components/common/SearchBar';
 
-import LabelService from '../api/labelService';
+import LabelService from '../../api/labelService';
 
 function getItemTimestamp(item: any): number | null {
   const dateStr =
@@ -53,7 +53,7 @@ function compareItemsDescending(left: any, right: any): number {
   });
 }
 
-export default function PrintScreen({navigation}: any) {
+export default function PrintScreen({ navigation }: any) {
   const [search, setSearch] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,10 +100,10 @@ export default function PrintScreen({navigation}: any) {
         .includes(search.toLowerCase()),
   );
 
-  const renderItem = ({item}: any) => (
+  const renderItem = ({ item }: any) => (
     <TouchableOpacity
       style={styles.card}
-      onPress={() => navigation.navigate('PrintDetail', {item})}>
+      onPress={() => navigation.navigate('PrintDetail', { item })}>
       <Text style={styles.grNo}>
         GR: {item.document_no}
       </Text>
@@ -178,7 +178,7 @@ export default function PrintScreen({navigation}: any) {
         data={filteredData}
         keyExtractor={item => item.item_id}
         renderItem={renderItem}
-        contentContainerStyle={{paddingBottom: 20}}
+        contentContainerStyle={{ paddingBottom: 20 }}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             No pending labels found.

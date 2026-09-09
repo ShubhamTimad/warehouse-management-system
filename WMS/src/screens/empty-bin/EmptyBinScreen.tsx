@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,12 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import SearchBar from '../components/common/SearchBar';
+import SearchBar from '../../components/common/SearchBar';
 
-import EmptyBinService from '../api/emptyBinService';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+import EmptyBinService from '../../api/emptyBinService';
+import { Colors, Radius, Shadows, Spacing } from '../../constants';
 
 export default function EmptyBinScreen() {
   const [searchText, setSearchText] = useState('');
@@ -56,7 +56,7 @@ export default function EmptyBinScreen() {
     );
   }, [data, searchText]);
 
-  const renderItem = ({item}: any) => (
+  const renderItem = ({ item }: any) => (
     <View style={styles.card}>
       <Text style={styles.binNumber} selectable>
         {item.bin_code || '—'}

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,11 @@ import {
   Modal,
 } from 'react-native';
 
-import IssueService from '../api/issueService';
-import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {CameraScanButton} from '../components/CameraScanButton';
-import {RfidTextField} from '../components/RfidTextField';
-import type {InventoryQuant} from '../api/binTransferService';
+import IssueService from '../../api/issueService';
+import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/CameraScanButton';
+import { RfidTextField } from '../../components/RfidTextField';
+import type { InventoryQuant } from '../../api/binTransferService';
 import type {
   IssueStockCandidate,
   MasterLineItem,
@@ -22,7 +22,7 @@ import type {
   WarehouseOrder,
   WarehouseReservation,
   WarehouseTask,
-} from '../types/warehouse-masters';
+} from '../../types/warehouse-masters';
 import {
   findOpenTaskForLine,
   formatApiError,
@@ -30,8 +30,8 @@ import {
   matchMaterialScanToLine,
   resolveIssueBinFromScan,
   taskRemainingQuantity,
-} from '../utils/issue-return-shared';
-import {parseScannedQrText} from '../utils/qr-scan-parser';
+} from '../../utils/issue-return-shared';
+import { parseScannedQrText } from '../../utils/qr-scan-parser';
 
 type ScannerTarget = 'material' | 'bin' | null;
 
@@ -43,7 +43,7 @@ type IssueSuccessData = {
   completed: boolean;
 };
 
-export default function IssueMasterDetailScreen({navigation, route}: any) {
+export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const sourceType: MasterSourceType =
     route.params?.sourceType ?? 'reservation';
   const sourceId: string = route.params?.sourceId;
@@ -95,7 +95,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   } | null>(null);
 
   useLayoutEffect(() => {
-    navigation.setOptions({title});
+    navigation.setOptions({ title });
   }, [navigation, title]);
 
   const handleIssueSuccessClose = () => {
@@ -308,7 +308,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         setMaterialScanValue('');
         setMaterialScanned(false);
         setConfirmQty('');
-        setFeedback({type: 'error', text: resolution.error});
+        setFeedback({ type: 'error', text: resolution.error });
         return;
       }
 
@@ -548,7 +548,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
         storage_unit_id: storageUnitId,
         confirmed_qty: qty,
         ...(trackingType === 'SERIAL' && scannedSerials.length > 0
-          ? {serial_numbers: scannedSerials}
+          ? { serial_numbers: scannedSerials }
           : {}),
       };
 
@@ -647,7 +647,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
   }
 
   return (
-    <View style={{flex: 1}}>
+    <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerCard}>
           <Text style={styles.headerTitle}>
@@ -739,7 +739,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             style={[
               styles.scanButton,
               (!selectedLine || binLoading || !rfidBinInput.trim()) &&
-                styles.disabledButton,
+              styles.disabledButton,
             ]}
             disabled={!selectedLine || binLoading || !rfidBinInput.trim()}
             onPress={() => void applyBinScan(rfidBinInput)}>
@@ -837,7 +837,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
                   (!binScanned ||
                     !materialScanValue.trim() ||
                     (maxQty > 0 && scannedSerials.length >= maxQty)) &&
-                    styles.disabledButton,
+                  styles.disabledButton,
                 ]}
                 disabled={
                   !binScanned ||
@@ -896,7 +896,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
                 style={[
                   styles.scanButton,
                   (!binScanned || !materialScanValue.trim()) &&
-                    styles.disabledButton,
+                  styles.disabledButton,
                 ]}
                 disabled={!binScanned || !materialScanValue.trim()}
                 onPress={() => applyMaterialScan(materialScanValue)}>
@@ -925,18 +925,18 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
 
               {serialsExpanded
                 ? scannedSerials.map(sn => (
-                    <View key={sn} style={styles.serialRow}>
-                      <Text style={styles.serialRowText} selectable>
-                        {sn}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.chipRemoveBtn}
-                        onPress={() => handleRemoveSerial(sn)}
-                        hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                        <Text style={styles.chipRemoveText}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))
+                  <View key={sn} style={styles.serialRow}>
+                    <Text style={styles.serialRowText} selectable>
+                      {sn}
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.chipRemoveBtn}
+                      onPress={() => handleRemoveSerial(sn)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Text style={styles.chipRemoveText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))
                 : null}
             </View>
           ) : null}
@@ -975,7 +975,7 @@ export default function IssueMasterDetailScreen({navigation, route}: any) {
             style={[
               styles.confirmButton,
               (!canConfirmPick || confirming) &&
-                styles.confirmButtonDisabled,
+              styles.confirmButtonDisabled,
             ]}
             disabled={!canConfirmPick || confirming}
             onPress={handleConfirmPick}>

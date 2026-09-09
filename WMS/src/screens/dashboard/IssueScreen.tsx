@@ -1,4 +1,4 @@
-import React, {useLayoutEffect} from 'react';
+import React, { useLayoutEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,21 +6,21 @@ import {
   Text,
   StatusBar,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DashboardHeader from '../components/common/DashboardHeader';
-import DashboardCard from '../components/common/DashboardCard';
-import IssueIcon from '../assets/icons/documents-outline.svg';
-import ReturnIcon from '../assets/icons/swap-horizontal-outline.svg';
-import {useUserProfile} from '../hooks/useUserProfile';
-import {Colors, Spacing} from '../constants';
+import DashboardHeader from '../../components/common/DashboardHeader';
+import DashboardCard from '../../components/common/DashboardCard';
+import IssueIcon from '../../assets/icons/documents-outline.svg';
+import ReturnIcon from '../../assets/icons/swap-horizontal-outline.svg';
+import { useUserProfile } from '../../hooks/useUserProfile';
+import { Colors, Spacing } from '../../constants';
 
 const ISSUE_OPTIONS = [
   {
     id: 'issue-reservation',
     title: 'Issue Against Reservation',
     screen: 'IssueMasterList',
-    params: {sourceType: 'reservation'},
+    params: { sourceType: 'reservation' },
     icon: IssueIcon,
     accentColor: '#ED6C02',
   },
@@ -28,14 +28,14 @@ const ISSUE_OPTIONS = [
     id: 'return-reservation',
     title: 'Return Against Reservation',
     screen: 'ReturnMasterList',
-    params: {sourceType: 'reservation'},
+    params: { sourceType: 'reservation' },
     icon: ReturnIcon,
     accentColor: '#C62828',
   },
 ];
 
-export default function IssueScreen({navigation}: any) {
-  const {profile, logout} = useUserProfile();
+export default function IssueScreen({ navigation }: any) {
+  const { profile, logout } = useUserProfile();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -70,7 +70,7 @@ export default function IssueScreen({navigation}: any) {
             numColumns={2}
             columnWrapperStyle={styles.row}
             showsVerticalScrollIndicator={false}
-            renderItem={({item}) => (
+            renderItem={({ item }) => (
               <DashboardCard
                 title={item.title}
                 icon={item.icon}

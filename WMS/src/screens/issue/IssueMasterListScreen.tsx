@@ -1,4 +1,4 @@
-import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,23 +8,18 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import SearchBar from '../components/common/SearchBar';
+import SearchBar from '../../components/common/SearchBar';
 
-import ReturnService from '../api/returnService';
+import IssueService from '../../api/issueService';
 import type {
   MasterSourceType,
   WarehouseOrder,
   WarehouseReservation,
-} from '../types/warehouse-masters';
-import {
-  masterLines,
-  parseQuantity,
-  returnableQuantity,
-  returnSourceStatus,
-} from '../utils/issue-return-shared';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+} from '../../types/warehouse-masters';
+import { lineOpenQuantity } from '../../utils/issue-return-shared';
+import { Colors, Radius, Shadows, Spacing } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -46,39 +41,41 @@ function getDisplayDate(
     : (item as WarehouseReservation).reservation_date;
 }
 
-function hasReturnableLines(item: SourceMaster): boolean {
-  return masterLines(item).some(line => returnableQuantity(line) > 0);
-}
-
-export default function ReturnMasterListScreen({navigation, route}: any) {
+export default function IssueMasterListScreen({ navigation, route }: any) {
   const sourceType: MasterSourceType =
     route.params?.sourceType ?? 'reservation';
 
   const title =
     sourceType === 'order'
-      ? 'Return Against Order'
-      : 'Return Against Reservation';
+      ? 'Issue Against Order'
+      : 'Issue Against Reservation';
 
   const [searchText, setSearchText] = useState('');
   const [items, setItems] = useState<SourceMaster[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
 
   useLayoutEffect(() => {
-    navigation.setOptions({title});
+    navigation.setOptions({ title });
   }, [navigation, title]);
 
   const loadItems = useCallback(async () => {
     const rows =
       sourceType === 'order'
-        ? await ReturnService.listOrders(200)
-        : await ReturnService.listReservations(200);
+        ? await IssueService.listOrders(200)
+        : await IssueService.listReservations(200);
 
     const filtered = rows
-      .filter(row => hasReturnableLines(row))
+      .filter(
+        row =>
+          row.process_type === 'ISSUE' &&
+          row.open_item_count > 0 &&
+          row.items.some(item => lineOpenQuantity(item) > 0),
+      )
       .sort(
         (left, right) =>
+          Number(right.open_item_count > 0) -
+          Number(left.open_item_count > 0) ||
           getDisplayDate(sourceType, right).localeCompare(
             getDisplayDate(sourceType, left),
           ) ||
@@ -97,16 +94,11 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
       (async () => {
         try {
           setLoading(true);
-          setErrorText(null);
           await loadItems();
-        } catch (error: any) {
-          console.log('Return list load error:', error);
+        } catch (error) {
+          console.log('Issue list load error:', error);
           if (active) {
             setItems([]);
-            setErrorText(
-              error?.response?.data?.detail ||
-                'Unable to load returnable reservations.',
-            );
           }
         } finally {
           if (active) {
@@ -129,8 +121,8 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
 
     return items.filter(item => {
       const number = getDisplayNumber(sourceType, item).toLowerCase();
-      const materials = masterLines(item)
-        .map(line => `${line.material_code} ${line.material_name}`)
+      const materials = item.items
+        .map(line => line.material_code)
         .join(' ')
         .toLowerCase();
       return (
@@ -144,29 +136,24 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
   const onRefresh = async () => {
     try {
       setRefreshing(true);
-      setErrorText(null);
       await loadItems();
-    } catch (error: any) {
-      setErrorText(
-        error?.response?.data?.detail ||
-          'Unable to refresh returnable reservations.',
-      );
     } finally {
       setRefreshing(false);
     }
   };
 
-  const renderItem = ({item}: {item: SourceMaster}) => {
+  const renderItem = ({ item }: { item: SourceMaster }) => {
     const number = getDisplayNumber(sourceType, item);
-    const lines = masterLines(item);
-    const returnableLines = lines.filter(line => returnableQuantity(line) > 0);
+    const openLines = item.items.filter(
+      line => lineOpenQuantity(line) > 0,
+    );
 
     return (
       <TouchableOpacity
         style={styles.card}
         activeOpacity={0.8}
         onPress={() =>
-          navigation.navigate('ReturnMasterDetail', {
+          navigation.navigate('IssueMasterDetail', {
             sourceType,
             sourceId: item.id,
             displayNumber: number,
@@ -188,26 +175,16 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
             </Text>
           </View>
           <Text style={styles.metaText}>
-            {returnSourceStatus(item)} · {returnableLines.length}{' '}
-            {returnableLines.length === 1
-              ? 'returnable line'
-              : 'returnable lines'}
+            {item.status} · {item.open_item_count} {item.open_item_count === 1 ? 'open line' : 'open lines'}
           </Text>
         </View>
 
         <View style={styles.linesContainer}>
-          {returnableLines.map(line => (
-            <View key={line.id} style={styles.lineItem}>
-              <Text style={styles.lineText} numberOfLines={1}>
-                Line {line.line_no}: {line.material_code}
-                {line.material_name ? ` · ${line.material_name}` : ''}
-              </Text>
-              <Text style={styles.lineSubText} numberOfLines={1}>
-                Returnable {returnableQuantity(line)} {line.uom} · Issued{' '}
-                {parseQuantity(line.issued_quantity)} · Ret{' '}
-                {parseQuantity(line.returned_quantity)}
-              </Text>
-            </View>
+          {openLines.slice(0, 3).map(line => (
+            <Text key={line.id} style={styles.lineText} numberOfLines={1}>
+              Line {line.line_no}: {line.material_code} · Open{' '}
+              {lineOpenQuantity(line)} {line.uom}
+            </Text>
           ))}
         </View>
       </TouchableOpacity>
@@ -232,8 +209,6 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         autoCapitalize="none"
       />
 
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
-
       <FlatList
         data={filteredData}
         renderItem={renderItem}
@@ -249,8 +224,8 @@ export default function ReturnMasterListScreen({navigation, route}: any) {
         }
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            No {sourceType === 'order' ? 'orders' : 'reservations'} with
-            returnable material lines.
+            No open {sourceType === 'order' ? 'orders' : 'reservations'}{' '}
+            available for issue.
           </Text>
         }
       />
@@ -272,12 +247,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
 
-  errorText: {
-    color: Colors.danger,
-    marginBottom: 10,
-    fontSize: 13,
-    fontWeight: '500',
-  },
   listContent: {
     paddingBottom: 24,
   },
@@ -333,19 +302,11 @@ const styles = StyleSheet.create({
   linesContainer: {
     marginTop: 8,
   },
-  lineItem: {
-    marginTop: 4,
-  },
   lineText: {
+    marginTop: 4,
     fontSize: 13,
     fontWeight: '600',
     color: Colors.primary,
-  },
-  lineSubText: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: '500',
-    color: Colors.textSecondary,
   },
   emptyText: {
     marginTop: 40,
@@ -354,4 +315,3 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 });
-

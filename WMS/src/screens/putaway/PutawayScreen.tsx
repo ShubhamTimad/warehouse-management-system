@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,22 +7,22 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import SearchBar from '../components/common/SearchBar';
+import SearchBar from '../../components/common/SearchBar';
 
-import LabelService from '../api/labelService';
-import PutawayService from '../api/putawayService';
+import LabelService from '../../api/labelService';
+import PutawayService from '../../api/putawayService';
 import {
   buildPutawaySummaries,
   filterPutawayTasksWithPrintedLabels,
   getPutawayRemainingQuantity,
   matchesPutawaySearch,
   type PutawayDocumentSummary,
-} from '../utils/putaway-shared';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+} from '../../utils/putaway-shared';
+import { Colors, Radius, Shadows, Spacing } from '../../constants';
 
-export default function PutawayScreen({navigation}: any) {
+export default function PutawayScreen({ navigation }: any) {
   const [searchText, setSearchText] = useState('');
   const [summaries, setSummaries] = useState<PutawayDocumentSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export default function PutawayScreen({navigation}: any) {
 
       const [tasksResponse, labelsResponse] = await Promise.all([
         PutawayService.syncTasks(),
-        LabelService.getLabels({limit: 500}),
+        LabelService.getLabels({ limit: 500 }),
       ]);
 
       const tasks = Array.isArray(tasksResponse) ? tasksResponse : [];
@@ -80,7 +80,7 @@ export default function PutawayScreen({navigation}: any) {
     });
   };
 
-  const renderItem = ({item}: {item: PutawayDocumentSummary}) => (
+  const renderItem = ({ item }: { item: PutawayDocumentSummary }) => (
     <TouchableOpacity
       style={styles.card}
       activeOpacity={0.8}

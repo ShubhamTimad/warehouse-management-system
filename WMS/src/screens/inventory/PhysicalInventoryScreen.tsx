@@ -12,10 +12,10 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import PhysicalScanService, {
   type PhysicalScanSession,
-} from '../api/physicalScanService';
-import SearchBar from '../components/common/SearchBar';
-import { useUserProfile } from '../hooks/useUserProfile';
-import { Colors, Radius, Shadows, Spacing } from '../constants';
+} from '../../api/physicalScanService';
+import SearchBar from '../../components/common/SearchBar';
+import { useUserProfile } from '../../hooks/useUserProfile';
+import { Colors, Radius, Shadows, Spacing } from '../../constants';
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();

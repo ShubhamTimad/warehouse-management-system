@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,12 +10,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
-import PutawayService from '../api/putawayService';
-import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {CameraScanButton} from '../components/CameraScanButton';
-import {RfidTextField} from '../components/RfidTextField';
+import PutawayService from '../../api/putawayService';
+import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/CameraScanButton';
+import { RfidTextField } from '../../components/RfidTextField';
 import {
   getMaterialTrackingType,
   getPutawayRemainingQuantity,
@@ -25,13 +25,13 @@ import {
   parseScannedSerial,
   type PutawayDocumentSummary,
   type PutawayTaskItem,
-} from '../utils/putaway-shared';
-import {formatLabelQuantity} from '../utils/label-print';
-import {Colors, Radius, Shadows, Spacing} from '../constants';
+} from '../../utils/putaway-shared';
+import { formatLabelQuantity } from '../../utils/label-print';
+import { Colors, Radius, Shadows, Spacing } from '../../constants';
 
 type ScannerTarget = 'bin' | 'material' | 'serial_continuous' | null;
 
-export default function PutawayDetailScreen({route, navigation}: any) {
+export default function PutawayDetailScreen({ route, navigation }: any) {
   const initialTask: PutawayTaskItem = route.params?.item;
   const summary: PutawayDocumentSummary | undefined = route.params?.summary;
   const taskList: PutawayTaskItem[] =
@@ -106,7 +106,7 @@ export default function PutawayDetailScreen({route, navigation}: any) {
       const latest = await PutawayService.getTask(activeTaskId);
       if (latest) {
         setTasks(prev =>
-          prev.map(t => (t.id === activeTaskId ? {...t, ...latest} : t)),
+          prev.map(t => (t.id === activeTaskId ? { ...t, ...latest } : t)),
         );
 
         if (latest.to_bin_id && latest.to_bin_code) {
@@ -148,10 +148,10 @@ export default function PutawayDetailScreen({route, navigation}: any) {
       setConfirmQty(
         getMaterialTrackingType(activeTask) === 'SERIAL'
           ? String(
-              (activeTask.scanned_serials || []).length > 0
-                ? (activeTask.scanned_serials || []).length
-                : rem,
-            )
+            (activeTask.scanned_serials || []).length > 0
+              ? (activeTask.scanned_serials || []).length
+              : rem,
+          )
           : String(rem),
       );
     }
@@ -467,8 +467,8 @@ export default function PutawayDetailScreen({route, navigation}: any) {
     trackingType === 'SERIAL'
       ? 'Serial'
       : trackingType === 'BATCH'
-      ? 'Batch'
-      : 'Standard';
+        ? 'Batch'
+        : 'Standard';
 
   return (
     <>
@@ -614,8 +614,8 @@ export default function PutawayDetailScreen({route, navigation}: any) {
               {trackingType === 'SERIAL'
                 ? 'Serials'
                 : trackingType === 'BATCH'
-                ? 'Batch'
-                : 'Material'}
+                  ? 'Batch'
+                  : 'Material'}
             </Text>
             {isBinValidated && isMaterialValidated ? (
               <Text style={styles.verifiedText}>Validated</Text>
@@ -723,18 +723,18 @@ export default function PutawayDetailScreen({route, navigation}: any) {
 
                   {serialsExpanded
                     ? scannedSerials.map(sn => (
-                        <View key={sn} style={styles.serialRow}>
-                          <Text style={styles.serialRowText} selectable>
-                            {sn}
-                          </Text>
-                          <TouchableOpacity
-                            style={styles.chipRemoveBtn}
-                            onPress={() => handleRemoveSerial(sn)}
-                            hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                            <Text style={styles.chipRemoveText}>Remove</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ))
+                      <View key={sn} style={styles.serialRow}>
+                        <Text style={styles.serialRowText} selectable>
+                          {sn}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.chipRemoveBtn}
+                          onPress={() => handleRemoveSerial(sn)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Text style={styles.chipRemoveText}>Remove</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
                     : null}
                 </View>
               ) : null}
@@ -783,7 +783,7 @@ export default function PutawayDetailScreen({route, navigation}: any) {
                   (!isBinValidated ||
                     !materialScanInput.trim() ||
                     materialLoading) &&
-                    styles.disabledButton,
+                  styles.disabledButton,
                 ]}
                 disabled={
                   !isBinValidated ||
@@ -840,12 +840,12 @@ export default function PutawayDetailScreen({route, navigation}: any) {
               {canConfirm
                 ? 'Confirm putaway'
                 : !isBinValidated
-                ? 'Validate destination bin first'
-                : trackingType === 'SERIAL'
-                ? 'Scan serials to continue'
-                : trackingType === 'BATCH'
-                ? 'Validate batch to continue'
-                : 'Validate material to continue'}
+                  ? 'Validate destination bin first'
+                  : trackingType === 'SERIAL'
+                    ? 'Scan serials to continue'
+                    : trackingType === 'BATCH'
+                      ? 'Validate batch to continue'
+                      : 'Validate material to continue'}
             </Text>
           )}
         </TouchableOpacity>
@@ -858,8 +858,8 @@ export default function PutawayDetailScreen({route, navigation}: any) {
           scannerTarget === 'bin'
             ? 'Scan Destination Bin'
             : scannerTarget === 'serial_continuous'
-            ? 'Continuous Serial Scan'
-            : 'Scan Material / Batch QR'
+              ? 'Continuous Serial Scan'
+              : 'Scan Material / Batch QR'
         }
         subtitle={
           scannerTarget === 'serial_continuous'
@@ -886,15 +886,15 @@ export default function PutawayDetailScreen({route, navigation}: any) {
 
               <View style={styles.successSummaryBox}>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Material: </Text>
+                  <Text style={{ fontWeight: '700' }}>Material: </Text>
                   {putawaySuccess.materialCode}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Quantity: </Text>
+                  <Text style={{ fontWeight: '700' }}>Quantity: </Text>
                   {putawaySuccess.qty}
                 </Text>
                 <Text style={styles.successSummaryLine}>
-                  <Text style={{fontWeight: '700'}}>Bin: </Text>
+                  <Text style={{ fontWeight: '700' }}>Bin: </Text>
                   {putawaySuccess.binCode}
                 </Text>
               </View>

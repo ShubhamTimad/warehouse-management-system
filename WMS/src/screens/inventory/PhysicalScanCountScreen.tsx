@@ -14,12 +14,12 @@ import PhysicalScanService, {
   type BinMaterial,
   type PhysicalScanLine,
   type PhysicalScanSession,
-} from '../api/physicalScanService';
-import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
-import { CameraScanButton } from '../components/CameraScanButton';
-import { RfidTextField } from '../components/RfidTextField';
-import { useUserProfile } from '../hooks/useUserProfile';
-import { parseScannedQrText } from '../utils/qr-scan-parser';
+} from '../../api/physicalScanService';
+import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/CameraScanButton';
+import { RfidTextField } from '../../components/RfidTextField';
+import { useUserProfile } from '../../hooks/useUserProfile';
+import { parseScannedQrText } from '../../utils/qr-scan-parser';
 
 type SystemSnap = { qty: number; uom: string };
 type ScannerTarget = 'material' | 'serial' | null;

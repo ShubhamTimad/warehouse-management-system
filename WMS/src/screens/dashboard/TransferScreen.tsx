@@ -1,5 +1,5 @@
 // @refresh reset
-import React, {useLayoutEffect} from 'react';
+import React, { useLayoutEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -7,16 +7,16 @@ import {
   Text,
   StatusBar,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DashboardHeader from '../components/common/DashboardHeader';
-import DashboardCard from '../components/common/DashboardCard';
-import TransferIcon from '../assets/icons/swap-horizontal-outline.svg';
-import EmptyBinIcon from '../assets/icons/archive-outline.svg';
-import CubeIcon from '../assets/icons/cube-outline.svg';
-import ClipboardIcon from '../assets/icons/clipboard-outline.svg';
-import {useUserProfile} from '../hooks/useUserProfile';
-import {Colors, Spacing} from '../constants';
+import DashboardHeader from '../../components/common/DashboardHeader';
+import DashboardCard from '../../components/common/DashboardCard';
+import TransferIcon from '../../assets/icons/swap-horizontal-outline.svg';
+import EmptyBinIcon from '../../assets/icons/archive-outline.svg';
+import CubeIcon from '../../assets/icons/cube-outline.svg';
+import ClipboardIcon from '../../assets/icons/clipboard-outline.svg';
+import { useUserProfile } from '../../hooks/useUserProfile';
+import { Colors, Spacing } from '../../constants';
 
 /** Four transfer entry points for the mobile hub. */
 const TRANSFER_OPTIONS = [
@@ -50,8 +50,8 @@ const TRANSFER_OPTIONS = [
   },
 ];
 
-export default function TransferScreen({navigation}: {navigation: any}) {
-  const {profile, logout} = useUserProfile();
+export default function TransferScreen({ navigation }: { navigation: any }) {
+  const { profile, logout } = useUserProfile();
 
   useLayoutEffect(() => {
     navigation.setOptions({

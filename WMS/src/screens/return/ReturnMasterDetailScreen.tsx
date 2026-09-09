@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,17 +10,17 @@ import {
   View,
 } from 'react-native';
 
-import EmptyBinService from '../api/emptyBinService';
-import ReturnService from '../api/returnService';
-import {BarcodeScannerModal} from '../components/BarcodeScannerModal';
-import {CameraScanButton} from '../components/CameraScanButton';
-import {RfidTextField} from '../components/RfidTextField';
+import EmptyBinService from '../../api/emptyBinService';
+import ReturnService from '../../api/returnService';
+import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
+import { CameraScanButton } from '../../components/CameraScanButton';
+import { RfidTextField } from '../../components/RfidTextField';
 import type {
   MasterLineItem,
   MasterSourceType,
   WarehouseOrder,
   WarehouseReservation,
-} from '../types/warehouse-masters';
+} from '../../types/warehouse-masters';
 import {
   formatApiError,
   formatQtyWithUom,
@@ -29,9 +29,9 @@ import {
   parseQuantity,
   returnableQuantity,
   returnSourceStatus,
-} from '../utils/issue-return-shared';
-import {parseScannedQrText} from '../utils/qr-scan-parser';
-import {extractBinCode} from '../utils/warehouse-qr';
+} from '../../utils/issue-return-shared';
+import { parseScannedQrText } from '../../utils/qr-scan-parser';
+import { extractBinCode } from '../../utils/warehouse-qr';
 
 type ScannerTarget = 'material' | null;
 type SourceMaster = WarehouseOrder | WarehouseReservation;
@@ -41,16 +41,16 @@ function isSerialManagedLine(line: MasterLineItem | null): boolean {
   const anyLine = line as any;
   return Boolean(
     anyLine.is_serial_managed ||
-      anyLine.tracking_type === 'SERIAL' ||
-      anyLine.tracking_type === 'SERIAL_MANAGED' ||
-      anyLine.serial_managed ||
-      String(line.material_code || '')
-        .toUpperCase()
-        .includes('SER'),
+    anyLine.tracking_type === 'SERIAL' ||
+    anyLine.tracking_type === 'SERIAL_MANAGED' ||
+    anyLine.serial_managed ||
+    String(line.material_code || '')
+      .toUpperCase()
+      .includes('SER'),
   );
 }
 
-export default function ReturnMasterDetailScreen({navigation, route}: any) {
+export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const sourceType: MasterSourceType =
     route.params?.sourceType ?? 'reservation';
   const sourceId: string = route.params?.sourceId;
@@ -90,7 +90,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
   }, [scannedSerials.length]);
 
   useLayoutEffect(() => {
-    navigation.setOptions({title});
+    navigation.setOptions({ title });
   }, [navigation, title]);
 
   const allLines = useMemo(() => masterLines(source), [source]);
@@ -233,10 +233,10 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
       line.net_issued_quantity != null
         ? parseQuantity(line.net_issued_quantity)
         : Math.max(
-            0,
-            parseQuantity(line.issued_quantity) -
-              parseQuantity(line.returned_quantity),
-          );
+          0,
+          parseQuantity(line.issued_quantity) -
+          parseQuantity(line.returned_quantity),
+        );
     const materialLabel =
       String(line.material_code || '').trim() || 'Unknown material';
     const materialName = String(line.material_name || '').trim() || '—';
@@ -358,7 +358,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
   const applyMaterialScan = (scanValue: string) => {
     if (!selectedLine) {
-      setFeedback({type: 'error', text: 'Select a returnable line first.'});
+      setFeedback({ type: 'error', text: 'Select a returnable line first.' });
       return;
     }
     if (!binScanned) {
@@ -372,7 +372,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
     if (serialManaged) {
       const serial = parseScannedQrText(scanValue, 'SERIAL').toUpperCase();
       if (!serial) {
-        setFeedback({type: 'error', text: 'Scan a valid serial number.'});
+        setFeedback({ type: 'error', text: 'Scan a valid serial number.' });
         return;
       }
       if (scannedSerials.includes(serial)) {
@@ -463,7 +463,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
     const qty = Number(returnQty);
     if (!Number.isFinite(qty) || qty <= 0) {
-      setFeedback({type: 'error', text: 'Enter a valid return quantity.'});
+      setFeedback({ type: 'error', text: 'Enter a valid return quantity.' });
       return;
     }
     if (qty > maxQty) {
@@ -624,7 +624,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
           style={[
             styles.scanButton,
             (!selectedLine || !rfidBinInput.trim()) &&
-              styles.confirmButtonDisabled,
+            styles.confirmButtonDisabled,
           ]}
           disabled={!selectedLine || !rfidBinInput.trim()}
           onPress={() => applyBinScan(rfidBinInput)}>
@@ -714,7 +714,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
                 (!binScanned ||
                   !materialScanValue.trim() ||
                   (maxQty > 0 && scannedSerials.length >= maxQty)) &&
-                  styles.confirmButtonDisabled,
+                styles.confirmButtonDisabled,
               ]}
               disabled={
                 !binScanned ||
@@ -771,7 +771,7 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
               style={[
                 styles.scanButton,
                 (!binScanned || !materialScanValue.trim()) &&
-                  styles.confirmButtonDisabled,
+                styles.confirmButtonDisabled,
               ]}
               disabled={!binScanned || !materialScanValue.trim()}
               onPress={() => applyMaterialScan(materialScanValue)}>
@@ -796,18 +796,18 @@ export default function ReturnMasterDetailScreen({navigation, route}: any) {
 
             {serialsExpanded
               ? scannedSerials.map(sn => (
-                  <View key={sn} style={styles.serialRow}>
-                    <Text style={styles.serialRowText} selectable>
-                      {sn}
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.chipRemoveBtn}
-                      onPress={() => handleRemoveSerial(sn)}
-                      hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                      <Text style={styles.chipRemoveText}>Remove</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))
+                <View key={sn} style={styles.serialRow}>
+                  <Text style={styles.serialRowText} selectable>
+                    {sn}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.chipRemoveBtn}
+                    onPress={() => handleRemoveSerial(sn)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.chipRemoveText}>Remove</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
               : null}
           </View>
         ) : null}

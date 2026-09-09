@@ -12,8 +12,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { WarehouseLabelCard } from '../components/WarehouseLabelCard';
-import { LabelReprintPreviewModal } from '../components/LabelReprintPreviewModal';
+import { WarehouseLabelCard } from '../../components/WarehouseLabelCard';
+import { LabelReprintPreviewModal } from '../../components/LabelReprintPreviewModal';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
@@ -26,7 +26,7 @@ import {
   REPRINT_REASON_OPTIONS,
   type LabelSizeKey,
   type WarehouseLabelItem,
-} from '../utils/label-print';
+} from '../../utils/label-print';
 
 export default function ReprintDetailScreen({ navigation, route }: any) {
   const initialLabel = route.params.label as WarehouseLabelItem;
@@ -268,7 +268,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setReasonPickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select Reason</Text>
             {REPRINT_REASON_OPTIONS.map(option => {
               const selected = reprintReason === option;

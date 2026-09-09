@@ -1,29 +1,29 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
-import LoginScreen from '../screens/LoginScreen';
-import DashboardScreen from '../screens/DashboardScreen';
+import LoginScreen from '../screens/auth/LoginScreen';
+import DashboardScreen from '../screens/dashboard/DashboardScreen';
 
-import PrintScreen from '../screens/PrintScreen';
-import ReprintScreen from '../screens/ReprintScreen';
-import ReprintDetailScreen from '../screens/ReprintDetailScreen';
-import PutawayScreen from '../screens/PutawayScreen';
-import BinTransferScreen from '../screens/BinTransferListScreen';
-import StorageTransferScreen from '../screens/StorageTransferScreen';
-import WarehouseTransferScreen from '../screens/WarehouseTransferScreen';
-import PlantTransferScreen from '../screens/PlantTransferScreen';
-import EmptyBinScreen from '../screens/EmptyBinScreen';
-import PhysicalInventoryScreen from '../screens/PhysicalInventoryScreen';
-import PhysicalScanCountScreen from '../screens/PhysicalScanCountScreen';
-import PrintDetailScreen from '../screens/PrintDetailScreen';
-import PutawayDetailScreen from '../screens/PutawayDetailScreen';
-import IssueMasterListScreen from '../screens/IssueMasterListScreen';
-import IssueMasterDetailScreen from '../screens/IssueMasterDetailScreen';
-import ReturnMasterListScreen from '../screens/ReturnMasterListScreen';
-import ReturnMasterDetailScreen from '../screens/ReturnMasterDetailScreen';
-import LabelScreen from '../screens/LabelScreen';
-import IssueScreen from '../screens/IssueScreen';
-import TransferScreen from '../screens/TransferScreen';
+import PrintScreen from '../screens/print/PrintScreen';
+import ReprintScreen from '../screens/reprint/ReprintScreen';
+import ReprintDetailScreen from '../screens/reprint/ReprintDetailScreen';
+import PutawayScreen from '../screens/putaway/PutawayScreen';
+import BinTransferScreen from '../screens/transfer/BinTransferScreen';
+import StorageTransferScreen from '../screens/transfer/StorageTransferScreen';
+import WarehouseTransferScreen from '../screens/transfer/WarehouseTransferScreen';
+import PlantTransferScreen from '../screens/transfer/PlantTransferScreen';
+import EmptyBinScreen from '../screens/empty-bin/EmptyBinScreen';
+import PhysicalInventoryScreen from '../screens/inventory/PhysicalInventoryScreen';
+import PhysicalScanCountScreen from '../screens/inventory/PhysicalScanCountScreen';
+import PrintDetailScreen from '../screens/print/PrintDetailScreen';
+import PutawayDetailScreen from '../screens/putaway/PutawayDetailScreen';
+import IssueMasterListScreen from '../screens/issue/IssueMasterListScreen';
+import IssueMasterDetailScreen from '../screens/issue/IssueMasterDetailScreen';
+import ReturnMasterListScreen from '../screens/return/ReturnMasterListScreen';
+import ReturnMasterDetailScreen from '../screens/return/ReturnMasterDetailScreen';
+import LabelScreen from '../screens/dashboard/LabelScreen';
+import IssueScreen from '../screens/dashboard/IssueScreen';
+import TransferScreen from '../screens/dashboard/TransferScreen';
 
 const Stack = createNativeStackNavigator();
 

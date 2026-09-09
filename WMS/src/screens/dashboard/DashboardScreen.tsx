@@ -1,39 +1,21 @@
-import React, {useLayoutEffect} from 'react';
+// @refresh reset
+import React, { useLayoutEffect } from 'react';
 import {
-  View,
-  StyleSheet,
   FlatList,
-  Text,
   StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import DashboardHeader from '../components/common/DashboardHeader';
-import DashboardCard from '../components/common/DashboardCard';
-import PrintIcon from '../assets/icons/print-outline.svg';
-import ReprintIcon from '../assets/icons/reprint-outline.svg';
-import {useUserProfile} from '../hooks/useUserProfile';
-import {Colors, Spacing} from '../constants';
+import DashboardCard from '../../components/common/DashboardCard';
+import DashboardHeader from '../../components/common/DashboardHeader';
+import { useUserProfile } from '../../hooks/useUserProfile';
+import { Colors, DASHBOARD_MODULES, Spacing } from '../../constants';
 
-const LABEL_OPTIONS = [
-  {
-    id: 'print',
-    title: 'Print',
-    screen: 'Print',
-    icon: PrintIcon,
-    accentColor: '#1565C0',
-  },
-  {
-    id: 'reprint',
-    title: 'Reprint',
-    screen: 'Reprint',
-    icon: ReprintIcon,
-    accentColor: '#7B1FA2',
-  },
-];
-
-export default function LabelScreen({navigation}: any) {
-  const {profile, logout} = useUserProfile();
+export default function DashboardScreen({ navigation }: { navigation: any }) {
+  const { profile, logout } = useUserProfile();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -57,18 +39,24 @@ export default function LabelScreen({navigation}: any) {
         />
 
         <View style={styles.content}>
-          <Text style={styles.heading}>Label</Text>
-          <Text style={styles.subheading}>Print or reprint warehouse labels</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Warehouse Modules</Text>
+            <Text style={styles.sectionSubtitle}>
+              Select a process to continue
+            </Text>
+          </View>
 
           <FlatList
-            data={LABEL_OPTIONS}
+            data={DASHBOARD_MODULES}
             keyExtractor={item => item.id}
             numColumns={2}
             columnWrapperStyle={styles.row}
             showsVerticalScrollIndicator={false}
-            renderItem={({item}) => (
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
               <DashboardCard
                 title={item.title}
+                subtitle={item.subtitle}
                 icon={item.icon}
                 accentColor={item.accentColor}
                 onPress={() => navigation.navigate(item.screen)}
@@ -100,23 +88,29 @@ const styles = StyleSheet.create({
     marginTop: -8,
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: 24,
-    zIndex: 1,
   },
 
-  heading: {
+  sectionHeader: {
+    marginBottom: 18,
+  },
+
+  sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: Colors.text,
   },
 
-  subheading: {
+  sectionSubtitle: {
     marginTop: 4,
-    marginBottom: 20,
     fontSize: 13,
     color: Colors.textSecondary,
   },
 
   row: {
     justifyContent: 'space-between',
+  },
+
+  listContent: {
+    paddingBottom: 24,
   },
 });
