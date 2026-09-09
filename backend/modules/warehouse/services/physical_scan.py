@@ -918,7 +918,7 @@ def build_report_pdf(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[s
             ]
         )
     document = ReportDocument(
-        title="Physical Inventory",
+        title="Physical Inventory Report",
         subtitle="",
         title_line=session.session_no,
         title_size=12,
@@ -961,7 +961,7 @@ def build_date_compare_pdf(
     ]
     warehouse_label = result.warehouse_code or "All warehouses"
     document = ReportDocument(
-        title="Physical Inventory",
+        title="Physical Inventory Report",
         subtitle=f"{result.date_from.isoformat()} to {result.date_to.isoformat()} · {warehouse_label}",
         headers=headers,
         rows=rows,

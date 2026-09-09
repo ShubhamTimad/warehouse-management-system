@@ -136,7 +136,7 @@ def build_goods_receipt_report_pdf(
         for row in rows
     ]
     content = _pdf(
-        "GR Reports",
+        "Material Receipt Report",
         ["PO No", "GR No", "GR Date", "Item", "Material Code", "Material Description", "Quantity", "UOM"],
         pdf_rows,
         (
@@ -260,7 +260,7 @@ def build_issued_reservation_report_pdf(
         for row in rows
     ]
     content = _pdf(
-        "Issued Report",
+        "Material Issuance Report",
         ["Reservation No", "Item", "Material Code", "Material Description", "Issued Qty", "UOM", "Issued Date", "Issued By", "Remaining"],
         pdf_rows,
         (

@@ -22,8 +22,8 @@ import { getTodayDateString } from "@/features/goods-receipts/goods-receipt-type
 import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
 
 const TABS = [
-  { key: "gr", label: "GR Report" },
-  { key: "issued", label: "Issued Report" },
+  { key: "gr", label: "Material Receipt Report" },
+  { key: "issued", label: "Material Issuance Report" },
   { key: "pi", label: "Physical Inventory Report" },
 ];
 
@@ -156,7 +156,7 @@ export function WarehouseReportsView({
         downloadBlob(blob, pdfFilename());
         return;
       }
-      setPreviewTitle(tab === "issued" ? "Issued Report" : "GR Report");
+      setPreviewTitle(tab === "issued" ? "Material Issuance Report" : "Material Receipt Report");
       setPreviewBlob(blob);
     } catch (err) {
       toast.error(renderError(err, "Failed to open PDF"));
@@ -219,7 +219,7 @@ export function WarehouseReportsView({
           </div>
 
           <AdminDataTable
-            title={isIssued ? "Issued Report" : "GR Report"}
+            title={isIssued ? "Material Issuance Report" : "Material Receipt Report"}
             description={
               isIssued
                 ? "Issue against reservation for the selected warehouse and dates."
