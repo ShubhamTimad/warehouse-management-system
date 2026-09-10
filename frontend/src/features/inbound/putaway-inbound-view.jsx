@@ -456,6 +456,38 @@ export function PutawayInboundView({
                         )}
                       </p>
                     </div>
+                    {activePutawayTask.is_batch_managed ? (
+                      <>
+                        <div>
+                          <p className="text-xs font-bold text-foreground">
+                            Batch
+                          </p>
+                          <p className="font-mono text-sm font-normal text-foreground">
+                            {activePutawayTask.batch_code ?? "—"}
+                          </p>
+                        </div>
+                        {activePutawayTask.manufacturing_date ? (
+                          <div>
+                            <p className="text-xs font-bold text-foreground">
+                              MFG Date
+                            </p>
+                            <p className="text-sm font-normal text-foreground">
+                              {formatDate(activePutawayTask.manufacturing_date)}
+                            </p>
+                          </div>
+                        ) : null}
+                        {activePutawayTask.expiry_date ? (
+                          <div>
+                            <p className="text-xs font-bold text-foreground">
+                              Expiry
+                            </p>
+                            <p className="text-sm font-normal text-foreground">
+                              {formatDate(activePutawayTask.expiry_date)}
+                            </p>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
                   </div>
 
                   {putawayFeedback ? (

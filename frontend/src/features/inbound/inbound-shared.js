@@ -552,7 +552,14 @@ export function putawayManagementLabel(task) {
     task.serial_managed ||
     task.material?.is_serial_managed
   ) {
-    return "Serial";
+    const alsoBatch =
+      task.is_batch_managed ||
+      task.tracking_type === "BATCH" ||
+      task.tracking_type === "BATCH_MANAGED" ||
+      task.batch_managed ||
+      task.material?.is_batch_managed ||
+      Boolean(task.batch_code);
+    return alsoBatch ? "Batch + Serial" : "Serial";
   }
   if (
     task.is_batch_managed ||

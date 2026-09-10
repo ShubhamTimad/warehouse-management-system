@@ -210,6 +210,8 @@ class InventoryQuantPublic(BaseModel):
     blocked_qty: Decimal
     uom: str
     last_inventory_date: date | None = None
+    manufacturing_date: date | None = None
+    expiry_date: date | None = None
     updated_at: datetime
 
 
@@ -1395,6 +1397,8 @@ class WarehouseTaskPublic(BaseModel):
     is_serial_managed: bool = False
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
+    manufacturing_date: date | None = None
+    expiry_date: date | None = None
     storage_unit_id: uuid.UUID | None = None
     su_no: str | None = None
     material_qr_payload: str | None = None

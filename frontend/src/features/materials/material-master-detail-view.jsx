@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Boxes,
   ClipboardList,
   MapPin,
   Package,
@@ -32,8 +31,6 @@ import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
-  formatDateTime,
-  formatQuantityWithUom,
   formatUomDisplay,
 } from "@/pages/workspace/workspace-shared";
 import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
@@ -43,6 +40,11 @@ const compactCellClass = "py-3";
 function formatQty(value) {
   if (Number.isInteger(value)) return value.toLocaleString();
   return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+}
+
+function formatListDate(value) {
+  if (!value) return "—";
+  return formatDate(value) || "—";
 }
 
 function ProfileRow({ label, value }) {
@@ -81,6 +83,43 @@ export function MaterialMasterDetailView({
     goodsReceipts.map((line) => line.document_id),
   ).size;
   const uomLabel = formatUomDisplay(material.base_uom);
+  const isBatchManaged = Boolean(material.is_batch_managed);
+  const isSerialManaged = Boolean(material.is_serial_managed);
+  // Neither batch nor serial → stock is BIN + Material only (no batch / mfg / expiry columns).
+  const isPlainStock = !isBatchManaged && !isSerialManaged;
+
+  // One row per inventory quant (BIN + Material [+ Batch]). Same bin can repeat for different batches.
+  const stockRows = [...quants].sort((a, b) => {
+    const binCmp = String(a.bin_code ?? "").localeCompare(String(b.bin_code ?? ""));
+    if (binCmp !== 0) return binCmp;
+    return String(a.batch_code ?? "").localeCompare(String(b.batch_code ?? ""));
+  });
+  const hasMfgData = stockRows.some((quant) => Boolean(quant.manufacturing_date));
+  const hasExpiryData =
+    material.shelf_life_days != null ||
+    stockRows.some((quant) => Boolean(quant.expiry_date));
+
+  // Plain material: WH, SL, RACK, BIN, AVAILABLE QTY
+  // Batch managed: WH, SL, RACK, BIN, BATCH, [MFG], [EXPIRY], AVAILABLE QTY
+  // Serial only (no batch): WH, SL, RACK, BIN, AVAILABLE QTY (serials tracked separately)
+  const showBatchColumn = isBatchManaged;
+  const showExpiryColumn = isBatchManaged && hasExpiryData;
+  const showMfgColumn = isBatchManaged && (hasExpiryData || hasMfgData);
+  const stockColSpan =
+    5 + (showBatchColumn ? 1 : 0) + (showMfgColumn ? 1 : 0) + (showExpiryColumn ? 1 : 0);
+  const headClass =
+    "text-black font-bold uppercase tracking-wider text-[11px]";
+  const textCellClass = cn(
+    compactCellClass,
+    "text-xs font-medium text-black dark:text-white",
+  );
+  const stockDescription = loading
+    ? "Loading...."
+    : stockRows.length
+      ? isPlainStock
+        ? `${stockRows.length} stock line${stockRows.length === 1 ? "" : "s"} by bin`
+        : `${stockRows.length} stock line${stockRows.length === 1 ? "" : "s"} (bin + batch)`
+      : "No stock recorded after goods receipt and putaway";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -172,12 +211,6 @@ export function MaterialMasterDetailView({
         />
 
         <KpiCard
-          label="Expiry"
-          value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
-          icon={Boxes}
-        />
-
-        <KpiCard
           label="Min. Stock Level"
           value={material.reorder_level != null ? `${material.reorder_level} ${uomLabel}` : "—"}
           icon={Warehouse}
@@ -199,7 +232,7 @@ export function MaterialMasterDetailView({
             />
             <ProfileRow label="Description" value={material.material_name} />
             <ProfileRow
-              label="Expiry"
+              label="Shelf Life"
               value={material.shelf_life_days != null ? `${material.shelf_life_days} Days` : "—"}
             />
             <ProfileRow
@@ -219,63 +252,72 @@ export function MaterialMasterDetailView({
 
         <AdminDataTable
           title="Stock by Location"
-          description={
-            loading
-              ? "Loading...."
-              : quants.length
-                ? `${quants.length} active position${quants.length === 1 ? "" : "s"} in warehouse`
-                : "No stock recorded after goods receipt and putaway"
-          }
+          description={stockDescription}
           className="min-h-[16rem]"
         >
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">LOCATION</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">BIN</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px]">BATCH</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-black font-bold uppercase tracking-wider text-[11px] text-right">
+                <AdminTableHeadCell className={headClass}>WH</AdminTableHeadCell>
+                <AdminTableHeadCell className={headClass}>SL</AdminTableHeadCell>
+                <AdminTableHeadCell className={headClass}>RACK</AdminTableHeadCell>
+                <AdminTableHeadCell className={headClass}>BIN</AdminTableHeadCell>
+                {showBatchColumn ? (
+                  <AdminTableHeadCell className={headClass}>BATCH</AdminTableHeadCell>
+                ) : null}
+                {showMfgColumn ? (
+                  <AdminTableHeadCell className={headClass}>MFG</AdminTableHeadCell>
+                ) : null}
+                {showExpiryColumn ? (
+                  <AdminTableHeadCell className={headClass}>EXPIRY</AdminTableHeadCell>
+                ) : null}
+                <AdminTableHeadCell className={cn(headClass, "text-right")}>
                   AVAILABLE QTY
                 </AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <AdminTableEmptyRow colSpan={4}>
+                <AdminTableEmptyRow colSpan={stockColSpan}>
                   <PageLoader className="min-h-32" />
                 </AdminTableEmptyRow>
-              ) : quants.length ? (
-                quants.map((quant) => (
+              ) : stockRows.length ? (
+                stockRows.map((quant) => (
                   <AdminTableBodyRow key={quant.id} interactive={false}>
-                    <AdminTableCell className={compactCellClass}>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-foreground">
-                          {quant.warehouse_code ?? "—"}
-                        </p>
-                        <p className="mt-0.5 text-xs font-medium text-black dark:text-white">
-                          {[
-                            quant.plant_code,
-                            quant.storage_location_code,
-                            getRackCodeFromBin(quant),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "—"}
-                        </p>
-                      </div>
+                    <AdminTableCell className={textCellClass}>
+                      {quant.warehouse_code ?? "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className={textCellClass}>
+                      {quant.storage_location_code ?? "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className={textCellClass}>
+                      {getRackCodeFromBin(quant) || "—"}
                     </AdminTableCell>
                     <AdminTableCell className={compactCellClass}>
                       <span className="inline-flex rounded-md bg-primary/10 border border-primary/20 px-2 py-1 font-mono text-xs font-semibold text-primary">
                         {quant.bin_code ?? "—"}
                       </span>
                     </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(
-                        compactCellClass,
-                        "font-mono text-xs text-black dark:text-white font-medium",
-                      )}
-                    >
-                      {quant.batch_code ?? "—"}
-                    </AdminTableCell>
+                    {showBatchColumn ? (
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,
+                          "font-mono text-xs text-black dark:text-white font-medium",
+                        )}
+                      >
+                        {quant.batch_code ?? "—"}
+                      </AdminTableCell>
+                    ) : null}
+                    {showMfgColumn ? (
+                      <AdminTableCell className={textCellClass}>
+                        {formatListDate(quant.manufacturing_date)}
+                      </AdminTableCell>
+                    ) : null}
+                    {showExpiryColumn ? (
+                      <AdminTableCell className={textCellClass}>
+                        {formatListDate(quant.expiry_date)}
+                      </AdminTableCell>
+                    ) : null}
                     <AdminTableCell
                       className={cn(compactCellClass, "text-right")}
                     >
@@ -289,7 +331,7 @@ export function MaterialMasterDetailView({
                   </AdminTableBodyRow>
                 ))
               ) : (
-                <AdminTableEmptyRow colSpan={4}>
+                <AdminTableEmptyRow colSpan={stockColSpan}>
                   No stock in bins yet.
                 </AdminTableEmptyRow>
               )}

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -1305,8 +1305,20 @@ class WarehouseOpsService:
             blocked_qty=quant.blocked_qty,
             uom=quant.uom,
             last_inventory_date=quant.last_inventory_date,
+            manufacturing_date=quant.batch.manufacturing_date if quant.batch else None,
+            expiry_date=self._resolve_batch_expiry(quant.batch, quant.material),
             updated_at=quant.updated_at,
         )
+
+    @staticmethod
+    def _resolve_batch_expiry(batch: MaterialBatch | None, material: Material | None) -> date | None:
+        if batch is None:
+            return None
+        if batch.expiry_date is not None:
+            return batch.expiry_date
+        if batch.manufacturing_date is None or material is None or material.shelf_life_days is None:
+            return None
+        return batch.manufacturing_date + timedelta(days=int(material.shelf_life_days))
 
     def _serialize_storage_unit(self, su: StorageUnit) -> StorageUnitPublic:
         return StorageUnitPublic(
@@ -1523,6 +1535,8 @@ class WarehouseOpsService:
             is_serial_managed=is_serial_managed,
             batch_id=task.batch_id or (item.batch_id if item else None),
             batch_code=batch.batch_code if batch else None,
+            manufacturing_date=batch.manufacturing_date if batch else None,
+            expiry_date=self._resolve_batch_expiry(batch, material),
             storage_unit_id=task.storage_unit_id or (item.storage_unit_id if item else None),
             su_no=storage_unit.su_no if storage_unit else None,
             material_qr_payload=material_qr_payload,

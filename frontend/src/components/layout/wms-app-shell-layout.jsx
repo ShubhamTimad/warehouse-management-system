@@ -257,7 +257,7 @@ export function WmsAppShellLayout({
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-auto px-6 py-6">
+        <main className="min-h-0 flex-1 overflow-auto px-4 py-2 xl:px-5 xl:py-3">
           {children}
         </main>
       </div>

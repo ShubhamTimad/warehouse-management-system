@@ -12,7 +12,6 @@ import {
   ChevronRight,
   CheckCircle2,
   ClipboardList,
-  Clock,
   Info,
   Layers,
   Package,
@@ -46,74 +45,84 @@ export function IssuedAndReservationChart({
         ? 100
         : 50;
 
-  // SVG Donut Calculations
+  // SVG Donut Calculations — solid orange (issue) and blue (return)
   const radius = 68;
-  const circumference = 2 * Math.PI * radius; // ~427.25
-  const issueOffset = total > 0
-    ? circumference - (issuePct / 100) * circumference
-    : circumference * 0.5;
+  const circumference = 2 * Math.PI * radius;
+  const issueLength = total > 0 ? (issuePct / 100) * circumference : circumference * 0.5;
+  const returnLength = Math.max(circumference - issueLength, 0);
 
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
-            <ClipboardList className="size-4" />
+          <div className="flex size-6 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100 xl:size-7">
+            <ClipboardList className="size-3.5" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Material Reservation
-            </h3>
-          </div>
+          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
+            Material Reservation
+          </h3>
         </div>
       </div>
 
-      <div className="my-4 flex flex-col sm:flex-row items-center justify-around gap-6">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
         {/* Donut SVG Ring */}
-        <div className="relative flex items-center justify-center">
-          <svg className="size-44 -rotate-90 transform" viewBox="0 0 160 160">
-            {/* Background Circle (Return Against Reservation - Blue) */}
+        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 2xl:size-40">
+          <svg className="size-full -rotate-90" viewBox="0 0 160 160">
             <circle
               cx="80"
               cy="80"
               r={radius}
-              className="stroke-blue-100 transition-all duration-300 cursor-pointer hover:stroke-blue-200"
-              strokeWidth="20"
               fill="transparent"
-              onMouseEnter={() => setHoveredSegment("return")}
-              onMouseLeave={() => setHoveredSegment(null)}
-            />
-            {/* Foreground Arc (Issue Against Reservation - Amber) */}
-            <circle
-              cx="80"
-              cy="80"
-              r={radius}
-              className="stroke-amber-500 transition-all duration-700 ease-out cursor-pointer hover:stroke-amber-600"
+              stroke="#e2e8f0"
               strokeWidth="20"
-              strokeDasharray={circumference}
-              strokeDashoffset={issueOffset}
-              strokeLinecap="round"
-              fill="transparent"
-              onMouseEnter={() => setHoveredSegment("issue")}
-              onMouseLeave={() => setHoveredSegment(null)}
             />
+            {returnLength > 0 ? (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                stroke="#3b82f6"
+                strokeWidth="20"
+                strokeDasharray={`${returnLength} ${circumference}`}
+                strokeDashoffset={-issueLength}
+                fill="transparent"
+                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                onMouseEnter={() => setHoveredSegment("return")}
+                onMouseLeave={() => setHoveredSegment(null)}
+              />
+            ) : null}
+            {issueLength > 0 ? (
+              <circle
+                cx="80"
+                cy="80"
+                r={radius}
+                stroke="#f97316"
+                strokeWidth="20"
+                strokeDasharray={`${issueLength} ${circumference}`}
+                strokeDashoffset={0}
+                fill="transparent"
+                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                onMouseEnter={() => setHoveredSegment("issue")}
+                onMouseLeave={() => setHoveredSegment(null)}
+              />
+            ) : null}
           </svg>
 
           {/* Center Info Text */}
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
-            <span className="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-xl font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-2xl 2xl:text-3xl">
               {hoveredSegment === "return"
                 ? returnReservationCount.toLocaleString()
                 : hoveredSegment === "issue"
                   ? issueReservationCount.toLocaleString()
                   : total.toLocaleString()}
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
               {hoveredSegment === "return"
                 ? "Return"
                 : hoveredSegment === "issue"
@@ -124,10 +133,10 @@ export function IssuedAndReservationChart({
         </div>
 
         {/* Legend & Breakdown Cards */}
-        <div className="flex flex-col gap-3 w-full sm:w-auto flex-1 max-w-sm">
+        <div className="flex w-full max-w-md flex-col gap-1.5">
           <div
             className={cn(
-              "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
+              "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-all cursor-pointer",
               hoveredSegment === "issue"
                 ? "border-amber-400 bg-amber-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/60 hover:bg-amber-50/50 hover:border-amber-200",
@@ -135,22 +144,22 @@ export function IssuedAndReservationChart({
             onMouseEnter={() => setHoveredSegment("issue")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
-            <div className="flex items-center gap-2.5">
-              <span className="size-3 rounded-full bg-amber-500 shadow-2xs" />
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full bg-orange-500 shadow-2xs" />
               <div>
-                <p className="text-xs font-bold text-slate-900">
+                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
                   Issue Against Reservation
                 </p>
               </div>
             </div>
-            <span className="text-base font-extrabold text-amber-700 tabular-nums">
+            <span className="text-sm font-extrabold text-orange-600 tabular-nums xl:text-base">
               {issueReservationCount.toLocaleString()}
             </span>
           </div>
 
           <div
             className={cn(
-              "flex items-center justify-between gap-3 rounded-lg border p-3 transition-all cursor-pointer",
+              "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-all cursor-pointer",
               hoveredSegment === "return"
                 ? "border-blue-400 bg-blue-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/60 hover:bg-blue-50/50 hover:border-blue-200",
@@ -158,15 +167,15 @@ export function IssuedAndReservationChart({
             onMouseEnter={() => setHoveredSegment("return")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-blue-500 shadow-2xs" />
               <div>
-                <p className="text-xs font-bold text-slate-900">
+                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
                   Return Against Reservation
                 </p>
               </div>
             </div>
-            <span className="text-base font-extrabold text-blue-700 tabular-nums">
+            <span className="text-sm font-extrabold text-blue-700 tabular-nums xl:text-base">
               {returnReservationCount.toLocaleString()}
             </span>
           </div>
@@ -322,25 +331,25 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   return (
     <div
       className={cn(
-        "flex h-full min-h-[22rem] flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
       {/* Header section with icon, title, subtitle and pill select dropdown */}
-      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/80 text-blue-600 shadow-2xs">
-            <BarChart3 className="size-4" />
+          <div className="flex size-6 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/80 text-blue-600 shadow-2xs xl:size-7">
+            <BarChart3 className="size-3.5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold leading-snug text-slate-900">
+            <h3 className="text-sm font-bold leading-snug text-slate-900 xl:text-[15px]">
               {titleSubtitle || "Good Receipt Trend"}
             </h3>
           </div>
         </div>
 
         {/* Dropdown with Calendar Icon inside rounded pill */}
-        <div className="relative flex h-8 items-center rounded-lg border border-slate-200 bg-white pl-2.5 pr-8 shadow-2xs transition-colors hover:border-slate-300">
+        <div className="relative flex h-7 items-center rounded-lg border border-slate-200 bg-white pl-2 pr-7 shadow-2xs transition-colors hover:border-slate-300">
           <Calendar className="size-3.5 shrink-0 text-slate-700" />
           <select
             value={timeframe}
@@ -365,16 +374,16 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         <svg
           viewBox="0 0 640 240"
           preserveAspectRatio="none"
-          className="h-full min-h-56 w-full overflow-visible"
+          className="h-full w-full overflow-visible"
         >
           <defs>
             <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3b82f6" />
-              <stop offset="100%" stopColor="#1d4ed8" />
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="100%" stopColor="#3b82f6" />
             </linearGradient>
             <linearGradient id="barGradientHover" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#60a5fa" />
-              <stop offset="100%" stopColor="#2563eb" />
+              <stop offset="0%" stopColor="#93c5fd" />
+              <stop offset="100%" stopColor="#3b82f6" />
             </linearGradient>
           </defs>
 
@@ -415,7 +424,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             const chartRight = 628;
             const chartWidth = chartRight - chartLeft;
             const barContainerWidth = chartWidth / numBars;
-            const barWidth = Math.max(barContainerWidth * 0.62, 8);
+            const barWidth = Math.max(barContainerWidth * 0.84, 16);
             const barCenterX = chartLeft + idx * barContainerWidth + barContainerWidth / 2;
             const x = barCenterX - barWidth / 2;
             const baselineY = 200;
@@ -426,11 +435,11 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             const isHovered = activePoint === idx;
 
             const valueY = isZero ? baselineY - 10 : y - 8;
-            const valueColor = isZero ? "#475569" : "#2563eb";
+            const valueColor = isZero ? "#475569" : "#3b82f6";
             const valueFontSize = numBars > 20 ? (isZero ? "9" : "11") : numBars > 10 ? (isZero ? "11" : "13") : (isZero ? "13" : "16");
             const valueFontWeight = isZero ? "500" : "700";
             const xAxisFontSize = numBars > 20 ? "10" : numBars > 10 ? "11" : "12";
-            const cornerRadius = isZero ? 2 : Math.min(barWidth / 3, 8);
+            const cornerRadius = isZero ? 1 : Math.min(barWidth / 10, 3);
 
             return (
               <g key={idx} className="cursor-pointer">
@@ -487,15 +496,27 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           })}
         </svg>
 
-        {/* Floating Tooltip */}
-        {activePoint !== null ? (
+        {/* Floating Tooltip — e.g. "5 GR Unit" */}
+        {activePoint !== null && trendData[activePoint] ? (
           <div
-            className="absolute -top-3 z-20 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none transform -translate-x-1/2 transition-all"
+            className="absolute z-20 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none -translate-x-1/2 -translate-y-full"
             style={{
               left: `${(36 / 640) * 100 + ((activePoint + 0.5) / trendData.length) * ((628 - 36) / 640) * 100}%`,
+              top: `${Math.max(
+                8,
+                ((200 -
+                  (trendData[activePoint].value === 0
+                    ? 4
+                    : Math.max((trendData[activePoint].value / yMax) * 175, 10))) /
+                  240) *
+                  100 -
+                  2,
+              )}%`,
             }}
           >
-            {trendData[activePoint].label}: {trendData[activePoint].value} GR Units
+            {trendData[activePoint].value}{" "}
+            {Number(trendData[activePoint].value) === 1 ? "GR Unit" : "GR Units"}
+            <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
           </div>
         ) : null}
       </div>
@@ -584,9 +605,9 @@ function classifyWarehouseMaterials(materials, inventoryQuants, occupiedBinSumma
     const reorder = hasReorder ? Number(mat.reorder_level) : null;
 
     let status = "Out of Stock";
-    if (inBins && hasReorder && qtyInBins <= reorder) {
+    if (inBins && qtyInBins > 0 && hasReorder && qtyInBins <= reorder) {
       status = "Low Stock";
-    } else if (inBins) {
+    } else if (inBins && qtyInBins > 0) {
       status = "Sufficient Stock";
     }
 
@@ -616,6 +637,7 @@ export function StockStatusOverviewChart({
   activeWarehouseCode = "",
   className,
 }) {
+  const [hoveredSegment, setHoveredSegment] = useState(null);
   const stats = useMemo(() => {
     const classified = classifyWarehouseMaterials(
       materials,
@@ -631,75 +653,83 @@ export function StockStatusOverviewChart({
         normal: { count: 0, pct: 0 },
         low: { count: 0, pct: 0 },
         outOfStock: { count: 0, pct: 0 },
-        noMovement: { count: 0, pct: 0 },
       };
     }
 
     let normalCount = 0;
     let lowCount = 0;
     let outOfStockCount = 0;
-    let noMovementCount = 0;
 
     classified.forEach((row) => {
       if (row.status === "Out of Stock") outOfStockCount++;
       else if (row.status === "Low Stock") lowCount++;
-      else if (row.status === "No Movement") noMovementCount++;
       else normalCount++;
     });
 
     const normalPct = Number(((normalCount / total) * 100).toFixed(1));
     const lowPct = Number(((lowCount / total) * 100).toFixed(1));
     const outOfStockPct = Number(((outOfStockCount / total) * 100).toFixed(1));
-    const noMovementPct = Number(((noMovementCount / total) * 100).toFixed(1));
 
     return {
       total,
       normal: { count: normalCount, pct: normalPct },
       low: { count: lowCount, pct: lowPct },
       outOfStock: { count: outOfStockCount, pct: outOfStockPct },
-      noMovement: { count: noMovementCount, pct: noMovementPct },
     };
   }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
 
   // Donut SVG parameters
-  const radius = 64;
+  const radius = 68;
   const circumference = 2 * Math.PI * radius; // ~402.12
 
   const normalArc = (stats.normal.pct / 100) * circumference;
   const lowArc = (stats.low.pct / 100) * circumference;
   const outArc = (stats.outOfStock.pct / 100) * circumference;
-  const noMoveArc = (stats.noMovement.pct / 100) * circumference;
 
   const normalOffset = 0;
   const lowOffset = -(normalArc);
   const outOffset = -(normalArc + lowArc);
-  const noMoveOffset = -(normalArc + lowArc + outArc);
 
-  const warehouseLabel = String(activeWarehouseCode || "").trim().toUpperCase();
+  const centerCount =
+    hoveredSegment === "normal"
+      ? stats.normal.count
+      : hoveredSegment === "low"
+        ? stats.low.count
+        : hoveredSegment === "out"
+          ? stats.outOfStock.count
+          : stats.low.count + stats.outOfStock.count;
+  const centerLabel =
+    hoveredSegment === "normal"
+      ? "Sufficient Stock"
+      : hoveredSegment === "low"
+        ? "Low Stock"
+        : hoveredSegment === "out"
+          ? "Out of Stock"
+          : "Need Attention";
 
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all hover:shadow-md",
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 className="text-sm font-bold text-slate-900">
-          Material at Threshold
-        </h3>
-        {warehouseLabel ? (
-          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700">
-            {warehouseLabel}
-          </span>
-        ) : null}
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-600 xl:size-7">
+            <Boxes className="size-3.5" />
+          </div>
+          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
+            Material at Threshold
+          </h3>
+        </div>
       </div>
 
       {/* Main Content: Donut + Legend List */}
-      <div className="my-4 flex flex-col items-center justify-between gap-6 sm:flex-row sm:items-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
         {/* Left: Donut Chart with Center Total */}
-        <div className="relative flex size-44 shrink-0 items-center justify-center">
+        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 2xl:size-40">
           <svg className="size-full -rotate-90" viewBox="0 0 160 160">
             {/* Background Track */}
             <circle
@@ -718,10 +748,12 @@ export function StockStatusOverviewChart({
                 r={radius}
                 fill="none"
                 stroke="#22c55e"
-                strokeWidth="20"
+                strokeWidth={hoveredSegment === "normal" ? 24 : 20}
                 strokeDasharray={`${normalArc} ${circumference}`}
                 strokeDashoffset={normalOffset}
-                className="transition-all duration-700 ease-out"
+                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                onMouseEnter={() => setHoveredSegment("normal")}
+                onMouseLeave={() => setHoveredSegment(null)}
               />
             )}
             {/* Low Stock Arc (Orange/Amber) */}
@@ -732,10 +764,12 @@ export function StockStatusOverviewChart({
                 r={radius}
                 fill="none"
                 stroke="#f97316"
-                strokeWidth="20"
+                strokeWidth={hoveredSegment === "low" ? 24 : 20}
                 strokeDasharray={`${lowArc} ${circumference}`}
                 strokeDashoffset={lowOffset}
-                className="transition-all duration-700 ease-out"
+                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                onMouseEnter={() => setHoveredSegment("low")}
+                onMouseLeave={() => setHoveredSegment(null)}
               />
             )}
             {/* Out of Stock Arc (Red) */}
@@ -746,84 +780,83 @@ export function StockStatusOverviewChart({
                 r={radius}
                 fill="none"
                 stroke="#ef4444"
-                strokeWidth="20"
+                strokeWidth={hoveredSegment === "out" ? 24 : 20}
                 strokeDasharray={`${outArc} ${circumference}`}
                 strokeDashoffset={outOffset}
-                className="transition-all duration-700 ease-out"
-              />
-            )}
-            {/* No Movement Arc (Gray) */}
-            {stats.noMovement.pct > 0 && (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                fill="none"
-                stroke="#cbd5e1"
-                strokeWidth="20"
-                strokeDasharray={`${noMoveArc} ${circumference}`}
-                strokeDashoffset={noMoveOffset}
-                className="transition-all duration-700 ease-out"
+                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                onMouseEnter={() => setHoveredSegment("out")}
+                onMouseLeave={() => setHoveredSegment(null)}
               />
             )}
           </svg>
 
           {/* Donut Center Counter */}
-          <div className="absolute flex flex-col items-center justify-center text-center">
-            <span className="text-2xl font-black text-slate-900 leading-none tracking-tight">
-              {(stats.low.count + stats.outOfStock.count).toLocaleString()}
+          <div className="pointer-events-none absolute flex flex-col items-center justify-center text-center">
+            <span className="text-xl font-black leading-none tracking-tight text-slate-900 xl:text-2xl 2xl:text-3xl">
+              {centerCount.toLocaleString()}
             </span>
-            <span className="text-[11px] font-semibold text-slate-400 mt-1">
-              Need Attention
+            <span className="mt-0.5 text-[9px] font-semibold text-slate-400 xl:text-[10px]">
+              {centerLabel}
             </span>
           </div>
         </div>
 
         {/* Right: Legend Breakdown List */}
-        <div className="flex w-full flex-col justify-center space-y-3.5 sm:w-60">
+        <div className="flex w-full max-w-md flex-col justify-center space-y-1.5">
           {/* Sufficient Stock */}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="font-semibold text-slate-700">Sufficient Stock</span>
+          <div
+            className={cn(
+              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
+              hoveredSegment === "normal" && "bg-emerald-50",
+            )}
+            onMouseEnter={() => setHoveredSegment("normal")}
+            onMouseLeave={() => setHoveredSegment(null)}
+          >
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full bg-emerald-500 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Sufficient Stock</span>
             </div>
-            <div className="font-mono text-xs font-bold text-slate-900">
+            <div className="font-mono text-sm font-bold text-slate-900">
               {stats.normal.count.toLocaleString()}
             </div>
           </div>
 
           {/* Low Stock */}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-orange-500 shrink-0" />
-              <span className="font-semibold text-slate-700">Low Stock</span>
+          <div
+            className={cn(
+              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
+              hoveredSegment === "low" && "bg-orange-50",
+            )}
+            onMouseEnter={() => setHoveredSegment("low")}
+            onMouseLeave={() => setHoveredSegment(null)}
+          >
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full bg-orange-500 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Low Stock</span>
             </div>
-            <div className="font-mono text-xs font-bold text-slate-900">
+            <div className="font-mono text-sm font-bold text-slate-900">
               {stats.low.count.toLocaleString()}
             </div>
           </div>
 
           {/* Out of Stock */}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-rose-500 shrink-0" />
-              <span className="font-semibold text-slate-700">Out of Stock</span>
+          <div
+            className={cn(
+              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
+              hoveredSegment === "out" && "bg-rose-50",
+            )}
+            onMouseEnter={() => setHoveredSegment("out")}
+            onMouseLeave={() => setHoveredSegment(null)}
+          >
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full bg-rose-500 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Out of Stock</span>
             </div>
-            <div className="font-mono text-xs font-bold text-slate-900">
+            <div className="font-mono text-sm font-bold text-slate-900">
               {stats.outOfStock.count.toLocaleString()}
             </div>
           </div>
 
-          {/* No Movement */}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-slate-300 shrink-0" />
-              <span className="font-semibold text-slate-700">No Movement</span>
-            </div>
-            <div className="font-mono text-xs font-bold text-slate-900">
-              {stats.noMovement.count.toLocaleString()}
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -879,12 +912,12 @@ export function MaterialsRequiringAttentionTable({
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all hover:shadow-md",
+        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:shadow-md xl:p-6",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-2 xl:pb-3">
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
           MATERIALS REQUIRING ATTENTION
         </h3>
@@ -902,17 +935,17 @@ export function MaterialsRequiringAttentionTable({
 
       {/* Table */}
       <div className="my-2 overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-sm text-black">
           <thead>
-            <tr className="border-b border-slate-100 text-slate-500 font-bold">
-              <th className="py-3 px-3">Material Code</th>
-              <th className="py-3 px-3">Material Name</th>
-              <th className="py-3 px-3">Warehouse</th>
-              <th className="py-3 px-3">Available Qty</th>
-              <th className="py-3 px-3">UOM</th>
-              <th className="py-3 px-3">Min. Stock</th>
-              <th className="py-3 px-3">Reorder Value</th>
-              <th className="py-3 px-3">Status</th>
+            <tr className="border-b border-slate-100">
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Material Code</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Material Name</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Warehouse</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Available Qty</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">UOM</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Min. Stock</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Reorder Value</th>
+              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -923,28 +956,28 @@ export function MaterialsRequiringAttentionTable({
 
               return (
                 <tr key={row.code} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3.5 px-3 font-mono font-medium text-slate-700">
+                  <td className="px-5 py-3.5 font-mono text-sm font-medium text-black">
                     {row.code}
                   </td>
-                  <td className="py-3.5 px-3 font-medium text-slate-800">
+                  <td className="px-5 py-3.5 text-sm font-medium text-black">
                     {row.name}
                   </td>
-                  <td className="py-3.5 px-3 text-slate-500 font-medium">
+                  <td className="px-5 py-3.5 text-sm font-medium text-black">
                     {row.warehouse}
                   </td>
-                  <td className={cn("py-3.5 px-3 font-bold", isQtyAlert ? "text-rose-600" : "text-slate-900")}>
+                  <td className={cn("px-5 py-3.5 text-sm font-bold", isQtyAlert ? "text-rose-600" : "text-black")}>
                     {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
                   </td>
-                  <td className="py-3.5 px-3 text-slate-500 font-medium">
+                  <td className="px-5 py-3.5 text-sm font-medium text-black">
                     {row.uom}
                   </td>
-                  <td className="py-3.5 px-3 font-medium text-slate-700">
+                  <td className="px-5 py-3.5 text-sm font-medium text-black">
                     {row.minStock}
                   </td>
-                  <td className="py-3.5 px-3 font-medium text-slate-700">
+                  <td className="px-5 py-3.5 text-sm font-medium text-black">
                     {row.reorderLevel}
                   </td>
-                  <td className="py-3.5 px-3">
+                  <td className="px-5 py-3.5">
                     {isOutOfStock ? (
                       <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
                         Out of Stock
@@ -1025,6 +1058,185 @@ export function MaterialsRequiringAttentionTable({
           >
             <ChevronRight className="size-3.5" />
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function isoDay(value) {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function recordDay(row) {
+  return isoDay(
+    row?.posting_date || row?.document_date || row?.completed_at || row?.created_at,
+  );
+}
+
+function countInDateRange(rows, fromDate, toDate) {
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    const day = recordDay(row);
+    if (!day) return false;
+    if (fromDate && day < fromDate) return false;
+    if (toDate && day > toDate) return false;
+    return true;
+  }).length;
+}
+
+function defaultFromDate() {
+  const now = new Date();
+  return isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
+}
+
+function defaultToDate() {
+  return isoDay(new Date());
+}
+
+const MOVEMENT_COUNT_SERIES = [
+  { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
+  { key: "bin", label: "Bin to Bin Transfer", color: "#10b981" },
+  { key: "wh", label: "WH to WH Transfer", color: "#f97316" },
+  { key: "plant", label: "Plant to Plant Transfer", color: "#8b5cf6" },
+];
+
+function buildAxisTicks(maxValue) {
+  const max = Math.max(4, Math.ceil(Number(maxValue) || 0));
+  const step = Math.max(1, Math.ceil(max / 4));
+  const top = step * 4;
+  return Array.from({ length: 5 }, (_, index) => top - step * index);
+}
+
+/**
+ * Date-filtered vertical bar graph for putaway and transfer documents.
+ */
+export function MovementCountChart({
+  putawayTasks = [],
+  binTransfers = [],
+  whTransfers = [],
+  plantTransfers = [],
+  className,
+}) {
+  const [fromDate, setFromDate] = useState(defaultFromDate);
+  const [toDate, setToDate] = useState(defaultToDate);
+  const [hoveredKey, setHoveredKey] = useState(null);
+
+  const rows = useMemo(() => {
+    const counts = {
+      putaway: countInDateRange(putawayTasks, fromDate, toDate),
+      bin: countInDateRange(binTransfers, fromDate, toDate),
+      wh: countInDateRange(whTransfers, fromDate, toDate),
+      plant: countInDateRange(plantTransfers, fromDate, toDate),
+    };
+    const maxCount = Math.max(0, ...Object.values(counts));
+    const ticks = buildAxisTicks(maxCount);
+    const axisMax = ticks[0] || 1;
+    return {
+      ticks,
+      axisMax,
+      items: MOVEMENT_COUNT_SERIES.map((series) => ({
+        ...series,
+        count: counts[series.key],
+        pct: (counts[series.key] / axisMax) * 100,
+      })),
+    };
+  }, [binTransfers, fromDate, plantTransfers, putawayTasks, toDate, whTransfers]);
+
+  return (
+    <div
+      className={cn(
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
+            <BarChart3 className="size-3.5" />
+          </div>
+          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
+          <label className="flex items-center gap-1">
+            From
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(event) => setFromDate(event.target.value)}
+              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            To
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(event) => setToDate(event.target.value)}
+              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        {rows.items.map((row) => (
+          <div key={`legend-${row.key}`} className="flex items-center gap-1 text-[10px] xl:text-[11px]">
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+            <span className="font-bold text-slate-900">{row.label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
+        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-semibold text-slate-400 xl:w-5 xl:text-[10px]">
+          {rows.ticks.map((tick) => (
+            <span key={tick}>{tick}</span>
+          ))}
+        </div>
+
+        <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
+          <div className="absolute inset-0 flex flex-col justify-between py-0">
+            {rows.ticks.map((tick) => (
+              <div key={`grid-${tick}`} className="border-t border-slate-100" />
+            ))}
+          </div>
+
+          <div className="relative flex h-full items-end justify-evenly gap-2 px-1 pb-0 pt-4 xl:gap-3 xl:px-2">
+            {rows.items.map((row) => (
+              <div
+                key={row.key}
+                className="relative flex h-full w-12 cursor-pointer flex-col items-center justify-end sm:w-14 xl:w-16"
+                onMouseEnter={() => setHoveredKey(row.key)}
+                onMouseLeave={() => setHoveredKey(null)}
+              >
+                {hoveredKey === row.key ? (
+                  <div className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-md">
+                    {row.label}: {row.count.toLocaleString()}
+                  </div>
+                ) : null}
+                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-900 xl:text-xs">
+                  {row.count.toLocaleString()}
+                </span>
+                <div
+                  className="w-full rounded-t-md transition-all duration-500"
+                  style={{
+                    height: `${row.pct}%`,
+                    minHeight: row.count > 0 ? "0.5rem" : 0,
+                    backgroundColor: row.color,
+                    opacity: hoveredKey && hoveredKey !== row.key ? 0.45 : 1,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -1113,11 +1325,11 @@ export function OperationsTaskBacklogChart({
     }
 
     return [
-      { label: "Putaway Allocation", ...putawayStats },
-      { label: "Bin Transfer Tasks", ...transferStats },
-      { label: "SL to SL transfer", ...slStats },
-      { label: "WH to WH transfer", ...whStats },
-      { label: "Label Printing Queue", ...labelStats },
+      { label: "Putaway Allocation", mode: "task", ...putawayStats },
+      { label: "Bin to Bin Transfer", mode: "transfer", ...transferStats, inProgress: 0 },
+      { label: "SL to SL Transfer", mode: "transfer", ...slStats, inProgress: 0 },
+      { label: "WH to WH Transfer", mode: "transfer", ...whStats, inProgress: 0 },
+      { label: "Label Printing Queue", mode: "task", ...labelStats },
     ];
   }, [
     pendingPrintItemsCount,
@@ -1132,7 +1344,7 @@ export function OperationsTaskBacklogChart({
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
         className,
       )}
     >
@@ -1142,7 +1354,7 @@ export function OperationsTaskBacklogChart({
             <BarChart3 className="size-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900">
               Task Progress
             </h3>
           </div>
@@ -1160,19 +1372,23 @@ export function OperationsTaskBacklogChart({
         </div>
       </div>
 
-      <div className="my-4 flex flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 py-2">
         {taskCategories.map((cat) => {
-          const catTotal = cat.open + cat.inProgress + cat.done;
+          const isTransfer = cat.mode === "transfer";
+          const inProgress = isTransfer ? 0 : cat.inProgress;
+          const catTotal = cat.open + inProgress + cat.done;
           const openPct = catTotal > 0 ? (cat.open / catTotal) * 100 : 0;
-          const inProgressPct = catTotal > 0 ? (cat.inProgress / catTotal) * 100 : 0;
+          const inProgressPct = catTotal > 0 ? (inProgress / catTotal) * 100 : 0;
           const donePct = catTotal > 0 ? (cat.done / catTotal) * 100 : 0;
 
           return (
             <div key={cat.label} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-slate-800">{cat.label}</span>
+              <div className="flex items-center justify-between text-sm font-bold">
+                <span className="text-slate-900">{cat.label}</span>
                 <span className="text-slate-500 text-[11px] font-normal">
-                  {cat.open} open · {cat.inProgress} in progress · {cat.done} completed
+                  {isTransfer
+                    ? `${cat.open} open · ${cat.done} completed`
+                    : `${cat.open} open · ${cat.inProgress} in progress · ${cat.done} completed`}
                 </span>
               </div>
 

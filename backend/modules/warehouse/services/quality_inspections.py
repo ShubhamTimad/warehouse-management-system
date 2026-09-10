@@ -148,37 +148,42 @@ def serialize_quality_inspection(
 def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
     """Ensures all GOODS_RECEIPT items have a corresponding QualityInspection record."""
     try:
-        missing_items = (
-            service._db.query(WarehouseDocumentItem)
-            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
-            .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
-            .filter(
-                WarehouseDocument.document_type == "GOODS_RECEIPT",
-                QualityInspection.id.is_(None),
-            )
-            .all()
+        missing_items = list(
+            service._db.scalars(
+                select(WarehouseDocumentItem)
+                .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+                .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
+                .options(selectinload(WarehouseDocumentItem.document))
+                .where(
+                    WarehouseDocument.document_type == "GOODS_RECEIPT",
+                    QualityInspection.id.is_(None),
+                )
+            ).all()
         )
         if not missing_items:
             return
 
         for item in missing_items:
-            insp = QualityInspection(
-                inspection_no=service._generate_number("QI"),
-                document_id=item.document_id,
-                document_item_id=item.id,
-                plant_id=item.document.plant_id,
-                warehouse_id=item.document.warehouse_id,
-                supplier_id=item.document.supplier_id,
-                material_id=item.material_id,
-                batch_id=item.batch_id,
-                received_qty=item.quantity,
-                accepted_qty=Decimal("0"),
-                rejected_qty=Decimal("0"),
-                uom=item.uom,
-                status="PENDING",
+            document = item.document
+            if document is None or item.material_id is None:
+                continue
+            service._db.add(
+                QualityInspection(
+                    inspection_no=service._generate_number("QI"),
+                    document_id=item.document_id,
+                    document_item_id=item.id,
+                    plant_id=document.plant_id,
+                    warehouse_id=document.warehouse_id,
+                    supplier_id=document.supplier_id,
+                    material_id=item.material_id,
+                    batch_id=item.batch_id,
+                    received_qty=item.quantity,
+                    accepted_qty=Decimal("0"),
+                    rejected_qty=Decimal("0"),
+                    uom=item.uom or "EA",
+                    status="PENDING",
+                )
             )
-            service._db.add(insp)
-            service._db.flush()
         service._db.commit()
     except Exception:
         service._db.rollback()
