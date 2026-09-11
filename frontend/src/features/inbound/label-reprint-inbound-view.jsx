@@ -335,13 +335,11 @@ export function LabelReprintInboundView({
               <AdminTableHeadCell>GR no.</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
               <AdminTableHeadCell>Batch</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 Printed
               </AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-10">
-                <span className="sr-only">Open</span>
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -364,33 +362,23 @@ export function LabelReprintInboundView({
                       </span>
                     ) : null}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(inboundCompactCellClass, "font-mono text-sm")}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    <div className="font-mono text-sm font-normal">
-                      {label.material_code}
+                    <div className="text-sm font-normal text-foreground">
+                      {label.material_name || label.material_code}
                     </div>
-                    <div className="truncate text-xs font-normal">
-                      {label.material_name}
-                    </div>
+                    {label.material_name && label.material_code ? (
+                      <div className="text-xs text-muted-foreground">
+                        {label.material_code}
+                      </div>
+                    ) : null}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-muted-foreground",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {label.batch_code ?? label.su_no ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {label.print_count}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
@@ -403,7 +391,7 @@ export function LabelReprintInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-10 text-muted-foreground/60",
                     )}
                   >
                     <ChevronRight className="ml-auto size-4" aria-hidden />

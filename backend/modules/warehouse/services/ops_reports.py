@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Callable
 
 from reportlab.lib import colors
 from sqlalchemy import func, select
@@ -9,9 +10,18 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from modules.platform.warehouse.model import Warehouse
 from modules.reports.export import ReportDocument, build_pdf
-from modules.warehouse.model import WarehouseDocument, WarehouseDocumentItem
+from modules.warehouse.model import (
+    PhysicalInventoryDocument,
+    PhysicalInventoryItem,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+)
 from modules.warehouse.reservations.model import WarehouseReservation, WarehouseReservationItem
-from modules.warehouse.schema import GoodsReceiptReportRowPublic, IssuedReservationReportRowPublic
+from modules.warehouse.schema import (
+    GoodsReceiptReportRowPublic,
+    IssuedReservationReportRowPublic,
+    PhysicalInventoryReportRowPublic,
+)
 
 if False:  # pragma: no cover
     from modules.warehouse.service import WarehouseOpsService
@@ -50,6 +60,46 @@ def _gr_date(document: WarehouseDocument) -> date | None:
     return document.posting_date or document.document_date
 
 
+def _parse_columns(columns: str | list[str] | None, column_defs: dict[str, tuple[str, Callable]], default_keys: list[str]) -> list[str]:
+    if not columns:
+        return default_keys
+    if isinstance(columns, str):
+        keys = [k.strip() for k in columns.split(",") if k.strip()]
+    else:
+        keys = [str(k).strip() for k in columns if str(k).strip()]
+    valid_keys = [k for k in keys if k in column_defs]
+    return valid_keys if valid_keys else default_keys
+
+
+GR_DEFAULT_KEYS = ["po_no", "gr_no", "gr_date", "line_no", "material_code", "material_description", "quantity", "uom"]
+
+GR_COLUMN_DEFS: dict[str, tuple[str, Callable[[GoodsReceiptReportRowPublic], str]]] = {
+    "po_no": ("PO No", lambda r: r.po_no or ""),
+    "po_date": ("PO Date", lambda r: _fmt_date(r.po_date)),
+    "gr_no": ("GR No", lambda r: r.gr_no or ""),
+    "gr_date": ("GR Date", lambda r: _fmt_date(r.gr_date)),
+    "line_no": ("Item", lambda r: str(r.line_no)),
+    "material_code": ("Material Code", lambda r: r.material_code or ""),
+    "material_name": ("Material Name", lambda r: r.material_name or ""),
+    "material_description": ("Material Description", lambda r: r.material_description or ""),
+    "batch_no": ("Batch No", lambda r: r.batch_no or ""),
+    "quantity": ("Quantity", lambda r: str(r.quantity)),
+    "uom": ("UOM", lambda r: r.uom or ""),
+    "manufacturing_date": ("Mfg Date", lambda r: _fmt_date(r.manufacturing_date)),
+    "shelf_life_days": ("Shelf Life", lambda r: str(r.shelf_life_days) if r.shelf_life_days is not None else ""),
+    "supplier_code": ("Supplier Code", lambda r: r.supplier_code or ""),
+    "supplier_name": ("Supplier", lambda r: r.supplier_name or ""),
+    "reference_no": ("Ref No", lambda r: r.reference_no or ""),
+    "plant": ("Plant", lambda r: r.plant or ""),
+    "warehouse": ("Warehouse", lambda r: r.warehouse or ""),
+    "storage_location": ("Storage Loc", lambda r: r.storage_location or ""),
+    "bin_code": ("Bin Code", lambda r: r.bin_code or ""),
+    "status": ("Status", lambda r: r.status or ""),
+    "created_by": ("Received By", lambda r: r.created_by or ""),
+    "remarks": ("Remarks", lambda r: r.remarks or ""),
+}
+
+
 def list_goods_receipt_report(
     svc: WarehouseOpsService,
     *,
@@ -66,8 +116,12 @@ def list_goods_receipt_report(
         .join(WarehouseDocumentItem.document)
         .join(Warehouse, WarehouseDocument.warehouse_id == Warehouse.id)
         .options(
-            joinedload(WarehouseDocumentItem.document),
+            joinedload(WarehouseDocumentItem.document).joinedload(WarehouseDocument.plant),
+            joinedload(WarehouseDocumentItem.document).joinedload(WarehouseDocument.supplier),
+            joinedload(WarehouseDocumentItem.document).joinedload(WarehouseDocument.requested_by),
             joinedload(WarehouseDocumentItem.material),
+            joinedload(WarehouseDocumentItem.batch),
+            joinedload(WarehouseDocumentItem.to_bin),
         )
         .where(
             WarehouseDocument.document_type == "GOODS_RECEIPT",
@@ -86,7 +140,9 @@ def list_goods_receipt_report(
     for item in items:
         document = item.document
         material = item.material
+        batch = item.batch
         meta = document.meta_json if isinstance(document.meta_json, dict) else {}
+        item_meta = item.meta_json if isinstance(item.meta_json, dict) else {}
         description = ""
         if material is not None:
             description = material.material_description or material.material_name or ""
@@ -94,16 +150,67 @@ def list_goods_receipt_report(
             description = item.item_text or ""
         next_line = line_by_gr.get(document.document_no, 0) + 1
         line_by_gr[document.document_no] = next_line
+
+        # Parse PO date if present in meta
+        po_date_raw = meta.get("po_date") or meta.get("purchase_order_date")
+        parsed_po_date: date | None = None
+        if isinstance(po_date_raw, str) and len(po_date_raw) >= 10:
+            try:
+                parsed_po_date = date.fromisoformat(po_date_raw[:10])
+            except ValueError:
+                pass
+
+        # Parse batch code
+        batch_code = (
+            (batch.batch_code if batch else None)
+            or item_meta.get("batch_code")
+            or item_meta.get("batch_no")
+            or meta.get("batch_no")
+            or None
+        )
+
+        # Supplier details
+        supplier_code = document.supplier.supplier_code if document.supplier else None
+        supplier_name = (
+            (document.supplier.supplier_name if document.supplier else None)
+            or meta.get("supplier_name")
+            or meta.get("vendor_name")
+            or None
+        )
+
+        # Plant / Warehouse / Bin
+        plant_val = document.plant.name if document.plant else (meta.get("plant") or None)
+        bin_val = item.to_bin.bin_code if item.to_bin else (item_meta.get("bin_code") or meta.get("bin_code") or None)
+        storage_loc = item_meta.get("storage_location") or meta.get("storage_location") or None
+
+        # Created by
+        created_by_user = document.requested_by.full_name or document.requested_by.username if document.requested_by else None
+
         rows.append(
             GoodsReceiptReportRowPublic(
                 po_no=str(meta.get("po_no") or "").strip() or None,
+                po_date=parsed_po_date,
                 gr_no=document.document_no,
                 gr_date=_gr_date(document),
                 line_no=next_line,
                 material_code=material.material_code if material else "",
+                material_name=material.material_name if material else None,
                 material_description=description,
+                batch_no=batch_code,
                 quantity=item.quantity,
                 uom=item.uom,
+                manufacturing_date=batch.manufacturing_date if batch else None,
+                shelf_life_days=material.shelf_life_days if material else None,
+                supplier_code=supplier_code,
+                supplier_name=supplier_name,
+                reference_no=document.external_reference_no or meta.get("challan_no") or None,
+                plant=plant_val,
+                warehouse=warehouse_code,
+                storage_location=storage_loc,
+                bin_code=bin_val,
+                status=document.status,
+                created_by=created_by_user,
+                remarks=document.remarks,
             )
         )
     return rows
@@ -115,6 +222,7 @@ def build_goods_receipt_report_pdf(
     warehouse_code: str,
     date_from: date,
     date_to: date,
+    columns: str | list[str] | None = None,
 ) -> tuple[str, bytes]:
     rows = list_goods_receipt_report(
         svc,
@@ -122,22 +230,15 @@ def build_goods_receipt_report_pdf(
         date_from=date_from,
         date_to=date_to,
     )
+    selected_keys = _parse_columns(columns, GR_COLUMN_DEFS, GR_DEFAULT_KEYS)
+    pdf_headers = [GR_COLUMN_DEFS[k][0] for k in selected_keys]
     pdf_rows = [
-        [
-            row.po_no or "",
-            row.gr_no,
-            _fmt_date(row.gr_date),
-            str(row.line_no),
-            row.material_code,
-            row.material_description,
-            str(row.quantity),
-            row.uom,
-        ]
+        [GR_COLUMN_DEFS[k][1](row) for k in selected_keys]
         for row in rows
     ]
     content = _pdf(
         "Material Receipt Report",
-        ["PO No", "GR No", "GR Date", "Item", "Material Code", "Material Description", "Quantity", "UOM"],
+        pdf_headers,
         pdf_rows,
         (
             ("Warehouse", warehouse_code.strip().upper()),
@@ -147,6 +248,35 @@ def build_goods_receipt_report_pdf(
         summary_count=str(len(rows)),
     )
     return f"gr-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
+
+
+ISSUED_DEFAULT_KEYS = ["reservation_no", "line_no", "material_code", "material_description", "issued_qty", "remaining", "uom", "issued_date", "issued_by"]
+
+ISSUED_COLUMN_DEFS: dict[str, tuple[str, Callable[[IssuedReservationReportRowPublic], str]]] = {
+    "reservation_no": ("Reservation No", lambda r: r.reservation_no or ""),
+    "reservation_date": ("Reservation Date", lambda r: _fmt_date(r.reservation_date)),
+    "issue_no": ("Issue Doc No", lambda r: r.issue_no or ""),
+    "issue_date": ("Issued Date", lambda r: _fmt_date(r.issue_date)),
+    "movement_code": ("Movement Type", lambda r: r.movement_code or ""),
+    "line_no": ("Item", lambda r: str(r.line_no)),
+    "material_code": ("Material Code", lambda r: r.material_code or ""),
+    "material_name": ("Material Name", lambda r: r.material_name or ""),
+    "material_description": ("Material Description", lambda r: r.material_description or ""),
+    "batch_no": ("Batch No", lambda r: r.batch_no or ""),
+    "issued_qty": ("Issued Qty", lambda r: str(r.issued_qty)),
+    "remaining": ("Balance Qty", lambda r: str(r.remaining)),
+    "uom": ("UOM", lambda r: r.uom or ""),
+    "issued_by": ("Issued By", lambda r: r.issued_by or ""),
+    "department": ("Department", lambda r: r.department or ""),
+    "cost_center": ("Cost Center", lambda r: r.cost_center or ""),
+    "recipient": ("Recipient", lambda r: r.recipient or ""),
+    "plant": ("Plant", lambda r: r.plant or ""),
+    "warehouse": ("Warehouse", lambda r: r.warehouse or ""),
+    "from_bin": ("Source Bin", lambda r: r.from_bin or ""),
+    "to_bin": ("Dest Bin", lambda r: r.to_bin or ""),
+    "status": ("Status", lambda r: r.status or ""),
+    "remarks": ("Remarks", lambda r: r.remarks or ""),
+}
 
 
 def list_issued_reservation_report(
@@ -163,7 +293,10 @@ def list_issued_reservation_report(
     reservations = svc._db.scalars(
         select(WarehouseReservation)
         .join(Warehouse, WarehouseReservation.warehouse_id == Warehouse.id)
-        .options(selectinload(WarehouseReservation.items).selectinload(WarehouseReservationItem.material))
+        .options(
+            joinedload(WarehouseReservation.plant),
+            selectinload(WarehouseReservation.items).selectinload(WarehouseReservationItem.material),
+        )
         .where(
             func.upper(Warehouse.warehouse_code) == warehouse,
             WarehouseReservation.process_type == "ISSUE",
@@ -180,7 +313,7 @@ def list_issued_reservation_report(
             func.upper(Warehouse.warehouse_code) == warehouse,
         )
     ).unique().all()
-    issuer_by_reservation: dict[str, tuple[date | None, str]] = {}
+    issuer_by_reservation: dict[str, tuple[date | None, str, str]] = {}
     for document in issue_docs:
         reservation_no = str(document.external_reference_no or "").strip().upper()
         if not reservation_no:
@@ -196,11 +329,12 @@ def list_issued_reservation_report(
         previous = issuer_by_reservation.get(reservation_no)
         if previous is not None and previous[0] is not None and (issued_on is None or issued_on < previous[0]):
             continue
-        issuer_by_reservation[reservation_no] = (issued_on, name)
+        issuer_by_reservation[reservation_no] = (issued_on, name, document.document_no)
 
     rows: list[IssuedReservationReportRowPublic] = []
     for reservation in reservations:
-        issued_on, issued_by = issuer_by_reservation.get(reservation.reservation_number.strip().upper(), (None, ""))
+        res_key = reservation.reservation_number.strip().upper()
+        issued_on, issued_by, doc_no = issuer_by_reservation.get(res_key, (None, "", ""))
         issued_items = [item for item in reservation.items if Decimal(item.issued_quantity or 0) > 0]
         if not issued_items:
             continue
@@ -209,6 +343,9 @@ def list_issued_reservation_report(
             issued_on = max(stamped).date() if stamped else reservation.reservation_date
         if issued_on is None or issued_on < date_from or issued_on > date_to:
             continue
+
+        plant_name = reservation.plant.name if reservation.plant else None
+
         for index, item in enumerate(sorted(issued_items, key=lambda row: row.line_no), start=1):
             material = item.material
             description = ""
@@ -219,14 +356,28 @@ def list_issued_reservation_report(
             rows.append(
                 IssuedReservationReportRowPublic(
                     reservation_no=reservation.reservation_number,
+                    reservation_date=reservation.reservation_date,
+                    issue_no=doc_no or None,
+                    issue_date=issued_on,
+                    movement_code="ISSUE_RESERVATION",
                     line_no=index,
                     material_code=material.material_code if material else "",
+                    material_name=material.material_name if material else None,
                     material_description=description,
+                    batch_no=None,
                     issued_qty=item.issued_quantity,
-                    issued_date=issued_on,
-                    issued_by=issued_by or None,
                     remaining=item.open_quantity,
                     uom=item.uom,
+                    issued_by=issued_by or None,
+                    department=None,
+                    cost_center=reservation.external_reference_no,
+                    recipient=None,
+                    plant=plant_name,
+                    warehouse=warehouse_code,
+                    from_bin=None,
+                    to_bin=None,
+                    status=reservation.status,
+                    remarks=reservation.remarks,
                 )
             )
     return rows
@@ -238,6 +389,7 @@ def build_issued_reservation_report_pdf(
     warehouse_code: str,
     date_from: date,
     date_to: date,
+    columns: str | list[str] | None = None,
 ) -> tuple[str, bytes]:
     rows = list_issued_reservation_report(
         svc,
@@ -245,23 +397,15 @@ def build_issued_reservation_report_pdf(
         date_from=date_from,
         date_to=date_to,
     )
+    selected_keys = _parse_columns(columns, ISSUED_COLUMN_DEFS, ISSUED_DEFAULT_KEYS)
+    pdf_headers = [ISSUED_COLUMN_DEFS[k][0] for k in selected_keys]
     pdf_rows = [
-        [
-            row.reservation_no,
-            str(row.line_no),
-            row.material_code,
-            row.material_description,
-            str(row.issued_qty),
-            row.uom,
-            _fmt_date(row.issued_date),
-            row.issued_by or "",
-            str(row.remaining),
-        ]
+        [ISSUED_COLUMN_DEFS[k][1](row) for k in selected_keys]
         for row in rows
     ]
     content = _pdf(
         "Material Issuance Report",
-        ["Reservation No", "Item", "Material Code", "Material Description", "Issued Qty", "UOM", "Issued Date", "Issued By", "Remaining"],
+        pdf_headers,
         pdf_rows,
         (
             ("Warehouse", warehouse_code.strip().upper()),
@@ -271,3 +415,138 @@ def build_issued_reservation_report_pdf(
         summary_count=str(len(rows)),
     )
     return f"issued-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
+
+
+PI_DEFAULT_KEYS = ["pi_no", "count_date", "material_code", "material_name", "batch_no", "book_qty", "counted_qty", "difference_qty", "uom", "bin_code", "status"]
+
+PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic], str]]] = {
+    "pi_no": ("Document No", lambda r: r.pi_no or ""),
+    "count_date": ("Count Date", lambda r: _fmt_date(r.count_date)),
+    "document_date": ("Doc Date", lambda r: _fmt_date(r.document_date)),
+    "line_no": ("Item", lambda r: str(r.line_no)),
+    "material_code": ("Material Code", lambda r: r.material_code or ""),
+    "material_name": ("Material Name", lambda r: r.material_name or ""),
+    "batch_no": ("Batch No", lambda r: r.batch_no or ""),
+    "book_qty": ("Book Qty", lambda r: str(r.book_qty)),
+    "counted_qty": ("Counted Qty", lambda r: str(r.counted_qty) if r.counted_qty is not None else "—"),
+    "difference_qty": ("Variance", lambda r: str(r.difference_qty) if r.difference_qty is not None else "—"),
+    "uom": ("UOM", lambda r: r.uom or ""),
+    "bin_code": ("Bin Code", lambda r: r.bin_code or ""),
+    "storage_location": ("Storage Loc", lambda r: r.storage_location or ""),
+    "plant": ("Plant", lambda r: r.plant or ""),
+    "warehouse": ("Warehouse", lambda r: r.warehouse or ""),
+    "status": ("Status", lambda r: r.status or ""),
+    "counted_by": ("Counted By", lambda r: r.counted_by or ""),
+    "verified_by": ("Verified By", lambda r: r.verified_by or ""),
+    "remarks": ("Remarks", lambda r: r.remarks or ""),
+}
+
+
+def list_physical_inventory_report(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    date_from: date,
+    date_to: date,
+) -> list[PhysicalInventoryReportRowPublic]:
+    if date_from > date_to:
+        raise ValueError("From date cannot be later than to date")
+
+    warehouse = warehouse_code.strip().upper()
+    stmt = (
+        select(PhysicalInventoryItem)
+        .join(PhysicalInventoryItem.document)
+        .join(Warehouse, PhysicalInventoryDocument.warehouse_id == Warehouse.id)
+        .options(
+            joinedload(PhysicalInventoryItem.document).joinedload(PhysicalInventoryDocument.plant),
+            joinedload(PhysicalInventoryItem.document).joinedload(PhysicalInventoryDocument.created_by),
+            joinedload(PhysicalInventoryItem.document).joinedload(PhysicalInventoryDocument.verified_by),
+            joinedload(PhysicalInventoryItem.material),
+            joinedload(PhysicalInventoryItem.batch),
+            joinedload(PhysicalInventoryItem.bin),
+            joinedload(PhysicalInventoryItem.counted_by),
+            joinedload(PhysicalInventoryItem.verified_by),
+        )
+        .where(
+            func.upper(Warehouse.warehouse_code) == warehouse,
+            func.cast(PhysicalInventoryDocument.created_at, func.Date).between(date_from, date_to),
+        )
+        .order_by(
+            PhysicalInventoryDocument.created_at.desc(),
+            PhysicalInventoryDocument.pi_no.desc(),
+        )
+    )
+    items = svc._db.scalars(stmt).unique().all()
+    rows: list[PhysicalInventoryReportRowPublic] = []
+    for index, item in enumerate(items, start=1):
+        doc = item.document
+        mat = item.material
+        counted = item.final_physical_quantity if item.final_physical_quantity is not None else item.counted_qty
+        diff = item.difference if item.difference is not None else (item.variance_qty if item.variance_qty is not None else (
+            counted - item.book_qty if counted is not None else None
+        ))
+        c_by = item.counted_by.full_name or item.counted_by.username if item.counted_by else (
+            doc.created_by.full_name or doc.created_by.username if doc.created_by else None
+        )
+        v_by = item.verified_by.full_name or item.verified_by.username if item.verified_by else (
+            doc.verified_by.full_name or doc.verified_by.username if doc.verified_by else None
+        )
+        rows.append(
+            PhysicalInventoryReportRowPublic(
+                pi_no=doc.pi_no,
+                count_date=item.counted_at.date() if item.counted_at else (doc.count_due_date or doc.created_at.date()),
+                document_date=doc.created_at.date(),
+                line_no=index,
+                material_code=mat.material_code if mat else "",
+                material_name=mat.material_name if mat else None,
+                batch_no=item.batch.batch_code if item.batch else None,
+                book_qty=item.book_qty,
+                counted_qty=counted,
+                difference_qty=diff,
+                uom=item.uom,
+                bin_code=item.bin.bin_code if item.bin else None,
+                storage_location=None,
+                plant=doc.plant.name if doc.plant else None,
+                warehouse=warehouse_code,
+                status=item.count_status or doc.status,
+                counted_by=c_by,
+                verified_by=v_by,
+                remarks=item.remarks or doc.remarks,
+            )
+        )
+    return rows
+
+
+def build_physical_inventory_report_pdf(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    date_from: date,
+    date_to: date,
+    columns: str | list[str] | None = None,
+) -> tuple[str, bytes]:
+    rows = list_physical_inventory_report(
+        svc,
+        warehouse_code=warehouse_code,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    selected_keys = _parse_columns(columns, PI_COLUMN_DEFS, PI_DEFAULT_KEYS)
+    pdf_headers = [PI_COLUMN_DEFS[k][0] for k in selected_keys]
+    pdf_rows = [
+        [PI_COLUMN_DEFS[k][1](row) for k in selected_keys]
+        for row in rows
+    ]
+    content = _pdf(
+        "Physical Inventory Report",
+        pdf_headers,
+        pdf_rows,
+        (
+            ("Warehouse", warehouse_code.strip().upper()),
+            ("From date", _fmt_date(date_from)),
+            ("To date", _fmt_date(date_to)),
+        ),
+        summary_count=str(len(rows)),
+    )
+    return f"pi-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
+

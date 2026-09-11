@@ -877,11 +877,11 @@ export function PutawayInboundView({
                 Warehouse
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="text-right text-[15px]">
+              <AdminTableHeadCell className="!text-left text-[15px]">
                 Line Item
               </AdminTableHeadCell>
 
-              {/* <AdminTableHeadCell className="text-right text-[15px]">
+              {/* <AdminTableHeadCell className="!text-left text-[15px]">
                 Pending qty
               </AdminTableHeadCell> */}
 
@@ -889,9 +889,7 @@ export function PutawayInboundView({
                 Status
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="w-10 text-[15px]">
-                <span className="sr-only">Open</span>
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="text-[15px] w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -901,56 +899,28 @@ export function PutawayInboundView({
                   key={summary.key}
                   onClick={() => openDocument(summary)}
                 >
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-mono text-sm font-normal",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-normal",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {formatDate(summary.postingDate)}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {summary.supplierName || summary.supplierCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-mono text-sm font-semibold",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {summary.warehouseCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {summary.totalLines}
                   </AdminTableCell>
-                  {/* <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
-                    {summary.pendingQuantityDisplay}
-                  </AdminTableCell> */}
                   <AdminTableCell className={inboundCompactCellClass}>
                     <StatusBadge status={summary.status} />
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-10 text-muted-foreground/60",
                     )}
                   >
                     <ChevronRight className="ml-auto size-4" aria-hidden />

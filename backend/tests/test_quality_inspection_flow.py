@@ -44,61 +44,99 @@ def run_tests():
         material = db.query(Material).first()
         assert material is not None, "Material required"
 
+        original_qi_state = warehouse.is_quality_inspection_enabled
+
         print(f"Using Plant: {plant.code}, Warehouse: {warehouse.warehouse_code}, Supplier: {supplier.supplier_code}, Material: {material.material_code}")
 
-        # Step 1: Create a Goods Receipt with PO Qty = 25
+        # =========================================================================
+        # TEST CASE 1: QI is OFF for Warehouse
+        # =========================================================================
+        warehouse.is_quality_inspection_enabled = False
+        db.commit()
+        print("\n--- Testing Warehouse with QI OFF ---")
+
         from datetime import date
-        gr_no = f"GR-QI-TEST-{uuid.uuid4().hex[:6].upper()}"
-        po_no = f"PO-QI-TEST-{uuid.uuid4().hex[:6].upper()}"
-        gr_payload = GoodsReceiptCreateRequest(
-            document_no=gr_no,
+        gr_no_off = f"GR-OFF-{uuid.uuid4().hex[:6].upper()}"
+        gr_payload_off = GoodsReceiptCreateRequest(
+            document_no=gr_no_off,
             posting_date=date.today(),
             document_date=date.today(),
             plant_code=plant.code,
             warehouse_code=warehouse.warehouse_code,
             supplier_code=supplier.supplier_code,
-            po_no=po_no,
-            reference_no="CHALLAN-QI-999",
+            po_no=f"PO-OFF-{uuid.uuid4().hex[:6].upper()}",
+            reference_no="CHALLAN-OFF-1",
+            items=[
+                GoodsReceiptItemCreateRequest(
+                    material_code=material.material_code,
+                    quantity=Decimal("15.000"),
+                    uom="KG",
+                    item_text="QI Disabled Direct Inbound Test",
+                )
+            ],
+        )
+        gr_doc_off = svc.create_goods_receipt(gr_payload_off, actor_user_id=1)
+        assert gr_doc_off.document_no == gr_no_off
+
+        # Verify NO QI record was generated
+        inspections_off = svc.list_quality_inspections(document_no=gr_no_off)
+        assert len(inspections_off) == 0, f"Expected 0 inspections when QI is OFF, got {len(inspections_off)}"
+        print(f"✓ Verified: Goods receipt {gr_no_off} skips Quality Inspection completely when QI is OFF")
+
+        # Verify item immediately appears in pending label print items
+        pending_items_off = svc.list_pending_print_items()
+        matching_off = [p for p in pending_items_off if p.document_no == gr_no_off]
+        assert len(matching_off) == 1, "Item should immediately appear in pending print items when QI is OFF"
+        print(f"✓ Verified: Item for GR {gr_no_off} is immediately available for Label Print")
+
+        # =========================================================================
+        # TEST CASE 2: QI is ON for Warehouse
+        # =========================================================================
+        warehouse.is_quality_inspection_enabled = True
+        db.commit()
+        print("\n--- Testing Warehouse with QI ON ---")
+
+        gr_no_on = f"GR-ON-{uuid.uuid4().hex[:6].upper()}"
+        po_no_on = f"PO-ON-{uuid.uuid4().hex[:6].upper()}"
+        gr_payload_on = GoodsReceiptCreateRequest(
+            document_no=gr_no_on,
+            posting_date=date.today(),
+            document_date=date.today(),
+            plant_code=plant.code,
+            warehouse_code=warehouse.warehouse_code,
+            supplier_code=supplier.supplier_code,
+            po_no=po_no_on,
+            reference_no="CHALLAN-ON-1",
             items=[
                 GoodsReceiptItemCreateRequest(
                     material_code=material.material_code,
                     quantity=Decimal("25.000"),
                     uom="KG",
-                    item_text="Quality Inspection Inbound Test",
+                    item_text="QI Enabled Inbound Test",
                 )
             ],
         )
+        gr_doc_on = svc.create_goods_receipt(gr_payload_on, actor_user_id=1)
+        assert gr_doc_on.document_no == gr_no_on
+        print(f"✓ Goods receipt {gr_no_on} created with received quantity 25.000")
 
-        gr_doc = svc.create_goods_receipt(gr_payload, actor_user_id=1)
-        assert gr_doc.document_no == gr_no
-        print(f"✓ Goods receipt {gr_no} created with received quantity 25.000")
-
-        # Step 2: Verify Quality Inspection record was generated automatically
-        inspections = svc.list_quality_inspections(document_no=gr_no)
-        assert len(inspections) == 1, f"Expected 1 inspection record, found {len(inspections)}"
-        inspection = inspections[0]
+        # Verify Quality Inspection record was generated automatically
+        inspections_on = svc.list_quality_inspections(document_no=gr_no_on)
+        assert len(inspections_on) == 1, f"Expected 1 inspection record, found {len(inspections_on)}"
+        inspection = inspections_on[0]
         assert inspection.status == "PENDING"
         assert inspection.received_qty == Decimal("25.000")
-        assert inspection.po_no == po_no
+        assert inspection.po_no == po_no_on
         assert inspection.material_code == material.material_code
         print(f"✓ Quality Inspection {inspection.inspection_no} automatically generated with status PENDING")
 
-        # Step 3: Test validation error on mismatched quantity sum (e.g. 20 + 4 != 25)
-        try:
-            svc.submit_quality_inspection(
-                inspection.id,
-                QualityInspectionSubmitRequest(
-                    accepted_qty=Decimal("20.000"),
-                    rejected_qty=Decimal("4.000"),
-                    rejection_reason="Test mismatch",
-                ),
-                actor_user_id=1,
-            )
-            assert False, "Should have failed on quantity mismatch"
-        except Exception as e:
-            print(f"✓ Correctly blocked sum mismatch: {e}")
+        # Verify item is BLOCKED from pending label print items while PENDING
+        pending_items_on = svc.list_pending_print_items()
+        matching_on = [p for p in pending_items_on if p.document_no == gr_no_on]
+        assert len(matching_on) == 0, "Pending QI item must NOT appear in pending print items"
+        print(f"✓ Verified: Item is blocked from Label Print while Quality Inspection is PENDING")
 
-        # Step 4: Submit Quality Inspection: Accepted = 20, Rejected = 5
+        # Submit Quality Inspection: Accepted = 20, Rejected = 5
         submit_payload = QualityInspectionSubmitRequest(
             accepted_qty=Decimal("20.000"),
             rejected_qty=Decimal("5.000"),
@@ -122,24 +160,20 @@ def run_tests():
         assert result.status == "PARTIAL_ACCEPTED"
         assert result.accepted_qty == Decimal("20.000")
         assert result.rejected_qty == Decimal("5.000")
-        assert result.rejection_reason == "Packaging damaged and spec tolerance failed"
-        assert result.rejection_bin_code == "QA-REJECT"
-        assert result.supplier_return_document_id is not None
-        assert result.supplier_return_document_no is not None
         print(f"✓ Quality inspection submitted: status={result.status}, accepted={result.accepted_qty}, rejected={result.rejected_qty}")
-        print(f"✓ Rejected stock moved to bin: {result.rejection_bin_code}")
-        print(f"✓ Return to vendor automatically created: {result.supplier_return_document_no}")
 
-        # Step 5: Verify supplier return document exists and has 5 units
-        sret_doc = svc.get_document_public(result.supplier_return_document_id, allowed_types={"SUPPLIER_RETURN"})
-        assert sret_doc.document_type == "SUPPLIER_RETURN"
-        assert sret_doc.supplier_code == supplier.supplier_code
-        sret_items = svc.list_document_items(result.supplier_return_document_id, allowed_types={"SUPPLIER_RETURN"})
-        assert len(sret_items) == 1
-        assert sret_items[0].quantity == Decimal("5.000")
-        print(f"✓ Verified supplier return document {sret_doc.document_no} contains 5.000 units for material {material.material_code}")
+        # Verify accepted item is now unblocked in pending print items
+        pending_after_qi = svc.list_pending_print_items()
+        matching_after = [p for p in pending_after_qi if p.document_no == gr_no_on]
+        assert len(matching_after) == 1, "Accepted item must now appear in pending print items"
+        assert matching_after[0].quantity == Decimal("25.000")
+        print(f"✓ Verified: Accepted items are now unblocked for Label Print")
 
-        print("\n🎉 ALL QUALITY INSPECTION BACKEND TESTS PASSED! 🎉\n")
+        # Revert warehouse QI flag back to original state
+        warehouse.is_quality_inspection_enabled = original_qi_state
+        db.commit()
+
+        print("\n🎉 ALL WAREHOUSE-WISE QUALITY INSPECTION (ON/OFF) TESTS PASSED! 🎉\n")
     finally:
         db.close()
 

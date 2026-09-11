@@ -301,8 +301,8 @@ export function WorkspaceOverviewSection({
         </div>
       </div>
 
-      {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[14rem] xl:[&>*]:h-[16rem] 2xl:[&>*]:h-[22rem]">
+      {/* Charts — large cards, contained so they don’t overlap the list */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         <IssuedAndReservationChart
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
@@ -324,7 +324,7 @@ export function WorkspaceOverviewSection({
         />
       </div>
 
-      {/* Materials Requiring Attention (Matching UI Design) */}
+      {/* Materials Requiring Attention — paginated list, no inner scroller */}
       <MaterialsRequiringAttentionTable
         inventoryQuants={inventoryQuants}
         occupiedBinSummaries={occupiedBinSummaries}

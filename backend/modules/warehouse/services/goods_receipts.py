@@ -208,17 +208,9 @@ def _replace_goods_receipt_items(
                 f"base_uom {row.base_uom} does not match existing material base_uom {material.base_uom} for {material.material_code}"
             )
 
-        if material.is_batch_managed and not (row.batch_code and str(row.batch_code).strip()):
-            raise InvalidWarehouseOperationError(
-                f"Batch code is required for batch-managed material {material.material_code}."
-            )
         if row.batch_code and len(str(row.batch_code).strip()) <= 4:
             raise InvalidWarehouseOperationError(
                 f"Batch code must be more than 4 characters for {material.material_code}."
-            )
-        if (material.is_batch_managed or material.is_serial_managed) and row.manufacturing_date is None:
-            raise InvalidWarehouseOperationError(
-                f"Manufacture date is required for {material.material_code}."
             )
         if row.manufacturing_date is not None and row.manufacturing_date > date.today():
             raise InvalidWarehouseOperationError(
@@ -725,18 +717,10 @@ def import_goods_receipts(
                     raise ValueError(
                         f"base_uom {base_uom_input} does not match existing material base_uom {material.base_uom} for {material.material_code}"
                     )
-                if material.is_batch_managed and batch_code is None:
-                    raise ValueError(
-                        f"batch_code is required for batch-managed material {material.material_code}"
-                    )
                 if batch_code is not None and len(batch_code) <= 4:
                     raise ValueError("batch_code must be more than 4 characters")
                 if manufacturing_date is not None and manufacturing_date > today:
                     raise ValueError("manufacturing_date cannot be later than the current date.")
-                if (material.is_batch_managed or material.is_serial_managed) and manufacturing_date is None:
-                    raise ValueError(
-                        f"manufacturing_date is required for material {material.material_code}"
-                    )
                 movement_type = service._get_movement_type_by_code(movement_code)
                 if movement_type.direction != "IN" or movement_type.reference_type not in (
                     None,

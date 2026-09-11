@@ -222,7 +222,7 @@ export function ReturnAgainstMasterSection({
                   <AdminTableHeadCell>Gross Issued</AdminTableHeadCell>
                   <AdminTableHeadCell>Returned</AdminTableHeadCell>
                   <AdminTableHeadCell>Net Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell>Open</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -343,9 +343,7 @@ export function ReturnAgainstMasterSection({
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -377,7 +375,7 @@ export function ReturnAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50 text-right",
+                      "w-10 text-muted-foreground/50",
                     )}
                   >
                     <ChevronRight className="ml-auto size-4" aria-hidden />
@@ -416,7 +414,7 @@ export function ReturnAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50 text-right",
+                    "w-10 text-muted-foreground/50",
                   )}
                 >
                   <ChevronRight className="ml-auto size-4" aria-hidden />

@@ -273,6 +273,7 @@ class AuthService:
                         warehouse_name=warehouse.warehouse_name,
                         plant_id=warehouse.plant_id,
                         plant_code=plant.code if plant is not None else None,
+                        is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
                     )
 
         # If any role was unrestricted, ignore collected lists for that axis.

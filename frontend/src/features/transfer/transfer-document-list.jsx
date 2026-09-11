@@ -4,7 +4,7 @@ import {
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
-import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -110,100 +110,94 @@ export function TransferDocumentListPanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
-        <TransferListToolbar
-          search={search}
-          onSearchChange={setSearch}
-          filteredCount={filtered.length}
-          totalCount={documents.length}
-          placeholder={searchPlaceholder}
-          onExport={exportList}
-          canCreate={canCreate}
-          onCreate={onCreate}
-          createLabel={createLabel}
-        />
+    <AdminDataTable className="min-h-[20rem] flex-1">
+      <TransferListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        filteredCount={filtered.length}
+        totalCount={documents.length}
+        placeholder={searchPlaceholder}
+        onExport={exportList}
+        canCreate={canCreate}
+        onCreate={onCreate}
+        createLabel={createLabel}
+      />
 
-        <Table>
-          <TableHeader>
-            <AdminTableHeaderRow>
-              <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
-              <AdminTableHeadCell>
-                {isSl ? "Origin SLoc" : "Origin Bin"}
-              </AdminTableHeadCell>
-              <AdminTableHeadCell>
-                {isSl ? "Destination SLoc" : "Destination Bin"}
-              </AdminTableHeadCell>
-              <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
-              <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
-            </AdminTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <AdminTableEmptyRow colSpan={6}>
-                <PageLoader className="min-h-32" />
-              </AdminTableEmptyRow>
-            ) : filtered.length === 0 ? (
-              <AdminTableEmptyRow colSpan={6}>
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  {documents.length
-                    ? "No matching transfer documents."
-                    : emptyMessage}
-                </div>
-              </AdminTableEmptyRow>
-            ) : (
-              filtered.map((document) => {
-                const { fromCode, toCode } = resolveFromTo(document);
-                return (
-                  <AdminTableBodyRow
-                    key={document.id}
-                    onClick={() => onOpenDocument?.(document)}
-                    className="cursor-pointer hover:bg-muted/40"
-                  >
-                    <AdminTableCell className="font-mono font-semibold text-foreground">
-                      {document.document_no}
-                    </AdminTableCell>
-                    <AdminTableCell>
-                      <CodeCell code={fromCode} />
-                    </AdminTableCell>
-                    <AdminTableCell>
-                      <CodeCell code={toCode} />
-                    </AdminTableCell>
-                    <AdminTableCell className="text-xs text-muted-foreground">
-                      {formatDate(
-                        document.posting_date || document.document_date,
-                      )}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      align="right"
-                      className="font-mono font-bold"
-                    >
-                      {document.item_count ?? 0}
-                    </AdminTableCell>
-                    <AdminTableCell align="right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className="h-7 text-xs"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onOpenDocument?.(document);
-                          }}
-                        >
-                          Details
-                        </Button>
-                      </div>
-                    </AdminTableCell>
-                  </AdminTableBodyRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+      <Table>
+        <TableHeader>
+          <AdminTableHeaderRow>
+            <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
+            <AdminTableHeadCell>
+              {isSl ? "Origin SLoc" : "Origin Bin"}
+            </AdminTableHeadCell>
+            <AdminTableHeadCell>
+              {isSl ? "Destination SLoc" : "Destination Bin"}
+            </AdminTableHeadCell>
+            <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+          </AdminTableHeaderRow>
+        </TableHeader>
+        <TableBody>
+          {loading ? (
+            <AdminTableEmptyRow colSpan={6}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : filtered.length === 0 ? (
+            <AdminTableEmptyRow colSpan={6}>
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                {documents.length
+                  ? "No matching transfer documents."
+                  : emptyMessage}
+              </div>
+            </AdminTableEmptyRow>
+          ) : (
+            filtered.map((document) => {
+              const { fromCode, toCode } = resolveFromTo(document);
+              return (
+                <AdminTableBodyRow
+                  key={document.id}
+                  onClick={() => onOpenDocument?.(document)}
+                >
+                  <AdminTableCell className="font-mono font-semibold text-foreground">
+                    {document.document_no}
+                  </AdminTableCell>
+                  <AdminTableCell>
+                    <CodeCell code={fromCode} />
+                  </AdminTableCell>
+                  <AdminTableCell>
+                    <CodeCell code={toCode} />
+                  </AdminTableCell>
+                  <AdminTableCell className="text-xs text-muted-foreground">
+                    {formatDate(
+                      document.posting_date || document.document_date,
+                    )}
+                  </AdminTableCell>
+                  <AdminTableCell className="!text-left tabular-nums font-mono font-bold">
+                    {document.item_count ?? 0}
+                  </AdminTableCell>
+                  <AdminTableCell className="w-40">
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-7 text-xs"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpenDocument?.(document);
+                        }}
+                      >
+                        Details
+                      </Button>
+                    </div>
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+    </AdminDataTable>
   );
 }

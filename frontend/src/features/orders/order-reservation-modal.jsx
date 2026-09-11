@@ -325,12 +325,12 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               <TableHead className="py-2">Warehouse / SLoc</TableHead>
                               <TableHead className="py-2">Bin Location</TableHead>
                               <TableHead className="py-2">Batch / SU</TableHead>
-                              <TableHead className="py-2 text-right">Physical</TableHead>
-                              <TableHead className="py-2 text-right">Reserved</TableHead>
-                              <TableHead className="py-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                              <TableHead className="py-2 !text-left">Physical</TableHead>
+                              <TableHead className="py-2 !text-left">Reserved</TableHead>
+                              <TableHead className="py-2 !text-left font-semibold text-emerald-600 dark:text-emerald-400">
                                 Available
                               </TableHead>
-                              <TableHead className="py-2 text-right w-36">Reserve Qty</TableHead>
+                              <TableHead className="py-2 !text-left w-36">Reserve Qty</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -350,16 +350,16 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                                   <TableCell className="py-2 font-mono text-muted-foreground">
                                     {sc.batch_code || sc.su_no || "—"}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums text-muted-foreground">
+                                  <TableCell className="py-2 !text-left tabular-nums text-muted-foreground">
                                     {sc.physical_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums text-amber-600 dark:text-amber-400">
+                                  <TableCell className="py-2 !text-left tabular-nums text-amber-600 dark:text-amber-400">
                                     {sc.allocated_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                                  <TableCell className="py-2 !text-left tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                                     {sc.available_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right">
+                                  <TableCell className="py-2 !text-left">
                                     <Input
                                       type="number"
                                       step="0.001"
@@ -412,11 +412,11 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                       <TableHead className="py-2.5">Reservation No</TableHead>
                       <TableHead className="py-2.5">Line / Material</TableHead>
                       <TableHead className="py-2.5">Bin / Batch</TableHead>
-                      <TableHead className="py-2.5 text-right">Reserved</TableHead>
-                      <TableHead className="py-2.5 text-right">Issued</TableHead>
-                      <TableHead className="py-2.5 text-right font-semibold">Open</TableHead>
+                      <TableHead className="py-2.5 !text-left">Reserved</TableHead>
+                      <TableHead className="py-2.5 !text-left">Issued</TableHead>
+                      <TableHead className="py-2.5 !text-left font-semibold">Open</TableHead>
                       <TableHead className="py-2.5">Status</TableHead>
-                      <TableHead className="py-2.5 text-right">Action</TableHead>
+                      <TableHead className="py-2.5 !text-left">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -444,13 +444,13 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums">
+                          <TableCell className="py-2.5 !text-left tabular-nums">
                             {res.reserved_quantity} {res.uom}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums text-muted-foreground">
+                          <TableCell className="py-2.5 !text-left tabular-nums text-muted-foreground">
                             {res.issued_quantity} {res.uom}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                          <TableCell className="py-2.5 !text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400">
                             {res.open_quantity} {res.uom}
                           </TableCell>
                           <TableCell className="py-2.5">
@@ -468,7 +468,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               {res.status}
                             </AdminPillBadge>
                           </TableCell>
-                          <TableCell className="py-2.5 text-right">
+                          <TableCell className="py-2.5 !text-left">
                             {canRelease && (
                               <Button
                                 type="button"
@@ -509,8 +509,8 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                       <TableHead className="py-2.5">Timestamp</TableHead>
                       <TableHead className="py-2.5">Material</TableHead>
                       <TableHead className="py-2.5">Action</TableHead>
-                      <TableHead className="py-2.5 text-right">Qty Change</TableHead>
-                      <TableHead className="py-2.5 text-right">New Balance</TableHead>
+                      <TableHead className="py-2.5 !text-left">Qty Change</TableHead>
+                      <TableHead className="py-2.5 !text-left">New Balance</TableHead>
                       <TableHead className="py-2.5">Status</TableHead>
                       <TableHead className="py-2.5">User</TableHead>
                       <TableHead className="py-2.5">Remarks</TableHead>
@@ -528,10 +528,10 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                         <TableCell className="py-2">
                           <span className="font-semibold">{a.action}</span>
                         </TableCell>
-                        <TableCell className="py-2 text-right tabular-nums font-mono font-bold text-foreground">
+                        <TableCell className="py-2 !text-left tabular-nums font-mono font-bold text-foreground">
                           {Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity}
                         </TableCell>
-                        <TableCell className="py-2 text-right tabular-nums text-muted-foreground">
+                        <TableCell className="py-2 !text-left tabular-nums text-muted-foreground">
                           {a.new_quantity}
                         </TableCell>
                         <TableCell className="py-2">

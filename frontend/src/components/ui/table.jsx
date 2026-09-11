@@ -4,15 +4,18 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Table({ className, ...props }) {
+function Table({ className, containerClassName, ...props }) {
   return (
     <div
       data-slot="table-container"
-      className="app-table-wrap relative w-full overflow-x-auto"
+      className={cn(
+        "app-table-wrap relative w-full overflow-x-auto overflow-y-visible",
+        containerClassName,
+      )}
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn("w-full min-w-full caption-bottom text-sm", className)}
         {...props}
       />
     </div>
@@ -65,16 +68,101 @@ function TableRow({ className, ...props }) {
   );
 }
 
-function TableHead({ className, ...props }) {
+function TableHead({
+  className,
+  resizable = true,
+  minResizeWidth = 50,
+  children,
+  style,
+  ...props
+}) {
+  const thRef = React.useRef(null);
+  const [width, setWidth] = React.useState(null);
+  const [isResizing, setIsResizing] = React.useState(false);
+
+  const handleMouseDown = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const th = thRef.current;
+    if (!th) return;
+
+    const startX = e.clientX;
+    const startWidth = th.getBoundingClientRect().width;
+    const table = th.closest("table");
+    const initialTableWidth = table ? table.getBoundingClientRect().width : 0;
+
+    setIsResizing(true);
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    const onMouseMove = (moveEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const newWidth = Math.max(minResizeWidth, Math.round(startWidth + deltaX));
+      setWidth(newWidth);
+      if (table && initialTableWidth) {
+        const diff = newWidth - startWidth;
+        table.style.minWidth = `${Math.max(initialTableWidth + diff, 600)}px`;
+      }
+    };
+
+    const onMouseUp = () => {
+      setIsResizing(false);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
+
+  const handleDoubleClick = (e) => {
+    e.stopPropagation();
+    setWidth(null);
+  };
+
   return (
     <th
+      ref={thRef}
       data-slot="table-head"
+      style={{
+        ...(width
+          ? {
+              width: `${width}px`,
+              minWidth: `${width}px`,
+              maxWidth: `${width}px`,
+            }
+          : {}),
+        ...style,
+      }}
       className={cn(
-        "h-11 px-4 text-left align-middle text-[13px] font-bold tracking-wide whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "group/th relative h-11 px-4 text-left align-middle text-[13px] font-bold tracking-wide whitespace-nowrap text-foreground select-none [&:has([role=checkbox])]:pr-0",
+        isResizing && "bg-muted/60",
         className,
       )}
       {...props}
-    />
+    >
+      <div className="flex items-center justify-between gap-1 overflow-hidden text-ellipsis">
+        {children}
+      </div>
+      {resizable !== false ? (
+        <div
+          onMouseDown={handleMouseDown}
+          onDoubleClick={handleDoubleClick}
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "absolute top-0 right-0 bottom-0 w-3 cursor-col-resize select-none touch-none z-20 flex items-center justify-center transition-colors",
+            "after:content-[''] after:w-[2px] after:h-4 after:rounded-full after:bg-transparent hover:after:bg-primary/70 hover:after:h-full after:transition-all",
+            isResizing && "after:bg-primary after:h-full after:w-[2px]",
+          )}
+          title="Drag to resize column (double-click to reset)"
+        />
+      ) : null}
+    </th>
   );
 }
 
@@ -83,7 +171,7 @@ function TableCell({ className, ...props }) {
     <td
       data-slot="table-cell"
       className={cn(
-        "h-[var(--app-table-row-height)] px-4 py-0 align-middle text-sm whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "h-[var(--app-table-row-height)] px-4 py-0 align-middle text-sm font-normal text-foreground whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className,
       )}
       {...props}

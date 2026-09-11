@@ -313,62 +313,79 @@ export function GoodsReceiptFormView({
                       </div>
                     </div>
 
-                    <MasterFormGrid>
-                      <MasterField label={<span className="flex items-center gap-1">Material Code <span className="text-rose-500 font-bold">*</span></span>}>
-                        <MasterFieldSelect
-                          value={item.material_code}
-                          onValueChange={(material_code) =>
-                            handleMaterialSelect(item.rowKey, material_code)
-                          }
-                          options={materialOptions}
-                          placeholder="Select material code"
-                          showValueOnly
-                          disabled={materialOptions.length === 0}
-                        />
-                      </MasterField>
-
-                      <MasterField
-                        label={
-                          <div className="flex items-center justify-between w-full">
-                            <span>Material Name</span>
-                            {matchedMaterial ? (
-                              <span className="text-[11px] text-muted-foreground font-normal">
-                                (Auto-filled from master)
-                              </span>
-                            ) : null}
-                          </div>
-                        }
+                    <div className="space-y-4">
+                      <div
+                        className={cn(
+                          "grid gap-4",
+                          isBatchManaged || isSerialManaged
+                            ? "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.65fr)_10rem]"
+                            : "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.45fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]",
+                        )}
                       >
-                        {matchedMaterial ? (
-                          <Input
-                            className={cn(masterInputClass, "bg-muted/50 text-muted-foreground cursor-not-allowed font-medium")}
-                            value={item.material_name}
-                            disabled
-                            readOnly
-                          />
-                        ) : (
+                        <MasterField
+                          label={
+                            <span className="flex items-center gap-1">
+                              Material Code{" "}
+                              <span className="text-rose-500 font-bold">*</span>
+                            </span>
+                          }
+                        >
                           <MasterFieldSelect
                             value={item.material_code}
                             onValueChange={(material_code) =>
                               handleMaterialSelect(item.rowKey, material_code)
                             }
-                            options={materialNameOptions}
-                            placeholder="Select material name"
-                            showLabelOnly
-                            disabled={materialNameOptions.length === 0}
+                            options={materialOptions}
+                            placeholder="Select material code"
+                            showValueOnly
+                            disabled={materialOptions.length === 0}
                           />
-                        )}
-                      </MasterField>
+                        </MasterField>
 
-                      <div className={cn(
-                        "grid gap-4 md:col-span-2",
-                        isBatchManaged
-                          ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_10rem]"
-                          : isSerialManaged
-                            ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]"
-                            : "md:grid-cols-2",
-                      )}>
-                        <MasterField label={<span className="flex items-center gap-1">Quantity <span className="text-rose-500 font-bold">*</span></span>}>
+                        <MasterField
+                          label={
+                            <div className="flex w-full items-center justify-between">
+                              <span>Material Name</span>
+                              {matchedMaterial ? (
+                                <span className="text-[11px] font-normal text-muted-foreground">
+                                  (Auto-filled from master)
+                                </span>
+                              ) : null}
+                            </div>
+                          }
+                        >
+                          {matchedMaterial ? (
+                            <Input
+                              className={cn(
+                                masterInputClass,
+                                "cursor-not-allowed bg-muted/50 font-medium text-muted-foreground",
+                              )}
+                              value={item.material_name}
+                              disabled
+                              readOnly
+                            />
+                          ) : (
+                            <MasterFieldSelect
+                              value={item.material_code}
+                              onValueChange={(material_code) =>
+                                handleMaterialSelect(item.rowKey, material_code)
+                              }
+                              options={materialNameOptions}
+                              placeholder="Select material name"
+                              showLabelOnly
+                              disabled={materialNameOptions.length === 0}
+                            />
+                          )}
+                        </MasterField>
+
+                        <MasterField
+                          label={
+                            <span className="flex items-center gap-1">
+                              Quantity{" "}
+                              <span className="text-rose-500 font-bold">*</span>
+                            </span>
+                          }
+                        >
                           <Input
                             type="number"
                             min={0}
@@ -399,27 +416,9 @@ export function GoodsReceiptFormView({
                           />
                         </MasterField>
 
-                        {isBatchManaged ? (
-                          <MasterField label={<span className="flex items-center gap-1">Batch Code <span className="text-rose-500 font-bold">*</span></span>}>
-                            <Input
-                              className={masterInputClass}
-                              value={item.batch_code}
-                              minLength={5}
-                              placeholder="More than 4 characters"
-                              onChange={(event) =>
-                                onUpdateLine(
-                                  item.rowKey,
-                                  "batch_code",
-                                  event.target.value.toUpperCase(),
-                                )
-                              }
-                            />
-                          </MasterField>
-                        ) : null}
-
                         {isBatchManaged || isSerialManaged ? (
                           <MasterField
-                            label={<span className="flex items-center gap-1">Manufacture Date <span className="text-rose-500 font-bold">*</span></span>}
+                            label="Manufacture Date"
                             className="w-fit"
                           >
                             <Input
@@ -439,7 +438,28 @@ export function GoodsReceiptFormView({
                         ) : null}
                       </div>
 
-                      <MasterField label="Description" className="md:col-span-2">
+                      {isBatchManaged ? (
+                        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                          <MasterField
+                            label="Batch Code"
+                          >
+                            <Input
+                              className={masterInputClass}
+                              value={item.batch_code}
+                              placeholder="Enter batch code (optional)"
+                              onChange={(event) =>
+                                onUpdateLine(
+                                  item.rowKey,
+                                  "batch_code",
+                                  event.target.value.toUpperCase(),
+                                )
+                              }
+                            />
+                          </MasterField>
+                        </div>
+                      ) : null}
+
+                      <MasterField label="Description">
                         <textarea
                           className={cn(adminTextareaClass, "min-h-[72px]")}
                           placeholder="Enter item description..."
@@ -453,7 +473,7 @@ export function GoodsReceiptFormView({
                           }
                         />
                       </MasterField>
-                    </MasterFormGrid>
+                    </div>
                   </div>
                 );
               })}

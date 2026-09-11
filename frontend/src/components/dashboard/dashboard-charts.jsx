@@ -933,7 +933,7 @@ export function MaterialsRequiringAttentionTable({
         </button>
       </div>
 
-      {/* Table */}
+      {/* Table — paginated, no inner scroller */}
       <div className="my-2 overflow-x-auto">
         <table className="w-full text-left text-sm text-black">
           <thead>
@@ -949,52 +949,60 @@ export function MaterialsRequiringAttentionTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {paginatedRows.map((row) => {
-              const isOutOfStock = row.status === "Out of Stock";
-              const isLowStock = row.status === "Low Stock";
-              const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
+            {paginatedRows.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
+                  No materials requiring attention.
+                </td>
+              </tr>
+            ) : (
+              paginatedRows.map((row) => {
+                const isOutOfStock = row.status === "Out of Stock";
+                const isLowStock = row.status === "Low Stock";
+                const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
 
-              return (
-                <tr key={row.code} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="px-5 py-3.5 font-mono text-sm font-medium text-black">
-                    {row.code}
-                  </td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-black">
-                    {row.name}
-                  </td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-black">
-                    {row.warehouse}
-                  </td>
-                  <td className={cn("px-5 py-3.5 text-sm font-bold", isQtyAlert ? "text-rose-600" : "text-black")}>
-                    {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
-                  </td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-black">
-                    {row.uom}
-                  </td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-black">
-                    {row.minStock}
-                  </td>
-                  <td className="px-5 py-3.5 text-sm font-medium text-black">
-                    {row.reorderLevel}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    {isOutOfStock ? (
-                      <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
-                        Out of Stock
-                      </span>
-                    ) : isLowStock ? (
-                      <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100">
-                        Low Stock
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
-                        Sufficient Stock
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+                return (
+                  <tr key={row.code} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3.5 font-mono text-sm font-medium text-black">
+                      {row.code}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                      {row.warehouse}
+                    </td>
+                    <td className={cn("px-5 py-3.5 text-sm font-bold", isQtyAlert ? "text-rose-600" : "text-black")}>
+                      {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                      {row.uom}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                      {row.minStock}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                      {row.reorderLevel}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      {isOutOfStock ? (
+                        <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
+                          Out of Stock
+                        </span>
+                      ) : isLowStock ? (
+                        <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100">
+                          Low Stock
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
+                          Sufficient Stock
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
@@ -1226,7 +1234,7 @@ export function MovementCountChart({
                   {row.count.toLocaleString()}
                 </span>
                 <div
-                  className="w-full rounded-t-md transition-all duration-500"
+                  className="w-full rounded-t-[3px] transition-all duration-500"
                   style={{
                     height: `${row.pct}%`,
                     minHeight: row.count > 0 ? "0.5rem" : 0,

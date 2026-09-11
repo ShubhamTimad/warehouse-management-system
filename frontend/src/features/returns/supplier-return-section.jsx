@@ -172,7 +172,7 @@ export function SupplierReturnSection({
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
                   <AdminTableHeadCell>From bin</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Quantity
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
@@ -199,7 +199,7 @@ export function SupplierReturnSection({
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
-                          "text-right tabular-nums",
+                          "!text-left tabular-nums",
                         )}
                       >
                         {item.quantity}
@@ -256,12 +256,10 @@ export function SupplierReturnSection({
             <AdminTableHeadCell>Supplier</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Lines
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -291,7 +289,7 @@ export function SupplierReturnSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-right tabular-nums")}
+                  className={cn(compactCellClass, "!text-left tabular-nums")}
                 >
                   {document.item_count}
                 </AdminTableCell>

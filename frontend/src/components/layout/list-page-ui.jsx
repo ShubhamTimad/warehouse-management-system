@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { AdminPanel, AdminTableEmptyRow } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
+import { TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -110,7 +111,7 @@ export function AdminTableBodyRow({
   ...props
 }) {
   return (
-    <tr
+    <TableRow
       className={cn(
         interactive && "app-table-row-interactive",
         onClick && "cursor-pointer",
@@ -120,7 +121,7 @@ export function AdminTableBodyRow({
       {...props}
     >
       {children}
-    </tr>
+    </TableRow>
   );
 }
 

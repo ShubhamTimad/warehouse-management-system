@@ -324,6 +324,7 @@ export function MasterSetupSection({
         warehouse_code: value.warehouse_code,
         warehouse_name: value.warehouse_name,
         description: value.description ?? "",
+        is_quality_inspection_enabled: Boolean(value.is_quality_inspection_enabled),
       });
     } else if (entity === "storage-locations") {
       const warehouse = warehousesById.get(value.warehouse_id);
@@ -578,7 +579,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Created</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -594,7 +595,7 @@ export function MasterSetupSection({
                       <AdminTableCell className={compactCellClass}>
                         {formatDate(plant.created_at)}
                       </AdminTableCell>
-                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                      <AdminTableCell className={`${compactCellClass} text-left`}>
                         <div className="flex justify-end gap-1.5">
                           <Button
                             type="button"
@@ -658,8 +659,9 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Description</AdminTableHeadCell>
+                  <AdminTableHeadCell>Quality Inspection</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -679,9 +681,20 @@ export function MasterSetupSection({
                         {warehouse.description ?? "—"}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            warehouse.is_quality_inspection_enabled
+                              ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                              : "bg-muted text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {warehouse.is_quality_inspection_enabled ? "QI: ON" : "QI: OFF"}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
                         <AdminStatusBadge active={warehouse.is_active} />
                       </AdminTableCell>
-                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                      <AdminTableCell className={`${compactCellClass} text-left`}>
                         <div className="flex justify-end gap-1.5">
                           <Button
                             type="button"
@@ -749,10 +762,10 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-20 text-right">
+                  <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -783,7 +796,7 @@ export function MasterSetupSection({
                            <AdminStatusBadge active={location.is_active} />
                         </AdminTableCell>
                         <AdminTableCell
-                          className={`${compactCellClass} text-right`}
+                          className={`${compactCellClass} text-left`}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -795,7 +808,7 @@ export function MasterSetupSection({
                             onOpen={setQrTarget}
                           />
                         </AdminTableCell>
-                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                        <AdminTableCell className={`${compactCellClass} text-left`}>
                           <div className="flex justify-end gap-1.5">
                             <Button
                               type="button"
@@ -864,10 +877,10 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-20 text-right">
+                  <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -901,7 +914,7 @@ export function MasterSetupSection({
                            <AdminStatusBadge active={rack.is_active} />
                         </AdminTableCell>
                         <AdminTableCell
-                          className={`${compactCellClass} text-right`}
+                          className={`${compactCellClass} text-left`}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -921,7 +934,7 @@ export function MasterSetupSection({
                             onOpen={setQrTarget}
                           />
                         </AdminTableCell>
-                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                        <AdminTableCell className={`${compactCellClass} text-left`}>
                           <div className="flex justify-end gap-1.5">
                             <Button
                               type="button"
@@ -1007,10 +1020,10 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-20 text-right">
+                  <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1048,7 +1061,7 @@ export function MasterSetupSection({
                           <AdminStatusBadge active={bin.is_active} />
                         </AdminTableCell>
                         <AdminTableCell
-                          className={`${compactCellClass} text-right`}
+                          className={`${compactCellClass} text-left`}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -1070,7 +1083,7 @@ export function MasterSetupSection({
                             onOpen={setQrTarget}
                           />
                         </AdminTableCell>
-                        <AdminTableCell className={`${compactCellClass} text-right`}>
+                        <AdminTableCell className={`${compactCellClass} text-left`}>
                           <div className="flex justify-end gap-1.5">
                             <Button
                               type="button"
@@ -1139,8 +1152,8 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Display Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-[110px]">QR Code</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-[110px]">QR Code</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1161,7 +1174,7 @@ export function MasterSetupSection({
                       <AdminTableCell className={compactCellClass}>
                         <AdminStatusBadge active={supplier.is_active} />
                       </AdminTableCell>
-                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                      <AdminTableCell className={`${compactCellClass} text-left`}>
                         <MasterEntityQrAction
                           type="SUPPLIER"
                           code={supplier.supplier_code}
@@ -1173,7 +1186,7 @@ export function MasterSetupSection({
                           onOpen={setQrTarget}
                         />
                       </AdminTableCell>
-                      <AdminTableCell className={`${compactCellClass} text-right`}>
+                      <AdminTableCell className={`${compactCellClass} text-left`}>
                         <div className="flex justify-end gap-1.5">
                           <Button
                             type="button"

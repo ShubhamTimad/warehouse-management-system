@@ -1332,7 +1332,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                 <AdminTableHeadCell>Started</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">Lines</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
                 <AdminTableHeadCell className="w-64">Actions</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -1353,7 +1353,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         {formatScanStatus(row.status)}
                       </span>
                     </AdminTableCell>
-                    <AdminTableCell className="text-right tabular-nums">{row.line_count ?? 0}</AdminTableCell>
+                    <AdminTableCell className="text-left tabular-nums">{row.line_count ?? 0}</AdminTableCell>
                     <AdminTableCell>
                       <div className="flex flex-wrap gap-1">
                         {isDraftStatus(row.status) ? (
@@ -1567,7 +1567,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           <AdminTableHeaderRow>
                             <AdminTableHeadCell>Material</AdminTableHeadCell>
                             <AdminTableHeadCell>Name</AdminTableHeadCell>
-                            <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
+                            <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
                             <AdminTableHeadCell className="w-24">Select</AdminTableHeadCell>
                           </AdminTableHeaderRow>
                         </TableHeader>
@@ -1581,7 +1581,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                                 <AdminTableCell className="text-xs text-muted-foreground">
                                   {mat.material_name}
                                 </AdminTableCell>
-                                <AdminTableCell className="text-right font-mono text-xs">
+                                <AdminTableCell className="text-left font-mono text-xs">
                                   {formatQtyDisplay(mat.available_qty)} {mat.uom}
                                 </AdminTableCell>
                                 <AdminTableCell>
@@ -1773,11 +1773,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>#</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Counted</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Diff</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Counted</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Diff</AdminTableHeadCell>
                   <AdminTableHeadCell>Time</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-20">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1799,12 +1799,12 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         <div className="font-mono text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right font-mono text-xs">
+                      <AdminTableCell className="text-left font-mono text-xs">
                         {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          "text-right font-mono text-xs font-semibold",
+                          "text-left font-mono text-xs font-semibold",
                           hasVariance && "text-rose-600",
                         )}
                       >
@@ -1812,7 +1812,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          "text-right font-mono text-xs font-bold",
+                          "text-left font-mono text-xs font-bold",
                           hasVariance ? "text-rose-600" : "text-muted-foreground",
                         )}
                       >
@@ -1859,8 +1859,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Started</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Lines</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-44">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1880,7 +1880,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           {formatScanStatus(row.status)}
                         </span>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right tabular-nums">{row.line_count ?? 0}</AdminTableCell>
+                      <AdminTableCell className="text-left tabular-nums">{row.line_count ?? 0}</AdminTableCell>
                       <AdminTableCell>
                         <div className="flex flex-col items-start gap-1">
                           <Button

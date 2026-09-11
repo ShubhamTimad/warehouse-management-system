@@ -19,7 +19,7 @@ import {
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
 import { AdminPanel } from "@/components/layout/admin-ui";
-import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -1478,8 +1478,7 @@ export function WarehouseTransferInboundView({
   // MAIN TABLE LIST VIEW
   // ==========================================
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
+    <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
         search={search}
         onSearchChange={setSearch}
@@ -1531,8 +1530,8 @@ export function WarehouseTransferInboundView({
                     {showTransferTypeTabs && transferTypeTab === "plant" ? "Destination Plant" : "Destination Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-                  <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
-                  <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1562,23 +1561,23 @@ export function WarehouseTransferInboundView({
                         onClick={() => void openDocument(document)}
                         className="cursor-pointer hover:bg-muted/40"
                       >
-                        <AdminTableCell className="font-mono font-semibold text-foreground">
+                        <AdminTableCell>
                           {document.document_no}
                         </AdminTableCell>
-                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                        <AdminTableCell>
                           {fromCode}
                         </AdminTableCell>
-                        <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                        <AdminTableCell>
                           {toCode}
                         </AdminTableCell>
-                        <AdminTableCell className="text-xs text-muted-foreground">
+                        <AdminTableCell>
                           {formatDate(document.posting_date)}
                         </AdminTableCell>
-                        <AdminTableCell align="right" className="font-mono font-bold">
+                        <AdminTableCell>
                           {document.item_count ?? 1}
                         </AdminTableCell>
-                        <AdminTableCell align="right">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <AdminTableCell className="w-40">
+                          <div className="flex flex-wrap gap-1">
                             <Button
                               type="button"
                               variant="outline"
@@ -1599,7 +1598,6 @@ export function WarehouseTransferInboundView({
                 )}
               </TableBody>
             </Table>
-      </div>
-    </div>
+    </AdminDataTable>
   );
 }

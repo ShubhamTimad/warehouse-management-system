@@ -7,12 +7,10 @@ import {
   ChevronRight,
   ClipboardCheck,
   ExternalLink,
-  Filter,
   PackageCheck,
   PackageMinus,
   PackageX,
   RotateCcw,
-  Search,
   ShieldAlert,
   ShieldCheck,
   X,
@@ -37,6 +35,8 @@ import {
   formatDate,
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
+import { InboundListToolbar } from "@/features/inbound/inbound-list-toolbar";
+import { downloadCsv } from "@/features/inbound/inbound-shared";
 
 const REJECTION_REASONS = [
   "Packaging Damaged",
@@ -81,27 +81,27 @@ export function QualityInspectionSection({
   const [checklist, setChecklist] = useState(DEFAULT_CHECKLIST);
   const [coaVerified, setCoaVerified] = useState(true);
 
-  // Metrics
-  const stats = useMemo(() => {
-    const total = inspections.length;
-    const pending = inspections.filter((i) => i.status === "PENDING").length;
-    const accepted = inspections.filter((i) => i.status === "ACCEPTED").length;
-    const rejected = inspections.filter(
-      (i) => i.status === "REJECTED" || i.status === "PARTIAL_ACCEPTED",
-    ).length;
-    return { total, pending, accepted, rejected };
-  }, [inspections]);
-
-  // Filtered Inspections
-  const filteredInspections = useMemo(() => {
+  // Status Filtered Inspections
+  const statusFilteredInspections = useMemo(() => {
     return inspections.filter((item) => {
       if (statusFilter === "PENDING" && item.status !== "PENDING") return false;
       if (statusFilter === "ACCEPTED" && item.status !== "ACCEPTED") return false;
-      if (statusFilter === "REJECTED" && item.status !== "REJECTED") return false;
+      if (
+        statusFilter === "REJECTED" &&
+        item.status !== "REJECTED" &&
+        !(item.status === "PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
+      )
+        return false;
       if (statusFilter === "PARTIAL" && item.status !== "PARTIAL_ACCEPTED") return false;
+      return true;
+    });
+  }, [inspections, statusFilter]);
 
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
+  // Search Filtered Inspections
+  const filteredInspections = useMemo(() => {
+    if (!searchQuery.trim()) return statusFilteredInspections;
+    const q = searchQuery.toLowerCase().trim();
+    return statusFilteredInspections.filter((item) => {
       return (
         item.inspection_no?.toLowerCase().includes(q) ||
         item.document_no?.toLowerCase().includes(q) ||
@@ -113,7 +113,39 @@ export function QualityInspectionSection({
         item.supplier_code?.toLowerCase().includes(q)
       );
     });
-  }, [inspections, statusFilter, searchQuery]);
+  }, [statusFilteredInspections, searchQuery]);
+
+  function exportList() {
+    downloadCsv(
+      "quality-inspections.csv",
+      [
+        "Inspection No",
+        "GR Document",
+        "PO No",
+        "Material Code",
+        "Material Name",
+        "Supplier",
+        "Received Qty",
+        "Accepted Qty",
+        "Rejected Qty",
+        "UoM",
+        "Status",
+      ],
+      filteredInspections.map((item) => [
+        item.inspection_no,
+        item.document_no,
+        item.po_no || item.reference_no || "",
+        item.material_code,
+        item.material_name,
+        item.supplier_name || item.supplier_code || "",
+        String(item.received_qty ?? ""),
+        String(item.accepted_qty ?? ""),
+        String(item.rejected_qty ?? ""),
+        item.uom || "",
+        item.status,
+      ]),
+    );
+  }
 
   function openInspectionModal(item) {
     setSelectedInspection(item);
@@ -191,240 +223,173 @@ export function QualityInspectionSection({
   const isBalanceValid = Math.abs(accNum + rejNum - recvNum) < 0.0001 && accNum >= 0 && rejNum >= 0;
 
   return (
-    <div className="space-y-5">
-      {/* Top Stat Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card p-3.5 shadow-2xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
-            <ClipboardCheck className="size-5" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Total Lots</p>
-            <p className="text-lg font-bold text-foreground">{stats.total}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 shadow-2xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
-            <AlertCircle className="size-5" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-amber-700/80 dark:text-amber-300/80">
-              Pending Check
-            </p>
-            <p className="text-lg font-bold text-amber-900 dark:text-amber-200">
-              {stats.pending}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 shadow-2xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-            <PackageCheck className="size-5" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-emerald-700/80 dark:text-emerald-300/80">
-              Accepted Stock
-            </p>
-            <p className="text-lg font-bold text-emerald-900 dark:text-emerald-200">
-              {stats.accepted}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border border-rose-500/20 bg-rose-500/5 p-3.5 shadow-2xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400">
-            <PackageX className="size-5" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-rose-700/80 dark:text-rose-300/80">
-              Rejected / Return
-            </p>
-            <p className="text-lg font-bold text-rose-900 dark:text-rose-200">
-              {stats.rejected}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Main List Container */}
-      <AdminPanel
-        title="Quality Inspection Lots"
-        description="Inspect received goods receipts, evaluate quality checks, accept or reject quantities, and route stock."
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <AdminDataTable
+        className="min-h-[20rem] flex-1"
+        contentClassName="flex min-h-0 flex-1 flex-col"
       >
-        <div className="space-y-4 p-4">
-          {/* Toolbar */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search QI, GR No, PO No, Material..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 pl-8 text-xs"
-              />
-            </div>
-
-            {/* Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/30 p-1">
-              {[
-                { key: "ALL", label: "All" },
-                { key: "PENDING", label: `Pending (${stats.pending})` },
-                { key: "ACCEPTED", label: "Accepted" },
-                { key: "REJECTED", label: "Rejected" },
-                { key: "PARTIAL", label: "Partial" },
-              ].map((tab) => (
+        {/* Theme-matched segmented tabs without counts */}
+        <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
+          <div className="flex items-center gap-1">
+            {[
+              { id: "ALL", label: "All" },
+              { id: "PENDING", label: "Pending" },
+              { id: "ACCEPTED", label: "Accepted" },
+              { id: "REJECTED", label: "Rejected" },
+              { id: "PARTIAL", label: "Partial" },
+            ].map((tab) => {
+              const isActive = statusFilter === tab.id;
+              return (
                 <button
-                  key={tab.key}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.key)}
+                  onClick={() => setStatusFilter(tab.id)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                    statusFilter === tab.key
-                      ? "bg-background text-foreground shadow-2xs font-semibold"
-                      : "text-muted-foreground hover:text-foreground",
+                    "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                    isActive
+                      ? "bg-background text-foreground shadow-sm border border-border/80"
+                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
                   )}
                 >
                   {tab.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-
-          {/* Table */}
-          <AdminDataTable>
-            <Table>
-              <TableHeader>
-                <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Inspection No.</AdminTableHeadCell>
-                  <AdminTableHeadCell>GR / PO Reference</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Received</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Accepted</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Rejected</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-center">Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Action</AdminTableHeadCell>
-                </AdminTableHeaderRow>
-              </TableHeader>
-              <TableBody>
-                {filteredInspections.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={9}>
-                    No quality inspection lots found.
-                  </AdminTableEmptyRow>
-                ) : (
-                  filteredInspections.map((item) => {
-                    const isPending = item.status === "PENDING";
-                    const isAccepted = item.status === "ACCEPTED";
-                    const isRejected = item.status === "REJECTED";
-                    const isPartial = item.status === "PARTIAL_ACCEPTED";
-
-                    return (
-                      <AdminTableBodyRow key={item.id}>
-                        <AdminTableCell className="font-semibold text-foreground">
-                          {item.inspection_no}
-                        </AdminTableCell>
-
-                        <AdminTableCell>
-                          <div className="font-medium text-foreground">
-                            {item.document_no}
-                          </div>
-                          {item.po_no ? (
-                            <div className="text-2xs text-blue-600 dark:text-blue-400 font-mono">
-                              PO: {item.po_no}
-                            </div>
-                          ) : item.reference_no ? (
-                            <div className="text-2xs text-muted-foreground font-mono">
-                              Ref: {item.reference_no}
-                            </div>
-                          ) : null}
-                        </AdminTableCell>
-
-                        <AdminTableCell>
-                          <div className="font-medium text-foreground">
-                            {item.material_code}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate max-w-[180px]">
-                            {item.material_name}
-                          </div>
-                        </AdminTableCell>
-
-                        <AdminTableCell>
-                          <div className="text-xs text-foreground truncate max-w-[150px]">
-                            {item.supplier_name || item.supplier_code || "—"}
-                          </div>
-                        </AdminTableCell>
-
-                        <AdminTableCell className="text-right font-mono font-medium">
-                          {formatQuantityWithUom(item.received_qty, item.uom)}
-                        </AdminTableCell>
-
-                        <AdminTableCell className="text-right font-mono text-emerald-600 font-medium">
-                          {isPending
-                            ? "—"
-                            : formatQuantityWithUom(item.accepted_qty, item.uom)}
-                        </AdminTableCell>
-
-                        <AdminTableCell className="text-right font-mono text-rose-600 font-medium">
-                          {isPending
-                            ? "—"
-                            : formatQuantityWithUom(item.rejected_qty, item.uom)}
-                        </AdminTableCell>
-
-                        <AdminTableCell className="text-center">
-                          {isPending ? (
-                            <AdminPillBadge variant="warning">
-                              Pending
-                            </AdminPillBadge>
-                          ) : isAccepted ? (
-                            <AdminPillBadge variant="success">
-                              Accepted
-                            </AdminPillBadge>
-                          ) : isRejected ? (
-                            <AdminPillBadge variant="danger">
-                              Rejected
-                            </AdminPillBadge>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-2xs font-semibold text-purple-700 dark:bg-purple-950/50 dark:text-purple-300">
-                              Partial Accepted
-                            </span>
-                          )}
-                        </AdminTableCell>
-
-                        <AdminTableCell className="text-right">
-                          {isPending ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2.5 shadow-2xs font-medium"
-                              onClick={() => openInspectionModal(item)}
-                              disabled={!canInspect}
-                            >
-                              <ClipboardCheck className="mr-1 size-3.5" />
-                              Inspect
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-7 text-xs px-2.5 font-medium"
-                              onClick={() => openDetailDrawer(item)}
-                            >
-                              Details
-                            </Button>
-                          )}
-                        </AdminTableCell>
-                      </AdminTableBodyRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </AdminDataTable>
         </div>
-      </AdminPanel>
+
+        {/* Toolbar matching standard Inbound view */}
+        <InboundListToolbar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          filteredCount={filteredInspections.length}
+          totalCount={statusFilteredInspections.length}
+          placeholder="Search GR no., supplier, plant, warehouse, or material"
+          onExport={exportList}
+        />
+
+        {/* Table with single color and single font */}
+        <Table>
+          <TableHeader>
+            <AdminTableHeaderRow>
+              <AdminTableHeadCell className="!text-[13px]">
+                Inspection No.
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">
+                GR Number
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">
+                Material
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] !text-left">
+                Received
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] !text-left">
+                Accepted
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] !text-left">
+                Rejected
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] text-center">
+                Status
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] w-16 text-right">
+                Action
+              </AdminTableHeadCell>
+            </AdminTableHeaderRow>
+          </TableHeader>
+          <TableBody>
+            {filteredInspections.length === 0 ? (
+              <AdminTableEmptyRow colSpan={8}>
+                No quality inspection lots found.
+              </AdminTableEmptyRow>
+            ) : (
+              filteredInspections.map((item) => {
+                const isPending = item.status === "PENDING";
+                const isAccepted = item.status === "ACCEPTED";
+                const isRejected = item.status === "REJECTED";
+
+                return (
+                  <AdminTableBodyRow key={item.id}>
+                    <AdminTableCell className="font-medium text-foreground">
+                      {item.inspection_no}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="font-medium text-foreground">
+                      {item.document_no}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="font-medium text-foreground" title={item.material_name}>
+                      {item.material_code}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                      {formatQuantityWithUom(item.received_qty, item.uom)}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                      {isPending
+                        ? "—"
+                        : formatQuantityWithUom(item.accepted_qty, item.uom)}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                      {isPending
+                        ? "—"
+                        : formatQuantityWithUom(item.rejected_qty, item.uom)}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="text-center">
+                      {isPending ? (
+                        <AdminPillBadge variant="warning">
+                          Pending
+                        </AdminPillBadge>
+                      ) : isAccepted ? (
+                        <AdminPillBadge variant="success">
+                          Accepted
+                        </AdminPillBadge>
+                      ) : isRejected ? (
+                        <AdminPillBadge variant="danger">
+                          Rejected
+                        </AdminPillBadge>
+                      ) : (
+                        <AdminPillBadge variant="secondary">
+                          Partial
+                        </AdminPillBadge>
+                      )}
+                    </AdminTableCell>
+
+                    <AdminTableCell className="text-left">
+                      {isPending ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2.5 shadow-2xs font-medium"
+                          onClick={() => openInspectionModal(item)}
+                          disabled={!canInspect}
+                        >
+                          <ClipboardCheck className="mr-1 size-3.5" />
+                          Inspect
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs px-2.5 font-medium"
+                          onClick={() => openDetailDrawer(item)}
+                        >
+                          Details
+                        </Button>
+                      )}
+                    </AdminTableCell>
+                  </AdminTableBodyRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </AdminDataTable>
 
       {/* INSPECTION MODAL */}
       {isInspectModalOpen && selectedInspection ? (
@@ -493,18 +458,13 @@ export function QualityInspectionSection({
                 {checklist.map((c) => (
                   <label
                     key={c.id}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-lg border p-2.5 text-xs font-medium cursor-pointer transition-colors select-none",
-                      c.passed
-                        ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-950 dark:text-emerald-200"
-                        : "border-rose-500/30 bg-rose-500/5 text-rose-950 dark:text-rose-200",
-                    )}
+                    className="flex items-center gap-2.5 rounded-lg border border-border/80 bg-background p-2.5 text-xs font-medium text-foreground cursor-pointer transition-colors select-none hover:bg-muted/20"
                   >
                     <input
                       type="checkbox"
                       checked={c.passed}
                       onChange={() => toggleChecklistItem(c.id)}
-                      className="size-4 rounded text-blue-600 focus:ring-blue-500"
+                      className="size-4 rounded border-border text-primary focus:ring-primary"
                     />
                     <span>{c.label}</span>
                   </label>
@@ -513,28 +473,24 @@ export function QualityInspectionSection({
             </div>
 
             {/* Quantity Split Inputs */}
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-foreground">
                   Quantity Disposition:
                 </label>
-                <span
-                  className={cn(
-                    "text-xs font-medium font-mono",
-                    isBalanceValid ? "text-emerald-600" : "text-rose-600 font-bold",
-                  )}
-                >
-                  Accepted ({accNum}) + Rejected ({rejNum}) = {accNum + rejNum} / {recvNum} {selectedInspection.uom}
-                </span>
+                {!isBalanceValid ? (
+                  <span className="text-xs font-medium text-destructive">
+                    Accepted + Rejected must equal {recvNum} {selectedInspection.uom}
+                  </span>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {/* Accepted Qty */}
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold text-xs">
-                    <CheckCircle2 className="size-4" />
-                    <span>Accepted Quantity ({selectedInspection.uom})</span>
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground block">
+                    Accepted Quantity ({selectedInspection.uom})
+                  </label>
                   <Input
                     type="number"
                     min={0}
@@ -542,20 +498,16 @@ export function QualityInspectionSection({
                     step="any"
                     value={acceptedQty}
                     onChange={(e) => handleAcceptedChange(e.target.value)}
-                    className="h-9 border-emerald-500/30 bg-background font-mono font-bold text-sm text-emerald-700 dark:text-emerald-300"
+                    className="h-9 font-mono font-medium text-sm text-foreground bg-background"
                     placeholder="0"
                   />
-                  <p className="text-2xs text-muted-foreground">
-                    Enables label printing and routes to Putaway into available stock.
-                  </p>
                 </div>
 
                 {/* Rejected Qty */}
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5 text-rose-700 dark:text-rose-400 font-semibold text-xs">
-                    <XCircle className="size-4" />
-                    <span>Rejected Quantity ({selectedInspection.uom})</span>
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground block">
+                    Rejected Quantity ({selectedInspection.uom})
+                  </label>
                   <Input
                     type="number"
                     min={0}
@@ -563,21 +515,18 @@ export function QualityInspectionSection({
                     step="any"
                     value={rejectedQty}
                     onChange={(e) => handleRejectedChange(e.target.value)}
-                    className="h-9 border-rose-500/30 bg-background font-mono font-bold text-sm text-rose-700 dark:text-rose-300"
+                    className="h-9 font-mono font-medium text-sm text-foreground bg-background"
                     placeholder="0"
                   />
-                  <p className="text-2xs text-muted-foreground">
-                    Routes to Blocked Stock bin and triggers Return to Vendor.
-                  </p>
                 </div>
               </div>
             </div>
 
             {/* Rejection Details (Only if Rejected > 0) */}
             {rejNum > 0 ? (
-              <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-rose-800 dark:text-rose-300">
-                  <ShieldAlert className="size-4" />
+              <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <ShieldAlert className="size-4 text-muted-foreground" />
                   <span>Rejection & Vendor Return Settings</span>
                 </div>
 
@@ -631,7 +580,7 @@ export function QualityInspectionSection({
                     type="checkbox"
                     checked={autoCreateSupplierReturn}
                     onChange={(e) => setAutoCreateSupplierReturn(e.target.checked)}
-                    className="size-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                    className="size-4 rounded border-border text-primary focus:ring-primary"
                   />
                   <span>
                     Automatically create <strong>Return to Vendor (Supplier Return)</strong> draft for {rejNum} {selectedInspection.uom}

@@ -1,4 +1,5 @@
 import {
+  ClipboardCheck,
   KeyRound,
   QrCode,
   ShieldCheck,
@@ -45,6 +46,8 @@ export function SettingsSection({
   sessionIdle,
   financialYear,
   warehouseCodeSettings,
+  warehouses = [],
+  plants = [],
   setAuthPolicy,
   setPasswordPolicy,
   setSessionIdle,
@@ -55,6 +58,7 @@ export function SettingsSection({
   onSaveSessionIdle,
   onSaveFinancialYear,
   onSaveWarehouseCodeSettings,
+  onToggleWarehouseQI,
 }) {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -477,6 +481,78 @@ export function SettingsSection({
             {working === "save-session-idle" ? "Saving..." : "Save timeout"}
           </Button>
         </MasterFormActions>
+      </AdminPanel>
+
+      <AdminPanel
+        className="xl:col-span-2"
+        title={
+          <PanelTitle icon={ClipboardCheck}>
+            Warehouse Quality Inspection (QI) Configuration
+          </PanelTitle>
+        }
+        description="Enable or disable Quality Inspection workflow per warehouse. When OFF, inbound Goods Receipts skip Quality Inspection and proceed directly to label print and putaway."
+        contentClassName="space-y-4 p-5"
+      >
+        <div className="divide-y divide-border/60 rounded-lg border bg-card">
+          {warehouses && warehouses.length > 0 ? (
+            warehouses.map((wh) => {
+              const plant = (plants || []).find(
+                (p) => String(p.id) === String(wh.plant_id),
+              );
+              const isEnabled = Boolean(wh.is_quality_inspection_enabled);
+              return (
+                <div
+                  key={wh.id}
+                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">
+                        {wh.warehouse_code}
+                      </span>
+                      <span className="text-muted-foreground">—</span>
+                      <span className="text-sm font-medium text-foreground">
+                        {wh.warehouse_name}
+                      </span>
+                      {plant ? (
+                        <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                          Plant: {plant.code} ({plant.name})
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {isEnabled
+                        ? "Quality Inspection is ACTIVE. Inbound Goods Receipt items must be inspected and accepted before label print / putaway."
+                        : "Quality Inspection is OFF. Inbound Goods Receipt items skip inspection and move directly to label print."}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                        isEnabled
+                          ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                          : "bg-muted text-muted-foreground border border-border"
+                      }`}
+                    >
+                      {isEnabled ? "QI ON" : "QI OFF"}
+                    </span>
+                    <Switch
+                      checked={isEnabled}
+                      disabled={working === `toggle-qi-${wh.id}`}
+                      onCheckedChange={(checked) =>
+                        onToggleWarehouseQI?.(wh.id, checked)
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              No warehouses found. Configure warehouses in Master Data first.
+            </div>
+          )}
+        </div>
       </AdminPanel>
     </div>
   );

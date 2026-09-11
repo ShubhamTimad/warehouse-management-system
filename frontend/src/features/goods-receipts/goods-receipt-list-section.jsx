@@ -410,13 +410,11 @@ export function GoodsReceiptListSection({
               Reference
             </AdminTableHeadCell> */}
 
-            <AdminTableHeadCell className="!text-[13px] text-right">
+            <AdminTableHeadCell className="!text-[13px] !text-left">
               Line items
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell className="!text-[13px] w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-[13px] w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -426,53 +424,25 @@ export function GoodsReceiptListSection({
                 key={document.id}
                 onClick={() => void onOpenDocument(document)}
               >
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-sm font-normal",
-                  )}
-                >
+                <AdminTableCell className={compactCellClass}>
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
+                <AdminTableCell className={compactCellClass}>
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
+                <AdminTableCell className={compactCellClass}>
                   {document.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
+                <AdminTableCell className={compactCellClass}>
                   {document.warehouse_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "max-w-[12rem] truncate font-medium text-foreground")}
-                >
+                <AdminTableCell className={cn(compactCellClass, "max-w-[12rem] truncate")}>
                   {document.supplier_name || document.supplier_code || "—"}
                 </AdminTableCell>
-                {/* <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-xs text-foreground/90 font-medium",
-                  )}
-                >
-                  {document.external_reference_no ?? "—"}
-                </AdminTableCell> */}
-                <AdminTableCell
-                  className={cn(compactCellClass, "text-right tabular-nums")}
-                >
+                <AdminTableCell className={compactCellClass}>
                   {document.item_count}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "w-10 text-muted-foreground/50",
-                  )}
-                >
+                <AdminTableCell className={cn(compactCellClass, "w-10 text-muted-foreground/60")}>
                   <ChevronRight className="ml-auto size-4" aria-hidden />
                 </AdminTableCell>
               </AdminTableBodyRow>

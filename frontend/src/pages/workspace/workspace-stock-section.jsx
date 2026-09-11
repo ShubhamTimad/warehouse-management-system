@@ -474,10 +474,8 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">Bin Items</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-10">
-                <span className="sr-only">Open</span>
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left">Bin Items</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -487,47 +485,32 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   onClick={() => setSelectedBin(summary)}
                 >
-                  <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      "font-mono text-sm font-normal text-foreground",
-                    )}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-normal")}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-normal text-foreground")}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.plantCode}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground")}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.rackCode ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground/80")}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.materialsList?.length
                       ? summary.materialsList.length > 5
                         ? `${summary.materialsList.slice(0, 5).join(", ")} ...`
                         : summary.materialsList.join(", ")
                       : "—"}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "text-right tabular-nums")}
-                  >
+                  <AdminTableCell className={compactCellClass}>
                     {summary.materialCount}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-10 text-muted-foreground/60",
                     )}
                   >
                     <ChevronRight className="ml-auto size-4" aria-hidden />

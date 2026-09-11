@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { TableCell, TableHead } from "@/components/ui/table";
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 /** Shared panel surface for tables, forms, and detail blocks. */
@@ -94,7 +94,11 @@ export function AdminPanel({
 }
 
 export function AdminTableHeaderRow({ children, className }) {
-  return <tr className={cn("hover:bg-transparent", className)}>{children}</tr>;
+  return (
+    <TableRow className={cn("hover:bg-transparent", className)}>
+      {children}
+    </TableRow>
+  );
 }
 
 export function AdminTableHeadCell({ children, className }) {
@@ -278,10 +282,10 @@ export function AdminDangerButton({ className, ...props }) {
 /** Centered empty row for data tables */
 export function AdminTableEmptyRow({ colSpan, children }) {
   return (
-    <tr>
+    <TableRow className="hover:bg-transparent">
       <td colSpan={colSpan} className="app-empty-state">
         {children}
       </td>
-    </tr>
+    </TableRow>
   );
 }

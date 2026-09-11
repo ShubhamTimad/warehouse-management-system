@@ -1,4 +1,5 @@
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 
 import {
   MasterCreateDialog,
@@ -278,6 +279,23 @@ export function MasterSetupCreateDialog({
                   placeholder="Optional notes"
                 />
               </MasterField>
+              <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
+                <div className="space-y-0.5">
+                  <span className="text-sm font-medium text-foreground">Quality Inspection (QI)</span>
+                  <p className="text-xs text-muted-foreground">
+                    When enabled, inbound Goods Receipts for this warehouse must undergo Quality Inspection before label print & putaway.
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(warehouseForm.is_quality_inspection_enabled)}
+                  onCheckedChange={(checked) =>
+                    setWarehouseForm((current) => ({
+                      ...current,
+                      is_quality_inspection_enabled: checked,
+                    }))
+                  }
+                />
+              </div>
             </MasterFormGrid>
           </MasterDialogSection>
         </MasterDialogForm>

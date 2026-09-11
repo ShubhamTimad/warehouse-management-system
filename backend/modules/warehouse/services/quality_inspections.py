@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from modules.errors import NotFoundError
@@ -19,6 +19,7 @@ from modules.warehouse.model import (
     Supplier,
     WarehouseDocument,
     WarehouseDocumentItem,
+    WarehouseLabel,
 )
 from modules.warehouse.schema import (
     QualityInspectionRecordPublic,
@@ -146,17 +147,28 @@ def serialize_quality_inspection(
 
 
 def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
-    """Ensures all GOODS_RECEIPT items have a corresponding QualityInspection record."""
+    """Ensures all GOODS_RECEIPT items for QI-enabled warehouses have a corresponding QualityInspection record."""
     try:
+        printed_item_ids = (
+            select(WarehouseLabel.document_item_id)
+            .where(
+                WarehouseLabel.document_item_id.is_not(None),
+                WarehouseLabel.status == "ACTIVE",
+            )
+            .distinct()
+        )
         missing_items = list(
             service._db.scalars(
                 select(WarehouseDocumentItem)
                 .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+                .join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
                 .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
                 .options(selectinload(WarehouseDocumentItem.document))
                 .where(
                     WarehouseDocument.document_type == "GOODS_RECEIPT",
+                    Warehouse.is_quality_inspection_enabled.is_(True),
                     QualityInspection.id.is_(None),
+                    WarehouseDocumentItem.id.not_in(printed_item_ids),
                 )
             ).all()
         )
@@ -195,14 +207,25 @@ def list_quality_inspections(
     status_filter: str | None = None,
     plant_id: int | None = None,
     warehouse_id: uuid.UUID | None = None,
+    warehouse_code: str | None = None,
     document_no: str | None = None,
     material_code: str | None = None,
     limit: int = 200,
 ) -> list[QualityInspectionRecordPublic]:
     _sync_missing_quality_inspections(service)
 
+    printed_item_ids = (
+        select(WarehouseLabel.document_item_id)
+        .where(
+            WarehouseLabel.document_item_id.is_not(None),
+            WarehouseLabel.status == "ACTIVE",
+        )
+        .distinct()
+    )
+
     stmt = (
         select(QualityInspection)
+        .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
         .options(
             selectinload(QualityInspection.document),
             selectinload(QualityInspection.document_item),
@@ -214,6 +237,10 @@ def list_quality_inspections(
             selectinload(QualityInspection.rejection_bin),
             selectinload(QualityInspection.supplier_return_document),
             selectinload(QualityInspection.inspected_by),
+        )
+        .where(
+            Warehouse.is_quality_inspection_enabled.is_(True),
+            QualityInspection.document_item_id.not_in(printed_item_ids),
         )
         .order_by(QualityInspection.created_at.desc())
         .limit(limit)
@@ -232,6 +259,9 @@ def list_quality_inspections(
         stmt = stmt.where(QualityInspection.plant_id == plant_id)
     if warehouse_id:
         stmt = stmt.where(QualityInspection.warehouse_id == warehouse_id)
+    if warehouse_code and warehouse_code.strip():
+        clean_wh = warehouse_code.strip().upper()
+        stmt = stmt.where(func.upper(Warehouse.warehouse_code) == clean_wh)
 
     records = list(service._db.scalars(stmt).all())
 

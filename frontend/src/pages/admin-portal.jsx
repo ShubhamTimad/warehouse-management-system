@@ -42,6 +42,7 @@ import {
   saveRole,
   saveSessionIdle,
   saveWarehouseCodeSettings,
+  setWarehouseQualityInspection,
   saveUser,
   saveSupplier,
   deleteSupplier,
@@ -1389,6 +1390,23 @@ export function AdminPortalPage({
     }
   }
 
+  async function handleToggleWarehouseQI(warehouseId, enabled) {
+    setWorking(`toggle-qi-${warehouseId}`);
+    try {
+      await setWarehouseQualityInspection(warehouseId, enabled);
+      await refreshMasterData();
+      toast.success(
+        `Quality Inspection ${enabled ? "enabled" : "disabled"} for warehouse.`,
+      );
+    } catch (caught) {
+      toast.error(
+        renderAdminError(caught, "Unable to update Quality Inspection setting."),
+      );
+    } finally {
+      setWorking(null);
+    }
+  }
+
   if (loading) {
     return <PageLoader fullScreen={!embedded} />;
   }
@@ -1548,6 +1566,8 @@ export function AdminPortalPage({
           sessionIdle={sessionIdle}
           financialYear={financialYear}
           warehouseCodeSettings={warehouseCodeSettings}
+          warehouses={warehouses}
+          plants={plants}
           setAuthPolicy={setAuthPolicy}
           setPasswordPolicy={setPasswordPolicy}
           setSessionIdle={setSessionIdle}
@@ -1560,6 +1580,7 @@ export function AdminPortalPage({
           onSaveWarehouseCodeSettings={() =>
             void handleSaveWarehouseCodeSettings()
           }
+          onToggleWarehouseQI={handleToggleWarehouseQI}
         />
       ) : null}
     </AdminPage>

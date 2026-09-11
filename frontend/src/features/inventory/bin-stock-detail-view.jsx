@@ -283,7 +283,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                 <AdminTableHeadCell>Material</AdminTableHeadCell>
                 {/* <AdminTableHeadCell>GR no.</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Putaway date</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">
+                <AdminTableHeadCell className="!text-left">
                   Quantity
                 </AdminTableHeadCell>
               </AdminTableHeaderRow>
@@ -348,7 +348,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
-                          "text-right tabular-nums font-semibold",
+                          "!text-left tabular-nums font-semibold",
                         )}
                       >
                         {formatQuantityWithUom(line.available_qty, line.uom)}

@@ -1863,8 +1863,7 @@ export function PlantTransferInboundView({
   // VIEW: MAIN LIST TABLE
   // ==========================================
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="rounded-lg border border-border/60 overflow-hidden bg-card shadow-2xs">
+    <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
         placeholder="Search plant transfer by document no, plant, or material..."
         search={search}
@@ -1884,8 +1883,8 @@ export function PlantTransferInboundView({
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell align="right">Items</AdminTableHeadCell>
-              <AdminTableHeadCell align="right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -1901,7 +1900,6 @@ export function PlantTransferInboundView({
                   <AdminTableBodyRow
                     key={document.id}
                     onClick={() => void openDocument(document)}
-                    className="cursor-pointer hover:bg-muted/40"
                   >
                     <AdminTableCell className="font-mono font-semibold text-foreground">
                       {document.document_no}
@@ -1915,11 +1913,11 @@ export function PlantTransferInboundView({
                     <AdminTableCell className="text-xs text-muted-foreground">
                       {formatDate(document.posting_date)}
                     </AdminTableCell>
-                    <AdminTableCell align="right" className="font-mono font-bold">
+                    <AdminTableCell className="!text-left tabular-nums font-mono font-bold">
                       {document.item_count ?? 1}
                     </AdminTableCell>
-                    <AdminTableCell align="right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <AdminTableCell className="w-40">
+                      <div className="flex flex-wrap gap-1">
                         <Button
                           type="button"
                           variant="outline"
@@ -1940,7 +1938,6 @@ export function PlantTransferInboundView({
             )}
           </TableBody>
         </Table>
-      </div>
-    </div>
+    </AdminDataTable>
   );
 }

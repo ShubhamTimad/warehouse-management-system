@@ -13,7 +13,7 @@ from modules.warehouse.label_settings import (
     normalize_label_technology,
     normalize_reprint_policy,
 )
-from modules.warehouse.model import WarehouseLabel
+from modules.warehouse.model import QualityInspection, WarehouseLabel
 from modules.warehouse.schema import WarehouseLabelPublic
 from modules.warehouse.service import InvalidWarehouseOperationError, _utcnow
 
@@ -152,6 +152,26 @@ def print_labels(
     items = [item for item in document.items if not selected_ids or item.id in selected_ids]
     if not items:
         raise InvalidWarehouseOperationError("No matching document items found for label printing.")
+
+    # If the warehouse has Quality Inspection enabled, ensure items have been inspected and accepted
+    if (
+        document.document_type == "GOODS_RECEIPT"
+        and document.warehouse
+        and getattr(document.warehouse, "is_quality_inspection_enabled", False)
+    ):
+        for item in items:
+            qi = service._db.scalar(
+                select(QualityInspection).where(QualityInspection.document_item_id == item.id)
+            )
+            if qi is not None:
+                if qi.status == "PENDING":
+                    raise InvalidWarehouseOperationError(
+                        f"Line {item.line_no} is pending Quality Inspection. Complete inspection before printing labels."
+                    )
+                if qi.status == "REJECTED" or (qi.accepted_qty is not None and qi.accepted_qty <= 0):
+                    raise InvalidWarehouseOperationError(
+                        f"Line {item.line_no} was rejected in Quality Inspection and cannot be printed."
+                    )
 
     resolved_label_technology = _resolve_label_technology(
         requested_label_technology=label_technology,

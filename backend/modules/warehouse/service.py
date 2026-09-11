@@ -1807,6 +1807,7 @@ class WarehouseOpsService:
             warehouse_name=warehouse.warehouse_name,
             plant_id=warehouse.plant_id,
             plant_code=warehouse.plant.code if warehouse.plant else None,
+            is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
         )
 
     def _serialize_goods_receipt_form_supplier(
@@ -2666,6 +2667,7 @@ class WarehouseOpsService:
         status_filter: str | None = None,
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
+        warehouse_code: str | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
         limit: int = 200,
@@ -2675,6 +2677,7 @@ class WarehouseOpsService:
             status_filter=status_filter,
             plant_id=plant_id,
             warehouse_id=warehouse_id,
+            warehouse_code=warehouse_code,
             document_no=document_no,
             material_code=material_code,
             limit=limit,
@@ -3021,6 +3024,21 @@ class WarehouseOpsService:
             )
             .distinct()
         )
+        unready_qi_item_ids = (
+            select(WarehouseDocumentItem.id)
+            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+            .join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
+            .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
+            .where(
+                WarehouseDocument.document_type == "GOODS_RECEIPT",
+                Warehouse.is_quality_inspection_enabled.is_(True),
+                (
+                    QualityInspection.id.is_(None)
+                    | QualityInspection.status.in_(("PENDING", "REJECTED"))
+                    | (QualityInspection.accepted_qty <= 0)
+                ),
+            )
+        )
         stmt = (
             select(
                 WarehouseDocumentItem,
@@ -3040,6 +3058,7 @@ class WarehouseOpsService:
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
+                WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
             )
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
             .limit(limit)

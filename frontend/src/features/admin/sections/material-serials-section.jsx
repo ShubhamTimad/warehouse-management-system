@@ -143,7 +143,7 @@ export function MaterialSerialsSection() {
               <AdminTableHeadCell>GR Document No.</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell>Created Date</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right w-[110px]">QR Code</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left w-[110px]">QR Code</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -192,7 +192,7 @@ export function MaterialSerialsSection() {
                   <AdminTableCell className={`${compactCellClass} text-xs text-muted-foreground`}>
                     {formatDate(s.created_at)}
                   </AdminTableCell>
-                  <AdminTableCell className={`${compactCellClass} text-right`}>
+                  <AdminTableCell className={`${compactCellClass} text-left`}>
                     <MasterEntityQrAction
                       type="SERIAL"
                       code={s.serial_no}

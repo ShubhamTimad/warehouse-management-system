@@ -698,7 +698,7 @@ export function UsersSection({
               <AdminTableHeadCell>Role</AdminTableHeadCell>
               <AdminTableHeadCell>Plant & Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 Actions
               </AdminTableHeadCell>
             </AdminTableHeaderRow>
@@ -749,7 +749,7 @@ export function UsersSection({
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="text-left">
                     <div className="flex items-center justify-end gap-2">
                       <Button
                         type="button"

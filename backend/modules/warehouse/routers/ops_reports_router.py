@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from core.permissions import require_permission
 from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
-from modules.warehouse.schema import GoodsReceiptReportRowPublic, IssuedReservationReportRowPublic
+from modules.warehouse.schema import (
+    GoodsReceiptReportRowPublic,
+    IssuedReservationReportRowPublic,
+    PhysicalInventoryReportRowPublic,
+)
 from modules.warehouse.service import WarehouseOpsService
 from modules.warehouse.services import ops_reports
 
@@ -40,6 +44,7 @@ def goods_receipt_report_pdf(
     warehouse_code: str = Query(...),
     date_from: date = Query(..., alias="from"),
     date_to: date = Query(..., alias="to"),
+    columns: str | None = Query(None),
 ) -> Response:
     try:
         filename, content = ops_reports.build_goods_receipt_report_pdf(
@@ -47,6 +52,7 @@ def goods_receipt_report_pdf(
             warehouse_code=warehouse_code,
             date_from=date_from,
             date_to=date_to,
+            columns=columns,
         )
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
@@ -83,6 +89,7 @@ def issued_reservation_report_pdf(
     warehouse_code: str = Query(...),
     date_from: date = Query(..., alias="from"),
     date_to: date = Query(..., alias="to"),
+    columns: str | None = Query(None),
 ) -> Response:
     try:
         filename, content = ops_reports.build_issued_reservation_report_pdf(
@@ -90,6 +97,7 @@ def issued_reservation_report_pdf(
             warehouse_code=warehouse_code,
             date_from=date_from,
             date_to=date_to,
+            columns=columns,
         )
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
@@ -98,3 +106,49 @@ def issued_reservation_report_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/reports/physical-inventory", response_model=list[PhysicalInventoryReportRowPublic])
+def physical_inventory_report(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+) -> list[PhysicalInventoryReportRowPublic]:
+    try:
+        return ops_reports.list_physical_inventory_report(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/reports/physical-inventory.pdf")
+def physical_inventory_report_pdf(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
+    warehouse_code: str = Query(...),
+    date_from: date = Query(..., alias="from"),
+    date_to: date = Query(..., alias="to"),
+    columns: str | None = Query(None),
+) -> Response:
+    try:
+        filename, content = ops_reports.build_physical_inventory_report_pdf(
+            svc,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+            columns=columns,
+        )
+    except Exception as exc:
+        raise translate_warehouse_error(exc) from exc
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+

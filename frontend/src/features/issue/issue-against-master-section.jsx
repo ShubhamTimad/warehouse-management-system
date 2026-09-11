@@ -244,7 +244,7 @@ export function IssueAgainstMasterSection({
                   <AdminTableHeadCell>Gross Issued</AdminTableHeadCell>
                   <AdminTableHeadCell>Returned</AdminTableHeadCell>
                   <AdminTableHeadCell>Net Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell>Open</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -547,9 +547,7 @@ export function IssueAgainstMasterSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Open line</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>

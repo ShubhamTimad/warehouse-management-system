@@ -107,7 +107,7 @@ export function TransferDocumentDetailPanel({
                 <AdminTableHeadCell>Batch / SR</AdminTableHeadCell>
                 <AdminTableHeadCell>Origin bin</AdminTableHeadCell>
                 <AdminTableHeadCell>Destination bin</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">Qty</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
@@ -135,7 +135,7 @@ export function TransferDocumentDetailPanel({
                     <AdminTableCell className="font-mono text-xs">
                       {item.to_bin_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="text-right tabular-nums">
+                    <AdminTableCell className="text-left tabular-nums">
                       {formatQuantityWithUom(
                         item.quantity ?? item.planned_quantity,
                         item.uom,

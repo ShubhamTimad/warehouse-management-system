@@ -725,22 +725,22 @@ export function WarehouseOrderSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Ordered
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Reserved
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Gross Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Returned
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Net Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Open
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -773,7 +773,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums",
+                            "!text-left tabular-nums",
                           )}
                         >
                           {item.quantity}
@@ -781,7 +781,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums",
+                            "!text-left tabular-nums",
                           )}
                         >
                           {reserved > 0 ? (
@@ -795,7 +795,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            "!text-left tabular-nums text-muted-foreground",
                           )}
                         >
                           {item.issued_quantity}
@@ -803,7 +803,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            "!text-left tabular-nums text-muted-foreground",
                           )}
                         >
                           {item.returned_quantity}
@@ -811,7 +811,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                            "!text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400",
                           )}
                         >
                           {netIssued}
@@ -819,7 +819,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums font-semibold",
+                            "!text-left tabular-nums font-semibold",
                           )}
                         >
                           {item.open_quantity}
@@ -864,15 +864,13 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Reserved
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Open Line
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -916,7 +914,7 @@ export function WarehouseOrderSection({
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-right tabular-nums")}
+                    className={cn(compactCellClass, "!text-left tabular-nums")}
                   >
                     {totalReserved > 0 ? (
                       <AdminPillBadge tone="info">
@@ -927,7 +925,7 @@ export function WarehouseOrderSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-right tabular-nums")}
+                    className={cn(compactCellClass, "!text-left tabular-nums")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>

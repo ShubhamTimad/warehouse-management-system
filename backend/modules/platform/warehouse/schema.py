@@ -18,6 +18,7 @@ class WarehouseCreate(BaseModel):
     warehouse_name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     plant_id: int = Field(ge=1)
+    is_quality_inspection_enabled: bool = False
 
     @field_validator("warehouse_code")
     @classmethod
@@ -43,6 +44,8 @@ class WarehouseUpdate(BaseModel):
     warehouse_name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     plant_id: int | None = Field(default=None, ge=1)
+    is_active: bool | None = None
+    is_quality_inspection_enabled: bool | None = None
 
     @field_validator("warehouse_code")
     @classmethod
@@ -76,6 +79,7 @@ class WarehouseResponse(BaseModel):
     description: str | None
     plant_id: int
     is_active: bool
+    is_quality_inspection_enabled: bool = False
     created_at: datetime
     updated_at: datetime
 

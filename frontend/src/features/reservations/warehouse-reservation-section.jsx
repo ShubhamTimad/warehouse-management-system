@@ -916,19 +916,19 @@ export function WarehouseReservationSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Reserved
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Gross Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Returned
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Net Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Open
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -960,7 +960,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums",
+                            "!text-left tabular-nums",
                           )}
                         >
                           {item.quantity}
@@ -968,7 +968,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            "!text-left tabular-nums text-muted-foreground",
                           )}
                         >
                           {item.issued_quantity}
@@ -976,7 +976,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            "!text-left tabular-nums text-muted-foreground",
                           )}
                         >
                           {item.returned_quantity}
@@ -984,7 +984,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                            "!text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400",
                           )}
                         >
                           {netIssued}
@@ -992,7 +992,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "text-right tabular-nums font-semibold",
+                            "!text-left tabular-nums font-semibold",
                           )}
                         >
                           {item.open_quantity}
@@ -1040,12 +1040,10 @@ export function WarehouseReservationSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Open Line
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -1089,7 +1087,7 @@ export function WarehouseReservationSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-right tabular-nums")}
+                  className={cn(compactCellClass, "!text-left tabular-nums")}
                 >
                   {reservation.open_item_count}
                 </AdminTableCell>

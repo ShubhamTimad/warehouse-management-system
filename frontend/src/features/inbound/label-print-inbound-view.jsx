@@ -266,7 +266,7 @@ export function LabelPrintInboundView({
                     Type
                   </AdminTableHeadCell>
 
-                  <AdminTableHeadCell className="!text-[13px] text-right">
+                  <AdminTableHeadCell className="!text-[13px] !text-left">
                     Quantity
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -305,7 +305,7 @@ export function LabelPrintInboundView({
                       <AdminTableCell
                         className={cn(
                           inboundCompactCellClass,
-                          "text-right tabular-nums",
+                          "!text-left tabular-nums",
                         )}
                       >
                         {formatItemQuantity(item)}
@@ -549,17 +549,15 @@ export function LabelPrintInboundView({
                 Supplier
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="!text-[13px] text-right">
+              <AdminTableHeadCell className="!text-[13px] !text-left">
                 Pending Items
               </AdminTableHeadCell>
 
-              {/* <AdminTableHeadCell className="!text-[13px] text-right">
+              {/* <AdminTableHeadCell className="!text-[13px] !text-left">
                 Pending Qty
               </AdminTableHeadCell> */}
 
-              <AdminTableHeadCell className="!text-[13px] w-10">
-                <span className="sr-only">Open</span>
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px] w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -569,45 +567,22 @@ export function LabelPrintInboundView({
                   key={summary.documentId}
                   onClick={() => void openDocument(summary)}
                 >
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-mono text-sm font-normal",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-normal",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {formatDateTime(summary.createdAt || summary.postingDate)}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {summary.supplierLabel}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
+                  <AdminTableCell className={inboundCompactCellClass}>
                     {summary.pendingItemCount}
                   </AdminTableCell>
-                  {/* <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
-                    {summary.pendingQuantityDisplay}
-                  </AdminTableCell> */}
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-10 text-muted-foreground/60",
                     )}
                   >
                     <ChevronRight className="ml-auto size-4" aria-hidden />

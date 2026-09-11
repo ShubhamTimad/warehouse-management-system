@@ -474,13 +474,13 @@ export function RolesSection({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Description</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 Plant Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 WH Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -498,7 +498,7 @@ export function RolesSection({
                   <AdminTableCell className="max-w-[22rem] whitespace-normal text-muted-foreground">
                     {role.description ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="text-left">
                     {role.org_unit_ids.length ? (
                       <AdminPillBadge tone="neutral">
                         {role.org_unit_ids.length}{" "}
@@ -508,7 +508,7 @@ export function RolesSection({
                       <AdminPillBadge tone="success">All plants</AdminPillBadge>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="text-left">
                     {(role.warehouse_ids || []).length ? (
                       <AdminPillBadge tone="neutral">
                         {role.warehouse_ids.length}{" "}
@@ -518,7 +518,7 @@ export function RolesSection({
                       <AdminPillBadge tone="success">All WHs</AdminPillBadge>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="text-left">
                     <Button
                       type="button"
                       variant="outline"

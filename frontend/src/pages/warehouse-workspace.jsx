@@ -758,6 +758,16 @@ export function WarehouseWorkspacePage() {
     [dashboardWarehouseScope, inventoryQuants],
   );
 
+  const inventoryByMaterialCodeForActiveWh = useMemo(() => {
+    const map = new Map();
+    scopedInventoryQuants.forEach((quant) => {
+      if (!quant.material_code) return;
+      const current = map.get(quant.material_code) ?? 0;
+      map.set(quant.material_code, current + (Number(quant.available_qty) || 0));
+    });
+    return map;
+  }, [scopedInventoryQuants]);
+
   const scopedOccupiedBinSummaries = useMemo(
     () =>
       filterRowsByWarehouseScope(
@@ -959,6 +969,7 @@ export function WarehouseWorkspacePage() {
         plant_id: warehouse.plant_id,
         plant_code: warehouse.plant_code,
         code: warehouse.warehouse_code,
+        is_quality_inspection_enabled: warehouse.is_quality_inspection_enabled,
       }));
 
       const fromCatalog = list.filter((warehouse) =>
@@ -975,6 +986,40 @@ export function WarehouseWorkspacePage() {
 
     return list;
   }, [auth.user, goodsReceiptFormOptions?.warehouses]);
+
+  const isQiEnabledForActiveWarehouse = useMemo(() => {
+    const active = String(
+      activeWarehouseCode || auth.user?.warehouse_code || "",
+    )
+      .trim()
+      .toUpperCase();
+    if (!active) return false;
+    const found = (assignedWarehouses || []).find(
+      (w) =>
+        String(w.warehouse_code || w.code || "")
+          .trim()
+          .toUpperCase() === active,
+    );
+    if (found && found.is_quality_inspection_enabled !== undefined) {
+      return Boolean(found.is_quality_inspection_enabled);
+    }
+    const fromOptions = (goodsReceiptFormOptions?.warehouses || []).find(
+      (w) => String(w.warehouse_code || "").trim().toUpperCase() === active,
+    );
+    return Boolean(fromOptions?.is_quality_inspection_enabled);
+  }, [
+    activeWarehouseCode,
+    auth.user?.warehouse_code,
+    assignedWarehouses,
+    goodsReceiptFormOptions?.warehouses,
+  ]);
+
+  // If active page is quality inspection but QI is disabled for the current active warehouse, redirect
+  useEffect(() => {
+    if (activePage === "quality-inspection" && !isQiEnabledForActiveWarehouse) {
+      openWorkspacePage("goods-receipts");
+    }
+  }, [activePage, isQiEnabledForActiveWarehouse]);
 
   const assignedPlants = useMemo(() => {
     const catalog = goodsReceiptFormOptions?.plants ?? [];
@@ -1301,16 +1346,8 @@ export function WarehouseWorkspacePage() {
         toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
-      if (item.is_batch_managed && !item.batch_code?.trim()) {
-        toast.error(`Batch Code is required for batch-managed material ${item.material_code} on Line ${idx + 1}.`);
-        return;
-      }
       if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
         toast.error(`Batch Code must be more than 4 characters on Line ${idx + 1} (${item.material_code}).`);
-        return;
-      }
-      if ((item.is_batch_managed || item.is_serial_managed) && !item.manufacturing_date) {
-        toast.error(`Manufacture date is required for ${item.material_code} on Line ${idx + 1}.`);
         return;
       }
       if (item.manufacturing_date && item.manufacturing_date > today) {
@@ -1678,7 +1715,12 @@ export function WarehouseWorkspacePage() {
         key: "receiving",
         label: "Receiving",
         items: [
-          { key: "quality-inspection", label: "Quality Inspection", pageKey: "quality-inspection", visible: canViewTasks },
+          {
+            key: "quality-inspection",
+            label: "Quality Inspection",
+            pageKey: "quality-inspection",
+            visible: Boolean(canViewTasks && isQiEnabledForActiveWarehouse),
+          },
           { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
           { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: openPutawayTasksCount },
@@ -1732,6 +1774,7 @@ export function WarehouseWorkspacePage() {
     scopedPendingPrintCount,
     openPutawayTasksCount,
     tasks,
+    isQiEnabledForActiveWarehouse,
     Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0,
     Array.isArray(warehouseOrders) ? warehouseOrders.length : 0,
     Array.isArray(warehouseReservations) ? warehouseReservations.length : 0,
@@ -1839,6 +1882,7 @@ export function WarehouseWorkspacePage() {
         {activeTab !== "masters" &&
           !isWorkspaceAdminEmbedPage(activePage) &&
           activePage !== "overview" &&
+          activePage !== "reports" &&
           activeTab !== "stock" &&
           activeTab !== "inbound" &&
           activeTab !== "transfer" &&
@@ -1930,6 +1974,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceInboundSection
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
+            isQiEnabled={isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
             onViewChange={(view, title) => {
               setInboundSectionView(view);
@@ -2080,7 +2125,7 @@ export function WarehouseWorkspacePage() {
             embedded
             working={working}
             materials={materials}
-            inventoryByMaterialCode={inventoryByMaterialCode}
+            inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
             materialForm={materialForm}
             emptyMaterialForm={EMPTY_MATERIAL_FORM}
             selectedMaterial={selectedMaterial}

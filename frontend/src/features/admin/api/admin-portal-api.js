@@ -268,6 +268,7 @@ export function createWarehouse(warehouseForm) {
     warehouse_code: (warehouseForm.warehouse_code || "").trim(),
     warehouse_name: (warehouseForm.warehouse_name || "").trim(),
     description: warehouseForm.description?.trim() || null,
+    is_quality_inspection_enabled: Boolean(warehouseForm.is_quality_inspection_enabled),
   };
 
   return api.post("/admin/warehouses", payload, { auth: true });
@@ -358,7 +359,14 @@ export function updateWarehouse(id, warehouseForm) {
     warehouse_name: (warehouseForm.warehouse_name || "").trim(),
     description: warehouseForm.description?.trim() || null,
   };
+  if (warehouseForm.is_quality_inspection_enabled !== undefined) {
+    payload.is_quality_inspection_enabled = Boolean(warehouseForm.is_quality_inspection_enabled);
+  }
   return api.patch(`/admin/warehouses/${id}`, payload, { auth: true });
+}
+
+export function setWarehouseQualityInspection(id, enabled) {
+  return api.patch(`/admin/warehouses/${id}`, { is_quality_inspection_enabled: Boolean(enabled) }, { auth: true });
 }
 
 export function deleteWarehouse(id) {
