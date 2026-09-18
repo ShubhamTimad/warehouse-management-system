@@ -1,8 +1,8 @@
-import Colors from './colors';
-import Spacing from './spacing';
-import Typography from './typography';
-import Radius from './radius';
-import Shadows from './shadows';
+import Colors from '../theme/colors';
+import Spacing from '../theme/spacing';
+import Typography from '../theme/typography';
+import Radius from '../theme/radius';
+import Shadows from '../theme/shadows';
 
 
 export {
