@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, ChevronRight, Clock, History, Search, ShieldCheck } from "lucide-react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import { useAuth } from "@/context/auth-context";
 import {
   AdminDataTable,
@@ -233,18 +234,18 @@ export function IssueAgainstMasterSection({
 
           <AdminDataTable
             title="Line Item"
-          // description="Issued and remaining quantities per line."
           >
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Ordered</AdminTableHeadCell>
-                  <AdminTableHeadCell>Gross Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell>Returned</AdminTableHeadCell>
-                  <AdminTableHeadCell>Net Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Description</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Net Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Open</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -258,37 +259,35 @@ export function IssueAgainstMasterSection({
                             Number(item.returned_quantity || 0),
                         );
                   return (
-                    <AdminTableBodyRow key={item.id}>
-                      <AdminTableCell className={compactCellClass}>
+                    <AdminTableBodyRow key={item.id} interactive={false}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={compactCellClass}>
-                        <div className="font-mono text-sm">
-                          {item.material_code}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {item.material_name}
-                        </div>
+                      <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        {item.material_code || "—"}
+                      </AdminTableCell>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        {item.material_name || item.material_description || "—"}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.issued_quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
-                          "tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(netIssued, item.uom)}
@@ -296,7 +295,7 @@ export function IssueAgainstMasterSection({
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
-                          "tabular-nums font-semibold",
+                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(item.open_quantity, item.uom)}
@@ -432,33 +431,8 @@ export function IssueAgainstMasterSection({
                 </span>
               </div>
 
-              <div className="relative space-y-3 pt-2">
-                {events.map((evt) => (
-                  <div
-                    key={evt.id}
-                    className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
-                  >
-                    <div className={`flex size-8 shrink-0 items-center justify-center rounded-full border ${evt.iconColor}`}>
-                      <History className="size-4" aria-hidden />
-                    </div>
-                    <div className="flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">
-                          {evt.title}{" "}
-                          <span className="font-normal text-xs text-muted-foreground">
-                            by <strong className="font-semibold text-foreground">{evt.actor_name}</strong>
-                          </span>
-                        </p>
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {evt.display_time}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {evt.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+              <div className="pt-2">
+                <AuditLogTimeline items={events} emptyText="No activity trail recorded yet." />
               </div>
             </div>
           );
@@ -561,22 +535,22 @@ export function IssueAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.plant_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "tabular-nums")}
+                    className={cn(compactCellClass, "tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>
@@ -588,10 +562,21 @@ export function IssueAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openSource(order);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
@@ -611,22 +596,22 @@ export function IssueAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-semibold",
+                    "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {reservation.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {reservation.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums")}
+                  className={cn(compactCellClass, "tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {reservation.open_item_count}
                 </AdminTableCell>
@@ -638,10 +623,21 @@ export function IssueAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openSource(reservation);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

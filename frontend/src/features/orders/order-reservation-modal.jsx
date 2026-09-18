@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import {
   Dialog,
   DialogContent,
@@ -496,59 +497,24 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
           </TabsContent>
 
           {/* TAB 3: AUDIT TRAIL */}
-          <TabsContent value="audit" className="space-y-4 pt-3">
-            {audits.length === 0 ? (
-              <div className="py-12 text-center text-sm text-muted-foreground">
-                No reservation audit logs recorded yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border/80">
-                <Table className="text-xs">
-                  <TableHeader>
-                    <TableRow className="bg-muted/20">
-                      <TableHead className="py-2.5">Timestamp</TableHead>
-                      <TableHead className="py-2.5">Material</TableHead>
-                      <TableHead className="py-2.5">Action</TableHead>
-                      <TableHead className="py-2.5 !text-left">Qty Change</TableHead>
-                      <TableHead className="py-2.5 !text-left">New Balance</TableHead>
-                      <TableHead className="py-2.5">Status</TableHead>
-                      <TableHead className="py-2.5">User</TableHead>
-                      <TableHead className="py-2.5">Remarks</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {audits.map((a) => (
-                      <TableRow key={a.id}>
-                        <TableCell className="py-2 text-muted-foreground whitespace-nowrap">
-                          {formatDateTime(a.created_at)}
-                        </TableCell>
-                        <TableCell className="py-2 font-mono font-semibold">
-                          {a.material_code}
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <span className="font-semibold">{a.action}</span>
-                        </TableCell>
-                        <TableCell className="py-2 !text-left tabular-nums font-mono font-bold text-foreground">
-                          {Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity}
-                        </TableCell>
-                        <TableCell className="py-2 !text-left tabular-nums text-muted-foreground">
-                          {a.new_quantity}
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <AdminPillBadge tone="info">{a.new_status}</AdminPillBadge>
-                        </TableCell>
-                        <TableCell className="py-2 text-muted-foreground">
-                          {a.user_name || "System"}
-                        </TableCell>
-                        <TableCell className="py-2 text-muted-foreground">
-                          {a.remarks || "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+          <TabsContent value="audit" className="space-y-4 pt-3 max-h-[380px] overflow-y-auto pr-1">
+            <AuditLogTimeline
+              items={audits.map((a) => ({
+                id: a.id,
+                title: `${a.action || "Reservation Event"} · ${a.material_code || "Material"}`,
+                display_time: formatDateTime(a.created_at),
+                actor_name: a.user_name || "System",
+                details: a.remarks,
+                fields: [
+                  {
+                    label: "Quantity Change",
+                    value: `${Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity} (New Balance: ${a.new_quantity})`,
+                  },
+                  { label: "Status", value: a.new_status },
+                ],
+              }))}
+              emptyText="No reservation audit logs recorded yet."
+            />
           </TabsContent>
         </Tabs>
       </DialogContent>

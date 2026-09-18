@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   ExternalLink,
+  FileDown,
   PackageCheck,
   PackageMinus,
   PackageX,
@@ -37,6 +38,8 @@ import {
 } from "@/pages/workspace/workspace-shared";
 import { InboundListToolbar } from "@/features/inbound/inbound-list-toolbar";
 import { downloadCsv } from "@/features/inbound/inbound-shared";
+import { issueReturnService } from "@/services/issueReturnService";
+import { toast } from "sonner";
 
 const REJECTION_REASONS = [
   "Packaging Damaged",
@@ -138,13 +141,29 @@ export function QualityInspectionSection({
         item.material_code,
         item.material_name,
         item.supplier_name || item.supplier_code || "",
-        String(item.received_qty ?? ""),
-        String(item.accepted_qty ?? ""),
-        String(item.rejected_qty ?? ""),
-        item.uom || "",
+        item.received_qty,
+        item.accepted_qty,
+        item.rejected_qty,
+        item.uom,
         item.status,
       ]),
     );
+  }
+
+  const [returnPdfLoading, setReturnPdfLoading] = useState(false);
+
+  async function handleDownloadReturnPdf(documentNo) {
+    if (!documentNo) return;
+    try {
+      setReturnPdfLoading(true);
+      toast.info("Generating Return Order PDF...");
+      await issueReturnService.downloadSupplierReturnPdfByNo(documentNo);
+      toast.success("Return Order PDF downloaded successfully.");
+    } catch (err) {
+      toast.error(err?.message || "Failed to download Return Order PDF.");
+    } finally {
+      setReturnPdfLoading(false);
+    }
   }
 
   function openInspectionModal(item) {
@@ -663,9 +682,7 @@ export function QualityInspectionSection({
                 ) : selectedInspection.status === "REJECTED" ? (
                   <AdminPillBadge variant="danger">Rejected</AdminPillBadge>
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-2xs font-semibold text-purple-700 dark:bg-purple-950/50 dark:text-purple-300">
-                    Partial Accepted
-                  </span>
+                  <AdminPillBadge variant="info">Partial Accepted</AdminPillBadge>
                 )}
               </div>
 
@@ -677,14 +694,14 @@ export function QualityInspectionSection({
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xs text-emerald-600">Accepted</p>
-                  <p className="text-sm font-bold font-mono text-emerald-600">
+                  <p className="text-2xs text-muted-foreground">Accepted</p>
+                  <p className="text-sm font-bold font-mono text-foreground">
                     {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xs text-rose-600">Rejected</p>
-                  <p className="text-sm font-bold font-mono text-rose-600">
+                  <p className="text-2xs text-muted-foreground">Rejected</p>
+                  <p className="text-sm font-bold font-mono text-foreground">
                     {formatQuantityWithUom(selectedInspection.rejected_qty, selectedInspection.uom)}
                   </p>
                 </div>
@@ -738,43 +755,57 @@ export function QualityInspectionSection({
 
             {/* If Rejected: Supplier Return Link */}
             {Number(selectedInspection.rejected_qty) > 0 ? (
-              <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3.5 space-y-2 text-xs">
-                <h4 className="font-semibold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
-                  <PackageX className="size-4 text-rose-600" />
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  <PackageX className="size-4 text-muted-foreground" />
                   Supplier Return Details
                 </h4>
                 <div className="space-y-1 text-muted-foreground">
                   <p>
-                    <strong>Reason:</strong> {selectedInspection.rejection_reason || "Quality Rejection"}
+                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason || "Quality Rejection"}
                   </p>
                   <p>
-                    <strong>Blocked Bin:</strong>{" "}
+                    <strong className="text-foreground">Blocked Bin:</strong>{" "}
                     <span className="font-mono font-bold text-foreground">
                       {selectedInspection.rejection_bin_code || "QA-REJECT"}
                     </span>
                   </p>
                   {selectedInspection.supplier_return_document_no ? (
-                    <div className="flex items-center justify-between pt-1">
-                      <span>
-                        <strong>Return Document:</strong>{" "}
-                        <span className="font-mono text-rose-600 font-bold">
+                    <div className="flex items-center justify-between pt-1 gap-2">
+                      <span className="truncate">
+                        <strong className="text-foreground">Return Document:</strong>{" "}
+                        <span className="font-mono text-foreground font-semibold">
                           {selectedInspection.supplier_return_document_no}
                         </span>
                       </span>
-                      {onNavigateToPage ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-xs text-blue-600"
-                          onClick={() => {
-                            setIsDetailDrawerOpen(false);
-                            onNavigateToPage("supplier-return");
-                          }}
+                          variant="outline"
+                          size="xs"
+                          className="h-6 px-2 text-xs font-semibold gap-1 text-primary hover:text-primary shadow-2xs"
+                          onClick={() => handleDownloadReturnPdf(selectedInspection.supplier_return_document_no)}
+                          disabled={returnPdfLoading}
+                          title="Download Return Order (PDF)"
                         >
-                          View Return <ChevronRight className="size-3" />
+                          <FileDown className="size-3" />
+                          PDF
                         </Button>
-                      ) : null}
+                        {onNavigateToPage ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700"
+                            onClick={() => {
+                              setIsDetailDrawerOpen(false);
+                              onNavigateToPage("supplier-return");
+                            }}
+                          >
+                            View Return <ChevronRight className="size-3" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -783,9 +814,9 @@ export function QualityInspectionSection({
 
             {/* If Accepted: Next Steps */}
             {Number(selectedInspection.accepted_qty) > 0 && onNavigateToPage ? (
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-2 text-xs">
-                <h4 className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                  <PackageCheck className="size-4 text-emerald-600" />
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
+                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+                  <PackageCheck className="size-4 text-primary" />
                   Accepted Stock Actions
                 </h4>
                 <p className="text-muted-foreground">
@@ -807,7 +838,7 @@ export function QualityInspectionSection({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 text-xs flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="h-7 text-xs flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
                     onClick={() => {
                       setIsDetailDrawerOpen(false);
                       onNavigateToPage("putaway");

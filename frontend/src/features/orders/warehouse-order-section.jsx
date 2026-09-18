@@ -725,6 +725,7 @@ export function WarehouseOrderSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
+                  <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">
                     Ordered
                   </AdminTableHeadCell>
@@ -759,21 +760,19 @@ export function WarehouseOrderSection({
                     const reserved = Number(item.reserved_quantity || 0);
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={compactCellClass}>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={compactCellClass}>
-                          <div className="font-mono text-sm font-semibold">
-                            {item.material_code}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {item.material_name}
-                          </div>
+                        <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_name || item.material_description || "—"}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.quantity}
@@ -781,7 +780,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {reserved > 0 ? (
@@ -795,7 +794,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums text-muted-foreground",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.issued_quantity}
@@ -803,7 +802,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums text-muted-foreground",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.returned_quantity}
@@ -811,7 +810,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {netIssued}
@@ -819,7 +818,7 @@ export function WarehouseOrderSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums font-semibold",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.open_quantity}
@@ -828,7 +827,7 @@ export function WarehouseOrderSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     No lines on this order.
                   </AdminTableEmptyRow>
                 )}
@@ -885,20 +884,20 @@ export function WarehouseOrderSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.plant_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
@@ -914,28 +913,39 @@ export function WarehouseOrderSection({
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "!text-left tabular-nums")}
+                    className={cn(compactCellClass, "!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {totalReserved > 0 ? (
                       <AdminPillBadge tone="info">
                         {order.total_reserved_quantity}
                       </AdminPillBadge>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-slate-400">—</span>
                     )}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "!text-left tabular-nums")}
+                    className={cn(compactCellClass, "!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openOrder(order);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               );

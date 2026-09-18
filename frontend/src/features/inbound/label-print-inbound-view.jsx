@@ -567,25 +567,36 @@ export function LabelPrintInboundView({
                   key={summary.documentId}
                   onClick={() => void openDocument(summary)}
                 >
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDateTime(summary.createdAt || summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.supplierLabel}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
                     {summary.pendingItemCount}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/60",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenDocument(summary.documentNo);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))

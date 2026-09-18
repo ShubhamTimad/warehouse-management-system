@@ -10,6 +10,7 @@ import {
   AdminTablePrimaryCell,
   adminTextareaClass,
 } from "@/components/layout/admin-ui";
+import { AdminDataTable, AdminTableBodyRow, ListPageHeader } from "@/components/layout/list-page-ui";
 import {
   MasterField,
   MasterFormActions,
@@ -448,11 +449,10 @@ export function RolesSection({
 
   // 2. Render Full-Page Role Library List View
   return (
-    <div className="space-y-4">
-      <AdminPanel
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <ListPageHeader
         title="Role library"
-        description="Select a role to edit its scope and permissions, or click 'New role' to create one."
-        headerActions={
+        actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
               {roles.length} {roles.length === 1 ? "role" : "roles"}
@@ -468,6 +468,11 @@ export function RolesSection({
             </Button>
           </div>
         }
+      />
+
+      <AdminDataTable
+        className="min-h-[20rem] flex-1"
+        contentClassName="flex min-h-0 flex-1 flex-col"
       >
         <Table>
           <TableHeader>
@@ -480,26 +485,25 @@ export function RolesSection({
               <AdminTableHeadCell className="!text-left">
                 WH Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-24 text-right">Actions</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {roles.length ? (
               roles.map((role) => (
-                <tr
+                <AdminTableBodyRow
                   key={role.id}
                   data-state={roleForm.id === role.id ? "selected" : undefined}
-                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                   onClick={() => handleOpenEdit(role.id)}
                 >
-                  <AdminTableCell>
-                    <AdminTablePrimaryCell primary={role.name} />
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {role.name}
                   </AdminTableCell>
-                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-muted-foreground">
+                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-sm font-normal text-slate-700 dark:text-slate-300">
                     {role.description ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className="text-left">
-                    {role.org_unit_ids.length ? (
+                    {role.org_unit_ids?.length ? (
                       <AdminPillBadge tone="neutral">
                         {role.org_unit_ids.length}{" "}
                         {role.org_unit_ids.length === 1 ? "plant" : "plants"}
@@ -518,22 +522,24 @@ export function RolesSection({
                       <AdminPillBadge tone="success">All WHs</AdminPillBadge>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-left">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 px-2.5 text-xs font-medium"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEdit(role.id);
-                      }}
-                    >
-                      <Pencil className="size-3.5" aria-hidden />
-                      Edit
-                    </Button>
+                  <AdminTableCell className="w-24 text-right">
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenEdit(role.id);
+                        }}
+                      >
+                        <Pencil className="size-3.5" aria-hidden />
+                        Edit
+                      </Button>
+                    </div>
                   </AdminTableCell>
-                </tr>
+                </AdminTableBodyRow>
               ))
             ) : (
               <AdminTableEmptyRow colSpan={5}>
@@ -542,7 +548,7 @@ export function RolesSection({
             )}
           </TableBody>
         </Table>
-      </AdminPanel>
+      </AdminDataTable>
     </div>
   );
 }

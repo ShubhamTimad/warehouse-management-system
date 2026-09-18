@@ -424,26 +424,37 @@ export function GoodsReceiptListSection({
                 key={document.id}
                 onClick={() => void onOpenDocument(document)}
               >
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.warehouse_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "max-w-[12rem] truncate")}>
+                <AdminTableCell className={cn(compactCellClass, "max-w-[12rem] truncate text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.supplier_name || document.supplier_code || "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
                   {document.item_count}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "w-10 text-muted-foreground/60")}>
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                <AdminTableCell className={cn(compactCellClass, "w-16")}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenReceipt?.(document);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

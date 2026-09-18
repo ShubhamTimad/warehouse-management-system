@@ -35,7 +35,7 @@ export function TransferDocumentDetailPanel({
       <AdminPanel className="space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
-            <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5" />
+            <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5 text-foreground hover:text-foreground" />
             <div>
               <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
               <p className="mt-1 font-mono text-sm font-semibold text-primary">
@@ -104,9 +104,9 @@ export function TransferDocumentDetailPanel({
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Material</AdminTableHeadCell>
-                <AdminTableHeadCell>Batch / SR</AdminTableHeadCell>
-                <AdminTableHeadCell>Origin bin</AdminTableHeadCell>
-                <AdminTableHeadCell>Destination bin</AdminTableHeadCell>
+                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell>{isSl ? "Origin SLoc" : "Origin Bin"}</AdminTableHeadCell>
+                <AdminTableHeadCell>{isSl ? "Destination SLoc" : "Destination Bin"}</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -117,25 +117,20 @@ export function TransferDocumentDetailPanel({
                 </AdminTableEmptyRow>
               ) : items.length ? (
                 items.map((item) => (
-                  <AdminTableBodyRow key={item.id}>
-                    <AdminTableCell>
-                      <div className="font-mono text-sm font-semibold text-primary">
-                        {item.material_code || item.material?.material_code || "—"}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {item.material_name || item.material?.material_name || ""}
-                      </div>
+                  <AdminTableBodyRow key={item.id} interactive={false}>
+                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.material_code || item.material?.material_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">
-                      {item.batch_code || item.su_no || item.serial_number || "—"}
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.material_name || item.material?.material_name || item.material_description || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">
-                      {item.from_bin_code || "—"}
+                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.from_bin_code || (isSl ? meta.source_storage_location_code : null) || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">
-                      {item.to_bin_code || "—"}
+                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.to_bin_code || (isSl ? meta.destination_storage_location_code : null) || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="text-left tabular-nums">
+                    <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatQuantityWithUom(
                         item.quantity ?? item.planned_quantity,
                         item.uom,

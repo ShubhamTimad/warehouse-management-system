@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft,
   Boxes,
   ChevronLeft,
   ChevronRight,
@@ -12,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+  DetailBackButton,
+} from "@/components/layout/admin-ui";
+import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
@@ -77,43 +77,37 @@ export function GoodsReceiptDetailView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* Top Bar: Back Link and Edit Button */}
-      <div className="flex items-center justify-between">
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="size-4" />
-            Back to Goods Receipts
-          </button>
-        ) : <div />}
-
-        {canEdit && onEdit ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg px-3 shadow-2xs gap-1.5"
-            onClick={onEdit}
-          >
-            <Pencil className="size-3.5" aria-hidden />
-            Edit
-          </Button>
-        ) : null}
-      </div>
-
       {/* Card 1: GR Profile */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-2xs space-y-5">
         {/* Card Header */}
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <FileText className="size-5" />
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {onBack ? (
+              <DetailBackButton
+                onClick={onBack}
+                className="-ml-2 shrink-0 text-foreground hover:text-foreground"
+              />
+            ) : null}
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <FileText className="size-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Profile</h2>
+              {/* <p className="text-xs text-muted-foreground">Basic information for this goods receipt</p> */}
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-bold tracking-tight text-foreground">GR Profile</h2>
-            <p className="text-xs text-muted-foreground">Basic information for this goods receipt</p>
-          </div>
+
+          {canEdit && onEdit ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg px-3 shadow-2xs gap-1.5"
+              onClick={onEdit}
+            >
+              <Pencil className="size-3.5" aria-hidden />
+              Edit
+            </Button>
+          ) : null}
         </div>
 
         {/* 2-Column Key-Value Grid with Colons and Middle Divider */}
@@ -198,9 +192,9 @@ export function GoodsReceiptDetailView({
             </div>
             <div>
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                Line Items ({items.length})
+                Line Items
               </h2>
-              <p className="text-xs text-muted-foreground">List of materials received in this GR</p>
+              {/* <p className="text-xs text-muted-foreground">List of materials received in this GR</p> */}
             </div>
           </div>
 
@@ -222,50 +216,46 @@ export function GoodsReceiptDetailView({
         {/* Table Content */}
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader className="bg-muted/20">
-              <TableRow className="border-b border-border/60 hover:bg-transparent">
-                <TableHead className="w-16 pl-6 text-left text-xs font-bold text-foreground">#</TableHead>
-                <TableHead className="text-left text-xs font-bold text-foreground">Material Code</TableHead>
-                <TableHead className="text-left text-xs font-bold text-foreground">Material Description</TableHead>
-                <TableHead className="text-left text-xs font-bold text-foreground">Batch No.</TableHead>
-                <TableHead className="text-right text-xs font-bold text-foreground pr-6">Quantity</TableHead>
-              </TableRow>
+            <TableHeader>
+              <AdminTableHeaderRow>
+                <AdminTableHeadCell className="w-16 pl-6">#</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                <AdminTableHeadCell>Batch No.</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-right pr-6">Quantity</AdminTableHeadCell>
+              </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-32 text-center">
-                    <PageLoader className="min-h-32" />
-                  </TableCell>
-                </TableRow>
+                <AdminTableEmptyRow colSpan={5}>
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
               ) : paginatedItems.length ? (
                 paginatedItems.map((item, idx) => (
-                  <TableRow key={item.id || idx} className="border-b border-border/40 hover:bg-muted/10">
-                    <TableCell className="pl-6 font-mono text-xs font-medium text-foreground">
+                  <AdminTableBodyRow key={item.id || idx} interactive={false}>
+                    <AdminTableCell className="py-2.5 pl-6 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                       {(currentPage - 1) * pageSize + idx + 1}
-                    </TableCell>
-                    <TableCell className="py-3.5 font-mono text-xs font-semibold text-foreground">
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.material_code || "—"}
-                    </TableCell>
-                    <TableCell className="py-3.5 text-xs font-medium text-foreground">
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.material_name || "—"}
-                    </TableCell>
-                    <TableCell className="py-3.5 font-mono text-xs font-medium text-foreground">
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.batch_code ?? item.su_no ?? "—"}
-                    </TableCell>
-                    <TableCell className="py-3.5 text-right font-medium text-foreground pr-6">
-                      <span className="text-xs font-bold tabular-nums">
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 text-right font-medium text-slate-800 dark:text-slate-100 pr-6">
+                      <span className="text-sm font-medium tabular-nums">
                         {formatItemQuantity(item)}
                       </span>
-                    </TableCell>
-                  </TableRow>
+                    </AdminTableCell>
+                  </AdminTableBodyRow>
                 ))
               ) : (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center text-xs text-muted-foreground">
-                    {search ? "No matching line items found." : "No line items recorded on this goods receipt."}
-                  </TableCell>
-                </TableRow>
+                <AdminTableEmptyRow colSpan={5}>
+                  {search ? "No matching line items found." : "No line items recorded on this goods receipt."}
+                </AdminTableEmptyRow>
               )}
             </TableBody>
           </Table>

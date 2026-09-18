@@ -46,38 +46,11 @@ function renderNodeIcon(iconType, variant) {
 }
 
 function getNodeStyles(variant) {
-  switch (variant) {
-    case "green":
-      return {
-        bg: "bg-emerald-500 text-white shadow-emerald-200 dark:shadow-none",
-        title: "text-emerald-600 dark:text-emerald-400 font-semibold",
-        badge: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
-      };
-    case "blue":
-      return {
-        bg: "bg-blue-500 text-white shadow-blue-200 dark:shadow-none",
-        title: "text-blue-600 dark:text-blue-400 font-semibold",
-        badge: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
-      };
-    case "orange":
-      return {
-        bg: "bg-amber-500 text-white shadow-amber-200 dark:shadow-none",
-        title: "text-amber-600 dark:text-amber-400 font-semibold",
-        badge: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-      };
-    case "purple":
-      return {
-        bg: "bg-purple-500 text-white shadow-purple-200 dark:shadow-none",
-        title: "text-purple-600 dark:text-purple-400 font-semibold",
-        badge: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800",
-      };
-    default:
-      return {
-        bg: "bg-slate-500 text-white shadow-slate-200 dark:shadow-none",
-        title: "text-slate-700 dark:text-slate-300 font-semibold",
-        badge: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
-      };
-  }
+  return {
+    bg: "bg-primary text-primary-foreground shadow-sm ring-4 ring-primary/15",
+    title: "text-foreground font-bold tracking-tight text-sm",
+    badge: "bg-primary/10 text-primary border-primary/20",
+  };
 }
 
 export function UserActivityTimeline({ userId, user }) {
@@ -195,7 +168,7 @@ export function UserActivityTimeline({ userId, user }) {
                   {renderNodeIcon(act.icon_type, act.badge_variant)}
                 </div>
                 {!isLast && (
-                  <div className="absolute top-7 bottom-0 w-0.5 -mb-6 bg-border/70" />
+                  <div className="absolute top-7 bottom-0 w-0.5 -mb-6 bg-primary/25 dark:bg-primary/40" />
                 )}
               </div>
 

@@ -24,35 +24,13 @@ import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
 
 const compactCellClass = "!h-auto !min-h-0 !py-2.5 !align-middle";
 const compactHeadClass = "!h-auto !py-2.5 !align-middle !text-[13px] !tracking-[0.04em]";
-const materialColClass = "min-w-[170px] w-[18%]";
-const descriptionColClass = "min-w-[220px] w-[26%]";
-const groupColClass = "min-w-[110px] w-[12%]";
-const uomColClass = "min-w-[65px] w-[7%]";
+const materialColClass = "min-w-[180px] w-[22%]";
+const descriptionColClass = "min-w-[260px] w-[34%]";
+const uomColClass = "min-w-[70px] w-[8%]";
 const reorderColClass = "min-w-[110px] w-[11%] !px-2";
-const statusColClass = "min-w-[130px] w-[13%] !px-2";
+const statusColClass = "min-w-[130px] w-[12%] !px-2";
 const availableQtyColClass = "min-w-[110px] w-[11%] !px-2";
 const openColClass = "w-12 !px-2 text-right";
-
-function CenteredColHead({ children }) {
-  return (
-    <span className="flex w-full items-center justify-center text-center">
-      {children}
-    </span>
-  );
-}
-
-function CenteredColValue({ children, className }) {
-  return (
-    <div
-      className={cn(
-        "flex w-full items-center justify-center text-center",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
 
 function formatQty(value) {
   if (Number.isInteger(value)) return value.toLocaleString();
@@ -298,12 +276,6 @@ export function MaterialMasterSection({
               Description
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell
-              className={cn(compactHeadClass, groupColClass)}
-            >
-              Group
-            </AdminTableHeadCell>
-
             <AdminTableHeadCell className={cn(compactHeadClass, uomColClass)}>
               UOM
             </AdminTableHeadCell>
@@ -311,13 +283,13 @@ export function MaterialMasterSection({
             <AdminTableHeadCell
               className={cn(compactHeadClass, reorderColClass)}
             >
-              <CenteredColHead>Reorder Value</CenteredColHead>
+              Reorder Value
             </AdminTableHeadCell>
 
             <AdminTableHeadCell
               className={cn(compactHeadClass, statusColClass)}
             >
-              <CenteredColHead>Status</CenteredColHead>
+              Status
             </AdminTableHeadCell>
 
             <AdminTableHeadCell
@@ -348,7 +320,7 @@ export function MaterialMasterSection({
                     className={cn(
                       compactCellClass,
                       materialColClass,
-                      "font-mono text-sm font-normal",
+                      "font-mono text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     <div className="flex items-center gap-2.5">
@@ -377,89 +349,82 @@ export function MaterialMasterSection({
                           {material.material_code.slice(0, 2)}
                         </div>
                       )}
-                      <span className="whitespace-nowrap font-medium text-foreground">{material.material_code}</span>
+                      <span className="whitespace-nowrap font-mono text-sm font-medium text-slate-800 dark:text-slate-100">{material.material_code}</span>
                     </div>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
                       descriptionColClass,
-                      "truncate font-medium",
+                      "truncate text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     {material.material_name}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      groupColClass,
-                      "truncate font-medium",
-                    )}
-                  >
-                    {material.material_group ?? "—"}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, uomColClass, "font-medium")}
+                    className={cn(compactCellClass, uomColClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}
                   >
                     {formatUomDisplay(material.base_uom)}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, reorderColClass)}
+                    className={cn(
+                      compactCellClass,
+                      reorderColClass,
+                      "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
+                    )}
                   >
-                    <CenteredColValue className="tabular-nums">
-                      {reorderValue != null && reorderValue !== "" ? (
-                        <span className="font-medium text-foreground">
-                          {formatQty(Number(reorderValue))}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </CenteredColValue>
+                    {reorderValue != null && reorderValue !== "" ? (
+                      formatQty(Number(reorderValue))
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(compactCellClass, statusColClass)}
                   >
-                    <CenteredColValue>
-                      {isOutOfStock ? (
-                        <AdminPillBadge tone="danger">Out of Stock</AdminPillBadge>
-                      ) : isLowStock ? (
-                        <AdminPillBadge tone="warning">Low Stock</AdminPillBadge>
-                      ) : (
-                        <AdminPillBadge tone="success">
-                          Sufficient Stock
-                        </AdminPillBadge>
-                      )}
-                    </CenteredColValue>
+                    {isOutOfStock ? (
+                      <AdminPillBadge tone="danger">Out of Stock</AdminPillBadge>
+                    ) : isLowStock ? (
+                      <AdminPillBadge tone="warning">Low Stock</AdminPillBadge>
+                    ) : (
+                      <AdminPillBadge tone="success">
+                        Sufficient Stock
+                      </AdminPillBadge>
+                    )}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
                       availableQtyColClass,
-                      "!text-left tabular-nums",
+                      "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
-                    {inventoryQty > 0 ? (
-                      <span className="font-semibold text-foreground">
-                        {formatQty(inventoryQty)}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      <span>{formatQty(inventoryQty)}</span>
+                      {material.base_uom ? (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {formatUomDisplay(material.base_uom)}
+                        </span>
+                      ) : null}
+                    </div>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      openColClass,
-                      "text-muted-foreground/50",
-                    )}
+                    className={cn(compactCellClass, openColClass)}
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => onOpenMaterial(material)}
+                      className="inline-flex h-7 items-center justify-center rounded-md border border-blue-200/80 bg-blue-50/70 px-2.5 text-xs font-medium text-blue-700 transition-all hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-2xs dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white"
+                    >
+                      Details
+                    </button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={8}>
+            <AdminTableEmptyRow colSpan={7}>
               {materials.length
                 ? "No matching materials."
                 : "No materials yet."}

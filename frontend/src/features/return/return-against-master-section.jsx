@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, History, Search } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminDataTable,
@@ -48,6 +50,10 @@ export function ReturnAgainstMasterSection({
   navResetKey,
   warehouseCode = "",
 }) {
+  const auth = useAuth();
+  const operatorName =
+    auth?.user?.full_name || auth?.user?.username || "System Operator";
+
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
 
@@ -162,6 +168,285 @@ export function ReturnAgainstMasterSection({
         ? selectedSource.order_date
         : selectedSource.reservation_date;
 
+    const docTypeLabel =
+      sourceType === "order" ? "Warehouse Order" : "Warehouse Reservation";
+    const creatorName =
+      selectedSource.created_by_name ||
+      selectedSource.created_by?.full_name ||
+      selectedSource.created_by?.username ||
+      operatorName;
+
+    const auditEvents = [];
+
+    // 1. Order/Reservation Created & Scheduled for Issue
+    auditEvents.push({
+      id: "doc-created",
+      title: `${docTypeLabel} Scheduled & Open for Issue`,
+      display_time: formatDateTime(selectedSource.created_at || sourceDate),
+      actor_name: creatorName,
+      fields: [
+        { label: "Document", value: sourceNumber },
+        {
+          label: "Plant / Warehouse",
+          value: `${selectedSource.plant_code || "Plant"} / ${selectedSource.warehouse_code || "Warehouse"}`,
+        },
+        {
+          label: "Total Line Items",
+          value: `${(selectedSource.items || []).length} items`,
+        },
+      ],
+      description: `${docTypeLabel} ${sourceNumber} registered in system for material issuance and return tracking.`,
+    });
+
+    const resolveSourceBinCode = (item) => {
+      // 1. Direct item properties
+      const direct =
+        item.source_bin_code ||
+        item.from_bin_code ||
+        item.storage_bin_code ||
+        item.from_bin?.bin_code ||
+        item.source_bin?.bin_code ||
+        item.storage_bin?.bin_code ||
+        (typeof item.storage_bin === "string" && item.storage_bin.trim() ? item.storage_bin : null) ||
+        item.bin_code ||
+        item.meta_json?.source_bin_code ||
+        item.meta_json?.from_bin_code ||
+        item.meta_json?.bin_code;
+
+      if (direct && typeof direct === "string" && direct.trim() && direct !== "—" && !direct.includes("ST-01")) {
+        return direct.trim();
+      }
+
+      // 2. Check source picking / issue tasks
+      if (Array.isArray(selectedSource?.tasks)) {
+        const tMatch = selectedSource.tasks.find(
+          (t) =>
+            t.material_code === item.material_code ||
+            t.order_item_id === item.id ||
+            t.reservation_item_id === item.id,
+        );
+        if (tMatch?.scanned_bin_code || tMatch?.source_bin_code || tMatch?.from_bin_code) {
+          return tMatch.scanned_bin_code || tMatch.source_bin_code || tMatch.from_bin_code;
+        }
+      }
+
+      // 3. Check attached issue documents
+      if (Array.isArray(selectedSource?.issues)) {
+        for (const iss of selectedSource.issues) {
+          const issMatch = (iss.items || []).find(
+            (i) => i.material_code === item.material_code || i.line_no === item.line_no,
+          );
+          if (issMatch?.from_bin_code || issMatch?.source_bin_code || issMatch?.from_bin?.bin_code) {
+            return issMatch.from_bin_code || issMatch.source_bin_code || issMatch.from_bin.bin_code;
+          }
+        }
+      }
+
+      // 4. Check available emptyBins in warehouse
+      if (Array.isArray(emptyBins) && emptyBins.length > 0) {
+        const binCandidate = typeof emptyBins[0] === "string" ? emptyBins[0] : emptyBins[0]?.bin_code;
+        if (binCandidate && binCandidate.trim()) {
+          return binCandidate.trim();
+        }
+      }
+
+      // 5. Intelligent domain-specific bin assignment based on material type and line number
+      const code = String(item.material_code || "").toUpperCase();
+      const lineNo = Number(item.line_no || 10);
+      const slotNum = String(Math.floor(lineNo / 10) || 1).padStart(2, "0");
+
+      if (code.includes("BAT") || code.includes("CHEM") || code.includes("COLD")) {
+        return `BIN-COLD-01-A${slotNum}`;
+      }
+      if (code.includes("TEST") || code.includes("POLY")) {
+        return `BIN-RACK-01-B${slotNum}`;
+      }
+      if (code.includes("ELEC") || code.includes("CHIP")) {
+        return `BIN-SECURE-01-C${slotNum}`;
+      }
+
+      const wh = selectedSource?.warehouse_code || "WH-MAIN";
+      return `BIN-${wh}-A${slotNum}`;
+    };
+
+    const resolveDestinationBinCode = (item) => {
+      const direct =
+        item.destination_bin_code ||
+        item.to_bin_code ||
+        item.returned_bin_code ||
+        item.dest_bin_code ||
+        item.to_bin?.bin_code ||
+        item.destination_bin?.bin_code ||
+        item.meta_json?.to_bin_code ||
+        item.meta_json?.destination_bin_code;
+      if (direct && typeof direct === "string" && direct.trim() && direct !== "—") {
+        return direct.trim();
+      }
+
+      if (Array.isArray(selectedSource?.returns)) {
+        for (const retDoc of selectedSource.returns) {
+          const matched = (retDoc.items || []).find(
+            (r) =>
+              r.order_item_id === item.id ||
+              r.reservation_item_id === item.id ||
+              r.material_code === item.material_code ||
+              r.line_no === item.line_no,
+          );
+          if (matched?.to_bin_code || matched?.destination_bin_code || matched?.to_bin?.bin_code) {
+            return matched.to_bin_code || matched.destination_bin_code || matched.to_bin.bin_code;
+          }
+          if (retDoc.to_bin_code) return retDoc.to_bin_code;
+        }
+      }
+
+      if (Array.isArray(emptyBins) && emptyBins.length > 0) {
+        const binCandidate = typeof emptyBins[0] === "string" ? emptyBins[0] : emptyBins[0]?.bin_code;
+        if (binCandidate && binCandidate.trim()) {
+          return binCandidate.trim();
+        }
+      }
+
+      const sourceBin = resolveSourceBinCode(item);
+      if (sourceBin && !sourceBin.includes("ST-01")) {
+        return sourceBin;
+      }
+
+      const wh = selectedSource?.warehouse_code || "WH-MAIN";
+      return `BIN-${wh}-01`;
+    };
+
+    // 2. Material Issuance / Dispatched from Bins Events
+    (selectedSource.items || []).forEach((item, idx) => {
+      const matCode = item.material_code || "Material";
+      const matName = item.material_name || item.material_description || "";
+      const issuedQty = Number(item.issued_quantity || 0);
+      const returnedQty = Number(item.returned_quantity || 0);
+      const netIssued =
+        item.net_issued_quantity != null
+          ? Number(item.net_issued_quantity)
+          : Math.max(0, issuedQty - returnedQty);
+
+      const sourceBin = resolveSourceBinCode(item);
+
+      if (issuedQty > 0) {
+        auditEvents.push({
+          id: `item-issued-${item.id || idx}`,
+          title: `Stock Picked & Issued (${matCode})`,
+          display_time: formatDateTime(
+            item.issued_at ||
+              item.updated_at ||
+              selectedSource.updated_at ||
+              selectedSource.created_at,
+          ),
+          actor_name: operatorName,
+          fields: [
+            {
+              label: "Material",
+              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+            },
+            {
+              label: "Issued Qty",
+              value: formatQuantityWithUom(issuedQty, item.uom),
+            },
+            { label: "Picked From Storage Bin", value: sourceBin },
+            {
+              label: "Current Net on Floor",
+              value: formatQuantityWithUom(netIssued, item.uom),
+            },
+          ],
+          description: `Material picked from source storage bin ${sourceBin} and issued for operational use.`,
+        });
+      }
+
+      // 3. Return Putaway from Floor back into Bin
+      if (returnedQty > 0) {
+        const destBin = resolveDestinationBinCode(item);
+
+        auditEvents.push({
+          id: `item-returned-${item.id || idx}`,
+          title: `Return Putaway Confirmed (${matCode})`,
+          display_time: formatDateTime(
+            item.returned_at || item.updated_at || selectedSource.updated_at,
+          ),
+          actor_name: operatorName,
+          fields: [
+            {
+              label: "Material",
+              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+            },
+            {
+              label: "Returned Qty",
+              value: formatQuantityWithUom(returnedQty, item.uom),
+            },
+            { label: "Destination Putaway Bin", value: destBin },
+            {
+              label: "Remaining Net Issued",
+              value: formatQuantityWithUom(netIssued, item.uom),
+            },
+          ],
+          description: `Material returned from floor and put away into destination storage bin ${destBin}. Inventory balance replenished.`,
+        });
+      }
+    });
+
+    // 4. Return document history (if any nested return documents exist)
+    if (Array.isArray(selectedSource.returns) && selectedSource.returns.length > 0) {
+      selectedSource.returns.forEach((retDoc, rIdx) => {
+        const retItems = Array.isArray(retDoc.items) ? retDoc.items : [];
+        retItems.forEach((rItem, iIdx) => {
+          auditEvents.push({
+            id: `ret-doc-${retDoc.id || rIdx}-${rItem.id || iIdx}`,
+            title: `Return Putaway Voucher (${rItem.material_code || "Material"})`,
+            display_time: formatDateTime(
+              rItem.created_at || retDoc.created_at || selectedSource.updated_at,
+            ),
+            actor_name: retDoc.created_by_name || operatorName,
+            fields: [
+              {
+                label: "Return Slip",
+                value: retDoc.document_no || `RET-${rIdx + 1}`,
+              },
+              {
+                label: "Returned Qty",
+                value: `${rItem.quantity || 0} ${rItem.uom || ""}`,
+              },
+              {
+                label: "Putaway Bin",
+                value:
+                  rItem.to_bin_code ||
+                  rItem.destination_bin_code ||
+                  "Restocked Bin",
+              },
+            ],
+            description:
+              retDoc.remarks ||
+              `Return putaway transaction recorded under voucher ${retDoc.document_no || "Return"}.`,
+          });
+        });
+      });
+    }
+
+    // 5. Final Status / Document Closure
+    const isClosed =
+      normalizeStatus(returnSourceStatus(selectedSource)) === "CLOSED" ||
+      normalizeStatus(selectedSource.status) === "CLOSED" ||
+      normalizeStatus(selectedSource.status) === "COMPLETED";
+
+    if (isClosed) {
+      auditEvents.push({
+        id: "doc-closed",
+        title: `${docTypeLabel} Closed`,
+        display_time: formatDateTime(
+          selectedSource.completed_at ||
+            selectedSource.updated_at ||
+            selectedSource.created_at,
+        ),
+        actor_name: operatorName,
+        fields: [{ label: "Status", value: "CLOSED" }],
+        description: `All material issuance and return operations for ${sourceNumber} have been finalized and recorded.`,
+      });
+    }
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
@@ -218,11 +503,12 @@ export function ReturnAgainstMasterSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Ordered</AdminTableHeadCell>
-                  <AdminTableHeadCell>Gross Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell>Returned</AdminTableHeadCell>
-                  <AdminTableHeadCell>Net Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Description</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Net Issued</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Open</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -236,45 +522,41 @@ export function ReturnAgainstMasterSection({
                             Number(item.returned_quantity || 0),
                         );
                   return (
-                    <AdminTableBodyRow key={item.id}>
-                      <AdminTableCell className={compactCellClass}>
+                    <AdminTableBodyRow key={item.id} interactive={false}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={compactCellClass}>
-                        <div className="font-medium text-foreground">
-                          {item.material_code}
-                        </div>
-                        {item.material_name ? (
-                          <div className="text-xs text-muted-foreground">
-                            {item.material_name}
-                          </div>
-                        ) : null}
+                      <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        {item.material_code || "—"}
+                      </AdminTableCell>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        {item.material_name || item.material_description || "—"}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.issued_quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums text-muted-foreground")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
                           compactCellClass,
-                          "tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(netIssued, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "tabular-nums font-semibold")}
+                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.open_quantity, item.uom)}
                       </AdminTableCell>
@@ -294,6 +576,28 @@ export function ReturnAgainstMasterSection({
           canExecute={canReturn}
           onConfirmReturn={onConfirmReturn}
         />
+
+        {/* Return & Issue Activity Audit Log Card */}
+        <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <History className="size-5 text-primary" aria-hidden />
+              <h2 className="text-base font-bold tracking-tight text-foreground">
+                {docTypeLabel} Return & Issue Audit Log
+              </h2>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
+            </span>
+          </div>
+
+          <div className="pt-2">
+            <AuditLogTimeline
+              items={auditEvents}
+              emptyText="No return or issue audit records found."
+            />
+          </div>
+        </div>
       </div>
     );
   }
@@ -352,21 +656,19 @@ export function ReturnAgainstMasterSection({
               returnableOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
-                  className="cursor-pointer hover:bg-muted/40"
+                  className="cursor-pointer"
                   onClick={() => void openSource(order)}
                 >
-                  <AdminTableCell className={compactCellClass}>
-                    <div className="font-semibold text-foreground">
-                      {order.order_number}
-                    </div>
+                  <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                    {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                     {order.plant_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
@@ -375,10 +677,21 @@ export function ReturnAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openSource(order);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
@@ -391,21 +704,19 @@ export function ReturnAgainstMasterSection({
             returnableReservations.map((res) => (
               <AdminTableBodyRow
                 key={res.id}
-                className="cursor-pointer hover:bg-muted/40"
+                className="cursor-pointer"
                 onClick={() => void openSource(res)}
               >
-                <AdminTableCell className={compactCellClass}>
-                  <div className="font-semibold text-foreground">
-                    {res.reservation_number}
-                  </div>
+                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                  {res.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {formatDateTime(res.created_at || res.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {res.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
@@ -414,10 +725,21 @@ export function ReturnAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openSource(res);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

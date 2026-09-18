@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 export { AdminTableEmptyRow };
+export { CommonListView, ListActionButton, ListContainer } from "@/components/common/common-list-view";
 
 /** Page title block for list screens (layout header shows nav title). */
 export function ListPageHeader({ title, description, actions, className }) {

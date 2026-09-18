@@ -50,6 +50,7 @@ import { ScanPillButton } from "@/components/ui/scan-button";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
+  formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -1821,34 +1822,31 @@ export function PlantTransferInboundView({
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
-                    <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                    <AdminTableHeadCell>Material Name</AdminTableHeadCell>
-                    <AdminTableHeadCell>Batch</AdminTableHeadCell>
-                    <AdminTableHeadCell>Quantity</AdminTableHeadCell>
-                    <AdminTableHeadCell>UOM</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material</AdminTableHeadCell>
+                    <AdminTableHeadCell>Description</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
                 <TableBody>
                   {(selectedPlantTransferItems || []).length ? (
                     selectedPlantTransferItems.map((item) => (
-                      <AdminTableBodyRow key={item.id}>
-                        <AdminTableCell className="font-mono font-bold text-primary">
+                      <AdminTableBodyRow key={item.id} interactive={false}>
+                        <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                           {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
-                        <AdminTableCell>
-                          {item.material_name || item.material?.material_name || "—"}
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.material_name || item.material?.material_name || item.material_description || "—"}
                         </AdminTableCell>
-                        <AdminTableCell className="font-mono">
-                          {item.batch_code || item.batch?.batch_code || "—"}
+                        <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatQuantityWithUom(
+                            item.quantity ?? item.planned_quantity,
+                            item.uom,
+                          )}
                         </AdminTableCell>
-                        <AdminTableCell className="font-mono font-semibold">
-                          {item.quantity ?? item.planned_quantity ?? "—"}
-                        </AdminTableCell>
-                        <AdminTableCell className="font-mono">{item.uom || "—"}</AdminTableCell>
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>

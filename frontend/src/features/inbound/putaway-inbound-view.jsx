@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, ChevronRight, Clock, History, ShieldCheck, X } from "lucide-react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import { useAuth } from "@/context/auth-context";
 import {
   InboundListToolbar,
@@ -782,33 +783,8 @@ export function PutawayInboundView({
             </span>
           </div>
 
-          <div className="relative space-y-3 pt-2">
-            {auditEvents.map((evt) => (
-              <div
-                key={evt.id}
-                className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
-              >
-                <div className={`flex size-8 shrink-0 items-center justify-center rounded-full border ${evt.iconColor}`}>
-                  <History className="size-4" aria-hidden />
-                </div>
-                <div className="flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-foreground">
-                      {evt.title}{" "}
-                      <span className="font-normal text-xs text-muted-foreground">
-                        by <strong className="font-semibold text-foreground">{evt.actor_name}</strong>
-                      </span>
-                    </p>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {evt.display_time}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {evt.description}
-                  </p>
-                </div>
-              </div>
-            ))}
+          <div className="pt-2">
+            <AuditLogTimeline items={auditEvents} emptyText="No putaway audit logs recorded yet." />
           </div>
         </div>
       </div>
@@ -899,19 +875,19 @@ export function PutawayInboundView({
                   key={summary.key}
                   onClick={() => openDocument(summary)}
                 >
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDate(summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.supplierName || summary.supplierCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.warehouseCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
                     {summary.totalLines}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
@@ -920,10 +896,21 @@ export function PutawayInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/60",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenDocument(summary.documentNo);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))

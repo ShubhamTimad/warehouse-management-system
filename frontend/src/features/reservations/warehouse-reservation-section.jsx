@@ -916,6 +916,7 @@ export function WarehouseReservationSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
+                  <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">
                     Reserved
                   </AdminTableHeadCell>
@@ -946,21 +947,19 @@ export function WarehouseReservationSection({
                           );
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={compactCellClass}>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={compactCellClass}>
-                          <div className="font-mono text-sm font-semibold">
-                            {item.material_code}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {item.material_name}
-                          </div>
+                        <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_name || item.material_description || "—"}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.quantity}
@@ -968,7 +967,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums text-muted-foreground",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.issued_quantity}
@@ -976,7 +975,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums text-muted-foreground",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.returned_quantity}
@@ -984,7 +983,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {netIssued}
@@ -992,7 +991,7 @@ export function WarehouseReservationSection({
                         <AdminTableCell
                           className={cn(
                             compactCellClass,
-                            "!text-left tabular-nums font-semibold",
+                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.open_quantity}
@@ -1001,7 +1000,7 @@ export function WarehouseReservationSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={7}>
+                  <AdminTableEmptyRow colSpan={8}>
                     No lines on this reservation.
                   </AdminTableEmptyRow>
                 )}
@@ -1056,20 +1055,20 @@ export function WarehouseReservationSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-semibold",
+                    "font-mono text-sm font-medium text-slate-800 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-muted-foreground")}
+                  className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}
                 >
                   {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {reservation.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {reservation.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
@@ -1087,17 +1086,28 @@ export function WarehouseReservationSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "!text-left tabular-nums")}
+                  className={cn(compactCellClass, "!text-left tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
                 >
                   {reservation.open_item_count}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openReservation(reservation);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

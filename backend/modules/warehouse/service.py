@@ -1808,6 +1808,7 @@ class WarehouseOpsService:
             plant_id=warehouse.plant_id,
             plant_code=warehouse.plant.code if warehouse.plant else None,
             is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
+            is_rfid_enabled=bool(warehouse.is_rfid_enabled),
         )
 
     def _serialize_goods_receipt_form_supplier(

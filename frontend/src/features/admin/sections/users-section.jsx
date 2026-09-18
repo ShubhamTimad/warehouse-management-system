@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from "lucide-react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import {
   AdminPillBadge,
   AdminStatusBadge,
@@ -11,7 +12,7 @@ import {
   adminSelectClass,
   adminSwitchRowClass,
 } from "@/components/layout/admin-ui";
-import { AdminDataTable, ListPageHeader } from "@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow, ListPageHeader } from "@/components/layout/list-page-ui";
 import {
   MasterField,
   MasterFormActions,
@@ -369,39 +370,10 @@ export function UsersSection({
 
           {loadingAudit ? (
             <PageLoader className="min-h-32" />
-          ) : historyList.length ? (
-            <div className="relative space-y-4">
-              {historyList.map((log) => (
-                <div
-                  key={log.id}
-                  className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
-                >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <UserCheck className="size-4" aria-hidden />
-                  </div>
-                  <div className="flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-foreground">
-                        {log.title}{" "}
-                        <span className="font-normal text-xs text-muted-foreground">
-                          by <strong className="font-semibold text-foreground">{log.actor_name}</strong>
-                        </span>
-                      </p>
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {log.display_time}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {log.description}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              No audit logs captured for this user account yet.
-            </p>
+            <div className="pt-2">
+              <AuditLogTimeline items={historyList} emptyText="No audit logs captured for this user account yet." />
+            </div>
           )}
         </div>
       </div>
@@ -694,11 +666,12 @@ export function UsersSection({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
+              <AdminTableHeadCell>Email</AdminTableHeadCell>
               <AdminTableHeadCell>Username</AdminTableHeadCell>
               <AdminTableHeadCell>Role</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant & Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left">
+              <AdminTableHeadCell className="w-28 text-right">
                 Actions
               </AdminTableHeadCell>
             </AdminTableHeaderRow>
@@ -706,18 +679,17 @@ export function UsersSection({
           <TableBody>
             {filteredUsers.length ? (
               filteredUsers.map((user) => (
-                <tr
+                <AdminTableBodyRow
                   key={user.id}
-                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40"
                   onClick={() => handleOpenProfile(user)}
                 >
-                  <AdminTableCell>
-                    <AdminTablePrimaryCell
-                      primary={user.full_name}
-                      secondary={user.email ?? user.phone ?? undefined}
-                    />
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {user.full_name}
                   </AdminTableCell>
-                  <AdminTableCell className="text-muted-foreground font-mono text-xs">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    {user.email || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="font-mono text-sm font-normal text-slate-700 dark:text-slate-300">
                     {user.username}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -729,27 +701,13 @@ export function UsersSection({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell>
-                    <div className="flex flex-col gap-0.5">
-                      {user.org_unit?.name ? (
-                        <span className="font-medium text-xs text-foreground">
-                          {user.org_unit.name}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
-                      {user.warehouse_code ? (
-                        <span className="flex items-center gap-1 font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                          <Warehouse className="size-3" />
-                          {user.warehouse_code}
-                        </span>
-                      ) : null}
-                    </div>
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    {user.org_unit?.name || "—"}
                   </AdminTableCell>
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-left">
+                  <AdminTableCell className="w-28 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <Button
                         type="button"
@@ -779,10 +737,10 @@ export function UsersSection({
                       </Button>
                     </div>
                   </AdminTableCell>
-                </tr>
+                </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 {users.length ? "No matching users found." : "No users created yet."}
               </AdminTableEmptyRow>
             )}

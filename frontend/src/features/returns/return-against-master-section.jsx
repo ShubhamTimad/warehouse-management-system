@@ -354,10 +354,21 @@ export function ReturnAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openSource(order);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
@@ -377,22 +388,22 @@ export function ReturnAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-semibold",
+                    "font-mono text-sm font-medium text-slate-800 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {formatDate(reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {reservation.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {reservation.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums")}
+                  className={cn(compactCellClass, "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
                 >
                   {sourceReturnableLineCount(reservation)}
                 </AdminTableCell>
@@ -404,10 +415,21 @@ export function ReturnAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openSource(reservation);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

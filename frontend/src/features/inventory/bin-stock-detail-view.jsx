@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Barcode, CheckCircle2, Clock, History, MapPin, Package } from "lucide-react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import { useAuth } from "@/context/auth-context";
 import { AdminPanel, AdminPillBadge, DetailBackButton } from "@/components/layout/admin-ui";
 import {
@@ -380,33 +381,8 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           </span>
         </div>
 
-        <div className="relative space-y-3 pt-2">
-          {auditEvents.map((evt) => (
-            <div
-              key={evt.id}
-              className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
-            >
-              <div className={`flex size-8 shrink-0 items-center justify-center rounded-full border ${evt.iconColor}`}>
-                <History className="size-4" aria-hidden />
-              </div>
-              <div className="flex-1 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-foreground">
-                    {evt.title}{" "}
-                    <span className="font-normal text-xs text-muted-foreground">
-                      by <strong className="font-semibold text-foreground">{evt.actor_name}</strong>
-                    </span>
-                  </p>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {evt.display_time}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {evt.description}
-                </p>
-              </div>
-            </div>
-          ))}
+        <div className="pt-2">
+          <AuditLogTimeline items={auditEvents} emptyText="No bin movement records found." />
         </div>
       </div>
 

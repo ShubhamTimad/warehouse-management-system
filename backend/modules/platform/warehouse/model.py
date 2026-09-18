@@ -36,6 +36,12 @@ class Warehouse(Base):
         server_default=false(),
         default=False,
     )
+    is_rfid_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=false(),
+        default=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

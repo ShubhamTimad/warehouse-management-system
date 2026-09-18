@@ -129,7 +129,7 @@ export function LabelReprintInboundView({
         "Label No.",
         "GR no.",
         "Material",
-        "Batch",
+        "SR no. / Batch no.",
         "Printed",
         "Last printed",
         "Status",
@@ -137,8 +137,8 @@ export function LabelReprintInboundView({
       filteredLabels.map((label) => [
         label.label_no,
         label.document_no ?? "",
-        label.material_code,
-        label.batch_code ?? label.su_no ?? "",
+        label.material_name || label.material_code,
+        label.serial_number || label.serial_no || label.batch_code || label.su_no || "",
         label.print_count,
         formatDate(label.last_printed_at),
         label.status,
@@ -331,10 +331,10 @@ export function LabelReprintInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>Label / SR no.</AdminTableHeadCell>
+              <AdminTableHeadCell>Label no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR no.</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
-              <AdminTableHeadCell>Batch</AdminTableHeadCell>
+              <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
               </AdminTableHeadCell>
@@ -349,36 +349,19 @@ export function LabelReprintInboundView({
                   key={label.id}
                   onClick={() => openLabel(label)}
                 >
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-mono text-sm font-normal",
-                    )}
-                  >
-                    {label.serial_number || label.serial_no || label.label_no}
-                    {label.serial_number || label.serial_no ? (
-                      <span className="block text-[10px] text-muted-foreground font-normal">
-                        Label: {label.label_no}
-                      </span>
-                    ) : null}
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    {label.label_no}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    <div className="text-sm font-normal text-foreground">
-                      {label.material_name || label.material_code}
-                    </div>
-                    {label.material_name && label.material_code ? (
-                      <div className="text-xs text-muted-foreground">
-                        {label.material_code}
-                      </div>
-                    ) : null}
+                    {label.material_name || label.material_code}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.batch_code ?? label.su_no ?? "—"}
+                    {label.serial_number || label.serial_no || label.batch_code || label.su_no || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
                     {label.print_count}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
@@ -391,10 +374,21 @@ export function LabelReprintInboundView({
                   <AdminTableCell
                     className={cn(
                       inboundCompactCellClass,
-                      "w-10 text-muted-foreground/60",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenLabel(label);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))

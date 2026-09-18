@@ -299,28 +299,29 @@
   }
 
   .app-data-table-wrap thead {
-    background: color-mix(in srgb, var(--muted) 48%, var(--card));
+    background: #f8fafc;
   }
 
   .app-data-table-wrap thead th {
     height: auto;
-    padding: 0.75rem 1.25rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-    font-size: 0.8125rem;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #000000;
+    color: #475569;
     white-space: nowrap;
   }
 
   .app-data-table-wrap tbody td {
     height: auto;
-    min-height: var(--app-table-row-height);
-    padding: 0.9375rem 1.25rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid #f1f5f9;
     vertical-align: middle;
     font-size: 0.875rem;
+    font-weight: 500;
+    color: #1e293b;
     line-height: 1.45;
   }
 
@@ -336,12 +337,12 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: color-mix(in srgb, var(--muted) 52%, var(--card));
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--border) 75%, transparent);
+    background: #f8fafc;
+    box-shadow: 0 1px 0 #e2e8f0;
   }
 
   .app-data-table-wrap .app-table-head-sticky thead tr:hover {
-    background: color-mix(in srgb, var(--muted) 52%, var(--card));
+    background: #f8fafc;
   }
 
   .app-table-row-interactive {
@@ -349,15 +350,15 @@
   }
 
   .app-table-row-interactive:hover {
-    background: color-mix(in srgb, var(--muted) 30%, transparent);
+    background-color: #eff6ff !important; /* blue-50 */
   }
 
   .app-table-row-interactive[data-state="selected"] {
-    background: color-mix(in srgb, var(--primary) 6%, var(--card));
+    background-color: #dbeafe !important; /* blue-100 */
   }
 
   .app-table-row-interactive[data-state="selected"]:hover {
-    background: color-mix(in srgb, var(--primary) 9%, var(--card));
+    background-color: #bfdbfe !important; /* blue-200 */
   }
 
   .app-tabs-shell {

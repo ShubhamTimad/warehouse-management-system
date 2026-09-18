@@ -9,13 +9,13 @@ function Table({ className, containerClassName, ...props }) {
     <div
       data-slot="table-container"
       className={cn(
-        "app-table-wrap relative w-full overflow-x-auto overflow-y-visible",
+        "app-table-wrap relative w-full overflow-x-auto overflow-y-visible rounded-xl border border-slate-200/90 bg-white shadow-xs dark:bg-slate-900 dark:border-slate-800",
         containerClassName,
       )}
     >
       <table
         data-slot="table"
-        className={cn("w-full min-w-full caption-bottom text-sm", className)}
+        className={cn("w-full min-w-full caption-bottom text-sm border-collapse", className)}
         {...props}
       />
     </div>
@@ -26,7 +26,10 @@ function TableHeader({ className, ...props }) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn(
+        "border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-800/90 dark:border-slate-700",
+        className,
+      )}
       {...props}
     />
   );
@@ -36,7 +39,7 @@ function TableBody({ className, ...props }) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn("divide-y divide-slate-100 dark:divide-slate-800/80 [&_tr:last-child]:border-0", className)}
       {...props}
     />
   );
@@ -47,7 +50,7 @@ function TableFooter({ className, ...props }) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        "border-t border-slate-200 bg-slate-50/50 font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 [&>tr]:last:border-b-0",
         className,
       )}
       {...props}
@@ -60,7 +63,7 @@ function TableRow({ className, ...props }) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-border/60 transition-colors hover:bg-muted/40 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted/60",
+        "border-b border-slate-100/90 transition-colors hover:bg-blue-50/50 has-aria-expanded:bg-blue-50/60 data-[state=selected]:bg-blue-50/70 dark:border-slate-800/80 dark:hover:bg-blue-950/30",
         className,
       )}
       {...props}
@@ -140,8 +143,8 @@ function TableHead({
         ...style,
       }}
       className={cn(
-        "group/th relative h-11 px-4 text-left align-middle text-[13px] font-bold tracking-wide whitespace-nowrap text-foreground select-none [&:has([role=checkbox])]:pr-0",
-        isResizing && "bg-muted/60",
+        "group/th relative h-11 px-5 py-3.5 text-left align-middle text-xs font-bold tracking-wider uppercase whitespace-nowrap text-slate-600 dark:text-slate-300 select-none [&:has([role=checkbox])]:pr-0",
+        isResizing && "bg-blue-50/60 dark:bg-blue-950/40",
         className,
       )}
       {...props}
@@ -156,8 +159,8 @@ function TableHead({
           onClick={(e) => e.stopPropagation()}
           className={cn(
             "absolute top-0 right-0 bottom-0 w-3 cursor-col-resize select-none touch-none z-20 flex items-center justify-center transition-colors",
-            "after:content-[''] after:w-[2px] after:h-4 after:rounded-full after:bg-transparent hover:after:bg-primary/70 hover:after:h-full after:transition-all",
-            isResizing && "after:bg-primary after:h-full after:w-[2px]",
+            "after:content-[''] after:w-[2px] after:h-4 after:rounded-full after:bg-transparent hover:after:bg-blue-500/70 hover:after:h-full after:transition-all",
+            isResizing && "after:bg-blue-600 after:h-full after:w-[2px]",
           )}
           title="Drag to resize column (double-click to reset)"
         />
@@ -171,7 +174,7 @@ function TableCell({ className, ...props }) {
     <td
       data-slot="table-cell"
       className={cn(
-        "h-[var(--app-table-row-height)] px-4 py-0 align-middle text-sm font-normal text-foreground whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "px-5 py-3.5 align-middle text-sm font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className,
       )}
       {...props}
@@ -183,7 +186,7 @@ function TableCaption({ className, ...props }) {
   return (
     <caption
       data-slot="table-caption"
-      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      className={cn("mt-4 text-sm text-slate-500 dark:text-slate-400", className)}
       {...props}
     />
   );
@@ -199,3 +202,4 @@ export {
   TableCell,
   TableCaption,
 };
+

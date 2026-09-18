@@ -382,17 +382,17 @@ export function WorkspaceOverviewSection({
                   filteredEmptyBins.map((bin) => (
                     <TableRow key={bin.bin_id || bin.bin_code} className="hover:bg-slate-50/80">
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-bold text-slate-900">
+                        <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
                         </div>
                         {bin.bin_name ? (
-                          <div className="text-xs text-slate-500 font-medium">
+                          <div className="text-xs text-slate-400">
                             {bin.bin_name}
                           </div>
                         ) : null}
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-normal text-slate-700">
                           <Building2 className="size-3 text-slate-400" />
                           {bin.warehouse_code || "WH-MAIN"}
                         </span>
@@ -457,18 +457,18 @@ export function WorkspaceOverviewSection({
                   filteredOccupiedBins.map((bin) => (
                     <TableRow key={bin.binId || bin.binCode} className="hover:bg-slate-50/80">
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-bold text-slate-900">
+                        <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
                         </div>
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-normal text-slate-700">
                           <Building2 className="size-3 text-slate-400" />
                           {bin.warehouseCode || "WH-MAIN"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-normal text-blue-700">
                           <Package className="size-3 text-blue-500" />
                           {bin.materialCodeDisplay ?? "—"}
                         </span>
@@ -508,16 +508,16 @@ export function WorkspaceOverviewSection({
             {recentGoodsReceiptRows.length > 0 ? (
               recentGoodsReceiptRows.map((document) => (
                 <TableRow key={document.id} className="hover:bg-slate-50/80">
-                  <AdminTableCell className="font-mono text-sm font-bold text-slate-900">
+                  <AdminTableCell className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
-                  <AdminTableCell className="font-medium text-slate-700">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {document.supplier_name ?? document.supplier_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-slate-600 text-xs font-medium">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {formatDate(document.posting_date)}
                   </AdminTableCell>
-                  <AdminTableCell className="font-mono text-xs font-bold text-slate-900">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
                     {formatMetricValue(document.total_quantity || String(document.item_count))} SU
                   </AdminTableCell>
                   <AdminTableCell>

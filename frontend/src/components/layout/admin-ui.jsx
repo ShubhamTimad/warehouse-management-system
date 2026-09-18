@@ -95,7 +95,7 @@ export function AdminPanel({
 
 export function AdminTableHeaderRow({ children, className }) {
   return (
-    <TableRow className={cn("hover:bg-transparent", className)}>
+    <TableRow className={cn("border-b border-slate-200/80 bg-slate-50/90 hover:bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800", className)}>
       {children}
     </TableRow>
   );
@@ -105,8 +105,8 @@ export function AdminTableHeadCell({ children, className }) {
   return (
     <TableHead
       className={cn(
-        "h-auto px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase",
-        "text-black dark:text-white whitespace-nowrap",
+        "h-auto px-5 py-3.5 text-xs font-bold tracking-wider uppercase",
+        "text-slate-600 dark:text-slate-300 whitespace-nowrap",
         className,
       )}
     >
@@ -119,7 +119,7 @@ export function AdminTableCell({ children, className }) {
   return (
     <TableCell
       className={cn(
-        "h-auto min-h-[var(--app-table-row-height)] px-5 py-3.5 align-middle text-sm leading-snug",
+        "h-auto px-5 py-3.5 align-middle text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug",
         className,
       )}
     >

@@ -24,6 +24,142 @@ import {
 } from "./report-field-definitions";
 import { SelectFieldsModal } from "./select-fields-modal";
 
+function ReportCardGraphic({ type }) {
+  if (type === "gr") {
+    // Material Receipt: Vertical bar columns graphic (Right-aligned, Blue Theme)
+    return (
+      <svg
+        className="h-36 w-full max-w-[320px] select-none"
+        viewBox="0 0 280 120"
+        preserveAspectRatio="xMaxYMax meet"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="grBarGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.08" />
+          </linearGradient>
+          <radialGradient id="grAura" cx="80%" cy="55%" r="50%">
+            <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#60a5fa" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* Soft background aura on right */}
+        <circle cx="215" cy="65" r="70" fill="url(#grAura)" />
+        {/* Bars aligned to the right */}
+        <rect x="70" y="65" width="15" height="48" rx="5" fill="url(#grBarGrad)" />
+        <rect x="94" y="38" width="15" height="75" rx="5" fill="url(#grBarGrad)" />
+        <rect x="118" y="60" width="15" height="53" rx="5" fill="url(#grBarGrad)" />
+        <rect x="142" y="48" width="15" height="65" rx="5" fill="url(#grBarGrad)" />
+        <rect x="166" y="22" width="15" height="91" rx="5" fill="url(#grBarGrad)" />
+        <rect x="190" y="70" width="15" height="43" rx="5" fill="url(#grBarGrad)" />
+        <rect x="214" y="42" width="15" height="71" rx="5" fill="url(#grBarGrad)" />
+        <rect x="238" y="54" width="15" height="59" rx="5" fill="url(#grBarGrad)" />
+        <line x1="60" y1="115" x2="275" y2="115" stroke="#cbd5e1" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.6" />
+      </svg>
+    );
+  }
+
+  if (type === "issued") {
+    // Material Issuance: Sharp multi-peak mountain line & area chart bleeding to right edge
+    return (
+      <svg
+        className="h-36 w-full max-w-[320px] select-none"
+        viewBox="0 0 280 120"
+        preserveAspectRatio="xMaxYMax meet"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="issuedAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.02" />
+          </linearGradient>
+          <radialGradient id="issuedAura" cx="80%" cy="50%" r="55%">
+            <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#60a5fa" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* Soft background aura on right */}
+        <circle cx="220" cy="60" r="80" fill="url(#issuedAura)" />
+        {/* Shaded Area under chart reaching right edge */}
+        <path
+          d="M 15 110 L 70 72 L 105 88 L 155 48 L 195 66 L 250 26 L 280 16 L 280 118 L 15 118 Z"
+          fill="url(#issuedAreaGrad)"
+        />
+        {/* Primary Peak Line */}
+        <path
+          d="M 15 110 L 70 72 L 105 88 L 155 48 L 195 66 L 250 26 L 280 16"
+          stroke="#3b82f6"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Secondary subtle line */}
+        <path
+          d="M 15 116 L 80 102 L 135 106 L 205 90 L 280 76"
+          stroke="#93c5fd"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  // Physical Inventory: Big ring / donut arc on far right + mini bars
+  return (
+    <svg
+      className="h-36 w-full max-w-[320px] select-none"
+      viewBox="0 0 280 120"
+      preserveAspectRatio="xMaxYMax meet"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="piArcGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2563eb" stopOpacity="0.9" />
+          <stop offset="60%" stopColor="#3b82f6" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.35" />
+        </linearGradient>
+        <linearGradient id="piBarGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.08" />
+        </linearGradient>
+        <radialGradient id="piDiscGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#dbeafe" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#eff6ff" stopOpacity="0.1" />
+        </radialGradient>
+      </defs>
+      {/* Background circular disc on the right */}
+      <circle cx="230" cy="62" r="48" fill="url(#piDiscGrad)" />
+      {/* Mini Bars to the left of the arc */}
+      <rect x="75" y="80" width="11" height="34" rx="3.5" fill="url(#piBarGrad)" />
+      <rect x="94" y="65" width="11" height="49" rx="3.5" fill="url(#piBarGrad)" />
+      <rect x="113" y="48" width="11" height="66" rx="3.5" fill="url(#piBarGrad)" />
+      <rect x="132" y="72" width="11" height="42" rx="3.5" fill="url(#piBarGrad)" />
+      <rect x="151" y="58" width="11" height="56" rx="3.5" fill="url(#piBarGrad)" />
+      {/* Segmented Arc / Ring on the far right */}
+      <path
+        d="M 230 16 A 46 46 0 1 1 184 88"
+        stroke="url(#piArcGrad)"
+        strokeWidth="13"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* Inner accent ring */}
+      <path
+        d="M 230 24 A 38 38 0 0 1 268 72"
+        stroke="#93c5fd"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeOpacity="0.6"
+        fill="none"
+      />
+    </svg>
+  );
+}
+
 export function WarehouseReportsView({
   warehouseCode = "",
   canViewGr = true,
@@ -81,8 +217,8 @@ export function WarehouseReportsView({
     return list.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.pills.some((p) => p.label.toLowerCase().includes(q)),
+        (c.description && c.description.toLowerCase().includes(q)) ||
+        (c.pills && c.pills.some((p) => p.label.toLowerCase().includes(q))),
     );
   }, [canViewGr, canViewIssued, canViewPi, hubSearchQuery]);
 
@@ -162,107 +298,43 @@ export function WarehouseReportsView({
     }
   }
 
-  function getReportIcon(iconName) {
-    switch (iconName) {
-      case "Package":
-        return <Package className="size-6 text-blue-600" />;
-      case "ExternalLink":
-        return <ArrowUpRight className="size-6 text-blue-600" />;
-      case "ClipboardCheck":
-        return <ClipboardCheck className="size-6 text-blue-600" />;
-      default:
-        return <Boxes className="size-6 text-blue-600" />;
-    }
-  }
-
-  function getPillIcon(iconName) {
-    switch (iconName) {
-      case "TrendingUp":
-        return <TrendingUp className="size-3.5 text-blue-500" />;
-      case "BarChart3":
-        return <BarChart3 className="size-3.5 text-blue-500" />;
-      case "Download":
-        return <Download className="size-3.5 text-blue-500" />;
-      default:
-        return <Package className="size-3.5 text-blue-500" />;
-    }
-  }
-
   const activeModalState = modalReportKey ? reportStateMap[modalReportKey] : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* Cards Grid (Matching Screenshot 1) */}
+      {/* Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {visibleCards.map((report) => {
-          const state = reportStateMap[report.key] || {
-            fields: getDefaultSelectedFields(report.key),
-          };
-
           return (
             <div
               key={report.key}
-              className="flex flex-col justify-between rounded-2xl border border-blue-100/80 bg-gradient-to-b from-white to-blue-50/20 p-6 shadow-xs transition-all hover:shadow-md hover:border-blue-300/80 dark:border-border/80 dark:from-card dark:to-muted/20"
+              onClick={() => setModalReportKey(report.key)}
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-6 pb-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md cursor-pointer min-h-[230px] sm:min-h-[245px] dark:bg-card dark:border-border/80 bg-[radial-gradient(ellipse_at_88%_65%,rgba(59,130,246,0.11),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_88%_65%,rgba(59,130,246,0.16),transparent_60%)]"
             >
-              <div>
-                {/* Top Header: Icon + Title & Description */}
-                <div className="flex items-start gap-4">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100/70 border border-blue-200/80 shadow-2xs dark:bg-blue-950/60 dark:border-blue-800/60">
-                    {getReportIcon(report.icon)}
-                  </div>
-                  <div className="flex-1">
-                    <h2 className="text-lg font-bold text-foreground leading-tight">
-                      {report.title}
-                    </h2>
-                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                      {report.description}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Feature Pills */}
-                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/50 pt-4 text-xs">
-                  {report.pills.map((pill, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 text-muted-foreground">
-                      {getPillIcon(pill.icon)}
-                      <span className="font-semibold text-foreground">{pill.type}</span>
-                      <span className="text-[11px] text-muted-foreground">{pill.label}</span>
-                    </div>
-                  ))}
-                </div>
+              {/* Top Header: Title */}
+              <div className="z-10 flex items-start justify-between">
+                <h3 className="text-base font-bold text-slate-800 tracking-tight dark:text-slate-100">
+                  {report.title}
+                </h3>
               </div>
 
-              {/* Action Buttons */}
-              <div className="mt-6 flex flex-col gap-2 pt-2 border-t border-border/40">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                  {/* <span>Included columns:</span>
-                  <span className="font-semibold text-blue-600 dark:text-blue-400">
-                    {state.fields.length} fields
-                  </span> */}
-                </div>
+              {/* Right Background: Chart Graphic (SVG with Blue Theme) */}
+              <div className="absolute inset-y-0 right-0 w-full sm:w-[85%] flex items-end justify-end pointer-events-none overflow-hidden pb-0 pr-0">
+                <ReportCardGraphic type={report.key} />
+              </div>
 
-                <div className="flex items-center gap-3">
-                  {/* View Report */}
-                  <Button
-                    type="button"
-                    onClick={() => setModalReportKey(report.key)}
-                    className="flex-1 gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all h-10"
-                  >
-                    <Download className="size-3.5" />
-                    View Report
-                  </Button>
-
-                  {/* Select Fields */}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setModalReportKey(report.key)}
-                    className="flex-1 gap-1.5 rounded-xl border-blue-200 text-blue-600 hover:bg-blue-50 text-xs font-semibold shadow-2xs dark:border-blue-900 dark:text-blue-400 dark:hover:bg-blue-950 h-10"
-                  >
-                    <Settings2 className="size-3.5" />
-                    Select Fields
-                  </Button>
-                </div>
+              {/* Bottom Right: Action Button in Blue Theme */}
+              <div className="z-10 flex justify-end pt-12">
+                <Button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setModalReportKey(report.key);
+                  }}
+                  className="h-8.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-all hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700"
+                >
+                  Summary
+                </Button>
               </div>
             </div>
           );

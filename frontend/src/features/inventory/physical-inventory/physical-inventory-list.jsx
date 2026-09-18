@@ -308,8 +308,17 @@ export function PhysicalInventoryList({
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <Button variant="ghost" size="sm" className="gap-1 text-xs text-blue-600 font-medium">
-                          Open Details <ChevronRight className="size-3.5" />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectDocument?.(doc);
+                          }}
+                        >
+                          Details
                         </Button>
                       </td>
                     </tr>

@@ -206,6 +206,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     if (timeframe === "week") {
       const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
       const counts = [0, 0, 0, 0];
+      const receiptsInBucket = [[], [], [], []];
       safeReceipts.forEach((r) => {
         const rawDate = r.created_at || r.posting_date || r.date;
         const dt = rawDate ? new Date(rawDate) : null;
@@ -213,40 +214,45 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           const dayOfMonth = dt.getDate();
           const weekIdx = Math.min(Math.floor((dayOfMonth - 1) / 7), 3);
           counts[weekIdx] += 1;
+          receiptsInBucket[weekIdx].push(r);
         }
       });
       const data = labels.map((label, idx) => ({
         label,
         value: counts[idx],
         subtitle: label,
+        receipts: receiptsInBucket[idx],
       }));
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts",
+        titleSubtitle: "Good Receipt Trend",
       };
     }
 
     if (timeframe === "month") {
       const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       const counts = new Array(12).fill(0);
+      const receiptsInBucket = Array.from({ length: 12 }, () => []);
       safeReceipts.forEach((r) => {
         const rawDate = r.created_at || r.posting_date || r.date;
         const dt = rawDate ? new Date(rawDate) : null;
         if (dt && !isNaN(dt.getTime())) {
           const monthIdx = dt.getMonth();
           counts[monthIdx] += 1;
+          receiptsInBucket[monthIdx].push(r);
         }
       });
       const data = labels.map((label, idx) => ({
         label,
         value: counts[idx],
         subtitle: `Month: ${label}`,
+        receipts: receiptsInBucket[idx],
       }));
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts",
+        titleSubtitle: "Good Receipt Trend",
       };
     }
 
@@ -259,6 +265,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         String(currentYear),
       ];
       const counts = new Array(4).fill(0);
+      const receiptsInBucket = Array.from({ length: 4 }, () => []);
       safeReceipts.forEach((r) => {
         const rawDate = r.created_at || r.posting_date || r.date;
         const dt = rawDate ? new Date(rawDate) : null;
@@ -267,6 +274,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
           const idx = labels.indexOf(yearStr);
           if (idx !== -1) {
             counts[idx] += 1;
+            receiptsInBucket[idx].push(r);
           }
         }
       });
@@ -274,11 +282,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         label,
         value: counts[idx],
         subtitle: `Year: ${label}`,
+        receipts: receiptsInBucket[idx],
       }));
       return {
         labels,
         data,
-        titleSubtitle: "Inbound Goods Receipts ",
+        titleSubtitle: "Good Receipt Trend",
       };
     }
 
@@ -286,6 +295,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const dayIndices = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
     const counts = new Array(7).fill(0);
+    const receiptsInBucket = Array.from({ length: 7 }, () => []);
     safeReceipts.forEach((r) => {
       const rawDate = r.created_at || r.posting_date || r.date;
       const dt = rawDate ? new Date(rawDate) : null;
@@ -293,6 +303,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         const dayIdx = dayIndices[dt.getDay()];
         if (dayIdx !== undefined) {
           counts[dayIdx] += 1;
+          receiptsInBucket[dayIdx].push(r);
         }
       }
     });
@@ -300,6 +311,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       label,
       value: counts[idx],
       subtitle: `Day ${idx + 1}`,
+      receipts: receiptsInBucket[idx],
     }));
     return {
       labels,
@@ -442,18 +454,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             const cornerRadius = isZero ? 1 : Math.min(barWidth / 10, 3);
 
             return (
-              <g key={idx} className="cursor-pointer">
-                {/* Invisible hover capture zone */}
-                <rect
-                  x={chartLeft + idx * barContainerWidth}
-                  y="0"
-                  width={barContainerWidth}
-                  height={240}
-                  fill="transparent"
-                  onMouseEnter={() => setActivePoint(idx)}
-                  onMouseLeave={() => setActivePoint(null)}
-                />
-
+              <g
+                key={idx}
+                className="cursor-pointer"
+                onMouseEnter={() => setActivePoint(idx)}
+                onMouseLeave={() => setActivePoint(null)}
+              >
                 {/* Value Label above bar */}
                 <text
                   x={barCenterX}
@@ -462,7 +468,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="tabular-nums select-none"
+                  className="tabular-nums select-none pointer-events-none"
                 >
                   {d.value}
                 </text>
@@ -476,7 +482,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   rx={cornerRadius}
                   ry={cornerRadius}
                   fill={isHovered ? "url(#barGradientHover)" : "url(#barGradient)"}
-                  className="transition-all duration-200"
+                  className="transition-all duration-200 pointer-events-none"
                 />
 
                 {/* X-Axis Label */}
@@ -487,38 +493,59 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   fill="#475569"
                   fontSize={xAxisFontSize}
                   fontWeight="500"
-                  className="select-none"
+                  className="select-none pointer-events-none"
                 >
                   {d.label}
                 </text>
+
+                {/* Full-height invisible hover capture zone */}
+                <rect
+                  x={chartLeft + idx * barContainerWidth}
+                  y="0"
+                  width={barContainerWidth}
+                  height={240}
+                  fill="transparent"
+                />
               </g>
             );
           })}
         </svg>
 
-        {/* Floating Tooltip — e.g. "5 GR Unit" */}
-        {activePoint !== null && trendData[activePoint] ? (
-          <div
-            className="absolute z-20 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow-md pointer-events-none -translate-x-1/2 -translate-y-full"
-            style={{
-              left: `${(36 / 640) * 100 + ((activePoint + 0.5) / trendData.length) * ((628 - 36) / 640) * 100}%`,
-              top: `${Math.max(
-                8,
-                ((200 -
-                  (trendData[activePoint].value === 0
-                    ? 4
-                    : Math.max((trendData[activePoint].value / yMax) * 175, 10))) /
-                  240) *
-                  100 -
-                  2,
-              )}%`,
-            }}
-          >
-            {trendData[activePoint].value}{" "}
-            {Number(trendData[activePoint].value) === 1 ? "GR Unit" : "GR Units"}
-            <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
-          </div>
-        ) : null}
+        {/* Floating Tooltip — clean count display */}
+        {activePoint !== null && trendData[activePoint] ? (() => {
+          const current = trendData[activePoint];
+          const count = Number(current.value) || 0;
+          const percentX = (36 / 640) * 100 + ((activePoint + 0.5) / trendData.length) * ((628 - 36) / 640) * 100;
+          
+          const barTopY = 200 - (count === 0 ? 4 : Math.max((count / yMax) * 175, 10));
+          const isHighBar = barTopY < 65;
+          const topPercent = Math.max(6, (barTopY / 240) * 100 - 3);
+
+          return (
+            <div
+              className={cn(
+                "absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md pointer-events-none -translate-x-1/2",
+                isHighBar ? "top-2" : "-translate-y-full"
+              )}
+              style={{
+                left: `${percentX}%`,
+                ...(isHighBar ? {} : { top: `${topPercent}%` }),
+              }}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-blue-400">{current.label}:</span>
+                <span className="tabular-nums font-bold text-white">
+                  {count} {count === 1 ? "GR Unit" : "GR Units"}
+                </span>
+              </div>
+
+              {/* Pointer arrow */}
+              {!isHighBar ? (
+                <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
+              ) : null}
+            </div>
+          );
+        })() : null}
       </div>
     </div>
   );
@@ -679,33 +706,31 @@ export function StockStatusOverviewChart({
   }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
 
   // Donut SVG parameters
+  const totalThreshold = stats.low.count + stats.outOfStock.count;
   const radius = 68;
   const circumference = 2 * Math.PI * radius; // ~402.12
 
-  const normalArc = (stats.normal.pct / 100) * circumference;
-  const lowArc = (stats.low.pct / 100) * circumference;
-  const outArc = (stats.outOfStock.pct / 100) * circumference;
+  const lowPct = totalThreshold > 0 ? (stats.low.count / totalThreshold) : 0;
+  const outPct = totalThreshold > 0 ? (stats.outOfStock.count / totalThreshold) : 0;
 
-  const normalOffset = 0;
-  const lowOffset = -(normalArc);
-  const outOffset = -(normalArc + lowArc);
+  const lowArc = lowPct * circumference;
+  const outArc = outPct * circumference;
+
+  const lowOffset = 0;
+  const outOffset = -lowArc;
 
   const centerCount =
-    hoveredSegment === "normal"
-      ? stats.normal.count
-      : hoveredSegment === "low"
-        ? stats.low.count
-        : hoveredSegment === "out"
-          ? stats.outOfStock.count
-          : stats.low.count + stats.outOfStock.count;
+    hoveredSegment === "low"
+      ? stats.low.count
+      : hoveredSegment === "out"
+        ? stats.outOfStock.count
+        : totalThreshold;
   const centerLabel =
-    hoveredSegment === "normal"
-      ? "Sufficient Stock"
-      : hoveredSegment === "low"
-        ? "Low Stock"
-        : hoveredSegment === "out"
-          ? "Out of Stock"
-          : "Need Attention";
+    hoveredSegment === "low"
+      ? "Low Stock"
+      : hoveredSegment === "out"
+        ? "Out of Stock"
+        : "Need Attention";
 
   return (
     <div
@@ -717,7 +742,7 @@ export function StockStatusOverviewChart({
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-600 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
             <Boxes className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
@@ -740,24 +765,8 @@ export function StockStatusOverviewChart({
               stroke="#f1f5f9"
               strokeWidth="20"
             />
-            {/* Sufficient Stock Arc (Green) */}
-            {stats.normal.pct > 0 && (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                fill="none"
-                stroke="#22c55e"
-                strokeWidth={hoveredSegment === "normal" ? 24 : 20}
-                strokeDasharray={`${normalArc} ${circumference}`}
-                strokeDashoffset={normalOffset}
-                className="cursor-pointer transition-all duration-300 hover:opacity-80"
-                onMouseEnter={() => setHoveredSegment("normal")}
-                onMouseLeave={() => setHoveredSegment(null)}
-              />
-            )}
-            {/* Low Stock Arc (Orange/Amber) */}
-            {stats.low.pct > 0 && (
+            {/* Low Stock Arc (Orange) */}
+            {stats.low.count > 0 && (
               <circle
                 cx="80"
                 cy="80"
@@ -773,7 +782,7 @@ export function StockStatusOverviewChart({
               />
             )}
             {/* Out of Stock Arc (Red) */}
-            {stats.outOfStock.pct > 0 && (
+            {stats.outOfStock.count > 0 && (
               <circle
                 cx="80"
                 cy="80"
@@ -803,28 +812,10 @@ export function StockStatusOverviewChart({
 
         {/* Right: Legend Breakdown List */}
         <div className="flex w-full max-w-md flex-col justify-center space-y-1.5">
-          {/* Sufficient Stock */}
-          <div
-            className={cn(
-              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
-              hoveredSegment === "normal" && "bg-emerald-50",
-            )}
-            onMouseEnter={() => setHoveredSegment("normal")}
-            onMouseLeave={() => setHoveredSegment(null)}
-          >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-emerald-500 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Sufficient Stock</span>
-            </div>
-            <div className="font-mono text-sm font-bold text-slate-900">
-              {stats.normal.count.toLocaleString()}
-            </div>
-          </div>
-
           {/* Low Stock */}
           <div
             className={cn(
-              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
+              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm transition-colors",
               hoveredSegment === "low" && "bg-orange-50",
             )}
             onMouseEnter={() => setHoveredSegment("low")}
@@ -842,7 +833,7 @@ export function StockStatusOverviewChart({
           {/* Out of Stock */}
           <div
             className={cn(
-              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm",
+              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm transition-colors",
               hoveredSegment === "out" && "bg-rose-50",
             )}
             onMouseEnter={() => setHoveredSegment("out")}
@@ -856,7 +847,6 @@ export function StockStatusOverviewChart({
               {stats.outOfStock.count.toLocaleString()}
             </div>
           </div>
-
         </div>
       </div>
     </div>
@@ -934,18 +924,18 @@ export function MaterialsRequiringAttentionTable({
       </div>
 
       {/* Table — paginated, no inner scroller */}
-      <div className="my-2 overflow-x-auto">
-        <table className="w-full text-left text-sm text-black">
+      <div className="my-2 overflow-x-auto rounded-lg border border-slate-200/80">
+        <table className="w-full text-left text-sm text-slate-800">
           <thead>
-            <tr className="border-b border-slate-100">
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Material Code</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Material Name</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Warehouse</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Available Qty</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">UOM</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Min. Stock</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Reorder Value</th>
-              <th className="whitespace-nowrap px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase text-black">Status</th>
+            <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800">
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Material Code</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Material Name</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Warehouse</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Available Qty</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">UOM</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Min. Stock</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Reorder Value</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -962,26 +952,26 @@ export function MaterialsRequiringAttentionTable({
                 const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
 
                 return (
-                  <tr key={row.code} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-5 py-3.5 font-mono text-sm font-medium text-black">
+                  <tr key={row.code} className="hover:bg-blue-50/50 transition-colors">
+                    <td className="px-5 py-3.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.code}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.name}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.warehouse}
                     </td>
-                    <td className={cn("px-5 py-3.5 text-sm font-bold", isQtyAlert ? "text-rose-600" : "text-black")}>
+                    <td className={cn("px-5 py-3.5 text-sm font-medium tabular-nums", isQtyAlert ? "text-rose-600 font-semibold" : "text-slate-800 dark:text-slate-100")}>
                       {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.uom}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.minStock}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-black">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.reorderLevel}
                     </td>
                     <td className="px-5 py-3.5">

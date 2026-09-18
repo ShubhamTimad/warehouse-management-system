@@ -411,19 +411,17 @@ export function WorkspaceStockSection({
       "empty-bins.csv",
       [
         "Bin",
-        "Bin name",
-        "Warehouse",
-        "Plant",
         "Rack",
         "Storage location",
+        "Warehouse",
+        "Plant",
       ],
       filteredEmptyBins.map((bin) => [
         bin.bin_code,
-        bin.bin_name,
-        bin.warehouse_code,
-        bin.plant_code,
         bin.rack_code ?? "",
         bin.storage_location_code,
+        bin.warehouse_code,
+        bin.plant_code,
       ]),
     );
   }
@@ -485,35 +483,46 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   onClick={() => setSelectedBin(summary)}
                 >
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.plantCode}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.rackCode ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.materialsList?.length
                       ? summary.materialsList.length > 5
                         ? `${summary.materialsList.slice(0, 5).join(", ")} ...`
                         : summary.materialsList.join(", ")
                       : "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
                     {summary.materialCount}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "w-10 text-muted-foreground/60",
+                      "w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openBinDetails(summary.binCode);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
@@ -562,10 +571,10 @@ export function WorkspaceStockSection({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
-              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -575,33 +584,30 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-normal text-foreground",
+                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {bin.bin_code}
-                    <div className="truncate text-xs font-medium text-slate-500">
-                      {bin.bin_name}
-                    </div>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-slate-800")}
-                  >
-                    {bin.warehouse_code}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-slate-800")}
-                  >
-                    {bin.plant_code}
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(compactCellClass, "font-mono text-xs font-normal text-foreground")}
+                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {bin.rack_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "font-medium text-slate-800")}
+                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {bin.storage_location_code}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  >
+                    {bin.warehouse_code}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  >
+                    {bin.plant_code}
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))

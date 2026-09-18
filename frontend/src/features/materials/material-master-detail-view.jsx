@@ -121,36 +121,14 @@ export function MaterialMasterDetailView({
 
           {/* Info */}
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-muted px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground border border-border/60">
-                {material.material_code}
-              </span>
-
-              {material.material_group ? (
-                <span className="rounded-md bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                  {material.material_group}
-                </span>
-              ) : null}
-            </div>
-
+            <br />
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               {material.material_name}
             </h1>
 
-            <p className="text-xs text-muted-foreground leading-relaxed">
+            {/* <p className="text-xs text-muted-foreground leading-relaxed">
               {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <Package className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                {formatQty(totalInventoryQty)} {uomLabel} in stock
-              </span>
-
-              <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-foreground border border-border/60">
-                {uomLabel}
-              </span>
-            </div>
+            </p> */}
           </div>
 
           {canEdit && onEdit ? (
@@ -248,14 +226,14 @@ export function MaterialMasterDetailView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">WH</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">SL</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">RACK</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">BIN</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">BATCH</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">MFG</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80">EXPIRY</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[12px] font-bold uppercase tracking-wider text-foreground/80 !text-left">AVAILABLE QTY</AdminTableHeadCell>
+              <AdminTableHeadCell>WH</AdminTableHeadCell>
+              <AdminTableHeadCell>SL</AdminTableHeadCell>
+              <AdminTableHeadCell>RACK</AdminTableHeadCell>
+              <AdminTableHeadCell>BIN</AdminTableHeadCell>
+              <AdminTableHeadCell>BATCH</AdminTableHeadCell>
+              <AdminTableHeadCell>MFG</AdminTableHeadCell>
+              <AdminTableHeadCell>EXPIRY</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left">AVAILABLE QTY</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -266,34 +244,38 @@ export function MaterialMasterDetailView({
             ) : stockRows.length ? (
               stockRows.map((quant) => (
                 <AdminTableBodyRow key={quant.id} interactive={false}>
-                  <AdminTableCell className="py-3 text-xs font-bold text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.warehouse_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.storage_location_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {getRackCodeFromBin(quant) || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.bin_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 font-mono text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.batch_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {formatListDate(quant.manufacturing_date)}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 text-xs font-medium text-foreground">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {formatListDate(quant.expiry_date)}
                   </AdminTableCell>
-                  <AdminTableCell className="py-3 !text-left">
-                    <span className="text-sm font-bold tabular-nums text-foreground block">
-                      {formatQty(Number(quant.available_qty))}
-                    </span>
-                    <span className="text-2xs font-medium text-muted-foreground block">
-                      {formatUomDisplay(quant.uom)}
-                    </span>
+                  <AdminTableCell className="py-2.5 !text-left">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-sm font-medium tabular-nums text-slate-800 dark:text-slate-100">
+                        {formatQty(Number(quant.available_qty))}
+                      </span>
+                      {quant.uom ? (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {formatUomDisplay(quant.uom)}
+                        </span>
+                      ) : null}
+                    </div>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))

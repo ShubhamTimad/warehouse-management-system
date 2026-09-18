@@ -43,6 +43,7 @@ import {
   saveSessionIdle,
   saveWarehouseCodeSettings,
   setWarehouseQualityInspection,
+  setWarehouseRfid,
   saveUser,
   saveSupplier,
   deleteSupplier,
@@ -1407,6 +1408,23 @@ export function AdminPortalPage({
     }
   }
 
+  async function handleToggleWarehouseRfid(warehouseId, enabled) {
+    setWorking(`toggle-rfid-${warehouseId}`);
+    try {
+      await setWarehouseRfid(warehouseId, enabled);
+      await refreshMasterData();
+      toast.success(
+        `RFID scanning mode ${enabled ? "enabled" : "disabled"} for warehouse.`,
+      );
+    } catch (caught) {
+      toast.error(
+        renderAdminError(caught, "Unable to update RFID setting."),
+      );
+    } finally {
+      setWorking(null);
+    }
+  }
+
   if (loading) {
     return <PageLoader fullScreen={!embedded} />;
   }
@@ -1581,6 +1599,7 @@ export function AdminPortalPage({
             void handleSaveWarehouseCodeSettings()
           }
           onToggleWarehouseQI={handleToggleWarehouseQI}
+          onToggleWarehouseRfid={handleToggleWarehouseRfid}
         />
       ) : null}
     </AdminPage>

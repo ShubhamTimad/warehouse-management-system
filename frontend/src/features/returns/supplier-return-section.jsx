@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search, Truck } from "lucide-react";
+import { ChevronRight, FileDown, Printer, Search, Truck } from "lucide-react";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminDataTable,
@@ -22,6 +22,8 @@ import {
   normalizeStatus,
   StatusBadge,
 } from "@/pages/workspace/workspace-shared";
+import { issueReturnService } from "@/services/issueReturnService";
+import { toast } from "sonner";
 
 const compactCellClass = "py-2.5";
 
@@ -57,6 +59,21 @@ export function SupplierReturnSection({
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+  const [pdfLoading, setPdfLoading] = useState(false);
+
+  async function handleDownloadPdf(documentId, documentNo) {
+    if (!documentId) return;
+    try {
+      setPdfLoading(true);
+      toast.info("Generating Return Order PDF...");
+      await issueReturnService.downloadSupplierReturnPdf(documentId, documentNo);
+      toast.success("Return Order PDF downloaded successfully.");
+    } catch (err) {
+      toast.error(err?.message || "Failed to download Return Order PDF.");
+    } finally {
+      setPdfLoading(false);
+    }
+  }
 
   const filteredDocuments = useMemo(
     () => {
@@ -135,14 +152,27 @@ export function SupplierReturnSection({
                     </div>
                   ))}
                 </dl>
-                <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={selectedDocument.status} />
-                </div>
-                {canDispatchDocument ? (
-                  <div className="border-t border-border/50 px-4 py-3">
+                <div className="border-t border-border/50 px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground">Document Status</span>
+                    <StatusBadge status={selectedDocument.status} />
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full text-xs font-semibold gap-1.5 mt-2 shadow-2xs"
+                    onClick={() => handleDownloadPdf(selectedDocument.id, selectedDocument.document_no)}
+                    disabled={pdfLoading}
+                  >
+                    <FileDown className="size-4 text-primary" />
+                    {pdfLoading ? "Generating PDF..." : "Download Return Order (PDF)"}
+                  </Button>
+
+                  {canDispatchDocument ? (
                     <Button
                       type="button"
-                      className="w-full"
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs gap-1.5"
                       onClick={() => void onDispatchDocument(selectedDocument)}
                       disabled={working === "dispatch-supplier-return"}
                     >
@@ -151,12 +181,13 @@ export function SupplierReturnSection({
                         ? "Dispatching..."
                         : "Dispatch return"}
                     </Button>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Posts stock out of the warehouse for all open lines on
-                      this supplier return.
+                  ) : null}
+                  {canDispatchDocument ? (
+                    <p className="mt-1 text-2xs text-muted-foreground">
+                      Posts stock out of the warehouse for all open lines on this supplier return.
                     </p>
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
               </>
             )}
           </AdminPanel>
@@ -272,15 +303,15 @@ export function SupplierReturnSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-semibold",
+                    "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.supplier_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
@@ -289,17 +320,28 @@ export function SupplierReturnSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "!text-left tabular-nums")}
+                  className={cn(compactCellClass, "!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {document.item_count}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openDocument(document);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

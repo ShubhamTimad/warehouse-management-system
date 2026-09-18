@@ -22,7 +22,7 @@ function transferNumberLabel() {
 }
 
 function CodeCell({ code }) {
-  return <span className="font-mono text-xs font-semibold text-foreground">{code || "—"}</span>;
+  return <span className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100">{code || "—"}</span>;
 }
 
 export function TransferDocumentListPanel({
@@ -159,7 +159,7 @@ export function TransferDocumentListPanel({
                   key={document.id}
                   onClick={() => onOpenDocument?.(document)}
                 >
-                  <AdminTableCell className="font-mono font-semibold text-foreground">
+                  <AdminTableCell className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -168,12 +168,12 @@ export function TransferDocumentListPanel({
                   <AdminTableCell>
                     <CodeCell code={toCode} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-xs text-muted-foreground">
+                  <AdminTableCell className="text-sm font-medium text-slate-800 dark:text-slate-100">
                     {formatDate(
                       document.posting_date || document.document_date,
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="!text-left tabular-nums font-mono font-bold">
+                  <AdminTableCell className="!text-left text-sm font-medium text-slate-800 dark:text-slate-100 tabular-nums">
                     {document.item_count ?? 0}
                   </AdminTableCell>
                   <AdminTableCell className="w-40">

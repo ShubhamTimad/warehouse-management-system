@@ -131,30 +131,25 @@ export function IssueExecutionSection({
           {pickTasks.length ? (
             pickTasks.map((task) => (
               <AdminTableBodyRow key={task.id} onClick={() => openTask(task)}>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-sm font-semibold",
-                  )}
-                >
+                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.task_no}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {task.document_no ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  <div className="font-mono text-sm">
+                  <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                     {task.material_code ?? "—"}
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">
+                  <div className="truncate text-xs text-slate-400">
                     {task.material_name ?? ""}
                   </div>
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
+                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {task.from_bin_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums")}
+                  className={cn(compactCellClass, "tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {task.planned_qty} {task.uom}
                 </AdminTableCell>
@@ -166,10 +161,21 @@ export function IssueExecutionSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    "w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openTask(task);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))

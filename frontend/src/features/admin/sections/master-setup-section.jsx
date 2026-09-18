@@ -325,6 +325,7 @@ export function MasterSetupSection({
         warehouse_name: value.warehouse_name,
         description: value.description ?? "",
         is_quality_inspection_enabled: Boolean(value.is_quality_inspection_enabled),
+        is_rfid_enabled: Boolean(value.is_rfid_enabled),
       });
     } else if (entity === "storage-locations") {
       const warehouse = warehousesById.get(value.warehouse_id);
@@ -660,6 +661,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell>Quality Inspection</AdminTableHeadCell>
+                  <AdminTableHeadCell>RFID Mode</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -689,6 +691,17 @@ export function MasterSetupSection({
                           }`}
                         >
                           {warehouse.is_quality_inspection_enabled ? "QI: ON" : "QI: OFF"}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            warehouse.is_rfid_enabled
+                              ? "bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
+                              : "bg-muted text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {warehouse.is_rfid_enabled ? "RFID: ON" : "RFID: OFF"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
@@ -725,7 +738,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={8}>
                     {sortedWarehouses.length
                       ? "No warehouses match your search."
                       : "No warehouses created yet."}

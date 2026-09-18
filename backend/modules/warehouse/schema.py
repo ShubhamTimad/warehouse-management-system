@@ -514,6 +514,7 @@ class GoodsReceiptFormWarehousePublic(BaseModel):
     plant_id: int
     plant_code: str | None = None
     is_quality_inspection_enabled: bool = False
+    is_rfid_enabled: bool = False
 
 
 class GoodsReceiptFormSupplierPublic(BaseModel):

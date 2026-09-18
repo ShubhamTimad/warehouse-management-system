@@ -970,6 +970,7 @@ export function WarehouseWorkspacePage() {
         plant_code: warehouse.plant_code,
         code: warehouse.warehouse_code,
         is_quality_inspection_enabled: warehouse.is_quality_inspection_enabled,
+        is_rfid_enabled: warehouse.is_rfid_enabled,
       }));
 
       const fromCatalog = list.filter((warehouse) =>
@@ -1007,6 +1008,33 @@ export function WarehouseWorkspacePage() {
       (w) => String(w.warehouse_code || "").trim().toUpperCase() === active,
     );
     return Boolean(fromOptions?.is_quality_inspection_enabled);
+  }, [
+    activeWarehouseCode,
+    auth.user?.warehouse_code,
+    assignedWarehouses,
+    goodsReceiptFormOptions?.warehouses,
+  ]);
+
+  const isRfidEnabledForActiveWarehouse = useMemo(() => {
+    const active = String(
+      activeWarehouseCode || auth.user?.warehouse_code || "",
+    )
+      .trim()
+      .toUpperCase();
+    if (!active) return false;
+    const found = (assignedWarehouses || []).find(
+      (w) =>
+        String(w.warehouse_code || w.code || "")
+          .trim()
+          .toUpperCase() === active,
+    );
+    if (found && found.is_rfid_enabled !== undefined) {
+      return Boolean(found.is_rfid_enabled);
+    }
+    const fromOptions = (goodsReceiptFormOptions?.warehouses || []).find(
+      (w) => String(w.warehouse_code || "").trim().toUpperCase() === active,
+    );
+    return Boolean(fromOptions?.is_rfid_enabled);
   }, [
     activeWarehouseCode,
     auth.user?.warehouse_code,

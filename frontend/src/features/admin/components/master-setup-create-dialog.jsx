@@ -296,6 +296,23 @@ export function MasterSetupCreateDialog({
                   }
                 />
               </div>
+              <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
+                <div className="space-y-0.5">
+                  <span className="text-sm font-medium text-foreground">RFID Scanning Mode</span>
+                  <p className="text-xs text-muted-foreground">
+                    When enabled, mobile devices scanning in this warehouse will activate RFID scanning mode alongside barcode readers.
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(warehouseForm.is_rfid_enabled)}
+                  onCheckedChange={(checked) =>
+                    setWarehouseForm((current) => ({
+                      ...current,
+                      is_rfid_enabled: checked,
+                    }))
+                  }
+                />
+              </div>
             </MasterFormGrid>
           </MasterDialogSection>
         </MasterDialogForm>
