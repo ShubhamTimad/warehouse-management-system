@@ -149,7 +149,16 @@ function TableHead({
       )}
       {...props}
     >
-      <div className="flex items-center justify-between gap-1 overflow-hidden text-ellipsis">
+      <div
+        className={cn(
+          "flex items-center gap-1 overflow-hidden text-ellipsis w-full",
+          className && (className.includes("text-right") || className.includes("!text-right"))
+            ? "justify-end text-right"
+            : className && (className.includes("text-center") || className.includes("!text-center"))
+            ? "justify-center text-center"
+            : "justify-start text-left"
+        )}
+      >
         {children}
       </div>
       {resizable !== false ? (
