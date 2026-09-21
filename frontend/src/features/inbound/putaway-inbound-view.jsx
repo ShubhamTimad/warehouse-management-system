@@ -958,7 +958,7 @@ export function PutawayInboundView({
               filteredSummaries.map((summary) => (
                 <AdminTableBodyRow
                   key={summary.key}
-                  onClick={() => openDocument(summary)}
+                  interactive={false}
                 >
                   <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
@@ -991,7 +991,7 @@ export function PutawayInboundView({
                       className="h-7 text-xs"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDocument(summary.documentNo);
+                        openDocument(summary);
                       }}
                     >
                       Details

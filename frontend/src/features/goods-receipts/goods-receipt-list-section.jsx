@@ -422,7 +422,7 @@ export function GoodsReceiptListSection({
             filteredGoodsReceipts.map((document) => (
               <AdminTableBodyRow
                 key={document.id}
-                onClick={() => void onOpenDocument(document)}
+                interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
@@ -450,7 +450,7 @@ export function GoodsReceiptListSection({
                     className="h-7 text-xs"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onOpenReceipt?.(document);
+                      onOpenDocument?.(document);
                     }}
                   >
                     Details

@@ -1050,7 +1050,7 @@ export function WarehouseReservationSection({
             filteredReservations.map((reservation) => (
               <AdminTableBodyRow
                 key={reservation.id}
-                onClick={() => void openReservation(reservation)}
+                interactive={false}
               >
                 <AdminTableCell
                   className={cn(

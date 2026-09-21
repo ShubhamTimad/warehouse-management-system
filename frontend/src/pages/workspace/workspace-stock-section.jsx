@@ -481,7 +481,7 @@ export function WorkspaceStockSection({
               paginatedBinSummaries.map((summary) => (
                 <AdminTableBodyRow
                   key={summary.binId}
-                  onClick={() => setSelectedBin(summary)}
+                  interactive={false}
                 >
                   <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
@@ -518,7 +518,7 @@ export function WorkspaceStockSection({
                       className="h-7 text-xs"
                       onClick={(e) => {
                         e.stopPropagation();
-                        openBinDetails(summary.binCode);
+                        setSelectedBin(summary);
                       }}
                     >
                       Details

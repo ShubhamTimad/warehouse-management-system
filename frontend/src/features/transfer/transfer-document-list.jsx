@@ -157,7 +157,7 @@ export function TransferDocumentListPanel({
               return (
                 <AdminTableBodyRow
                   key={document.id}
-                  onClick={() => onOpenDocument?.(document)}
+                  interactive={false}
                 >
                   <AdminTableCell className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
                     {document.document_no}

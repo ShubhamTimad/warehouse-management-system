@@ -681,7 +681,7 @@ export function UsersSection({
               filteredUsers.map((user) => (
                 <AdminTableBodyRow
                   key={user.id}
-                  onClick={() => handleOpenProfile(user)}
+                  interactive={false}
                 >
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.full_name}

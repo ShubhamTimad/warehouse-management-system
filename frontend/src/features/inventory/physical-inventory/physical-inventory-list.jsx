@@ -268,8 +268,7 @@ export function PhysicalInventoryList({
                   return (
                     <tr
                       key={doc.id}
-                      onClick={() => onSelectDocument?.(doc)}
-                      className="cursor-pointer hover:bg-blue-50/50 transition-colors group"
+                      className="hover:bg-slate-50/50 transition-colors group"
                     >
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">

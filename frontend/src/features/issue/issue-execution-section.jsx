@@ -130,7 +130,7 @@ export function IssueExecutionSection({
         <TableBody>
           {pickTasks.length ? (
             pickTasks.map((task) => (
-              <AdminTableBodyRow key={task.id} onClick={() => openTask(task)}>
+              <AdminTableBodyRow key={task.id} interactive={false}>
                 <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.task_no}
                 </AdminTableCell>

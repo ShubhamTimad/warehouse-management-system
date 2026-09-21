@@ -586,7 +586,10 @@ export function MasterSetupSection({
               <TableBody>
                 {filteredPlants.length ? (
                   filteredPlants.map((plant) => (
-                    <AdminTableBodyRow key={plant.id} interactive={false}>
+                    <AdminTableBodyRow
+                      key={plant.id}
+                      interactive={false}
+                    >
                       <AdminTableCell className={compactCellClass}>
                         {plant.code}
                       </AdminTableCell>
@@ -603,7 +606,10 @@ export function MasterSetupSection({
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                            onClick={() => openEditDialog("plants", plant)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditDialog("plants", plant);
+                            }}
                             disabled={!!working}
                           >
                             <Pencil className="size-4" />
@@ -615,7 +621,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeletePlant(plant.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeletePlant(plant.id);
+                              }}
                               disabled={!!working}
                             >
                               <Trash2 className="size-4" />
@@ -669,7 +678,10 @@ export function MasterSetupSection({
               <TableBody>
                 {filteredWarehouses.length ? (
                   filteredWarehouses.map((warehouse) => (
-                    <AdminTableBodyRow key={warehouse.id} interactive={false}>
+                    <AdminTableBodyRow
+                      key={warehouse.id}
+                      interactive={false}
+                    >
                       <AdminTableCell className={compactCellClass}>
                         {warehouse.warehouse_code}
                       </AdminTableCell>
@@ -714,7 +726,10 @@ export function MasterSetupSection({
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                            onClick={() => openEditDialog("warehouses", warehouse)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditDialog("warehouses", warehouse);
+                            }}
                             disabled={!!working}
                           >
                             <Pencil className="size-4" />
@@ -726,7 +741,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeleteWarehouse(warehouse.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteWarehouse(warehouse.id);
+                              }}
                               disabled={!!working}
                             >
                               <Trash2 className="size-4" />
@@ -789,7 +807,10 @@ export function MasterSetupSection({
                       ? plantsById.get(warehouse.plant_id)
                       : undefined;
                     return (
-                      <AdminTableBodyRow key={location.id} interactive={false}>
+                      <AdminTableBodyRow
+                        key={location.id}
+                        interactive={false}
+                      >
                         <AdminTableCell className={compactCellClass}>
                            {location.storage_location_code}
                         </AdminTableCell>
@@ -810,6 +831,7 @@ export function MasterSetupSection({
                         </AdminTableCell>
                         <AdminTableCell
                           className={`${compactCellClass} text-left`}
+                          onClick={(e) => e.stopPropagation()}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -828,7 +850,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                              onClick={() => openEditDialog("storage-locations", location)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditDialog("storage-locations", location);
+                              }}
                               disabled={!!working}
                             >
                               <Pencil className="size-4" />
@@ -840,7 +865,10 @@ export function MasterSetupSection({
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                onClick={() => onDeleteStorageLocation(location.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteStorageLocation(location.id);
+                                }}
                                 disabled={!!working}
                               >
                                 <Trash2 className="size-4" />
@@ -907,7 +935,10 @@ export function MasterSetupSection({
                       ? plantsById.get(warehouse.plant_id)
                       : undefined;
                     return (
-                      <AdminTableBodyRow key={rack.id} interactive={false}>
+                      <AdminTableBodyRow
+                        key={rack.id}
+                        interactive={false}
+                      >
                         <AdminTableCell className={compactCellClass}>
                            {rack.rack_code}
                         </AdminTableCell>
@@ -928,6 +959,7 @@ export function MasterSetupSection({
                         </AdminTableCell>
                         <AdminTableCell
                           className={`${compactCellClass} text-left`}
+                          onClick={(e) => e.stopPropagation()}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -954,7 +986,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                              onClick={() => openEditDialog("racks", rack)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditDialog("racks", rack);
+                              }}
                               disabled={!!working}
                             >
                               <Pencil className="size-4" />
@@ -966,7 +1001,10 @@ export function MasterSetupSection({
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                onClick={() => onDeleteRack(rack.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteRack(rack.id);
+                                }}
                                 disabled={!!working}
                               >
                                 <Trash2 className="size-4" />
@@ -1051,7 +1089,10 @@ export function MasterSetupSection({
                         racksById,
                       );
                     return (
-                      <AdminTableBodyRow key={bin.id} interactive={false}>
+                      <AdminTableBodyRow
+                        key={bin.id}
+                        interactive={false}
+                      >
                         <AdminTableCell className={compactCellClass}>
                           {bin.bin_code}
                         </AdminTableCell>
@@ -1075,6 +1116,7 @@ export function MasterSetupSection({
                         </AdminTableCell>
                         <AdminTableCell
                           className={`${compactCellClass} text-left`}
+                          onClick={(e) => e.stopPropagation()}
                         >
                           <MasterEntityQrAction
                             target={{
@@ -1103,7 +1145,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                              onClick={() => openEditDialog("destination-bins", bin)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditDialog("destination-bins", bin);
+                              }}
                               disabled={!!working}
                             >
                               <Pencil className="size-4" />
@@ -1115,7 +1160,10 @@ export function MasterSetupSection({
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                onClick={() => onDeleteBin(bin.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteBin(bin.id);
+                                }}
                                 disabled={!!working}
                               >
                                 <Trash2 className="size-4" />
@@ -1172,7 +1220,10 @@ export function MasterSetupSection({
               <TableBody>
                 {filteredSuppliers.length ? (
                   filteredSuppliers.map((supplier) => (
-                    <AdminTableBodyRow key={supplier.id} interactive={false}>
+                    <AdminTableBodyRow
+                      key={supplier.id}
+                      interactive={false}
+                    >
                       <AdminTableCell className={compactCellClass}>
                         <span className="font-mono font-medium text-foreground">
                           {supplier.supplier_code}
@@ -1187,7 +1238,10 @@ export function MasterSetupSection({
                       <AdminTableCell className={compactCellClass}>
                         <AdminStatusBadge active={supplier.is_active} />
                       </AdminTableCell>
-                      <AdminTableCell className={`${compactCellClass} text-left`}>
+                      <AdminTableCell
+                        className={`${compactCellClass} text-left`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <MasterEntityQrAction
                           type="SUPPLIER"
                           code={supplier.supplier_code}
@@ -1206,7 +1260,10 @@ export function MasterSetupSection({
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                            onClick={() => openEditDialog("suppliers", supplier)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditDialog("suppliers", supplier);
+                            }}
                             disabled={!!working}
                           >
                             <Pencil className="size-4" />
@@ -1218,7 +1275,10 @@ export function MasterSetupSection({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => onDeleteSupplier(supplier.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteSupplier(supplier.id);
+                              }}
                               disabled={!!working}
                             >
                               <Trash2 className="size-4" />

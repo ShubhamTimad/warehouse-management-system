@@ -494,7 +494,7 @@ export function RolesSection({
                 <AdminTableBodyRow
                   key={role.id}
                   data-state={roleForm.id === role.id ? "selected" : undefined}
-                  onClick={() => handleOpenEdit(role.id)}
+                  interactive={false}
                 >
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {role.name}

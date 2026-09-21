@@ -656,8 +656,7 @@ export function ReturnAgainstMasterSection({
               returnableOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
-                  className="cursor-pointer"
-                  onClick={() => void openSource(order)}
+                  interactive={false}
                 >
                   <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
                     {order.order_number}
@@ -685,10 +684,7 @@ export function ReturnAgainstMasterSection({
                       variant="outline"
                       size="xs"
                       className="h-7 text-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void openSource(order);
-                      }}
+                      onClick={() => void openSource(order)}
                     >
                       Details
                     </Button>
@@ -704,8 +700,7 @@ export function ReturnAgainstMasterSection({
             returnableReservations.map((res) => (
               <AdminTableBodyRow
                 key={res.id}
-                className="cursor-pointer"
-                onClick={() => void openSource(res)}
+                interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
                   {res.reservation_number}

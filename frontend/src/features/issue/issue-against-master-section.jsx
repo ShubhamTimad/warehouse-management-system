@@ -530,7 +530,7 @@ export function IssueAgainstMasterSection({
               filteredOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
-                  onClick={() => void openSource(order)}
+                  interactive={false}
                 >
                   <AdminTableCell
                     className={cn(
@@ -570,10 +570,7 @@ export function IssueAgainstMasterSection({
                       variant="outline"
                       size="xs"
                       className="h-7 text-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void openSource(order);
-                      }}
+                      onClick={() => void openSource(order)}
                     >
                       Details
                     </Button>
@@ -591,7 +588,7 @@ export function IssueAgainstMasterSection({
             filteredReservations.map((reservation) => (
               <AdminTableBodyRow
                 key={reservation.id}
-                onClick={() => void openSource(reservation)}
+                interactive={false}
               >
                 <AdminTableCell
                   className={cn(

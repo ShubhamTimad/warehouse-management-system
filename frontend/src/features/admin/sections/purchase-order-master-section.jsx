@@ -8,6 +8,7 @@ import {
   AdminTableHeaderRow,
   adminTextareaClass,
 } from "@/components/layout/admin-ui";
+import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -196,6 +197,36 @@ export function PurchaseOrderMasterSection({
           ? current.items.filter((item) => item.rowKey !== rowKey)
           : current.items,
     }));
+  }
+
+  function handleSelectPo(po) {
+    setPurchaseOrderForm({
+      po_number: po.po_number || "",
+      po_date: po.po_date || "",
+      plant_id: String(po.plant_id || ""),
+      warehouse_id: String(po.warehouse_id || ""),
+      supplier_code: po.supplier_code || "",
+      supplier_name: po.supplier_name || "",
+      remarks: po.remarks || "",
+      items:
+        Array.isArray(po.items) && po.items.length
+          ? po.items.map((item, idx) => ({
+              rowKey: `po-item-${item.id || idx}-${Date.now()}`,
+              material_code: item.material_code || "",
+              material_name: item.material_name || "",
+              material_description: item.material_description || "",
+              ordered_quantity: String(item.ordered_quantity ?? item.quantity ?? ""),
+              uom: item.uom || item.base_uom || "",
+              base_uom: item.base_uom || item.uom || "",
+              unit_price: String(item.unit_price ?? ""),
+              currency: item.currency || "USD",
+              material_group: item.material_group || "",
+              is_batch_managed: Boolean(item.is_batch_managed),
+              is_serial_managed: Boolean(item.is_serial_managed),
+            }))
+          : [createPurchaseOrderItemFormState("po-line-1")],
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
@@ -542,13 +573,19 @@ export function PurchaseOrderMasterSection({
               <AdminTableHeadCell>Supplier</AdminTableHeadCell>
               <AdminTableHeadCell>Open items</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {purchaseOrders.length ? (
               purchaseOrders.map((purchaseOrder) => (
-                <TableRow key={purchaseOrder.id}>
-                  <AdminTableCell>{purchaseOrder.po_number}</AdminTableCell>
+                <AdminTableBodyRow
+                  key={purchaseOrder.id}
+                  interactive={false}
+                >
+                  <AdminTableCell className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {purchaseOrder.po_number}
+                  </AdminTableCell>
                   <AdminTableCell>{purchaseOrder.po_date}</AdminTableCell>
                   <AdminTableCell>
                     {purchaseOrder.plant_code ?? "-"}
@@ -565,10 +602,24 @@ export function PurchaseOrderMasterSection({
                       {normalizeStatus(purchaseOrder.status)}
                     </AdminPillBadge>
                   </AdminTableCell>
-                </TableRow>
+                  <AdminTableCell className="w-16 text-right">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSelectPo(purchaseOrder);
+                      }}
+                    >
+                      Details
+                    </Button>
+                  </AdminTableCell>
+                </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 No purchase orders created yet.
               </AdminTableEmptyRow>
             )}

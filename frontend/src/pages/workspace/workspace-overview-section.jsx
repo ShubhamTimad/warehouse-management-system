@@ -156,6 +156,8 @@ export function WorkspaceOverviewSection({
   issueReservations = [],
   returnReservations = [],
   activeWarehouseCode = "",
+  onNavigateToPage,
+  onOpenGoodsReceipt,
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
@@ -373,14 +375,17 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell className="w-[50%]">BIN</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[50%]">WAREHOUSE</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[45%]">BIN</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[40%]">WAREHOUSE</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[15%] text-right">ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredEmptyBins.length > 0 ? (
                   filteredEmptyBins.map((bin) => (
-                    <TableRow key={bin.bin_id || bin.bin_code} className="hover:bg-slate-50/80">
+                    <TableRow
+                      key={bin.bin_id || bin.bin_code}
+                    >
                       <AdminTableCell>
                         <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
@@ -397,10 +402,24 @@ export function WorkspaceOverviewSection({
                           {bin.warehouse_code || "WH-MAIN"}
                         </span>
                       </AdminTableCell>
+                      <AdminTableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("empty-bins");
+                          }}
+                        >
+                          Details
+                        </Button>
+                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={2}>
+                  <AdminTableEmptyRow colSpan={3}>
                     No matching empty bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -449,13 +468,16 @@ export function WorkspaceOverviewSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[40%]">MATERIAL(S)</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[30%]">MATERIAL(S)</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[10%] text-right">ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredOccupiedBins.length > 0 ? (
                   filteredOccupiedBins.map((bin) => (
-                    <TableRow key={bin.binId || bin.binCode} className="hover:bg-slate-50/80">
+                    <TableRow
+                      key={bin.binId || bin.binCode}
+                    >
                       <AdminTableCell>
                         <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
@@ -473,10 +495,24 @@ export function WorkspaceOverviewSection({
                           {bin.materialCodeDisplay ?? "—"}
                         </span>
                       </AdminTableCell>
+                      <AdminTableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("stock-view");
+                          }}
+                        >
+                          Details
+                        </Button>
+                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={3}>
+                  <AdminTableEmptyRow colSpan={4}>
                     No matching stocked bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -502,12 +538,15 @@ export function WorkspaceOverviewSection({
               <AdminTableHeadCell>RECEIPT DATE</AdminTableHeadCell>
               <AdminTableHeadCell>ITEMS (SU)</AdminTableHeadCell>
               <AdminTableHeadCell>STATUS</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-16 text-right">ACTION</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {recentGoodsReceiptRows.length > 0 ? (
               recentGoodsReceiptRows.map((document) => (
-                <TableRow key={document.id} className="hover:bg-slate-50/80">
+                <TableRow
+                  key={document.id}
+                >
                   <AdminTableCell className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
@@ -526,10 +565,28 @@ export function WorkspaceOverviewSection({
                       Received
                     </AdminPillBadge>
                   </AdminTableCell>
+                  <AdminTableCell className="w-16 text-right">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (onOpenGoodsReceipt) {
+                          onOpenGoodsReceipt(document);
+                        } else {
+                          onNavigateToPage?.("goods-receipts");
+                        }
+                      }}
+                    >
+                      Details
+                    </Button>
+                  </AdminTableCell>
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No recent goods receipt records loaded yet.
               </AdminTableEmptyRow>
             )}

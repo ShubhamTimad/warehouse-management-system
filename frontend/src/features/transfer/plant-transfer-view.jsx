@@ -1897,7 +1897,7 @@ export function PlantTransferInboundView({
                 return (
                   <AdminTableBodyRow
                     key={document.id}
-                    onClick={() => void openDocument(document)}
+                    interactive={false}
                   >
                     <AdminTableCell className="font-mono font-semibold text-foreground">
                       {document.document_no}

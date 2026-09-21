@@ -1956,6 +1956,11 @@ export function WarehouseWorkspacePage() {
             issueReservations={scopedIssueReservations}
             returnReservations={scopedReturnReservations}
             activeWarehouseCode={activeWarehouseCode}
+            onNavigateToPage={openWorkspacePage}
+            onOpenGoodsReceipt={(document) => {
+              openWorkspacePage("goods-receipts");
+              void openGoodsReceiptDetail(document);
+            }}
           />
         ) : null}
 

@@ -322,7 +322,7 @@ export function ReturnAgainstMasterSection({
               filteredOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
-                  onClick={() => void openSource(order)}
+                  interactive={false}
                 >
                   <AdminTableCell
                     className={cn(
@@ -383,7 +383,7 @@ export function ReturnAgainstMasterSection({
             filteredReservations.map((reservation) => (
               <AdminTableBodyRow
                 key={reservation.id}
-                onClick={() => void openSource(reservation)}
+                interactive={false}
               >
                 <AdminTableCell
                   className={cn(

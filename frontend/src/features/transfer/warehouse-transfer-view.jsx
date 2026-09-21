@@ -1556,8 +1556,7 @@ export function WarehouseTransferInboundView({
                     return (
                       <AdminTableBodyRow
                         key={document.id}
-                        onClick={() => void openDocument(document)}
-                        className="cursor-pointer hover:bg-muted/40"
+                        interactive={false}
                       >
                         <AdminTableCell>
                           {document.document_no}

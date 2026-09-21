@@ -879,7 +879,7 @@ export function WarehouseOrderSection({
               return (
                 <AdminTableBodyRow
                   key={order.id}
-                  onClick={() => void openOrder(order)}
+                  interactive={false}
                 >
                   <AdminTableCell
                     className={cn(

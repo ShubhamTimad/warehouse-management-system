@@ -314,7 +314,7 @@ export function MaterialMasterSection({
               return (
                 <AdminTableBodyRow
                   key={material.id}
-                  onClick={() => onOpenMaterial(material)}
+                  interactive={false}
                 >
                   <AdminTableCell
                     className={cn(

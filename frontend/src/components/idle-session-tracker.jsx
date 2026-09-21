@@ -13,12 +13,19 @@ export function IdleSessionTracker() {
 
   const lastActiveRef = useRef(Date.now());
   const lastPingRef = useRef(Date.now());
+  const showWarningModalRef = useRef(false);
+
+  // Keep ref synchronized with state
+  const setWarningModal = (isOpen) => {
+    showWarningModalRef.current = isOpen;
+    setShowWarningModal(isOpen);
+  };
 
   // Reset timestamps whenever authentication status changes or user logs in
   useEffect(() => {
     lastActiveRef.current = Date.now();
     lastPingRef.current = Date.now();
-    setShowWarningModal(false);
+    setWarningModal(false);
 
     if (status !== "authenticated") return;
 
@@ -39,16 +46,22 @@ export function IdleSessionTracker() {
     };
   }, [status]);
 
-  // Record user interaction
+  // Record user interaction (only if warning modal is NOT active)
   const handleUserActivity = useCallback(() => {
+    // If the warning modal is currently showing, ignore passive mouse/keyboard movements
+    // so moving cursor or hovering on buttons does NOT dismiss the modal
+    if (showWarningModalRef.current) {
+      return;
+    }
+
     const now = Date.now();
     lastActiveRef.current = now;
 
-    if (status === "authenticated" && !showWarningModal && now - lastPingRef.current > 2 * 60 * 1000) {
+    if (status === "authenticated" && now - lastPingRef.current > 2 * 60 * 1000) {
       lastPingRef.current = now;
       api.get("/me", { auth: true }).catch(() => {});
     }
-  }, [status, showWarningModal]);
+  }, [status]);
 
   // Set up event listeners for user activity
   useEffect(() => {
@@ -77,7 +90,7 @@ export function IdleSessionTracker() {
     if (status !== "authenticated") {
       lastActiveRef.current = Date.now();
       lastPingRef.current = Date.now();
-      setShowWarningModal(false);
+      setWarningModal(false);
       return;
     }
 
@@ -88,16 +101,16 @@ export function IdleSessionTracker() {
       const warningThresholdSeconds = Math.max(30, totalTimeoutSeconds - 60);
 
       if (elapsedSeconds >= totalTimeoutSeconds) {
-        setShowWarningModal(false);
+        setWarningModal(false);
         lastActiveRef.current = Date.now();
         toast.error(`You have been logged out due to ${idleTimeoutMinutes} minutes of inactivity.`);
         logout();
       } else if (elapsedSeconds >= warningThresholdSeconds) {
         const remaining = Math.max(0, Math.ceil(totalTimeoutSeconds - elapsedSeconds));
         setCountdownSeconds(remaining);
-        setShowWarningModal(true);
+        setWarningModal(true);
       } else {
-        setShowWarningModal(false);
+        setWarningModal(false);
       }
     }, 1000);
 
@@ -107,7 +120,7 @@ export function IdleSessionTracker() {
   const handleStayLoggedIn = async () => {
     lastActiveRef.current = Date.now();
     lastPingRef.current = Date.now();
-    setShowWarningModal(false);
+    setWarningModal(false);
     try {
       await refreshProfile();
       toast.success("Session renewed successfully.");
@@ -117,7 +130,7 @@ export function IdleSessionTracker() {
   };
 
   const handleSignOutNow = () => {
-    setShowWarningModal(false);
+    setWarningModal(false);
     logout();
   };
 

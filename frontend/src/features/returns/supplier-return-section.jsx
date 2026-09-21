@@ -298,7 +298,7 @@ export function SupplierReturnSection({
             filteredDocuments.map((document) => (
               <AdminTableBodyRow
                 key={document.id}
-                onClick={() => void openDocument(document)}
+                interactive={false}
               >
                 <AdminTableCell
                   className={cn(

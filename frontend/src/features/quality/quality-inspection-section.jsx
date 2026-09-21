@@ -329,7 +329,10 @@ export function QualityInspectionSection({
                 const isRejected = item.status === "REJECTED";
 
                 return (
-                  <AdminTableBodyRow key={item.id}>
+                  <AdminTableBodyRow
+                    key={item.id}
+                    interactive={false}
+                  >
                     <AdminTableCell className="font-medium text-foreground">
                       {item.inspection_no}
                     </AdminTableCell>
@@ -384,7 +387,10 @@ export function QualityInspectionSection({
                           type="button"
                           size="sm"
                           className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2.5 shadow-2xs font-medium"
-                          onClick={() => openInspectionModal(item)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openInspectionModal(item);
+                          }}
                           disabled={!canInspect}
                         >
                           <ClipboardCheck className="mr-1 size-3.5" />
@@ -396,7 +402,10 @@ export function QualityInspectionSection({
                           variant="outline"
                           size="sm"
                           className="h-7 text-xs px-2.5 font-medium"
-                          onClick={() => openDetailDrawer(item)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDetailDrawer(item);
+                          }}
                         >
                           Details
                         </Button>

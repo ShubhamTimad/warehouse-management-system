@@ -347,7 +347,7 @@ export function LabelReprintInboundView({
               filteredLabels.map((label) => (
                 <AdminTableBodyRow
                   key={label.id}
-                  onClick={() => openLabel(label)}
+                  interactive={false}
                 >
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.label_no}
@@ -384,7 +384,7 @@ export function LabelReprintInboundView({
                       className="h-7 text-xs"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenLabel(label);
+                        openLabel(label);
                       }}
                     >
                       Details
