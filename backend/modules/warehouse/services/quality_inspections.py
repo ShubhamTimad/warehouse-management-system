@@ -54,20 +54,37 @@ def _get_or_create_qa_bin(service: WarehouseOpsService, warehouse_id: uuid.UUID,
         select(StorageLocation).where(StorageLocation.warehouse_id == warehouse_id)
     )
     if storage_loc is None:
-        # If no storage location, fallback to any bin in this warehouse
-        any_bin = service._db.scalar(
-            select(Bin)
-            .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
-            .where(StorageLocation.warehouse_id == warehouse_id)
+        # Auto-create default Quarantine / Quality Assurance SLoc for this warehouse
+        storage_loc = StorageLocation(
+            warehouse_id=warehouse_id,
+            storage_location_code="SL-QA",
+            storage_location_name="Quality Assurance SLoc",
+            description="Auto-generated storage location for quality assurance",
+            is_active=True,
         )
-        if any_bin is not None:
-            return any_bin
+        service._db.add(storage_loc)
+        service._db.flush()
 
-        raise NotFoundError(f"No storage location found for warehouse {warehouse_id} to create QA-REJECT bin.")
+    # Check if a bin with code 'QA-REJECT' already exists globally
+    existing_global = service._db.scalar(
+        select(Bin).where(Bin.bin_code == "QA-REJECT")
+    )
+    wh = service._db.get(Warehouse, warehouse_id)
+    wh_code = wh.warehouse_code if wh else ""
+    target_bin_code = "QA-REJECT" if existing_global is None else f"QA-REJECT-{wh_code}".upper()
+
+    existing_loc_bin = service._db.scalar(
+        select(Bin).where(
+            Bin.storage_location_id == storage_loc.id,
+            Bin.bin_code == target_bin_code,
+        )
+    )
+    if existing_loc_bin is not None:
+        return existing_loc_bin
 
     qa_bin = Bin(
         storage_location_id=storage_loc.id,
-        bin_code="QA-REJECT",
+        bin_code=target_bin_code,
         bin_name="Quarantine / Quality Reject Bin",
         description="Auto-generated bin for QA rejections",
         is_active=True,
@@ -376,8 +393,12 @@ def submit_quality_inspection(
     # Handle Rejection & Supplier Return
     rej_bin = None
     if rejected_qty > 0:
-        if payload.rejection_bin_code:
-            rej_bin = service._get_bin_by_code(payload.rejection_bin_code)
+        requested_code = (payload.rejection_bin_code or "").strip().upper()
+        if requested_code and requested_code not in ("QA-REJECT", "QUARANTINE", "REJECT", "BLOCKED"):
+            try:
+                rej_bin = service._get_bin_by_code(payload.rejection_bin_code)
+            except Exception:
+                rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
         else:
             rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
 
