@@ -132,7 +132,7 @@ export function IssuedAndReservationChart({
                   ? issueReservationCount.toLocaleString()
                   : total.toLocaleString()}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
               {hoveredSegment === "return"
                 ? "Return"
                 : hoveredSegment === "issue"
@@ -417,12 +417,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
               <g key={v}>
                 <text
                   x="20"
-                  y={tickY + 4}
+                  y={tickY + 3.5}
                   textAnchor="end"
-                  fill="#64748b"
-                  fontSize="11"
-                  fontWeight="400"
-                  className="select-none tabular-nums"
+                  fill="#0f172a"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  className="select-none tabular-nums font-mono text-[9px] font-bold fill-slate-900 dark:fill-slate-100"
                 >
                   {v}
                 </text>
@@ -456,11 +456,11 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             const y = baselineY - barHeight;
             const isHovered = activePoint === idx;
 
-            const valueY = isZero ? baselineY - 10 : y - 8;
-            const valueColor = isZero ? "#475569" : "#3b82f6";
-            const valueFontSize = numBars > 20 ? (isZero ? "9" : "11") : numBars > 10 ? (isZero ? "11" : "13") : (isZero ? "13" : "16");
-            const valueFontWeight = isZero ? "500" : "700";
-            const xAxisFontSize = numBars > 20 ? "10" : numBars > 10 ? "11" : "12";
+            const valueY = isZero ? baselineY - 6 : y - 5;
+            const valueColor = "#0f172a";
+            const valueFontSize = numBars > 20 ? "10" : numBars > 10 ? "11" : "12";
+            const valueFontWeight = "700";
+            const xAxisFontSize = numBars > 20 ? "9" : numBars > 10 ? "10" : "10.5";
             const cornerRadius = isZero ? 1 : Math.min(barWidth / 10, 3);
 
             return (
@@ -478,7 +478,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="tabular-nums select-none pointer-events-none"
+                  className="font-mono text-[11px] font-bold tabular-nums select-none pointer-events-none fill-slate-900 dark:fill-slate-100"
                 >
                   {d.value}
                 </text>
@@ -498,12 +498,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                 {/* X-Axis Label */}
                 <text
                   x={barCenterX}
-                  y={226}
+                  y={224}
                   textAnchor="middle"
-                  fill="#475569"
+                  fill="#0f172a"
                   fontSize={xAxisFontSize}
-                  fontWeight="500"
-                  className="select-none pointer-events-none"
+                  fontWeight="600"
+                  className="select-none pointer-events-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100"
                 >
                   {d.label}
                 </text>
@@ -814,7 +814,7 @@ export function StockStatusOverviewChart({
             <span className="text-xl font-black leading-none tracking-tight text-slate-900 xl:text-2xl 2xl:text-3xl">
               {centerCount.toLocaleString()}
             </span>
-            <span className="mt-0.5 text-[9px] font-semibold text-slate-400 xl:text-[10px]">
+            <span className="mt-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-white xl:text-[11px]">
               {centerLabel}
             </span>
           </div>
@@ -927,7 +927,7 @@ export function MaterialsRequiringAttentionTable({
             setShowAll((prev) => !prev);
             setCurrentPage(1);
           }}
-          className="text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
+          className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
         >
           {showAll ? "Show Attention Only" : "View all"}
         </button>
@@ -1204,7 +1204,7 @@ export function MovementCountChart({
       </div>
 
       <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
-        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-semibold text-slate-400 xl:w-5 xl:text-[10px]">
+        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-bold text-slate-900 dark:text-slate-100 xl:w-5 xl:text-[10px]">
           {rows.ticks.map((tick) => (
             <span key={tick}>{tick}</span>
           ))}
