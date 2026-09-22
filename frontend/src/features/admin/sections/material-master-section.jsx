@@ -320,7 +320,7 @@ export function MaterialMasterSection({
                     className={cn(
                       compactCellClass,
                       materialColClass,
-                      "font-mono text-sm font-medium text-slate-800 dark:text-slate-100",
+                      "text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     <div className="flex items-center gap-2.5">
@@ -349,7 +349,7 @@ export function MaterialMasterSection({
                           {material.material_code.slice(0, 2)}
                         </div>
                       )}
-                      <span className="whitespace-nowrap font-mono text-sm font-medium text-slate-800 dark:text-slate-100">{material.material_code}</span>
+                      <span className="whitespace-nowrap text-sm font-normal text-slate-700 dark:text-slate-300">{material.material_code}</span>
                     </div>
                   </AdminTableCell>
                   <AdminTableCell

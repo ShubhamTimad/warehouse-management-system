@@ -260,13 +260,13 @@ export function IssueAgainstMasterSection({
                         );
                   return (
                     <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {item.material_code || "—"}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {item.material_name || item.material_description || "—"}
                       </AdminTableCell>
                       <AdminTableCell
@@ -521,7 +521,7 @@ export function IssueAgainstMasterSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Open line</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -535,7 +535,7 @@ export function IssueAgainstMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
+                      "text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}
@@ -593,7 +593,7 @@ export function IssueAgainstMasterSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
+                    "text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}

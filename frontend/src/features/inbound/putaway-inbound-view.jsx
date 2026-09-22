@@ -950,7 +950,7 @@ export function PutawayInboundView({
                 Status
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="text-[15px] w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell className="text-[15px]">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -960,7 +960,7 @@ export function PutawayInboundView({
                   key={summary.key}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.documentNo}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>

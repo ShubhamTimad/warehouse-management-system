@@ -283,8 +283,8 @@ export function LabelReprintInboundView({
                   value={codeType}
                   onChange={(event) => onSelectCodeType?.(event.target.value)}
                 >
-                  <option value="qr">QR Code (2D)</option>
-                  <option value="barcode">Barcode (1D / Code 128)</option>
+                  <option value="qr">QR Code</option>
+                  <option value="barcode">Barcode</option>
                 </select>
               </label>
               {!canReprintLabels ? (
@@ -339,7 +339,7 @@ export function LabelReprintInboundView({
                 Printed
               </AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>

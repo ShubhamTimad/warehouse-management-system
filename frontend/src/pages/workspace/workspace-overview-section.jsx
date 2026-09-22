@@ -387,7 +387,7 @@ export function WorkspaceOverviewSection({
                       key={bin.bin_id || bin.bin_code}
                     >
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
                         </div>
                         {bin.bin_name ? (
@@ -479,7 +479,7 @@ export function WorkspaceOverviewSection({
                       key={bin.binId || bin.binCode}
                     >
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
                         </div>
                       </AdminTableCell>
@@ -547,7 +547,7 @@ export function WorkspaceOverviewSection({
                 <TableRow
                   key={document.id}
                 >
-                  <AdminTableCell className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">

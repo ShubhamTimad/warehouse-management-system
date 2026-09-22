@@ -760,13 +760,13 @@ export function WarehouseOrderSection({
                     const reserved = Number(item.reserved_quantity || 0);
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                           {item.material_code || "—"}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                           {item.material_name || item.material_description || "—"}
                         </AdminTableCell>
                         <AdminTableCell
@@ -869,7 +869,7 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell className="!text-left">
               Open Line
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -884,7 +884,7 @@ export function WarehouseOrderSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
+                      "text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}

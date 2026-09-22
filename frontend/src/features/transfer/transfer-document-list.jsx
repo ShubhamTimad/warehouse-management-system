@@ -22,7 +22,7 @@ function transferNumberLabel() {
 }
 
 function CodeCell({ code }) {
-  return <span className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100">{code || "—"}</span>;
+  return <span className="text-sm font-normal text-slate-700 dark:text-slate-300">{code || "—"}</span>;
 }
 
 export function TransferDocumentListPanel({
@@ -135,7 +135,7 @@ export function TransferDocumentListPanel({
             </AdminTableHeadCell>
             <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
             <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -159,7 +159,7 @@ export function TransferDocumentListPanel({
                   key={document.id}
                   interactive={false}
                 >
-                  <AdminTableCell className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {document.document_no}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -168,29 +168,27 @@ export function TransferDocumentListPanel({
                   <AdminTableCell>
                     <CodeCell code={toCode} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {formatDate(
                       document.posting_date || document.document_date,
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="!text-left text-sm font-medium text-slate-800 dark:text-slate-100 tabular-nums">
+                  <AdminTableCell className="!text-left text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
                     {document.item_count ?? 0}
                   </AdminTableCell>
-                  <AdminTableCell className="w-40">
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="h-7 text-xs"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onOpenDocument?.(document);
-                        }}
-                      >
-                        Details
-                      </Button>
-                    </div>
+                  <AdminTableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenDocument?.(document);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               );

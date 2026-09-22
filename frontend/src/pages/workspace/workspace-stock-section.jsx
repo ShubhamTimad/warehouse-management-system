@@ -473,7 +473,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">Bin Items</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -483,7 +483,7 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.binCode}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
@@ -584,7 +584,7 @@ export function WorkspaceStockSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
+                      "text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {bin.bin_code}

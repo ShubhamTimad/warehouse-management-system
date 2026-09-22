@@ -523,13 +523,13 @@ export function ReturnAgainstMasterSection({
                         );
                   return (
                     <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {item.material_code || "—"}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {item.material_name || item.material_description || "—"}
                       </AdminTableCell>
                       <AdminTableCell
@@ -647,7 +647,7 @@ export function ReturnAgainstMasterSection({
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -658,16 +658,16 @@ export function ReturnAgainstMasterSection({
                   key={order.id}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.plant_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
@@ -702,16 +702,16 @@ export function ReturnAgainstMasterSection({
                 key={res.id}
                 interactive={false}
               >
-                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {res.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDateTime(res.created_at || res.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {res.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>

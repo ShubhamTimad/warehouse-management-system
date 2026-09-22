@@ -1446,7 +1446,7 @@ export function WarehouseTransferInboundView({
                   {selectedWarehouseTransferItems.length ? (
                     selectedWarehouseTransferItems.map((item) => (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                           {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -1529,7 +1529,7 @@ export function WarehouseTransferInboundView({
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1573,21 +1573,19 @@ export function WarehouseTransferInboundView({
                         <AdminTableCell>
                           {document.item_count ?? 1}
                         </AdminTableCell>
-                        <AdminTableCell className="w-40">
-                          <div className="flex flex-wrap gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              className="h-7 text-xs"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void openDocument(document);
-                              }}
-                            >
-                              Details
-                            </Button>
-                          </div>
+                        <AdminTableCell>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="h-7 text-xs"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openDocument(document);
+                            }}
+                          >
+                            Details
+                          </Button>
                         </AdminTableCell>
                       </AdminTableBodyRow>
                     );

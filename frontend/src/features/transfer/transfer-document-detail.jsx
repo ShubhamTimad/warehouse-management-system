@@ -118,16 +118,16 @@ export function TransferDocumentDetailPanel({
               ) : items.length ? (
                 items.map((item) => (
                   <AdminTableBodyRow key={item.id} interactive={false}>
-                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                       {item.material_code || item.material?.material_code || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                       {item.material_name || item.material?.material_name || item.material_description || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                       {item.from_bin_code || (isSl ? meta.source_storage_location_code : null) || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                       {item.to_bin_code || (isSl ? meta.destination_storage_location_code : null) || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">

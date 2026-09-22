@@ -573,7 +573,7 @@ export function PurchaseOrderMasterSection({
               <AdminTableHeadCell>Supplier</AdminTableHeadCell>
               <AdminTableHeadCell>Open items</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -583,7 +583,7 @@ export function PurchaseOrderMasterSection({
                   key={purchaseOrder.id}
                   interactive={false}
                 >
-                  <AdminTableCell className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {purchaseOrder.po_number}
                   </AdminTableCell>
                   <AdminTableCell>{purchaseOrder.po_date}</AdminTableCell>

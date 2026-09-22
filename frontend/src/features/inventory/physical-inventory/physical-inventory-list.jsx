@@ -282,10 +282,10 @@ export function PhysicalInventoryList({
                         <div className="font-medium text-slate-800">{doc.warehouse_name || doc.warehouse_code}</div>
                         <div className="text-xs text-slate-400">Plant: {doc.plant_code}</div>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-500 font-mono">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 ">
                         {formatDate(doc.created_at)}
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono font-semibold text-slate-800">
+                      <td className="px-4 py-3.5 text-center font-semibold text-slate-800">
                         {doc.counted_item_count} / {doc.item_count}
                       </td>
                       <td className="px-4 py-3.5 text-center">

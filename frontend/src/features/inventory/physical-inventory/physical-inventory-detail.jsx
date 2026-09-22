@@ -652,26 +652,26 @@ export function PhysicalInventoryDetail({
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3.5 font-mono font-medium text-slate-800">{item.bin_code}</td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-700">
+                      <td className="px-4 py-3.5 font-medium text-slate-800">{item.bin_code}</td>
+                      <td className="px-4 py-3.5 text-right font-semibold text-slate-700">
                         {Number(item.system_quantity)} {item.uom}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-slate-700">
+                      <td className="px-4 py-3.5 text-right text-slate-700">
                         {item.first_physical_quantity !== null && item.first_physical_quantity !== undefined
                           ? Number(item.first_physical_quantity)
                           : "—"}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-blue-700 font-semibold">
+                      <td className="px-4 py-3.5 text-right text-blue-700 font-semibold">
                         {item.recount_quantity !== null && item.recount_quantity !== undefined
                           ? Number(item.recount_quantity)
                           : "—"}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-900">
+                      <td className="px-4 py-3.5 text-right font-bold text-slate-900">
                         {item.final_physical_quantity !== null && item.final_physical_quantity !== undefined
                           ? Number(item.final_physical_quantity)
                           : "—"}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold">
+                      <td className="px-4 py-3.5 text-right font-bold">
                         {diff !== null ? (
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${

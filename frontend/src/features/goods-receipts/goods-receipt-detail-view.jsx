@@ -233,16 +233,16 @@ export function GoodsReceiptDetailView({
               ) : paginatedItems.length ? (
                 paginatedItems.map((item, idx) => (
                   <AdminTableBodyRow key={item.id || idx} interactive={false}>
-                    <AdminTableCell className="py-2.5 pl-6 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 pl-6 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {(currentPage - 1) * pageSize + idx + 1}
                     </AdminTableCell>
-                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.material_code || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.material_name || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {item.batch_code ?? item.su_no ?? "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-right font-medium text-slate-800 dark:text-slate-100 pr-6">

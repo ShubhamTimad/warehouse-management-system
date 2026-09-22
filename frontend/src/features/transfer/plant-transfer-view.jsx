@@ -1831,7 +1831,7 @@ export function PlantTransferInboundView({
                   {(selectedPlantTransferItems || []).length ? (
                     selectedPlantTransferItems.map((item) => (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                           {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -1882,7 +1882,7 @@ export function PlantTransferInboundView({
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -1899,36 +1899,34 @@ export function PlantTransferInboundView({
                     key={document.id}
                     interactive={false}
                   >
-                    <AdminTableCell className="font-mono font-semibold text-foreground">
+                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                       {document.document_no}
                     </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                       {document.plant_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs font-semibold text-foreground">
+                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                       {document.meta_json?.destination_plant_code || "—"}
                     </AdminTableCell>
-                    <AdminTableCell className="text-xs text-muted-foreground">
+                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                       {formatDate(document.posting_date)}
                     </AdminTableCell>
-                    <AdminTableCell className="!text-left tabular-nums font-mono font-bold">
+                    <AdminTableCell className="!text-left text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
                       {document.item_count ?? 1}
                     </AdminTableCell>
-                    <AdminTableCell className="w-40">
-                      <div className="flex flex-wrap gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className="h-7 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void openDocument(document);
-                          }}
-                        >
-                          Details
-                        </Button>
-                      </div>
+                    <AdminTableCell>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-7 text-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openDocument(document);
+                        }}
+                      >
+                        Details
+                      </Button>
                     </AdminTableCell>
                   </AdminTableBodyRow>
                 );

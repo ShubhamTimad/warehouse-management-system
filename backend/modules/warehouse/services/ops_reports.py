@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Callable
 
 from reportlab.lib import colors
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.platform.warehouse.model import Warehouse
@@ -469,7 +469,7 @@ def list_physical_inventory_report(
         )
         .where(
             func.upper(Warehouse.warehouse_code) == warehouse,
-            func.cast(PhysicalInventoryDocument.created_at, func.Date).between(date_from, date_to),
+            cast(PhysicalInventoryDocument.created_at, Date).between(date_from, date_to),
         )
         .order_by(
             PhysicalInventoryDocument.created_at.desc(),
@@ -485,12 +485,18 @@ def list_physical_inventory_report(
         diff = item.difference if item.difference is not None else (item.variance_qty if item.variance_qty is not None else (
             counted - item.book_qty if counted is not None else None
         ))
-        c_by = item.counted_by.full_name or item.counted_by.username if item.counted_by else (
-            doc.created_by.full_name or doc.created_by.username if doc.created_by else None
-        )
-        v_by = item.verified_by.full_name or item.verified_by.username if item.verified_by else (
-            doc.verified_by.full_name or doc.verified_by.username if doc.verified_by else None
-        )
+        if item.counted_by is not None:
+            c_by = item.counted_by.full_name or item.counted_by.username
+        elif doc.created_by is not None:
+            c_by = doc.created_by.full_name or doc.created_by.username
+        else:
+            c_by = None
+        if item.verified_by is not None:
+            v_by = item.verified_by.full_name or item.verified_by.username
+        elif doc.verified_by is not None:
+            v_by = doc.verified_by.full_name or doc.verified_by.username
+        else:
+            v_by = None
         rows.append(
             PhysicalInventoryReportRowPublic(
                 pi_no=doc.pi_no,

@@ -581,7 +581,7 @@ export function LabelPreviewModal({
               <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5 shadow-xs">
                 {[
                   { key: "qr", label: "QR Code" },
-                  { key: "barcode", label: "Barcode (1D)" },
+                  { key: "barcode", label: "Barcode" },
                 ].map((typeOpt) => (
                   <button
                     key={typeOpt.key}

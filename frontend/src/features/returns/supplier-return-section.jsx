@@ -290,7 +290,7 @@ export function SupplierReturnSection({
             <AdminTableHeadCell className="!text-left">
               Lines
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -303,7 +303,7 @@ export function SupplierReturnSection({
                 <AdminTableCell
                   className={cn(
                     compactCellClass,
-                    "font-mono text-sm font-medium text-slate-900 dark:text-slate-100",
+                    "text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {document.document_no}

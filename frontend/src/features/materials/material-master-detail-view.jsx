@@ -256,7 +256,7 @@ export function MaterialMasterDetailView({
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.bin_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="py-2.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {quant.batch_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">

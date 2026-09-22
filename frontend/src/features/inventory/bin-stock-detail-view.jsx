@@ -334,7 +334,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                         )}
                       </AdminTableCell>
                       {/* <AdminTableCell
-                        // className={cn(compactCellClass, "font-mono text-sm")}
+                        // className={cn(compactCellClass, "text-sm")}
                       >
                         // {line.goodsReceiptNo ?? "—"}
                       </AdminTableCell> */}

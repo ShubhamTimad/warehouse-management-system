@@ -414,7 +414,7 @@ export function GoodsReceiptListSection({
               Line items
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell className="!text-[13px] w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -424,7 +424,7 @@ export function GoodsReceiptListSection({
                 key={document.id}
                 interactive={false}
               >
-                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {document.document_no}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>

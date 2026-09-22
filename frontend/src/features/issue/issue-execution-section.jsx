@@ -124,28 +124,28 @@ export function IssueExecutionSection({
             <AdminTableHeadCell>Source bin</AdminTableHeadCell>
             <AdminTableHeadCell>Qty</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
           {pickTasks.length ? (
             pickTasks.map((task) => (
               <AdminTableBodyRow key={task.id} interactive={false}>
-                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {task.task_no}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {task.document_no ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  <div className="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {task.material_code ?? "—"}
                   </div>
                   <div className="truncate text-xs text-slate-400">
                     {task.material_name ?? ""}
                   </div>
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "font-mono text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {task.from_bin_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell

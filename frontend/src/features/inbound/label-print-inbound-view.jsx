@@ -287,13 +287,13 @@ export function LabelPrintInboundView({
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <div className="font-mono text-sm font-normal">
+                        <div className="text-sm font-normal">
                           {item.material_code}
                         </div>
 
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <div className="font-mono text-sm font-normal">
+                        <div className="text-sm font-normal">
                           {item.material_name}
                         </div>
                       </AdminTableCell>
@@ -425,8 +425,8 @@ export function LabelPrintInboundView({
                       value={codeType}
                       onChange={(event) => onSelectCodeType?.(event.target.value)}
                     >
-                      <option value="qr">QR Code (2D)</option>
-                      <option value="barcode">Barcode (1D / Code 128)</option>
+                      <option value="qr">QR Code</option>
+                      <option value="barcode">Barcode</option>
                     </select>
                   </label>
                 </div>
@@ -557,7 +557,7 @@ export function LabelPrintInboundView({
                 Pending Qty
               </AdminTableHeadCell> */}
 
-              <AdminTableHeadCell className="!text-[13px] w-16 text-right">Action</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -567,7 +567,7 @@ export function LabelPrintInboundView({
                   key={summary.documentId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(inboundCompactCellClass, "font-mono text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.documentNo}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>

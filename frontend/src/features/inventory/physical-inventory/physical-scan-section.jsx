@@ -1340,8 +1340,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               {history.length ? (
                 history.map((row) => (
                   <AdminTableBodyRow key={row.id}>
-                    <AdminTableCell className="font-mono text-sm font-semibold">{row.session_no}</AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">{row.warehouse_code}</AdminTableCell>
+                    <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
+                    <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                     <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
                     <AdminTableCell>
                       <span
@@ -1575,13 +1575,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           {binMaterials.length ? (
                             binMaterials.map((mat) => (
                               <AdminTableBodyRow key={mat.material_code}>
-                                <AdminTableCell className="font-mono text-xs font-semibold">
+                                <AdminTableCell className="text-xs font-semibold">
                                   {mat.material_code}
                                 </AdminTableCell>
                                 <AdminTableCell className="text-xs text-muted-foreground">
                                   {mat.material_name}
                                 </AdminTableCell>
-                                <AdminTableCell className="text-left font-mono text-xs">
+                                <AdminTableCell className="text-left text-xs">
                                   {formatQtyDisplay(mat.available_qty)} {mat.uom}
                                 </AdminTableCell>
                                 <AdminTableCell>
@@ -1777,7 +1777,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell className="!text-left">Counted</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">Diff</AdminTableHeadCell>
                   <AdminTableHeadCell>Time</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1794,17 +1794,17 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                       <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
                         {countedGroups.length - idx}
                       </AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{line.bin_code}</AdminTableCell>
+                      <AdminTableCell className="text-xs">{line.bin_code}</AdminTableCell>
                       <AdminTableCell>
                         <div className="font-mono text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
                       </AdminTableCell>
-                      <AdminTableCell className="text-left font-mono text-xs">
+                      <AdminTableCell className="text-left text-xs">
                         {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          "text-left font-mono text-xs font-semibold",
+                          "text-left text-xs font-semibold",
                           hasVariance && "text-rose-600",
                         )}
                       >
@@ -1812,7 +1812,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          "text-left font-mono text-xs font-bold",
+                          "text-left text-xs font-bold",
                           hasVariance ? "text-rose-600" : "text-muted-foreground",
                         )}
                       >
@@ -1860,15 +1860,15 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>Started</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-16 text-right">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {completedSessions.length ? (
                   completedSessions.map((row) => (
                     <AdminTableBodyRow key={row.id}>
-                      <AdminTableCell className="font-mono text-sm font-semibold">{row.session_no}</AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{row.warehouse_code}</AdminTableCell>
+                      <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
+                      <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                       <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
                       <AdminTableCell>
                         <span

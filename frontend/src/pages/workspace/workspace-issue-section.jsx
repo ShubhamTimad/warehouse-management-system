@@ -568,7 +568,7 @@ export function WorkspaceIssueDocumentsSection({
                   data-state={selectedIssueDocument?.id === document.id ? "selected" : undefined}
                 >
                   <AdminTableCell>{document.document_type}</AdminTableCell>
-                  <AdminTableCell className="font-mono text-sm font-semibold">
+                  <AdminTableCell className="text-sm font-semibold">
                     {document.document_no}
                   </AdminTableCell>
                   <AdminTableCell>{document.warehouse_code ?? "—"}</AdminTableCell>

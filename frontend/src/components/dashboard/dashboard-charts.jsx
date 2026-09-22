@@ -963,7 +963,7 @@ export function MaterialsRequiringAttentionTable({
 
                 return (
                   <tr key={row.code} className="hover:bg-blue-50/50 transition-colors">
-                    <td className="px-5 py-3.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.code}
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
@@ -1010,8 +1010,8 @@ export function MaterialsRequiringAttentionTable({
       {/* Pagination Footer */}
       <div className="flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-500">
         <div>
-          Showing {rows.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{" "}
-          {Math.min(currentPage * pageSize, rows.length)} of {rows.length} entries
+          Showing {rows.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}–
+          {Math.min(currentPage * pageSize, rows.length)} of {rows.length} materials
         </div>
 
         <div className="flex items-center gap-1">

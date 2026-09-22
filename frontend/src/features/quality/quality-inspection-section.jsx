@@ -312,9 +312,7 @@ export function QualityInspectionSection({
               <AdminTableHeadCell className="!text-[13px] text-center">
                 Status
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px] w-16 text-right">
-                Action
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -333,29 +331,29 @@ export function QualityInspectionSection({
                     key={item.id}
                     interactive={false}
                   >
-                    <AdminTableCell className="font-medium text-foreground">
+                    <AdminTableCell className="font-normal text-foreground">
                       {item.inspection_no}
                     </AdminTableCell>
 
-                    <AdminTableCell className="font-medium text-foreground">
+                    <AdminTableCell className="font-normal text-foreground">
                       {item.document_no}
                     </AdminTableCell>
 
-                    <AdminTableCell className="font-medium text-foreground" title={item.material_name}>
+                    <AdminTableCell className="font-normal text-foreground" title={item.material_name}>
                       {item.material_code}
                     </AdminTableCell>
 
-                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                    <AdminTableCell className="text-left font-normal text-foreground">
                       {formatQuantityWithUom(item.received_qty, item.uom)}
                     </AdminTableCell>
 
-                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                    <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
                         ? "—"
                         : formatQuantityWithUom(item.accepted_qty, item.uom)}
                     </AdminTableCell>
 
-                    <AdminTableCell className="text-left font-mono font-medium text-foreground">
+                    <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
                         ? "—"
                         : formatQuantityWithUom(item.rejected_qty, item.uom)}

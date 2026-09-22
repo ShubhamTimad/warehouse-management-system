@@ -689,7 +689,7 @@ export function UsersSection({
                   <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {user.email || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="font-mono text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
                     {user.username}
                   </AdminTableCell>
                   <AdminTableCell>
