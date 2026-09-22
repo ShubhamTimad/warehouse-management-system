@@ -24,13 +24,12 @@ import { formatUomDisplay } from"@/pages/workspace/workspace-shared";
 
 const compactCellClass ="!h-auto !min-h-0 !py-2.5 !align-middle";
 const compactHeadClass ="!h-auto !py-2.5 !align-middle !text-[13px] !tracking-[0.04em]";
-const materialColClass ="min-w-[180px] w-[22%]";
-const descriptionColClass ="min-w-[260px] w-[34%]";
-const uomColClass ="min-w-[70px] w-[8%]";
-const reorderColClass ="min-w-[110px] w-[11%] !px-2";
-const statusColClass ="min-w-[130px] w-[12%] !px-2";
-const availableQtyColClass ="min-w-[110px] w-[11%] !px-2";
-const openColClass ="w-12 !px-2 text-right";
+const materialColClass = "min-w-[180px] w-[22%]";
+const descriptionColClass = "min-w-[260px] w-[32%]";
+const availableQtyColClass = "min-w-[120px] w-[14%] !px-2";
+const reorderColClass = "min-w-[120px] w-[14%] !px-2";
+const statusColClass = "min-w-[130px] w-[13%] !px-2";
+const openColClass = "w-12 !px-2 text-right";
 
 function formatQty(value) {
   if (Number.isInteger(value)) return value.toLocaleString();
@@ -276,8 +275,10 @@ export function MaterialMasterSection({
               Description
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell className={cn(compactHeadClass, uomColClass)}>
-              UOM
+            <AdminTableHeadCell
+              className={cn(compactHeadClass, availableQtyColClass, "!text-left")}
+            >
+              Available Qty
             </AdminTableHeadCell>
 
             <AdminTableHeadCell
@@ -292,12 +293,6 @@ export function MaterialMasterSection({
               Status
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell
-              className={cn(compactHeadClass, availableQtyColClass,"!text-left")}
-            >
-              Available Qty
-            </AdminTableHeadCell>
-
             <AdminTableHeadCell className={cn(compactHeadClass, openColClass)}>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
@@ -308,8 +303,8 @@ export function MaterialMasterSection({
                 inventoryByMaterialCode?.get?.(material.material_code) ?? 0;
               const reorderValue = material.reorder_level;
               const status = materialStockStatus(inventoryQty, reorderValue);
-              const isOutOfStock = status ==="Out of Stock";
-              const isLowStock = status ==="Low Stock";
+              const isOutOfStock = status === "Out of Stock";
+              const isLowStock = status === "Low Stock";
 
               return (
                 <AdminTableBodyRow
@@ -319,7 +314,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      materialColClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
+                      materialColClass, "text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     <div className="flex items-center gap-2.5">
@@ -354,24 +349,41 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      descriptionColClass,"truncate text-sm font-medium text-slate-800 dark:text-slate-100",
+                      descriptionColClass, "truncate text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     {material.material_name}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, uomColClass,"text-sm font-medium text-slate-800 dark:text-slate-100")}
+                    className={cn(
+                      compactCellClass,
+                      availableQtyColClass, "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
+                    )}
                   >
-                    {formatUomDisplay(material.base_uom)}
+                    <div className="flex items-center gap-1.5">
+                      <span>{formatQty(inventoryQty)}</span>
+                      {material.base_uom ? (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {formatUomDisplay(material.base_uom)}
+                        </span>
+                      ) : null}
+                    </div>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      reorderColClass,"tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
+                      reorderColClass, "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
-                    {reorderValue != null && reorderValue !=="" ? (
-                      formatQty(Number(reorderValue))
+                    {reorderValue != null && reorderValue !== "" ? (
+                      <div className="flex items-center gap-1.5">
+                        <span>{formatQty(Number(reorderValue))}</span>
+                        {material.base_uom ? (
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {formatUomDisplay(material.base_uom)}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}
@@ -390,21 +402,6 @@ export function MaterialMasterSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(
-                      compactCellClass,
-                      availableQtyColClass,"tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
-                    )}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span>{formatQty(inventoryQty)}</span>
-                      {material.base_uom ? (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          {formatUomDisplay(material.base_uom)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </AdminTableCell>
-                  <AdminTableCell
                     className={cn(compactCellClass, openColClass)}
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -420,10 +417,10 @@ export function MaterialMasterSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={7}>
+            <AdminTableEmptyRow colSpan={6}>
               {materials.length
-                ?"No matching materials."
-                :"No materials yet."}
+                ? "No matching materials."
+                : "No materials yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>
