@@ -71,7 +71,7 @@ def _parse_columns(columns: str | list[str] | None, column_defs: dict[str, tuple
     return valid_keys if valid_keys else default_keys
 
 
-GR_DEFAULT_KEYS = ["po_no", "gr_no", "gr_date", "line_no", "material_code", "material_description", "quantity", "uom"]
+GR_DEFAULT_KEYS = ["po_no", "po_date", "gr_no", "gr_date", "line_no", "material_code", "material_description", "quantity", "uom"]
 
 GR_COLUMN_DEFS: dict[str, tuple[str, Callable[[GoodsReceiptReportRowPublic], str]]] = {
     "po_no": ("PO No", lambda r: r.po_no or ""),
@@ -135,6 +135,25 @@ def list_goods_receipt_report(
         )
     )
     items = svc._db.scalars(stmt).unique().all()
+
+    # Pre-fetch PO dates from purchase_orders master table if available
+    po_numbers: set[str] = set()
+    for it in items:
+        m = it.document.meta_json if isinstance(it.document.meta_json, dict) else {}
+        p_no = str(m.get("po_no") or it.document.external_reference_no or "").strip().upper()
+        if p_no:
+            po_numbers.add(p_no)
+
+    po_date_map: dict[str, date] = {}
+    if po_numbers:
+        from modules.platform.purchase_orders.model import PurchaseOrder
+        po_records = svc._db.scalars(
+            select(PurchaseOrder).where(func.upper(PurchaseOrder.po_number).in_(po_numbers))
+        ).all()
+        for po in po_records:
+            if po.po_date:
+                po_date_map[po.po_number.strip().upper()] = po.po_date
+
     rows: list[GoodsReceiptReportRowPublic] = []
     line_by_gr: dict[str, int] = {}
     for item in items:
@@ -151,14 +170,25 @@ def list_goods_receipt_report(
         next_line = line_by_gr.get(document.document_no, 0) + 1
         line_by_gr[document.document_no] = next_line
 
-        # Parse PO date if present in meta
-        po_date_raw = meta.get("po_date") or meta.get("purchase_order_date")
+        po_num = str(meta.get("po_no") or "").strip() or str(document.external_reference_no or "").strip() or None
+
+        # Parse PO date from (1) purchase_orders master, (2) meta_json, or (3) document.document_date
         parsed_po_date: date | None = None
-        if isinstance(po_date_raw, str) and len(po_date_raw) >= 10:
-            try:
-                parsed_po_date = date.fromisoformat(po_date_raw[:10])
-            except ValueError:
-                pass
+        if po_num and po_num.upper() in po_date_map:
+            parsed_po_date = po_date_map[po_num.upper()]
+
+        if parsed_po_date is None:
+            po_date_raw = meta.get("po_date") or meta.get("purchase_order_date") or meta.get("document_date")
+            if isinstance(po_date_raw, date):
+                parsed_po_date = po_date_raw
+            elif isinstance(po_date_raw, str) and len(po_date_raw) >= 10:
+                try:
+                    parsed_po_date = date.fromisoformat(po_date_raw[:10])
+                except ValueError:
+                    pass
+
+        if parsed_po_date is None and document.document_date is not None:
+            parsed_po_date = document.document_date
 
         # Parse batch code
         batch_code = (
@@ -188,7 +218,7 @@ def list_goods_receipt_report(
 
         rows.append(
             GoodsReceiptReportRowPublic(
-                po_no=str(meta.get("po_no") or "").strip() or None,
+                po_no=po_num,
                 po_date=parsed_po_date,
                 gr_no=document.document_no,
                 gr_date=_gr_date(document),
