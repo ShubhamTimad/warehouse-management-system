@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from"react";
 import {
   ChevronRight,
+  ClipboardList,
   Download,
   PackageMinus,
   Plus,
@@ -19,6 +20,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  DetailBackButton,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import {
@@ -53,6 +55,20 @@ import {
 } from"./reservation-types";
 
 const compactCellClass ="py-2.5";
+
+function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
+  return (
+    <div className="flex items-start text-xs sm:text-sm">
+      <span className={cn("shrink-0 font-semibold text-foreground", labelWidth)}>
+        {label}
+      </span>
+      <span className="mr-3 shrink-0 text-muted-foreground">:</span>
+      <span className="min-w-0 flex-1 font-medium text-foreground break-words">
+        {value ||"—"}
+      </span>
+    </div>
+  );
+}
 
 function returnableQuantity(item) {
   return Math.max(
@@ -735,261 +751,272 @@ export function WarehouseReservationSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <AdminPanel
-            title="Reservation summary"
-            description="Reserved demand header and progress."
-            onBack={backToList}
-          >
-            {detailLoading ? (
-              <PageLoader className="min-h-40" />
-            ) : (
-              <>
-                <dl className="divide-y divide-border/50">
-                  {[
-                    ["Reservation number",
-                      selectedReservation.reservation_number,
-                    ],
-                    ["Reservation date",
-                      formatDate(selectedReservation.reservation_date),
-                    ],
-                    ["Plant", selectedReservation.plant_code ??"—"],
-                    ["Warehouse", selectedReservation.warehouse_code ??"—"],
-                    ["Reference",
-                      selectedReservation.external_reference_no ??"—",
-                    ],
-                    ["Process",
-                      formatWarehouseProcessType(
-                        selectedReservation.process_type,
-                      ),
-                    ],
-                    ["Status", normalizeStatus(selectedReservation.status)],
-                    ["Open Line", String(selectedReservation.open_item_count)],
-                  ].map(([label, value]) => (
+        <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <DetailBackButton onClick={backToList} className="-ml-1" />
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                <ClipboardList className="size-4" />
+              </div>
+              <h2 className="text-sm font-bold text-foreground">
+                Reservation summary
+              </h2>
+            </div>
+            <StatusBadge status={selectedReservation.status} />
+          </div>
+
+          {detailLoading ? (
+            <PageLoader className="min-h-40" />
+          ) : (
+            <>
+              <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <DetailRow
+                    label="Reservation number"
+                    value={selectedReservation.reservation_number}
+                  />
+                  <DetailRow
+                    label="Reservation date"
+                    value={formatDate(selectedReservation.reservation_date)}
+                  />
+                  <DetailRow
+                    label="Plant"
+                    value={selectedReservation.plant_code ??"—"}
+                  />
+                  <DetailRow
+                    label="Warehouse"
+                    value={selectedReservation.warehouse_code ??"—"}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <DetailRow
+                    label="Reference"
+                    value={selectedReservation.external_reference_no ??"—"}
+                  />
+                  <DetailRow
+                    label="Process"
+                    value={formatWarehouseProcessType(
+                      selectedReservation.process_type,
+                    )}
+                  />
+                  <DetailRow
+                    label="Status"
+                    value={normalizeStatus(selectedReservation.status)}
+                  />
+                  <DetailRow
+                    label="Open Line"
+                    value={String(selectedReservation.open_item_count)}
+                  />
+                </div>
+              </div>
+
+              {canIssue &&
+              selectedReservation.process_type ==="ISSUE" &&
+              selectedReservation.open_item_count > 0 ? (
+                <div className="border-t border-border/50 pt-4 space-y-2">
+                  <Button
+                    type="button"
+                    onClick={() => void onIssueFromReservation?.()}
+                    disabled={working ==="create-issue-from-reservation"}
+                  >
+                    <PackageMinus className="size-4" aria-hidden />
+                    {working ==="create-issue-from-reservation"
+                      ?"Creating issue..."
+                      :"Create issue document"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Creates an ISSUE_RESERVATION document from open reservation
+                    lines for pick execution.
+                  </p>
+                </div>
+              ) : null}
+
+              {canReturn &&
+              selectedReservation.process_type ==="RETURN" &&
+              returnableItemCount > 0 &&
+              openLinkedReturns.length === 0 ? (
+                <div className="space-y-3 border-t border-border/50 pt-4">
+                  <label className="space-y-1.5 text-sm block max-w-sm">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Return destination bin
+                    </span>
+                    <Input
+                      value={returnBinCode}
+                      onChange={(event) =>
+                        setReturnBinCode(event.target.value.toUpperCase())
+                      }
+                      placeholder="WMSD-RET-01"
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      void onCreateReturnFromReservation?.(
+                        returnBinCode.trim(),
+                      )
+                    }
+                    disabled={
+                      working ==="create-return-from-reservation" ||
+                      !returnBinCode.trim()
+                    }
+                  >
+                    <RotateCcw className="size-4" aria-hidden />
+                    {working ==="create-return-from-reservation"
+                      ?"Creating return..."
+                      :"Create return document"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Creates a RETURN_RESERVATION document for issued quantities
+                    not yet returned.
+                  </p>
+                </div>
+              ) : null}
+
+              {linkedReturnDocuments.length ? (
+                <div className="space-y-2 border-t border-border/50 pt-4">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Linked return documents
+                  </p>
+                  {linkedReturnDocuments.map((document) => (
                     <div
-                      key={label}
-                      className="flex items-start justify-between gap-4 px-4 py-3"
+                      key={document.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
                     >
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        {label}
-                      </dt>
-                      <dd className="text-right text-sm font-medium">
-                        {value}
-                      </dd>
+                      <div>
+                        <div className="text-sm font-semibold">
+                          {document.document_no}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {normalizeStatus(document.status)}
+                        </div>
+                      </div>
+                      {canReturn &&
+                      ["OPEN","IN_PROGRESS"].includes(
+                        document.status.toUpperCase(),
+                      ) ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void onConfirmReturnFromReservation?.(document.id)
+                          }
+                          disabled={
+                            working ===
+                            `confirm-reservation-return-${document.id}`
+                          }
+                        >
+                          {working ===
+                          `confirm-reservation-return-${document.id}`
+                            ?"Confirming..."
+                            :"Confirm"}
+                        </Button>
+                      ) : null}
                     </div>
                   ))}
-                </dl>
-                <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={selectedReservation.status} />
                 </div>
-                {canIssue &&
-                  selectedReservation.process_type ==="ISSUE" &&
-                  selectedReservation.open_item_count > 0 ? (
-                  <div className="border-t border-border/50 px-4 py-3">
-                    <Button
-                      type="button"
-                      className="w-full"
-                      onClick={() => void onIssueFromReservation?.()}
-                      disabled={working ==="create-issue-from-reservation"}
-                    >
-                      <PackageMinus className="size-4" aria-hidden />
-                      {working ==="create-issue-from-reservation"
-                        ?"Creating issue..."
-                        :"Create issue document"}
-                    </Button>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Creates an ISSUE_RESERVATION document from open
-                      reservation lines for pick execution.
-                    </p>
-                  </div>
-                ) : null}
-                {canReturn &&
-                  selectedReservation.process_type ==="RETURN" &&
-                  returnableItemCount > 0 &&
-                  openLinkedReturns.length === 0 ? (
-                  <div className="space-y-3 border-t border-border/50 px-4 py-3">
-                    <label className="space-y-1.5 text-sm">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        Return destination bin
-                      </span>
-                      <Input
-                        value={returnBinCode}
-                        onChange={(event) =>
-                          setReturnBinCode(event.target.value.toUpperCase())
-                        }
-                        placeholder="WMSD-RET-01"
-                      />
-                    </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full"
-                      onClick={() =>
-                        void onCreateReturnFromReservation?.(
-                          returnBinCode.trim(),
-                        )
-                      }
-                      disabled={
-                        working ==="create-return-from-reservation" ||
-                        !returnBinCode.trim()
-                      }
-                    >
-                      <RotateCcw className="size-4" aria-hidden />
-                      {working ==="create-return-from-reservation"
-                        ?"Creating return..."
-                        :"Create return document"}
-                    </Button>
-                    <p className="text-xs text-muted-foreground">
-                      Creates a RETURN_RESERVATION document for issued
-                      quantities not yet returned.
-                    </p>
-                  </div>
-                ) : null}
-                {linkedReturnDocuments.length ? (
-                  <div className="space-y-2 border-t border-border/50 px-4 py-3">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Linked return documents
-                    </p>
-                    {linkedReturnDocuments.map((document) => (
-                      <div
-                        key={document.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
-                      >
-                        <div>
-                          <div className="text-sm font-semibold">
-                            {document.document_no}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {normalizeStatus(document.status)}
-                          </div>
-                        </div>
-                        {canReturn &&
-                          ["OPEN","IN_PROGRESS"].includes(
-                            document.status.toUpperCase(),
-                          ) ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                              void onConfirmReturnFromReservation?.(document.id)
-                            }
-                            disabled={
-                              working ===
-                              `confirm-reservation-return-${document.id}`
-                            }
-                          >
-                            {working ===
-                              `confirm-reservation-return-${document.id}`
-                              ?"Confirming..."
-                              :"Confirm"}
-                          </Button>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </>
-            )}
-          </AdminPanel>
-
-          <AdminDataTable
-            title="Reservation lines"
-            description="Materials reserved on this document."
-            className="min-h-[18rem]"
-          >
-            <Table>
-              <TableHeader>
-                <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Line</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Description</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">
-                    Reserved
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">
-                    Gross Issued
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">
-                    Returned
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">
-                    Net Issued
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">
-                    Open
-                  </AdminTableHeadCell>
-                </AdminTableHeaderRow>
-              </TableHeader>
-              <TableBody>
-                {selectedReservation.items.length ? (
-                  selectedReservation.items.map((item) => {
-                    const netIssued =
-                      item.net_issued_quantity != null
-                        ? item.net_issued_quantity
-                        : Math.max(
-                            0,
-                            Number(item.issued_quantity || 0) -
-                              Number(item.returned_quantity || 0),
-                          );
-                    return (
-                      <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                          {displayLineNo(item.line_no)}
-                        </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                          {item.material_code ||"—"}
-                        </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                          {item.material_name || item.material_description ||"—"}
-                        </AdminTableCell>
-                        <AdminTableCell
-                          className={cn(
-                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                          )}
-                        >
-                          {item.quantity}
-                        </AdminTableCell>
-                        <AdminTableCell
-                          className={cn(
-                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                          )}
-                        >
-                          {item.issued_quantity}
-                        </AdminTableCell>
-                        <AdminTableCell
-                          className={cn(
-                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                          )}
-                        >
-                          {item.returned_quantity}
-                        </AdminTableCell>
-                        <AdminTableCell
-                          className={cn(
-                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                          )}
-                        >
-                          {netIssued}
-                        </AdminTableCell>
-                        <AdminTableCell
-                          className={cn(
-                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                          )}
-                        >
-                          {item.open_quantity}
-                        </AdminTableCell>
-                      </AdminTableBodyRow>
-                    );
-                  })
-                ) : (
-                  <AdminTableEmptyRow colSpan={8}>
-                    No lines on this reservation.
-                  </AdminTableEmptyRow>
-                )}
-              </TableBody>
-            </Table>
-          </AdminDataTable>
+              ) : null}
+            </>
+          )}
         </div>
+
+        <AdminDataTable
+          title="Reservation lines"
+          description="Materials reserved on this document."
+          className="min-h-[18rem]"
+        >
+          <Table>
+            <TableHeader>
+              <AdminTableHeaderRow>
+                <AdminTableHeadCell>Line</AdminTableHeadCell>
+                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">
+                  Reserved
+                </AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">
+                  Gross Issued
+                </AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">
+                  Returned
+                </AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">
+                  Net Issued
+                </AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">
+                  Open
+                </AdminTableHeadCell>
+              </AdminTableHeaderRow>
+            </TableHeader>
+            <TableBody>
+              {selectedReservation.items.length ? (
+                selectedReservation.items.map((item) => {
+                  const netIssued =
+                    item.net_issued_quantity != null
+                      ? item.net_issued_quantity
+                      : Math.max(
+                          0,
+                          Number(item.issued_quantity || 0) -
+                            Number(item.returned_quantity || 0),
+                        );
+                  return (
+                    <AdminTableBodyRow key={item.id} interactive={false}>
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {displayLineNo(item.line_no)}
+                      </AdminTableCell>
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_code ||"—"}
+                      </AdminTableCell>
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_name || item.material_description ||"—"}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                        )}
+                      >
+                        {item.quantity}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                        )}
+                      >
+                        {item.issued_quantity}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                        )}
+                      >
+                        {item.returned_quantity}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                        )}
+                      >
+                        {netIssued}
+                      </AdminTableCell>
+                      <AdminTableCell
+                        className={cn(
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                        )}
+                      >
+                        {item.open_quantity}
+                      </AdminTableCell>
+                    </AdminTableBodyRow>
+                  );
+                })
+              ) : (
+                <AdminTableEmptyRow colSpan={8}>
+                  No lines on this reservation.
+                </AdminTableEmptyRow>
+              )}
+            </TableBody>
+          </Table>
+        </AdminDataTable>
       </div>
     );
   }

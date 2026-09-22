@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from"react";
-import { ChevronRight, Search } from"lucide-react";
+import { ChevronRight, ClipboardList, Search } from"lucide-react";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
@@ -7,11 +7,11 @@ import {
 } from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
-  AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  DetailBackButton,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
@@ -26,6 +26,20 @@ import {
 import { MasterReturnScanPanel } from"@/features/warehouse/master-return-scan-panel";
 
 const compactCellClass ="py-2.5";
+
+function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
+  return (
+    <div className="flex items-start text-xs sm:text-sm">
+      <span className={cn("shrink-0 font-semibold text-foreground", labelWidth)}>
+        {label}
+      </span>
+      <span className="mr-3 shrink-0 text-muted-foreground">:</span>
+      <span className="min-w-0 flex-1 font-medium text-foreground break-words">
+        {value ||"—"}
+      </span>
+    </div>
+  );
+}
 
 function returnableQuantity(item) {
   return Math.max(
@@ -159,101 +173,103 @@ export function ReturnAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <AdminPanel
-            title={
-              sourceType ==="order"
-                ?"Warehouse Order"
-                :"Warehouse Reservation"
-            }
-            description="Scan return bins and confirm quantity until all returnable stock is posted back."
-            onBack={backToList}
-          >
-            {detailLoading ? (
-              <PageLoader className="min-h-40" />
-            ) : (
-              <>
-                <dl className="divide-y divide-border/50">
-                  {[
-                    [
-                      sourceType ==="order" ?"Order" :"Reservation",
-                      sourceNumber,
-                    ],
-                    ["Date", formatDate(sourceDate)],
-                    ["Plant", selectedSource.plant_code ??"—"],
-                    ["Warehouse", selectedSource.warehouse_code ??"—"],
-                    ["Status", normalizeStatus(selectedSource.status)],
-                    ["Returnable lines", String(returnableLineCount)],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex items-start justify-between gap-4 px-4 py-3"
-                    >
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        {label}
-                      </dt>
-                      <dd className="text-right text-sm font-medium">
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={selectedSource.status} />
-                </div>
-              </>
-            )}
-          </AdminPanel>
+        <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <DetailBackButton onClick={backToList} className="-ml-1" />
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                <ClipboardList className="size-4" />
+              </div>
+              <h2 className="text-sm font-bold text-foreground">
+                {sourceType ==="order"
+                  ?"Warehouse Order"
+                  :"Warehouse Reservation"}
+              </h2>
+            </div>
+            <StatusBadge status={selectedSource.status} />
+          </div>
 
-          <AdminDataTable
-            title="Line Item"
-            description="Issued and returnable quantities per line."
-          >
-            <Table>
-              <TableHeader>
-                <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Line</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell>Returned</AdminTableHeadCell>
-                  <AdminTableHeadCell>Returnable</AdminTableHeadCell>
-                </AdminTableHeaderRow>
-              </TableHeader>
-              <TableBody>
-                {selectedSource.items.map((item) => (
-                  <AdminTableBodyRow key={item.id}>
-                    <AdminTableCell className={compactCellClass}>
-                      {displayLineNo(item.line_no)}
-                    </AdminTableCell>
-                    <AdminTableCell className={compactCellClass}>
-                      <div className="text-sm">
-                        {item.material_code}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {item.material_name}
-                      </div>
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass,"tabular-nums")}
-                    >
-                      {item.issued_quantity}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass,"tabular-nums")}
-                    >
-                      {item.returned_quantity}
-                    </AdminTableCell>
-                    <AdminTableCell
-                      className={cn(compactCellClass,"tabular-nums")}
-                    >
-                      {returnableQuantity(item)} {item.uom}
-                    </AdminTableCell>
-                  </AdminTableBodyRow>
-                ))}
-              </TableBody>
-            </Table>
-          </AdminDataTable>
+          {detailLoading ? (
+            <PageLoader className="min-h-40" />
+          ) : (
+            <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <DetailRow
+                  label={sourceType ==="order" ?"Order" :"Reservation"}
+                  value={sourceNumber}
+                />
+                <DetailRow label="Date" value={formatDate(sourceDate)} />
+                <DetailRow
+                  label="Plant"
+                  value={selectedSource.plant_code ??"—"}
+                />
+              </div>
+              <div className="space-y-2">
+                <DetailRow
+                  label="Warehouse"
+                  value={selectedSource.warehouse_code ??"—"}
+                />
+                <DetailRow
+                  label="Status"
+                  value={normalizeStatus(selectedSource.status)}
+                />
+                <DetailRow
+                  label="Returnable lines"
+                  value={String(returnableLineCount)}
+                />
+              </div>
+            </div>
+          )}
         </div>
+
+        <AdminDataTable
+          title="Line Item"
+          description="Issued and returnable quantities per line."
+        >
+          <Table>
+            <TableHeader>
+              <AdminTableHeaderRow>
+                <AdminTableHeadCell>Line</AdminTableHeadCell>
+                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                <AdminTableHeadCell>Issued</AdminTableHeadCell>
+                <AdminTableHeadCell>Returned</AdminTableHeadCell>
+                <AdminTableHeadCell>Returnable</AdminTableHeadCell>
+              </AdminTableHeaderRow>
+            </TableHeader>
+            <TableBody>
+              {selectedSource.items.map((item) => (
+                <AdminTableBodyRow key={item.id}>
+                  <AdminTableCell className={compactCellClass}>
+                    {displayLineNo(item.line_no)}
+                  </AdminTableCell>
+                  <AdminTableCell className={compactCellClass}>
+                    <div className="text-sm">
+                      {item.material_code}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {item.material_name}
+                    </div>
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass,"tabular-nums")}
+                  >
+                    {item.issued_quantity}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass,"tabular-nums")}
+                  >
+                    {item.returned_quantity}
+                  </AdminTableCell>
+                  <AdminTableCell
+                    className={cn(compactCellClass,"tabular-nums")}
+                  >
+                    {returnableQuantity(item)} {item.uom}
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              ))}
+            </TableBody>
+          </Table>
+        </AdminDataTable>
 
         <MasterReturnScanPanel
           source={selectedSource}

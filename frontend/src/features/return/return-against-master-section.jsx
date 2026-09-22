@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from"react";
-import { ChevronRight, History, Search } from"lucide-react";
+import { ChevronRight, ClipboardList, History, Search } from"lucide-react";
 import { useAuth } from"@/context/auth-context";
 import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
 import { PageLoader } from"@/components/ui/page-loader";
@@ -9,11 +9,11 @@ import {
 } from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
-  AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  DetailBackButton,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
@@ -31,6 +31,20 @@ import {
 import { MasterReturnScanPanel } from"./master-return-scan-panel";
 
 const compactCellClass ="py-2.5";
+
+function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
+  return (
+    <div className="flex items-start text-xs sm:text-sm">
+      <span className={cn("shrink-0 font-semibold text-foreground", labelWidth)}>
+        {label}
+      </span>
+      <span className="mr-3 shrink-0 text-muted-foreground">:</span>
+      <span className="min-w-0 flex-1 font-medium text-foreground break-words">
+        {value ||"—"}
+      </span>
+    </div>
+  );
+}
 
 export function ReturnAgainstMasterSection({
   sourceType,
@@ -448,123 +462,119 @@ export function ReturnAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <AdminPanel
-            title={
-              sourceType ==="order"
-                ?"Warehouse Order Return"
-                :"Warehouse Reservation Return"
-            }
-            description=""
-            onBack={backToList}
-          >
-            {detailLoading ? (
-              <PageLoader className="min-h-40" />
-            ) : (
-              <>
-                <dl className="divide-y divide-border/50">
-                  {[
-                    [
-                      sourceType ==="order" ?"Order" :"Reservation",
-                      sourceNumber,
-                    ],
-                    ["Date", formatDate(sourceDate)],
-                    ["Plant", selectedSource.plant_code ??"—"],
-                    ["Warehouse", selectedSource.warehouse_code ??"—"],
-                    ["Status", normalizeStatus(returnSourceStatus(selectedSource))],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex items-start justify-between gap-4 px-4 py-3"
-                    >
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        {label}
-                      </dt>
-                      <dd className="text-right text-sm font-medium">
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="border-t border-border/50 px-4 py-3">
-                  <StatusBadge status={returnSourceStatus(selectedSource)} />
-                </div>
-              </>
-            )}
-          </AdminPanel>
+        <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <DetailBackButton onClick={backToList} className="-ml-1" />
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                <ClipboardList className="size-4" />
+              </div>
+              <h2 className="text-sm font-bold text-foreground">
+                {sourceType ==="order"
+                  ?"Warehouse Order Return"
+                  :"Warehouse Reservation Return"}
+              </h2>
+            </div>
+            <StatusBadge status={returnSourceStatus(selectedSource)} />
+          </div>
 
-          <AdminDataTable
-            title="Line Item & Issued Quantity"
-            description=""
-          >
-            <Table>
-              <TableHeader>
-                <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Line</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell>Description</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Net Issued</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Open</AdminTableHeadCell>
-                </AdminTableHeaderRow>
-              </TableHeader>
-              <TableBody>
-                {selectedSource.items.map((item) => {
-                  const netIssued =
-                    item.net_issued_quantity != null
-                      ? item.net_issued_quantity
-                      : Math.max(
-                          0,
-                          Number(item.issued_quantity || 0) -
-                            Number(item.returned_quantity || 0),
-                        );
-                  return (
-                    <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {displayLineNo(item.line_no)}
-                      </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_code ||"—"}
-                      </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_name || item.material_description ||"—"}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
-                      >
-                        {formatQuantityWithUom(item.quantity, item.uom)}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
-                      >
-                        {formatQuantityWithUom(item.issued_quantity, item.uom)}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
-                      >
-                        {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
-                        )}
-                      >
-                        {formatQuantityWithUom(netIssued, item.uom)}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
-                      >
-                        {formatQuantityWithUom(item.open_quantity, item.uom)}
-                      </AdminTableCell>
-                    </AdminTableBodyRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </AdminDataTable>
+          {detailLoading ? (
+            <PageLoader className="min-h-40" />
+          ) : (
+            <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <DetailRow
+                  label={sourceType ==="order" ?"Order" :"Reservation"}
+                  value={sourceNumber}
+                />
+                <DetailRow label="Date" value={formatDate(sourceDate)} />
+                <DetailRow
+                  label="Plant"
+                  value={selectedSource.plant_code ??"—"}
+                />
+              </div>
+              <div className="space-y-2">
+                <DetailRow
+                  label="Warehouse"
+                  value={selectedSource.warehouse_code ??"—"}
+                />
+                <DetailRow
+                  label="Status"
+                  value={normalizeStatus(returnSourceStatus(selectedSource))}
+                />
+              </div>
+            </div>
+          )}
         </div>
+
+        <AdminDataTable title="Line Item & Issued Quantity" description="">
+          <Table>
+            <TableHeader>
+              <AdminTableHeaderRow>
+                <AdminTableHeadCell>Line</AdminTableHeadCell>
+                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Net Issued</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Open</AdminTableHeadCell>
+              </AdminTableHeaderRow>
+            </TableHeader>
+            <TableBody>
+              {selectedSource.items.map((item) => {
+                const netIssued =
+                  item.net_issued_quantity != null
+                    ? item.net_issued_quantity
+                    : Math.max(
+                        0,
+                        Number(item.issued_quantity || 0) -
+                          Number(item.returned_quantity || 0),
+                      );
+                return (
+                  <AdminTableBodyRow key={item.id} interactive={false}>
+                    <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                      {displayLineNo(item.line_no)}
+                    </AdminTableCell>
+                    <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                      {item.material_code ||"—"}
+                    </AdminTableCell>
+                    <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                      {item.material_name || item.material_description ||"—"}
+                    </AdminTableCell>
+                    <AdminTableCell
+                      className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                    >
+                      {formatQuantityWithUom(item.quantity, item.uom)}
+                    </AdminTableCell>
+                    <AdminTableCell
+                      className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                    >
+                      {formatQuantityWithUom(item.issued_quantity, item.uom)}
+                    </AdminTableCell>
+                    <AdminTableCell
+                      className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                    >
+                      {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
+                    </AdminTableCell>
+                    <AdminTableCell
+                      className={cn(
+                        compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                      )}
+                    >
+                      {formatQuantityWithUom(netIssued, item.uom)}
+                    </AdminTableCell>
+                    <AdminTableCell
+                      className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                    >
+                      {formatQuantityWithUom(item.open_quantity, item.uom)}
+                    </AdminTableCell>
+                  </AdminTableBodyRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </AdminDataTable>
 
         <MasterReturnScanPanel
           source={selectedSource}
