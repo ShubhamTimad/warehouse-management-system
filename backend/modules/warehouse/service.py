@@ -3085,7 +3085,12 @@ class WarehouseOpsService:
                 storage_unit_id=storage_unit.id if storage_unit else None,
                 su_no=storage_unit.su_no if storage_unit else None,
                 is_serial_managed=bool(material.is_serial_managed if material else False),
-                quantity=item.quantity,
+                # Prefer open_quantity so label print list shows QI accepted qty after partial reject.
+                quantity=(
+                    item.open_quantity
+                    if item.open_quantity is not None
+                    else item.quantity
+                ),
                 open_quantity=item.open_quantity,
                 uom=item.uom,
                 printed_labels=0,

@@ -48,8 +48,18 @@ export function IssuedAndReservationChart({
   // SVG Donut Calculations — solid orange (issue) and blue (return)
   const radius = 68;
   const circumference = 2 * Math.PI * radius;
-  const issueLength = total > 0 ? (issuePct / 100) * circumference : circumference * 0.5;
-  const returnLength = Math.max(circumference - issueLength, 0);
+  const issueLength =
+    total > 0
+      ? (issueReservationCount / total) * circumference
+      : issueReservationCount > 0
+        ? circumference
+        : 0;
+  const returnLength =
+    total > 0
+      ? (returnReservationCount / total) * circumference
+      : returnReservationCount > 0
+        ? circumference
+        : 0;
 
   return (
     <div
@@ -77,7 +87,7 @@ export function IssuedAndReservationChart({
               cx="80"
               cy="80"
               r={radius}
-              fill="transparent"
+              fill="none"
               stroke="#e2e8f0"
               strokeWidth="20"
             />
@@ -87,11 +97,11 @@ export function IssuedAndReservationChart({
                 cy="80"
                 r={radius}
                 stroke="#3b82f6"
-                strokeWidth="20"
+                strokeWidth={hoveredSegment === "return" ? 24 : 20}
                 strokeDasharray={`${returnLength} ${circumference}`}
                 strokeDashoffset={-issueLength}
-                fill="transparent"
-                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                fill="none"
+                className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("return")}
                 onMouseLeave={() => setHoveredSegment(null)}
               />
@@ -102,11 +112,11 @@ export function IssuedAndReservationChart({
                 cy="80"
                 r={radius}
                 stroke="#f97316"
-                strokeWidth="20"
+                strokeWidth={hoveredSegment === "issue" ? 24 : 20}
                 strokeDasharray={`${issueLength} ${circumference}`}
                 strokeDashoffset={0}
-                fill="transparent"
-                className="cursor-pointer transition-all duration-300 hover:opacity-80"
+                fill="none"
+                className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("issue")}
                 onMouseLeave={() => setHoveredSegment(null)}
               />

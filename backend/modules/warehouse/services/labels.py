@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
@@ -13,16 +14,29 @@ from modules.warehouse.label_settings import (
     normalize_label_technology,
     normalize_reprint_policy,
 )
-from modules.warehouse.model import QualityInspection, WarehouseLabel
+from modules.warehouse.model import Material, QualityInspection, WarehouseLabel
 from modules.warehouse.schema import WarehouseLabelPublic
 from modules.warehouse.service import InvalidWarehouseOperationError, _utcnow
 
 if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
+    from modules.warehouse.model import WarehouseDocumentItem
 
 
 ACTIVE_LABEL_STATUS = "ACTIVE"
 CANCELLED_LABEL_STATUS = "CANCELLED"
+
+
+def _label_print_quantity(
+    item: WarehouseDocumentItem,
+    qi: QualityInspection | None = None,
+) -> Decimal:
+    """Printable qty: QI accepted amount when inspected, else open/received qty."""
+    if qi is not None and qi.accepted_qty is not None:
+        return Decimal(str(qi.accepted_qty))
+    if item.open_quantity is not None:
+        return Decimal(str(item.open_quantity))
+    return Decimal(str(item.quantity))
 
 
 def _mutable_payload(label: WarehouseLabel) -> dict:
@@ -154,6 +168,7 @@ def print_labels(
         raise InvalidWarehouseOperationError("No matching document items found for label printing.")
 
     # If the warehouse has Quality Inspection enabled, ensure items have been inspected and accepted
+    qi_by_item_id: dict[uuid.UUID, QualityInspection] = {}
     if (
         document.document_type == "GOODS_RECEIPT"
         and document.warehouse
@@ -164,6 +179,7 @@ def print_labels(
                 select(QualityInspection).where(QualityInspection.document_item_id == item.id)
             )
             if qi is not None:
+                qi_by_item_id[item.id] = qi
                 if qi.status == "PENDING":
                     raise InvalidWarehouseOperationError(
                         f"Line {item.line_no} is pending Quality Inspection. Complete inspection before printing labels."
@@ -201,9 +217,15 @@ def print_labels(
             or (material and material.is_serial_managed)
             or meta.get("is_serial_managed")
         )
+        # After QI reject/partial accept, print only accepted qty (not full GR qty).
+        printable_qty = _label_print_quantity(item, qi_by_item_id.get(item.id))
+        if printable_qty <= 0:
+            raise InvalidWarehouseOperationError(
+                f"Line {item.line_no} has no accepted quantity to print."
+            )
         if is_item_serial:
-            # Generate 1 label per serial unit (quantity = 1 each) matching item quantity count
-            unit_count = max(1, int(item.quantity))
+            # Generate 1 label per accepted serial unit (quantity = 1 each)
+            unit_count = max(1, int(printable_qty))
             base_seq = service._db.scalar(select(func.count(WarehouseLabel.id))) or 0
             for unit_idx in range(1, unit_count + 1):
                 label_no = _next_label_no()
@@ -266,7 +288,7 @@ def print_labels(
                 line_no=item.line_no,
                 material_code=item.material.material_code,
                 material_name=item.material.material_name,
-                quantity=item.quantity,
+                quantity=printable_qty,
                 uom=item.uom,
                 batch_code=item.batch.batch_code if item.batch else None,
                 su_no=item.storage_unit.su_no if item.storage_unit else None,
@@ -280,7 +302,7 @@ def print_labels(
                 storage_unit_id=item.storage_unit_id,
                 material_id=item.material_id,
                 batch_id=item.batch_id,
-                quantity=item.quantity,
+                quantity=printable_qty,
                 uom=item.uom,
                 print_count=max(1, int(copies)),
                 status=ACTIVE_LABEL_STATUS,
@@ -305,7 +327,7 @@ def print_labels(
                     "material_code": item.material.material_code,
                     "batch_code": item.batch.batch_code if item.batch else None,
                     "su_no": item.storage_unit.su_no if item.storage_unit else None,
-                    "quantity": _format_label_quantity(item.quantity),
+                    "quantity": _format_label_quantity(printable_qty),
                     "uom": item.uom,
                     "copies": max(1, int(copies)),
                 },

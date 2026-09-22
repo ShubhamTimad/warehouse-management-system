@@ -308,6 +308,8 @@ export function MaterialMasterCreateView({
                   setMaterialForm((current) => ({
                     ...current,
                     is_batch_managed: checked,
+                    // Batch and serial are mutually exclusive; both off = qty-only.
+                    ...(checked ? { is_serial_managed: false } : {}),
                   }))
                 }
               />
@@ -320,6 +322,8 @@ export function MaterialMasterCreateView({
                   setMaterialForm((current) => ({
                     ...current,
                     is_serial_managed: checked,
+                    // Batch and serial are mutually exclusive; both off = qty-only.
+                    ...(checked ? { is_batch_managed: false } : {}),
                   }))
                 }
               />

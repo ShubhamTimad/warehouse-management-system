@@ -65,7 +65,13 @@ export function buildLabelPrintTarget(item, document, options) {
   const documentNo = document?.document_no ?? item.document_no ?? "-";
   const parsedItemQty = parseQuantityValue(item.quantity);
   const parsedOpenQty = parseQuantityValue(item.open_quantity);
-  const quantity = parsedItemQty > 0 ? item.quantity : parsedOpenQty > 0 ? item.open_quantity : 1;
+  // Prefer open_quantity (QI accepted qty) so partial rejection prints accepted qty only.
+  const quantity =
+    item.open_quantity != null && item.open_quantity !== "" && parsedOpenQty > 0
+      ? item.open_quantity
+      : parsedItemQty > 0
+        ? item.quantity
+        : 1;
   const numQty = parseQuantityValue(quantity);
   const serialNumber = item.serial_number ?? item.serialNumber ?? null;
   const isSerialManaged = Boolean(isSerialManagedEntity(item, options) || serialNumber);
@@ -500,7 +506,11 @@ export function managementTypeLabel(item, options) {
 }
 
 export function formatItemQuantity(item) {
-  return formatQuantityWithUom(item.quantity, item.uom);
+  const qty =
+    item.open_quantity != null && item.open_quantity !== ""
+      ? item.open_quantity
+      : item.quantity;
+  return formatQuantityWithUom(qty, item.uom);
 }
 
 export function getPutawayDocumentKey(task) {

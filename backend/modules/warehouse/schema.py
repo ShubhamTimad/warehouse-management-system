@@ -14,6 +14,18 @@ def _required_text(value: str, field_name: str) -> str:
     return normalized
 
 
+def _ensure_batch_serial_exclusive(model: BaseModel) -> BaseModel:
+    """Batch and serial tracking cannot both be enabled; both off is allowed (qty-only)."""
+    if getattr(model, "is_batch_managed", False) and getattr(
+        model, "is_serial_managed", False
+    ):
+        raise ValueError(
+            "Material cannot be both batch managed and serial managed. "
+            "Choose one, or leave both off for quantity-only tracking."
+        )
+    return model
+
+
 class MaterialPublic(BaseModel):
     id: uuid.UUID
     material_code: str
@@ -137,6 +149,10 @@ class MaterialCreateRequest(BaseModel):
         normalized = value.strip()
         return normalized or None
 
+    @model_validator(mode="after")
+    def validate_batch_serial_exclusive(self) -> MaterialCreateRequest:
+        return _ensure_batch_serial_exclusive(self)
+
 
 class MaterialUpdateRequest(BaseModel):
     material_name: str = Field(min_length=1, max_length=255)
@@ -173,6 +189,10 @@ class MaterialUpdateRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+    @model_validator(mode="after")
+    def validate_batch_serial_exclusive(self) -> MaterialUpdateRequest:
+        return _ensure_batch_serial_exclusive(self)
 
 
 class InventoryQuantPublic(BaseModel):
