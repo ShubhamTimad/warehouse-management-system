@@ -125,14 +125,14 @@ export function IssuedAndReservationChart({
 
           {/* Center Info Text */}
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
-            <span className="text-xl font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-2xl 2xl:text-3xl">
+            <span className="text-base font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-lg">
               {hoveredSegment === "return"
                 ? returnReservationCount.toLocaleString()
                 : hoveredSegment === "issue"
                   ? issueReservationCount.toLocaleString()
                   : total.toLocaleString()}
             </span>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
+            <span className="text-[9px] font-bold text-slate-900 dark:text-white xl:text-[10px]">
               {hoveredSegment === "return"
                 ? "Return"
                 : hoveredSegment === "issue"
@@ -811,10 +811,10 @@ export function StockStatusOverviewChart({
 
           {/* Donut Center Counter */}
           <div className="pointer-events-none absolute flex flex-col items-center justify-center text-center">
-            <span className="text-xl font-black leading-none tracking-tight text-slate-900 xl:text-2xl 2xl:text-3xl">
+            <span className="text-base font-extrabold leading-none tracking-tight text-slate-900 xl:text-lg">
               {centerCount.toLocaleString()}
             </span>
-            <span className="mt-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-900 dark:text-white xl:text-[11px]">
+            <span className="mt-0.5 text-[9px] font-bold text-slate-900 dark:text-white xl:text-[10px]">
               {centerLabel}
             </span>
           </div>
