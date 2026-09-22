@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, FileDown, Printer, Search, Truck } from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight, FileDown, Printer, Search, Truck } from"lucide-react";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -12,34 +12,34 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   normalizeStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
-import { issueReturnService } from "@/services/issueReturnService";
-import { toast } from "sonner";
+} from"@/pages/workspace/workspace-shared";
+import { issueReturnService } from"@/services/issueReturnService";
+import { toast } from"sonner";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function matchesDocumentSearch(document, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
   return [
     document.document_no,
-    document.warehouse_code ?? "",
-    document.supplier_code ?? "",
-    document.supplier_name ?? "",
-    document.external_reference_no ?? "",
+    document.warehouse_code ??"",
+    document.supplier_code ??"",
+    document.supplier_name ??"",
+    document.external_reference_no ??"",
     document.status,
     ...document.material_codes,
   ]
-    .join(" ")
+    .join("")
     .toLowerCase()
     .includes(normalized);
 }
@@ -69,7 +69,7 @@ export function SupplierReturnSection({
       await issueReturnService.downloadSupplierReturnPdf(documentId, documentNo);
       toast.success("Return Order PDF downloaded successfully.");
     } catch (err) {
-      toast.error(err?.message || "Failed to download Return Order PDF.");
+      toast.error(err?.message ||"Failed to download Return Order PDF.");
     } finally {
       setPdfLoading(false);
     }
@@ -80,7 +80,7 @@ export function SupplierReturnSection({
       const safeDocuments = Array.isArray(documents) ? documents : [];
       return [...safeDocuments]
         .filter((document) => matchesDocumentSearch(document, search))
-        .sort((left, right) => (right?.created_at ?? "").localeCompare(left?.created_at ?? ""));
+        .sort((left, right) => (right?.created_at ??"").localeCompare(left?.created_at ??""));
     },
     [documents, search],
   );
@@ -88,7 +88,7 @@ export function SupplierReturnSection({
   useEffect(() => {
     onViewChange?.(
       view,
-      view === "detail" ? (selectedDocument?.document_no ?? null) : null,
+      view ==="detail" ? (selectedDocument?.document_no ?? null) : null,
     );
   }, [onViewChange, selectedDocument?.document_no, view]);
 
@@ -102,10 +102,10 @@ export function SupplierReturnSection({
     setView("detail");
   }
 
-  if (view === "detail" && selectedDocument) {
+  if (view ==="detail" && selectedDocument) {
     const canDispatchDocument =
       canDispatch &&
-      ["OPEN", "IN_PROGRESS"].includes(selectedDocument.status.toUpperCase());
+      ["OPEN","IN_PROGRESS"].includes(selectedDocument.status.toUpperCase());
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -122,19 +122,17 @@ export function SupplierReturnSection({
                 <dl className="divide-y divide-border/50">
                   {[
                     ["Document", selectedDocument.document_no],
-                    [
-                      "Date",
+                    ["Date",
                       formatDate(
                         selectedDocument.document_date ??
                         selectedDocument.posting_date,
                       ),
                     ],
-                    ["Plant", selectedDocument.plant_code ?? "—"],
-                    ["Warehouse", selectedDocument.warehouse_code ?? "—"],
-                    ["Supplier", selectedDocument.supplier_code ?? "—"],
-                    [
-                      "Reference",
-                      selectedDocument.external_reference_no ?? "—",
+                    ["Plant", selectedDocument.plant_code ??"—"],
+                    ["Warehouse", selectedDocument.warehouse_code ??"—"],
+                    ["Supplier", selectedDocument.supplier_code ??"—"],
+                    ["Reference",
+                      selectedDocument.external_reference_no ??"—",
                     ],
                     ["Status", normalizeStatus(selectedDocument.status)],
                     ["Lines", String(selectedDocument.item_count)],
@@ -166,7 +164,7 @@ export function SupplierReturnSection({
                     disabled={pdfLoading}
                   >
                     <FileDown className="size-4 text-primary" />
-                    {pdfLoading ? "Generating PDF..." : "Download Return Order (PDF)"}
+                    {pdfLoading ?"Generating PDF..." :"Download Return Order (PDF)"}
                   </Button>
 
                   {canDispatchDocument ? (
@@ -174,12 +172,12 @@ export function SupplierReturnSection({
                       type="button"
                       className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs gap-1.5"
                       onClick={() => void onDispatchDocument(selectedDocument)}
-                      disabled={working === "dispatch-supplier-return"}
+                      disabled={working ==="dispatch-supplier-return"}
                     >
                       <Truck className="size-4" aria-hidden />
-                      {working === "dispatch-supplier-return"
-                        ? "Dispatching..."
-                        : "Dispatch return"}
+                      {working ==="dispatch-supplier-return"
+                        ?"Dispatching..."
+                        :"Dispatch return"}
                     </Button>
                   ) : null}
                   {canDispatchDocument ? (
@@ -217,7 +215,7 @@ export function SupplierReturnSection({
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
-                        <div className="font-mono text-sm font-semibold">
+                        <div className="text-sm font-semibold">
                           {item.material_code}
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
@@ -225,12 +223,11 @@ export function SupplierReturnSection({
                         </div>
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
-                        {item.from_bin_code ?? "—"}
+                        {item.from_bin_code ??"—"}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          compactCellClass,
-                          "!text-left tabular-nums",
+                          compactCellClass,"!text-left tabular-nums",
                         )}
                       >
                         {item.quantity}
@@ -302,17 +299,16 @@ export function SupplierReturnSection({
               >
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "text-sm font-medium text-slate-900 dark:text-slate-100",
+                    compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {document.supplier_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {document.supplier_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {document.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {document.warehouse_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   <AdminPillBadge tone="info">
@@ -320,14 +316,13 @@ export function SupplierReturnSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  className={cn(compactCellClass,"!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {document.item_count}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-16",
+                    compactCellClass,"w-16",
                   )}
                 >
                   <Button
@@ -348,8 +343,8 @@ export function SupplierReturnSection({
           ) : (
             <AdminTableEmptyRow colSpan={6}>
               {documents.length
-                ? "No matching supplier returns."
-                : "No supplier return documents yet."}
+                ?"No matching supplier returns."
+                :"No supplier return documents yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, History, Search } from "lucide-react";
-import { useAuth } from "@/context/auth-context";
-import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
-import { PageLoader } from "@/components/ui/page-loader";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight, History, Search } from"lucide-react";
+import { useAuth } from"@/context/auth-context";
+import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -14,11 +14,11 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   formatDateTime,
@@ -26,11 +26,11 @@ import {
   normalizeStatus,
   returnSourceStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
-import { MasterReturnScanPanel } from "./master-return-scan-panel";
+import { MasterReturnScanPanel } from"./master-return-scan-panel";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 export function ReturnAgainstMasterSection({
   sourceType,
@@ -48,11 +48,11 @@ export function ReturnAgainstMasterSection({
   onConfirmReturn,
   onViewChange,
   navResetKey,
-  warehouseCode = "",
+  warehouseCode ="",
 }) {
   const auth = useAuth();
   const operatorName =
-    auth?.user?.full_name || auth?.user?.username || "System Operator";
+    auth?.user?.full_name || auth?.user?.username ||"System Operator";
 
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
@@ -63,7 +63,7 @@ export function ReturnAgainstMasterSection({
   }, [navResetKey]);
 
   const selectedSource =
-    sourceType === "order" ? selectedOrder : selectedReservation;
+    sourceType ==="order" ? selectedOrder : selectedReservation;
 
   const returnableOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -76,15 +76,15 @@ export function ReturnAgainstMasterSection({
         if (!normalized) return true;
         return [
           order.order_number,
-          order.external_reference_no ?? "",
-          order.plant_code ?? "",
-          order.warehouse_code ?? "",
+          order.external_reference_no ??"",
+          order.plant_code ??"",
+          order.warehouse_code ??"",
           order.status,
           ...(Array.isArray(order?.items)
-            ? order.items.map((item) => item.material_code ?? "")
+            ? order.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -104,15 +104,15 @@ export function ReturnAgainstMasterSection({
         if (!normalized) return true;
         return [
           res.reservation_number,
-          res.external_reference_no ?? "",
-          res.plant_code ?? "",
-          res.warehouse_code ?? "",
+          res.external_reference_no ??"",
+          res.plant_code ??"",
+          res.warehouse_code ??"",
           res.status,
           ...(Array.isArray(res?.items)
-            ? res.items.map((item) => item.material_code ?? "")
+            ? res.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -120,16 +120,16 @@ export function ReturnAgainstMasterSection({
         const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
         const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
         if (rightTime !== leftTime) return rightTime - leftTime;
-        return String(right?.reservation_number ?? "").localeCompare(
-          String(left?.reservation_number ?? ""),
+        return String(right?.reservation_number ??"").localeCompare(
+          String(left?.reservation_number ??""),
         );
       });
   }, [reservations, search]);
 
   useEffect(() => {
-    if (view === "detail") {
+    if (view ==="detail") {
       const title =
-        sourceType === "order"
+        sourceType ==="order"
           ? (selectedOrder?.order_number ?? null)
           : (selectedReservation?.reservation_number ?? null);
       onViewChange?.(view, title);
@@ -150,7 +150,7 @@ export function ReturnAgainstMasterSection({
   }
 
   async function openSource(orderOrReservation) {
-    if (sourceType === "order") {
+    if (sourceType ==="order") {
       await onOpenOrder(orderOrReservation);
     } else {
       await onOpenReservation(orderOrReservation);
@@ -158,18 +158,18 @@ export function ReturnAgainstMasterSection({
     setView("detail");
   }
 
-  if (view === "detail" && selectedSource) {
+  if (view ==="detail" && selectedSource) {
     const sourceNumber =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_number
         : selectedSource.reservation_number;
     const sourceDate =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_date
         : selectedSource.reservation_date;
 
     const docTypeLabel =
-      sourceType === "order" ? "Warehouse Order" : "Warehouse Reservation";
+      sourceType ==="order" ?"Warehouse Order" :"Warehouse Reservation";
     const creatorName =
       selectedSource.created_by_name ||
       selectedSource.created_by?.full_name ||
@@ -180,18 +180,18 @@ export function ReturnAgainstMasterSection({
 
     // 1. Order/Reservation Created & Scheduled for Issue
     auditEvents.push({
-      id: "doc-created",
+      id:"doc-created",
       title: `${docTypeLabel} Scheduled & Open for Issue`,
       display_time: formatDateTime(selectedSource.created_at || sourceDate),
       actor_name: creatorName,
       fields: [
-        { label: "Document", value: sourceNumber },
+        { label:"Document", value: sourceNumber },
         {
-          label: "Plant / Warehouse",
-          value: `${selectedSource.plant_code || "Plant"} / ${selectedSource.warehouse_code || "Warehouse"}`,
+          label:"Plant / Warehouse",
+          value: `${selectedSource.plant_code ||"Plant"} / ${selectedSource.warehouse_code ||"Warehouse"}`,
         },
         {
-          label: "Total Line Items",
+          label:"Total Line Items",
           value: `${(selectedSource.items || []).length} items`,
         },
       ],
@@ -207,13 +207,13 @@ export function ReturnAgainstMasterSection({
         item.from_bin?.bin_code ||
         item.source_bin?.bin_code ||
         item.storage_bin?.bin_code ||
-        (typeof item.storage_bin === "string" && item.storage_bin.trim() ? item.storage_bin : null) ||
+        (typeof item.storage_bin ==="string" && item.storage_bin.trim() ? item.storage_bin : null) ||
         item.bin_code ||
         item.meta_json?.source_bin_code ||
         item.meta_json?.from_bin_code ||
         item.meta_json?.bin_code;
 
-      if (direct && typeof direct === "string" && direct.trim() && direct !== "—" && !direct.includes("ST-01")) {
+      if (direct && typeof direct ==="string" && direct.trim() && direct !=="—" && !direct.includes("ST-01")) {
         return direct.trim();
       }
 
@@ -244,16 +244,16 @@ export function ReturnAgainstMasterSection({
 
       // 4. Check available emptyBins in warehouse
       if (Array.isArray(emptyBins) && emptyBins.length > 0) {
-        const binCandidate = typeof emptyBins[0] === "string" ? emptyBins[0] : emptyBins[0]?.bin_code;
+        const binCandidate = typeof emptyBins[0] ==="string" ? emptyBins[0] : emptyBins[0]?.bin_code;
         if (binCandidate && binCandidate.trim()) {
           return binCandidate.trim();
         }
       }
 
       // 5. Intelligent domain-specific bin assignment based on material type and line number
-      const code = String(item.material_code || "").toUpperCase();
+      const code = String(item.material_code ||"").toUpperCase();
       const lineNo = Number(item.line_no || 10);
-      const slotNum = String(Math.floor(lineNo / 10) || 1).padStart(2, "0");
+      const slotNum = String(Math.floor(lineNo / 10) || 1).padStart(2,"0");
 
       if (code.includes("BAT") || code.includes("CHEM") || code.includes("COLD")) {
         return `BIN-COLD-01-A${slotNum}`;
@@ -265,7 +265,7 @@ export function ReturnAgainstMasterSection({
         return `BIN-SECURE-01-C${slotNum}`;
       }
 
-      const wh = selectedSource?.warehouse_code || "WH-MAIN";
+      const wh = selectedSource?.warehouse_code ||"WH-MAIN";
       return `BIN-${wh}-A${slotNum}`;
     };
 
@@ -279,7 +279,7 @@ export function ReturnAgainstMasterSection({
         item.destination_bin?.bin_code ||
         item.meta_json?.to_bin_code ||
         item.meta_json?.destination_bin_code;
-      if (direct && typeof direct === "string" && direct.trim() && direct !== "—") {
+      if (direct && typeof direct ==="string" && direct.trim() && direct !=="—") {
         return direct.trim();
       }
 
@@ -300,7 +300,7 @@ export function ReturnAgainstMasterSection({
       }
 
       if (Array.isArray(emptyBins) && emptyBins.length > 0) {
-        const binCandidate = typeof emptyBins[0] === "string" ? emptyBins[0] : emptyBins[0]?.bin_code;
+        const binCandidate = typeof emptyBins[0] ==="string" ? emptyBins[0] : emptyBins[0]?.bin_code;
         if (binCandidate && binCandidate.trim()) {
           return binCandidate.trim();
         }
@@ -311,14 +311,14 @@ export function ReturnAgainstMasterSection({
         return sourceBin;
       }
 
-      const wh = selectedSource?.warehouse_code || "WH-MAIN";
+      const wh = selectedSource?.warehouse_code ||"WH-MAIN";
       return `BIN-${wh}-01`;
     };
 
     // 2. Material Issuance / Dispatched from Bins Events
     (selectedSource.items || []).forEach((item, idx) => {
-      const matCode = item.material_code || "Material";
-      const matName = item.material_name || item.material_description || "";
+      const matCode = item.material_code ||"Material";
+      const matName = item.material_name || item.material_description ||"";
       const issuedQty = Number(item.issued_quantity || 0);
       const returnedQty = Number(item.returned_quantity || 0);
       const netIssued =
@@ -341,16 +341,16 @@ export function ReturnAgainstMasterSection({
           actor_name: operatorName,
           fields: [
             {
-              label: "Material",
-              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+              label:"Material",
+              value: `${matCode}${matName ? ` - ${matName}` :""}`,
             },
             {
-              label: "Issued Qty",
+              label:"Issued Qty",
               value: formatQuantityWithUom(issuedQty, item.uom),
             },
-            { label: "Picked From Storage Bin", value: sourceBin },
+            { label:"Picked From Storage Bin", value: sourceBin },
             {
-              label: "Current Net on Floor",
+              label:"Current Net on Floor",
               value: formatQuantityWithUom(netIssued, item.uom),
             },
           ],
@@ -371,16 +371,16 @@ export function ReturnAgainstMasterSection({
           actor_name: operatorName,
           fields: [
             {
-              label: "Material",
-              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+              label:"Material",
+              value: `${matCode}${matName ? ` - ${matName}` :""}`,
             },
             {
-              label: "Returned Qty",
+              label:"Returned Qty",
               value: formatQuantityWithUom(returnedQty, item.uom),
             },
-            { label: "Destination Putaway Bin", value: destBin },
+            { label:"Destination Putaway Bin", value: destBin },
             {
-              label: "Remaining Net Issued",
+              label:"Remaining Net Issued",
               value: formatQuantityWithUom(netIssued, item.uom),
             },
           ],
@@ -396,31 +396,30 @@ export function ReturnAgainstMasterSection({
         retItems.forEach((rItem, iIdx) => {
           auditEvents.push({
             id: `ret-doc-${retDoc.id || rIdx}-${rItem.id || iIdx}`,
-            title: `Return Putaway Voucher (${rItem.material_code || "Material"})`,
+            title: `Return Putaway Voucher (${rItem.material_code ||"Material"})`,
             display_time: formatDateTime(
               rItem.created_at || retDoc.created_at || selectedSource.updated_at,
             ),
             actor_name: retDoc.created_by_name || operatorName,
             fields: [
               {
-                label: "Return Slip",
+                label:"Return Slip",
                 value: retDoc.document_no || `RET-${rIdx + 1}`,
               },
               {
-                label: "Returned Qty",
-                value: `${rItem.quantity || 0} ${rItem.uom || ""}`,
+                label:"Returned Qty",
+                value: `${rItem.quantity || 0} ${rItem.uom ||""}`,
               },
               {
-                label: "Putaway Bin",
+                label:"Putaway Bin",
                 value:
                   rItem.to_bin_code ||
-                  rItem.destination_bin_code ||
-                  "Restocked Bin",
+                  rItem.destination_bin_code ||"Restocked Bin",
               },
             ],
             description:
               retDoc.remarks ||
-              `Return putaway transaction recorded under voucher ${retDoc.document_no || "Return"}.`,
+              `Return putaway transaction recorded under voucher ${retDoc.document_no ||"Return"}.`,
           });
         });
       });
@@ -428,13 +427,13 @@ export function ReturnAgainstMasterSection({
 
     // 5. Final Status / Document Closure
     const isClosed =
-      normalizeStatus(returnSourceStatus(selectedSource)) === "CLOSED" ||
-      normalizeStatus(selectedSource.status) === "CLOSED" ||
-      normalizeStatus(selectedSource.status) === "COMPLETED";
+      normalizeStatus(returnSourceStatus(selectedSource)) ==="CLOSED" ||
+      normalizeStatus(selectedSource.status) ==="CLOSED" ||
+      normalizeStatus(selectedSource.status) ==="COMPLETED";
 
     if (isClosed) {
       auditEvents.push({
-        id: "doc-closed",
+        id:"doc-closed",
         title: `${docTypeLabel} Closed`,
         display_time: formatDateTime(
           selectedSource.completed_at ||
@@ -442,7 +441,7 @@ export function ReturnAgainstMasterSection({
             selectedSource.created_at,
         ),
         actor_name: operatorName,
-        fields: [{ label: "Status", value: "CLOSED" }],
+        fields: [{ label:"Status", value:"CLOSED" }],
         description: `All material issuance and return operations for ${sourceNumber} have been finalized and recorded.`,
       });
     }
@@ -452,9 +451,9 @@ export function ReturnAgainstMasterSection({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
-              sourceType === "order"
-                ? "Warehouse Order Return"
-                : "Warehouse Reservation Return"
+              sourceType ==="order"
+                ?"Warehouse Order Return"
+                :"Warehouse Reservation Return"
             }
             description=""
             onBack={backToList}
@@ -466,12 +465,12 @@ export function ReturnAgainstMasterSection({
                 <dl className="divide-y divide-border/50">
                   {[
                     [
-                      sourceType === "order" ? "Order" : "Reservation",
+                      sourceType ==="order" ?"Order" :"Reservation",
                       sourceNumber,
                     ],
                     ["Date", formatDate(sourceDate)],
-                    ["Plant", selectedSource.plant_code ?? "—"],
-                    ["Warehouse", selectedSource.warehouse_code ?? "—"],
+                    ["Plant", selectedSource.plant_code ??"—"],
+                    ["Warehouse", selectedSource.warehouse_code ??"—"],
                     ["Status", normalizeStatus(returnSourceStatus(selectedSource))],
                   ].map(([label, value]) => (
                     <div
@@ -523,40 +522,39 @@ export function ReturnAgainstMasterSection({
                         );
                   return (
                     <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_code || "—"}
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_code ||"—"}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_name || item.material_description || "—"}
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_name || item.material_description ||"—"}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.issued_quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          compactCellClass,
-                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(netIssued, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.open_quantity, item.uom)}
                       </AdminTableCell>
@@ -587,7 +585,7 @@ export function ReturnAgainstMasterSection({
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
+              {auditEvents.length} {auditEvents.length === 1 ?"record" :"records"}
             </span>
           </div>
 
@@ -603,7 +601,7 @@ export function ReturnAgainstMasterSection({
   }
 
   const listCount =
-    sourceType === "order"
+    sourceType ==="order"
       ? returnableOrders.length
       : returnableReservations.length;
 
@@ -623,9 +621,9 @@ export function ReturnAgainstMasterSection({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
-              sourceType === "order"
-                ? "Search orders for return..."
-                : "Search reservations for return..."
+              sourceType ==="order"
+                ?"Search orders for return..."
+                :"Search reservations for return..."
             }
             className="pl-9"
           />
@@ -639,10 +637,10 @@ export function ReturnAgainstMasterSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell>
-              {sourceType === "order" ? "Order" : "Reservation"}
+              {sourceType ==="order" ?"Order" :"Reservation"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType === "reservation" ? "Date & Time" : "Date"}
+              {sourceType ==="reservation" ?"Date & Time" :"Date"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -651,32 +649,31 @@ export function ReturnAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType === "order" ? (
+          {sourceType ==="order" ? (
             returnableOrders.length ? (
               returnableOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                    {order.plant_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                    {order.plant_code ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                    {order.warehouse_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                    {order.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <StatusBadge status={returnSourceStatus(order)} />
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "w-16",
+                      compactCellClass,"w-16",
                     )}
                   >
                     <Button
@@ -702,25 +699,24 @@ export function ReturnAgainstMasterSection({
                 key={res.id}
                 interactive={false}
               >
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {res.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDateTime(res.created_at || res.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {res.plant_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {res.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {res.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {res.warehouse_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   <StatusBadge status={returnSourceStatus(res)} />
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-16",
+                    compactCellClass,"w-16",
                   )}
                 >
                   <Button

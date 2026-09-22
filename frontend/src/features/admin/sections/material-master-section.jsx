@@ -1,36 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Download, Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight, Download, Plus, Search } from"lucide-react";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   ListPageHeader,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { MaterialMasterCreateView } from "@/features/materials/material-master-create-view";
-import { MaterialMasterDetailView } from "@/features/materials/material-master-detail-view";
-import { materialToFormState } from "@/features/materials/material-api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
-import { cn } from "@/lib/utils";
-import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
+} from"@/components/layout/admin-ui";
+import { MaterialMasterCreateView } from"@/features/materials/material-master-create-view";
+import { MaterialMasterDetailView } from"@/features/materials/material-master-detail-view";
+import { materialToFormState } from"@/features/materials/material-api";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { ImageLightboxModal } from"@/components/ui/image-lightbox-modal";
+import { cn } from"@/lib/utils";
+import { formatUomDisplay } from"@/pages/workspace/workspace-shared";
 
-const compactCellClass = "!h-auto !min-h-0 !py-2.5 !align-middle";
-const compactHeadClass = "!h-auto !py-2.5 !align-middle !text-[13px] !tracking-[0.04em]";
-const materialColClass = "min-w-[180px] w-[22%]";
-const descriptionColClass = "min-w-[260px] w-[34%]";
-const uomColClass = "min-w-[70px] w-[8%]";
-const reorderColClass = "min-w-[110px] w-[11%] !px-2";
-const statusColClass = "min-w-[130px] w-[12%] !px-2";
-const availableQtyColClass = "min-w-[110px] w-[11%] !px-2";
-const openColClass = "w-12 !px-2 text-right";
+const compactCellClass ="!h-auto !min-h-0 !py-2.5 !align-middle";
+const compactHeadClass ="!h-auto !py-2.5 !align-middle !text-[13px] !tracking-[0.04em]";
+const materialColClass ="min-w-[180px] w-[22%]";
+const descriptionColClass ="min-w-[260px] w-[34%]";
+const uomColClass ="min-w-[70px] w-[8%]";
+const reorderColClass ="min-w-[110px] w-[11%] !px-2";
+const statusColClass ="min-w-[130px] w-[12%] !px-2";
+const availableQtyColClass ="min-w-[110px] w-[11%] !px-2";
+const openColClass ="w-12 !px-2 text-right";
 
 function formatQty(value) {
   if (Number.isInteger(value)) return value.toLocaleString();
@@ -39,12 +39,12 @@ function formatQty(value) {
 
 function materialStockStatus(inventoryQty, reorderLevel) {
   const qty = Number(inventoryQty) || 0;
-  const hasReorder = reorderLevel != null && reorderLevel !== "";
+  const hasReorder = reorderLevel != null && reorderLevel !=="";
   const reorder = hasReorder ? Number(reorderLevel) : null;
 
-  if (qty <= 0) return "Out of Stock";
-  if (hasReorder && qty <= reorder) return "Low Stock";
-  return "Sufficient Stock";
+  if (qty <= 0) return"Out of Stock";
+  if (hasReorder && qty <= reorder) return"Low Stock";
+  return"Sufficient Stock";
 }
 
 function matchesMaterialSearch(material, query) {
@@ -53,8 +53,8 @@ function matchesMaterialSearch(material, query) {
   return (
     material.material_code.toLowerCase().includes(normalized) ||
     material.material_name.toLowerCase().includes(normalized) ||
-    (material.material_description ?? "").toLowerCase().includes(normalized) ||
-    (material.material_group ?? "").toLowerCase().includes(normalized) ||
+    (material.material_description ??"").toLowerCase().includes(normalized) ||
+    (material.material_group ??"").toLowerCase().includes(normalized) ||
     material.base_uom.toLowerCase().includes(normalized)
   );
 }
@@ -144,12 +144,12 @@ export function MaterialMasterSection({
   const [previewImage, setPreviewImage] = useState(null);
 
   const activeView = isCreating
-    ? "create"
+    ?"create"
     : isEditing && selectedMaterial
-      ? "edit"
+      ?"edit"
       : selectedMaterial
-        ? "detail"
-        : "list";
+        ?"detail"
+        :"list";
 
   useEffect(() => {
     onViewChange?.(activeView);
@@ -207,7 +207,7 @@ export function MaterialMasterSection({
   if (isCreating) {
     return (
       <MaterialMasterCreateView
-        working={working === "create-material"}
+        working={working ==="create-material"}
         materialForm={materialForm}
         setMaterialForm={setMaterialForm}
         onBack={closeCreatePage}
@@ -220,7 +220,7 @@ export function MaterialMasterSection({
     return (
       <MaterialMasterCreateView
         mode="edit"
-        working={working === "update-material"}
+        working={working ==="update-material"}
         materialForm={materialForm}
         setMaterialForm={setMaterialForm}
         onBack={closeEditPage}
@@ -293,7 +293,7 @@ export function MaterialMasterSection({
             </AdminTableHeadCell>
 
             <AdminTableHeadCell
-              className={cn(compactHeadClass, availableQtyColClass, "!text-left")}
+              className={cn(compactHeadClass, availableQtyColClass,"!text-left")}
             >
               Available Qty
             </AdminTableHeadCell>
@@ -308,8 +308,8 @@ export function MaterialMasterSection({
                 inventoryByMaterialCode?.get?.(material.material_code) ?? 0;
               const reorderValue = material.reorder_level;
               const status = materialStockStatus(inventoryQty, reorderValue);
-              const isOutOfStock = status === "Out of Stock";
-              const isLowStock = status === "Low Stock";
+              const isOutOfStock = status ==="Out of Stock";
+              const isLowStock = status ==="Low Stock";
 
               return (
                 <AdminTableBodyRow
@@ -319,8 +319,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      materialColClass,
-                      "text-sm font-medium text-slate-800 dark:text-slate-100",
+                      materialColClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     <div className="flex items-center gap-2.5">
@@ -355,25 +354,23 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      descriptionColClass,
-                      "truncate text-sm font-medium text-slate-800 dark:text-slate-100",
+                      descriptionColClass,"truncate text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     {material.material_name}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, uomColClass, "text-sm font-medium text-slate-800 dark:text-slate-100")}
+                    className={cn(compactCellClass, uomColClass,"text-sm font-medium text-slate-800 dark:text-slate-100")}
                   >
                     {formatUomDisplay(material.base_uom)}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      reorderColClass,
-                      "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
+                      reorderColClass,"tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
-                    {reorderValue != null && reorderValue !== "" ? (
+                    {reorderValue != null && reorderValue !=="" ? (
                       formatQty(Number(reorderValue))
                     ) : (
                       <span className="text-slate-400">—</span>
@@ -395,8 +392,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
-                      availableQtyColClass,
-                      "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
+                      availableQtyColClass,"tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
                     <div className="flex items-center gap-1.5">
@@ -426,8 +422,8 @@ export function MaterialMasterSection({
           ) : (
             <AdminTableEmptyRow colSpan={7}>
               {materials.length
-                ? "No matching materials."
-                : "No materials yet."}
+                ?"No matching materials."
+                :"No materials yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

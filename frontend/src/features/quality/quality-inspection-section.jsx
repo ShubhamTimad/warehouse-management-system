@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState } from"react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -16,47 +16,39 @@ import {
   ShieldCheck,
   X,
   XCircle,
-} from "lucide-react";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+} from"lucide-react";
+import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
-} from "@/pages/workspace/workspace-shared";
-import { InboundListToolbar } from "@/features/inbound/inbound-list-toolbar";
-import { downloadCsv } from "@/features/inbound/inbound-shared";
-import { issueReturnService } from "@/services/issueReturnService";
-import { toast } from "sonner";
+} from"@/pages/workspace/workspace-shared";
+import { InboundListToolbar } from"@/features/inbound/inbound-list-toolbar";
+import { downloadCsv } from"@/features/inbound/inbound-shared";
+import { issueReturnService } from"@/services/issueReturnService";
+import { toast } from"sonner";
 
-const REJECTION_REASONS = [
-  "Packaging Damaged",
-  "Failed Quality Specification",
-  "Dimensional / Weight Mismatch",
-  "Expired / Shelf Life Exceeded",
-  "Physical Contamination / Foreign Material",
-  "Incorrect Material / Supplier Mislabel",
-  "Missing Certificate of Analysis (CoA)",
-  "Other Quality Defect",
+const REJECTION_REASONS = ["Packaging Damaged","Failed Quality Specification","Dimensional / Weight Mismatch","Expired / Shelf Life Exceeded","Physical Contamination / Foreign Material","Incorrect Material / Supplier Mislabel","Missing Certificate of Analysis (CoA)","Other Quality Defect",
 ];
 
 const DEFAULT_CHECKLIST = [
-  { id: "c1", label: "Visual Appearance & Surface Cleanliness", passed: true },
-  { id: "c2", label: "Packaging Integrity & Security Seal", passed: true },
-  { id: "c3", label: "Dimensional, Label & Weight Verification", passed: true },
-  { id: "c4", label: "Certificate of Analysis (CoA) Verification", passed: true },
+  { id:"c1", label:"Visual Appearance & Surface Cleanliness", passed: true },
+  { id:"c2", label:"Packaging Integrity & Security Seal", passed: true },
+  { id:"c3", label:"Dimensional, Label & Weight Verification", passed: true },
+  { id:"c4", label:"Certificate of Analysis (CoA) Verification", passed: true },
 ];
 
 export function QualityInspectionSection({
@@ -87,15 +79,15 @@ export function QualityInspectionSection({
   // Status Filtered Inspections
   const statusFilteredInspections = useMemo(() => {
     return inspections.filter((item) => {
-      if (statusFilter === "PENDING" && item.status !== "PENDING") return false;
-      if (statusFilter === "ACCEPTED" && item.status !== "ACCEPTED") return false;
+      if (statusFilter ==="PENDING" && item.status !=="PENDING") return false;
+      if (statusFilter ==="ACCEPTED" && item.status !=="ACCEPTED") return false;
       if (
-        statusFilter === "REJECTED" &&
-        item.status !== "REJECTED" &&
-        !(item.status === "PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
+        statusFilter ==="REJECTED" &&
+        item.status !=="REJECTED" &&
+        !(item.status ==="PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
       )
         return false;
-      if (statusFilter === "PARTIAL" && item.status !== "PARTIAL_ACCEPTED") return false;
+      if (statusFilter ==="PARTIAL" && item.status !=="PARTIAL_ACCEPTED") return false;
       return true;
     });
   }, [inspections, statusFilter]);
@@ -119,28 +111,16 @@ export function QualityInspectionSection({
   }, [statusFilteredInspections, searchQuery]);
 
   function exportList() {
-    downloadCsv(
-      "quality-inspections.csv",
-      [
-        "Inspection No",
-        "GR Document",
-        "PO No",
-        "Material Code",
-        "Material Name",
-        "Supplier",
-        "Received Qty",
-        "Accepted Qty",
-        "Rejected Qty",
-        "UoM",
-        "Status",
+    downloadCsv("quality-inspections.csv",
+      ["Inspection No","GR Document","PO No","Material Code","Material Name","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
       ],
       filteredInspections.map((item) => [
         item.inspection_no,
         item.document_no,
-        item.po_no || item.reference_no || "",
+        item.po_no || item.reference_no ||"",
         item.material_code,
         item.material_name,
-        item.supplier_name || item.supplier_code || "",
+        item.supplier_name || item.supplier_code ||"",
         item.received_qty,
         item.accepted_qty,
         item.rejected_qty,
@@ -160,7 +140,7 @@ export function QualityInspectionSection({
       await issueReturnService.downloadSupplierReturnPdfByNo(documentNo);
       toast.success("Return Order PDF downloaded successfully.");
     } catch (err) {
-      toast.error(err?.message || "Failed to download Return Order PDF.");
+      toast.error(err?.message ||"Failed to download Return Order PDF.");
     } finally {
       setReturnPdfLoading(false);
     }
@@ -217,15 +197,15 @@ export function QualityInspectionSection({
     const acc = Number(acceptedQty) || 0;
     const rej = Number(rejectedQty) || 0;
     const reason =
-      rejectionReason === "Other Quality Defect"
+      rejectionReason ==="Other Quality Defect"
         ? customRejectionReason.trim()
         : rejectionReason;
 
     const payload = {
       accepted_qty: acc,
       rejected_qty: rej,
-      rejection_reason: rej > 0 ? reason || "Quality Inspection Rejection" : null,
-      rejection_bin_code: rej > 0 ? rejectionBinCode.trim() || "QA-REJECT" : null,
+      rejection_reason: rej > 0 ? reason ||"Quality Inspection Rejection" : null,
+      rejection_bin_code: rej > 0 ? rejectionBinCode.trim() ||"QA-REJECT" : null,
       auto_create_supplier_return: autoCreateSupplierReturn,
       remarks: remarks.trim() || null,
       checklist,
@@ -251,11 +231,11 @@ export function QualityInspectionSection({
         <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
           <div className="flex items-center gap-1">
             {[
-              { id: "ALL", label: "All" },
-              { id: "PENDING", label: "Pending" },
-              { id: "ACCEPTED", label: "Accepted" },
-              { id: "REJECTED", label: "Rejected" },
-              { id: "PARTIAL", label: "Partial" },
+              { id:"ALL", label:"All" },
+              { id:"PENDING", label:"Pending" },
+              { id:"ACCEPTED", label:"Accepted" },
+              { id:"REJECTED", label:"Rejected" },
+              { id:"PARTIAL", label:"Partial" },
             ].map((tab) => {
               const isActive = statusFilter === tab.id;
               return (
@@ -263,11 +243,10 @@ export function QualityInspectionSection({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={cn(
-                    "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                     isActive
-                      ? "bg-background text-foreground shadow-sm border border-border/80"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                      ?"bg-background text-foreground shadow-sm border border-border/80"
+                      :"text-muted-foreground hover:bg-background/50 hover:text-foreground",
                   )}
                 >
                   {tab.label}
@@ -322,9 +301,9 @@ export function QualityInspectionSection({
               </AdminTableEmptyRow>
             ) : (
               filteredInspections.map((item) => {
-                const isPending = item.status === "PENDING";
-                const isAccepted = item.status === "ACCEPTED";
-                const isRejected = item.status === "REJECTED";
+                const isPending = item.status ==="PENDING";
+                const isAccepted = item.status ==="ACCEPTED";
+                const isRejected = item.status ==="REJECTED";
 
                 return (
                   <AdminTableBodyRow
@@ -349,13 +328,13 @@ export function QualityInspectionSection({
 
                     <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
-                        ? "—"
+                        ?"—"
                         : formatQuantityWithUom(item.accepted_qty, item.uom)}
                     </AdminTableCell>
 
                     <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
-                        ? "—"
+                        ?"—"
                         : formatQuantityWithUom(item.rejected_qty, item.uom)}
                     </AdminTableCell>
 
@@ -457,8 +436,8 @@ export function QualityInspectionSection({
               </div>
               <div>
                 <span className="text-muted-foreground block">PO Number:</span>
-                <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
-                  {selectedInspection.po_no || selectedInspection.reference_no || "—"}
+                <span className="font-semibold text-blue-600 dark:text-blue-400">
+                  {selectedInspection.po_no || selectedInspection.reference_no ||"—"}
                 </span>
               </div>
               <div>
@@ -469,7 +448,7 @@ export function QualityInspectionSection({
               </div>
               <div>
                 <span className="text-muted-foreground block">Received Qty:</span>
-                <span className="font-mono font-bold text-foreground">
+                <span className="font-bold text-foreground">
                   {formatQuantityWithUom(selectedInspection.received_qty, selectedInspection.uom)}
                 </span>
               </div>
@@ -587,7 +566,7 @@ export function QualityInspectionSection({
                   </div>
                 </div>
 
-                {rejectionReason === "Other Quality Defect" ? (
+                {rejectionReason ==="Other Quality Defect" ? (
                   <div>
                     <label className="text-2xs font-semibold text-muted-foreground block mb-1">
                       Specify Rejection Details:
@@ -642,12 +621,12 @@ export function QualityInspectionSection({
                 type="button"
                 size="sm"
                 className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
-                disabled={!isBalanceValid || working === "submit-quality-inspection"}
+                disabled={!isBalanceValid || working ==="submit-quality-inspection"}
                 onClick={() => void handleSubmit()}
               >
-                {working === "submit-quality-inspection"
-                  ? "Processing..."
-                  : "Submit Inspection Decision"}
+                {working ==="submit-quality-inspection"
+                  ?"Processing..."
+                  :"Submit Inspection Decision"}
               </Button>
             </div>
           </div>
@@ -684,9 +663,9 @@ export function QualityInspectionSection({
                 <span className="text-xs font-medium text-muted-foreground">
                   Status
                 </span>
-                {selectedInspection.status === "ACCEPTED" ? (
+                {selectedInspection.status ==="ACCEPTED" ? (
                   <AdminPillBadge variant="success">Accepted</AdminPillBadge>
-                ) : selectedInspection.status === "REJECTED" ? (
+                ) : selectedInspection.status ==="REJECTED" ? (
                   <AdminPillBadge variant="danger">Rejected</AdminPillBadge>
                 ) : (
                   <AdminPillBadge variant="info">Partial Accepted</AdminPillBadge>
@@ -696,19 +675,19 @@ export function QualityInspectionSection({
               <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
                 <div>
                   <p className="text-2xs text-muted-foreground">Received</p>
-                  <p className="text-sm font-bold font-mono text-foreground">
+                  <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.received_qty, selectedInspection.uom)}
                   </p>
                 </div>
                 <div>
                   <p className="text-2xs text-muted-foreground">Accepted</p>
-                  <p className="text-sm font-bold font-mono text-foreground">
+                  <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)}
                   </p>
                 </div>
                 <div>
                   <p className="text-2xs text-muted-foreground">Rejected</p>
-                  <p className="text-sm font-bold font-mono text-foreground">
+                  <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.rejected_qty, selectedInspection.uom)}
                   </p>
                 </div>
@@ -726,7 +705,7 @@ export function QualityInspectionSection({
                 {selectedInspection.po_no ? (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">PO Number:</span>
-                    <span className="font-mono font-medium text-blue-600 dark:text-blue-400">
+                    <span className="font-medium text-blue-600 dark:text-blue-400">
                       {selectedInspection.po_no}
                     </span>
                   </div>
@@ -740,13 +719,13 @@ export function QualityInspectionSection({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Supplier:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.supplier_name || selectedInspection.supplier_code || "—"}
+                    {selectedInspection.supplier_name || selectedInspection.supplier_code ||"—"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Inspected By:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.inspected_by_name || "QA Operator"}
+                    {selectedInspection.inspected_by_name ||"QA Operator"}
                   </span>
                 </div>
                 {selectedInspection.inspected_at ? (
@@ -769,19 +748,19 @@ export function QualityInspectionSection({
                 </h4>
                 <div className="space-y-1 text-muted-foreground">
                   <p>
-                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason || "Quality Rejection"}
+                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason ||"Quality Rejection"}
                   </p>
                   <p>
-                    <strong className="text-foreground">Blocked Bin:</strong>{" "}
-                    <span className="font-mono font-bold text-foreground">
-                      {selectedInspection.rejection_bin_code || "QA-REJECT"}
+                    <strong className="text-foreground">Blocked Bin:</strong>{""}
+                    <span className="font-bold text-foreground">
+                      {selectedInspection.rejection_bin_code ||"QA-REJECT"}
                     </span>
                   </p>
                   {selectedInspection.supplier_return_document_no ? (
                     <div className="flex items-center justify-between pt-1 gap-2">
                       <span className="truncate">
-                        <strong className="text-foreground">Return Document:</strong>{" "}
-                        <span className="font-mono text-foreground font-semibold">
+                        <strong className="text-foreground">Return Document:</strong>{""}
+                        <span className="text-foreground font-semibold">
                           {selectedInspection.supplier_return_document_no}
                         </span>
                       </span>

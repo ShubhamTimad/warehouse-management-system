@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState } from"react";
 import {
   Boxes,
   Factory,
@@ -8,8 +8,8 @@ import {
   Trash2,
   Warehouse,
   Truck,
-} from "lucide-react";
-import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
+} from"lucide-react";
+import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -17,32 +17,32 @@ import {
   WorkspaceTabsContent,
   WorkspaceTabsList,
   WorkspaceTabsTrigger,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+} from"@/components/layout/admin-ui";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { Button } from"@/components/ui/button";
+import { SearchableSelect } from"@/components/ui/searchable-select";
 
-import { useAuth } from "@/context/auth-context";
-import { MasterEntityToolbar } from "../components/master-entity-ui";
-import { MasterEntityQrAction } from "../components/master-entity-qr-action";
-import { MasterEntityQrDialog } from "../components/master-entity-qr-dialog";
-import { MasterSetupCreateDialog } from "../components/master-setup-create-dialog";
+import { useAuth } from"@/context/auth-context";
+import { MasterEntityToolbar } from"../components/master-entity-ui";
+import { MasterEntityQrAction } from"../components/master-entity-qr-action";
+import { MasterEntityQrDialog } from"../components/master-entity-qr-dialog";
+import { MasterSetupCreateDialog } from"../components/master-setup-create-dialog";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function formatDate(value) {
-  if (!value) return "—";
+  if (!value) return"—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2,"0");
+  const month = String(date.getMonth() + 1).padStart(2,"0");
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
 }
@@ -121,7 +121,7 @@ export function MasterSetupSection({
   setMasterFormMode,
   setEditingEntityId,
   flash,
-  binWarehouseFilter = "",
+  binWarehouseFilter ="",
   onBinWarehouseFilterChange,
   binFilterLoading = false,
 }) {
@@ -129,10 +129,10 @@ export function MasterSetupSection({
   const isSuperAdmin = Boolean(
     auth.user?.is_superuser ||
     auth.user?.is_superadmin ||
-    auth.user?.role?.toUpperCase() === "SUPERADMIN" ||
-    auth.user?.role_code?.toUpperCase() === "SUPERADMIN" ||
+    auth.user?.role?.toUpperCase() ==="SUPERADMIN" ||
+    auth.user?.role_code?.toUpperCase() ==="SUPERADMIN" ||
     auth.user?.roles?.some((r) =>
-      (typeof r === "string" ? r : r.code || r.name || "").toUpperCase().includes("SUPER")
+      (typeof r ==="string" ? r : r.code || r.name ||"").toUpperCase().includes("SUPER")
     )
   );
 
@@ -146,16 +146,16 @@ export function MasterSetupSection({
   const warehouseFilterOptions = useMemo(
     () => [
       {
-        value: "",
-        label: "All warehouses (first 200)",
-        searchText: "all warehouses",
+        value:"",
+        label:"All warehouses (first 200)",
+        searchText:"all warehouses",
       },
       ...sortedWarehouses.map((warehouse) => {
         const plant = plantsById.get(warehouse.plant_id);
         return {
           value: String(warehouse.id),
-          label: `${warehouse.warehouse_code}${plant?.code ? ` · ${plant.code}` : ""}`,
-          searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name} ${plant?.code || ""} ${plant?.name || ""}`,
+          label: `${warehouse.warehouse_code}${plant?.code ? ` · ${plant.code}` :""}`,
+          searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name} ${plant?.code ||""} ${plant?.name ||""}`,
         };
       }),
     ],
@@ -182,11 +182,11 @@ export function MasterSetupSection({
         return (
           warehouse.warehouse_code.toLowerCase().includes(normalizedSearch) ||
           warehouse.warehouse_name.toLowerCase().includes(normalizedSearch) ||
-          (warehouse.description ?? "")
+          (warehouse.description ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (plant?.code ?? "").toLowerCase().includes(normalizedSearch) ||
-          (plant?.name ?? "").toLowerCase().includes(normalizedSearch)
+          (plant?.code ??"").toLowerCase().includes(normalizedSearch) ||
+          (plant?.name ??"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [normalizedSearch, plantsById, sortedWarehouses],
@@ -207,13 +207,13 @@ export function MasterSetupSection({
           location.storage_location_name
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (location.description ?? "")
+          (location.description ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (warehouse?.warehouse_code ?? "")
+          (warehouse?.warehouse_code ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (plant?.code ?? "").toLowerCase().includes(normalizedSearch)
+          (plant?.code ??"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [normalizedSearch, plantsById, sortedStorageLocations, warehousesById],
@@ -231,14 +231,14 @@ export function MasterSetupSection({
         return (
           rack.rack_code.toLowerCase().includes(normalizedSearch) ||
           rack.rack_name.toLowerCase().includes(normalizedSearch) ||
-          (rack.description ?? "").toLowerCase().includes(normalizedSearch) ||
-          (storageLocation?.storage_location_code ?? "")
+          (rack.description ??"").toLowerCase().includes(normalizedSearch) ||
+          (storageLocation?.storage_location_code ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (warehouse?.warehouse_code ?? "")
+          (warehouse?.warehouse_code ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (plant?.code ?? "").toLowerCase().includes(normalizedSearch)
+          (plant?.code ??"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [normalizedSearch, plantsById, sortedRacks, storageLocationsById, warehousesById],
@@ -258,18 +258,18 @@ export function MasterSetupSection({
         return (
           bin.bin_code.toLowerCase().includes(normalizedSearch) ||
           bin.bin_name.toLowerCase().includes(normalizedSearch) ||
-          (bin.description ?? "").toLowerCase().includes(normalizedSearch) ||
-          (rack?.rack_code ?? "").toLowerCase().includes(normalizedSearch) ||
-          (storageLocation?.storage_location_code ?? "")
+          (bin.description ??"").toLowerCase().includes(normalizedSearch) ||
+          (rack?.rack_code ??"").toLowerCase().includes(normalizedSearch) ||
+          (storageLocation?.storage_location_code ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (storageLocation?.storage_location_name ?? "")
+          (storageLocation?.storage_location_name ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (warehouse?.warehouse_code ?? "")
+          (warehouse?.warehouse_code ??"")
             .toLowerCase()
             .includes(normalizedSearch) ||
-          (plant?.code ?? "").toLowerCase().includes(normalizedSearch)
+          (plant?.code ??"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [
@@ -285,7 +285,7 @@ export function MasterSetupSection({
   const sortedSuppliers = useMemo(
     () =>
       [...(suppliers || [])].sort((left, right) =>
-        (left.supplier_code || "").localeCompare(right.supplier_code || "")
+        (left.supplier_code ||"").localeCompare(right.supplier_code ||"")
       ),
     [suppliers],
   );
@@ -295,9 +295,9 @@ export function MasterSetupSection({
       sortedSuppliers.filter((s) => {
         if (!normalizedSearch) return true;
         return (
-          (s.supplier_code || "").toLowerCase().includes(normalizedSearch) ||
-          (s.supplier_name || "").toLowerCase().includes(normalizedSearch) ||
-          (s.supplier_display || "").toLowerCase().includes(normalizedSearch)
+          (s.supplier_code ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.supplier_name ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.supplier_display ||"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [normalizedSearch, sortedSuppliers],
@@ -313,58 +313,58 @@ export function MasterSetupSection({
   function openEditDialog(entity, value) {
     setMasterFormMode("edit");
     setEditingEntityId(value.id);
-    if (entity === "plants") {
+    if (entity ==="plants") {
       setPlantForm({
         name: value.name,
         code: value.code,
       });
-    } else if (entity === "warehouses") {
+    } else if (entity ==="warehouses") {
       setWarehouseForm({
         plant_id: String(value.plant_id),
         warehouse_code: value.warehouse_code,
         warehouse_name: value.warehouse_name,
-        description: value.description ?? "",
+        description: value.description ??"",
         is_quality_inspection_enabled: Boolean(value.is_quality_inspection_enabled),
         is_rfid_enabled: Boolean(value.is_rfid_enabled),
       });
-    } else if (entity === "storage-locations") {
+    } else if (entity ==="storage-locations") {
       const warehouse = warehousesById.get(value.warehouse_id);
       setStorageLocationForm({
-        plant_id: warehouse ? String(warehouse.plant_id) : "",
+        plant_id: warehouse ? String(warehouse.plant_id) :"",
         warehouse_id: value.warehouse_id,
         storage_location_code: value.storage_location_code,
         storage_location_name: value.storage_location_name,
-        description: value.description ?? "",
+        description: value.description ??"",
       });
-    } else if (entity === "racks") {
+    } else if (entity ==="racks") {
       const storageLocation = storageLocationsById.get(value.storage_location_id);
       const warehouse = storageLocation ? warehousesById.get(storageLocation.warehouse_id) : null;
       setRackForm({
-        plant_id: warehouse ? String(warehouse.plant_id) : "",
-        warehouse_id: storageLocation ? storageLocation.warehouse_id : "",
+        plant_id: warehouse ? String(warehouse.plant_id) :"",
+        warehouse_id: storageLocation ? storageLocation.warehouse_id :"",
         storage_location_id: value.storage_location_id,
         rack_code: value.rack_code,
         rack_name: value.rack_name,
-        description: value.description ?? "",
+        description: value.description ??"",
       });
-    } else if (entity === "destination-bins") {
+    } else if (entity ==="destination-bins") {
       const storageLocation = storageLocationsById.get(value.storage_location_id);
       const warehouse = storageLocation ? warehousesById.get(storageLocation.warehouse_id) : null;
       setBinForm({
-        plant_id: warehouse ? String(warehouse.plant_id) : "",
-        warehouse_id: storageLocation ? storageLocation.warehouse_id : "",
+        plant_id: warehouse ? String(warehouse.plant_id) :"",
+        warehouse_id: storageLocation ? storageLocation.warehouse_id :"",
         storage_location_id: value.storage_location_id,
-        rack_id: value.rack_id ?? "",
+        rack_id: value.rack_id ??"",
         bin_code: value.bin_code,
         bin_name: value.bin_name,
-        description: value.description ?? "",
+        description: value.description ??"",
       });
-    } else if (entity === "suppliers") {
+    } else if (entity ==="suppliers") {
       setSupplierForm({
         id: value.id,
         supplier_code: value.supplier_code,
         supplier_name: value.supplier_name,
-        supplier_display: value.supplier_display ?? "",
+        supplier_display: value.supplier_display ??"",
         is_active: value.is_active ?? true,
       });
     }
@@ -379,23 +379,23 @@ export function MasterSetupSection({
     let success = false;
 
     switch (entity) {
-      case "plants":
+      case"plants":
         success = await onCreatePlant();
         break;
-      case "warehouses":
+      case"warehouses":
         success = await onCreateWarehouse();
         break;
-      case "storage-locations":
+      case"storage-locations":
         success = await onCreateStorageLocation();
         break;
-      case "racks":
+      case"racks":
         success = await onCreateRack();
         break;
-      case "destination-bins": {
+      case"destination-bins": {
         success = await onCreateBin();
         break;
       }
-      case "suppliers":
+      case"suppliers":
         success = await onCreateSupplier();
         break;
     }
@@ -407,22 +407,22 @@ export function MasterSetupSection({
 
   function clearCreateForm(entity) {
     switch (entity) {
-      case "plants":
+      case"plants":
         setPlantForm(emptyPlantForm);
         break;
-      case "warehouses":
+      case"warehouses":
         setWarehouseForm(emptyWarehouseForm);
         break;
-      case "storage-locations":
+      case"storage-locations":
         setStorageLocationForm(emptyStorageLocationForm);
         break;
-      case "racks":
+      case"racks":
         setRackForm(emptyRackForm);
         break;
-      case "destination-bins":
+      case"destination-bins":
         setBinForm(emptyBinForm);
         break;
-      case "suppliers":
+      case"suppliers":
         setSupplierForm(emptySupplierForm);
         break;
     }
@@ -430,51 +430,48 @@ export function MasterSetupSection({
 
   const entityMeta = {
     plants: {
-      title: "Plant",
-      description: "",
-      searchPlaceholder: "Search plant code or name",
-      createLabel: "Create Plant",
+      title:"Plant",
+      description:"",
+      searchPlaceholder:"Search plant code or name",
+      createLabel:"Create Plant",
       total: sortedPlants.length,
       filtered: filteredPlants.length,
     },
     warehouses: {
-      title: "Warehouse",
-      description: "",
-      searchPlaceholder: "Search warehouse, plant, or description",
-      createLabel: "Create Warehouse",
+      title:"Warehouse",
+      description:"",
+      searchPlaceholder:"Search warehouse, plant, or description",
+      createLabel:"Create Warehouse",
       total: sortedWarehouses.length,
       filtered: filteredWarehouses.length,
-    },
-    "storage-locations": {
-      title: "Storage Location",
-      description: "",
-      searchPlaceholder: "Search location, warehouse, or plant",
-      createLabel: "Create Storage Location",
+    },"storage-locations": {
+      title:"Storage Location",
+      description:"",
+      searchPlaceholder:"Search location, warehouse, or plant",
+      createLabel:"Create Storage Location",
       total: sortedStorageLocations.length,
       filtered: filteredStorageLocations.length,
     },
     racks: {
-      title: "Rack",
-      description: "",
-      searchPlaceholder: "Search rack, location, warehouse, or plant",
-      createLabel: "Create Rack",
+      title:"Rack",
+      description:"",
+      searchPlaceholder:"Search rack, location, warehouse, or plant",
+      createLabel:"Create Rack",
       total: sortedRacks.length,
       filtered: filteredRacks.length,
-    },
-    "destination-bins": {
-      title: "Bin",
-      description:
-        "",
-      searchPlaceholder: "Search bin, rack, location, warehouse, or plant",
-      createLabel: "Create Bin",
+    },"destination-bins": {
+      title:"Bin",
+      description:"",
+      searchPlaceholder:"Search bin, rack, location, warehouse, or plant",
+      createLabel:"Create Bin",
       total: sortedBins.length,
       filtered: filteredBins.length,
     },
     suppliers: {
-      title: "Supplier",
-      description: "",
-      searchPlaceholder: "Search supplier code, name, or display",
-      createLabel: "Create Supplier",
+      title:"Supplier",
+      description:"",
+      searchPlaceholder:"Search supplier code, name, or display",
+      createLabel:"Create Supplier",
       total: sortedSuppliers.length,
       filtered: filteredSuppliers.length,
     },
@@ -487,7 +484,7 @@ export function MasterSetupSection({
           label="Plant"
           value={plants.length.toLocaleString()}
           icon={Factory}
-          accent={activeTab === "plants"}
+          accent={activeTab ==="plants"}
           onClick={() => setActiveTab("plants")}
         />
 
@@ -495,7 +492,7 @@ export function MasterSetupSection({
           label="Warehouse"
           value={warehouses.length.toLocaleString()}
           icon={Warehouse}
-          accent={activeTab === "warehouses"}
+          accent={activeTab ==="warehouses"}
           onClick={() => setActiveTab("warehouses")}
         />
 
@@ -503,7 +500,7 @@ export function MasterSetupSection({
           label="Storage Location"
           value={storageLocations.length.toLocaleString()}
           icon={MapPin}
-          accent={activeTab === "storage-locations"}
+          accent={activeTab ==="storage-locations"}
           onClick={() => setActiveTab("storage-locations")}
         />
 
@@ -511,7 +508,7 @@ export function MasterSetupSection({
           label="Rack"
           value={racks.length.toLocaleString()}
           icon={Layers}
-          accent={activeTab === "racks"}
+          accent={activeTab ==="racks"}
           onClick={() => setActiveTab("racks")}
         />
 
@@ -519,7 +516,7 @@ export function MasterSetupSection({
           label="Bin"
           value={bins.length.toLocaleString()}
           icon={Boxes}
-          accent={activeTab === "destination-bins"}
+          accent={activeTab ==="destination-bins"}
           onClick={() => setActiveTab("destination-bins")}
         />
 
@@ -527,7 +524,7 @@ export function MasterSetupSection({
           label="Supplier"
           value={(suppliers || []).length.toLocaleString()}
           icon={Truck}
-          accent={activeTab === "suppliers"}
+          accent={activeTab ==="suppliers"}
           onClick={() => setActiveTab("suppliers")}
         />
       </KpiGrid>
@@ -638,8 +635,8 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={4}>
                     {sortedPlants.length
-                      ? "No plants match your search."
-                      : "No plants created yet."}
+                      ?"No plants match your search."
+                      :"No plants created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -689,31 +686,31 @@ export function MasterSetupSection({
                         {warehouse.warehouse_name}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
-                        {plantsById.get(warehouse.plant_id)?.code ?? "-"}
+                        {plantsById.get(warehouse.plant_id)?.code ??"-"}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
-                        {warehouse.description ?? "—"}
+                        {warehouse.description ??"—"}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                             warehouse.is_quality_inspection_enabled
-                              ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
-                              : "bg-muted text-muted-foreground border border-border"
+                              ?"bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                              :"bg-muted text-muted-foreground border border-border"
                           }`}
                         >
-                          {warehouse.is_quality_inspection_enabled ? "QI: ON" : "QI: OFF"}
+                          {warehouse.is_quality_inspection_enabled ?"QI: ON" :"QI: OFF"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                             warehouse.is_rfid_enabled
-                              ? "bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
-                              : "bg-muted text-muted-foreground border border-border"
+                              ?"bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
+                              :"bg-muted text-muted-foreground border border-border"
                           }`}
                         >
-                          {warehouse.is_rfid_enabled ? "RFID: ON" : "RFID: OFF"}
+                          {warehouse.is_rfid_enabled ?"RFID: ON" :"RFID: OFF"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
@@ -758,8 +755,8 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={8}>
                     {sortedWarehouses.length
-                      ? "No warehouses match your search."
-                      : "No warehouses created yet."}
+                      ?"No warehouses match your search."
+                      :"No warehouses created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -818,13 +815,13 @@ export function MasterSetupSection({
                            {location.storage_location_name}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {warehouse?.warehouse_code ?? "-"}
+                           {warehouse?.warehouse_code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {plant?.code ?? "-"}
+                           {plant?.code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {location.description ?? "—"}
+                           {location.description ??"—"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            <AdminStatusBadge active={location.is_active} />
@@ -835,7 +832,7 @@ export function MasterSetupSection({
                         >
                           <MasterEntityQrAction
                             target={{
-                              targetType: "STORAGE_LOCATION",
+                              targetType:"STORAGE_LOCATION",
                               code: location.storage_location_code,
                               title: location.storage_location_name,
                               subtitle: warehouse?.warehouse_code,
@@ -883,8 +880,8 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={8}>
                     {sortedStorageLocations.length
-                      ? "No storage locations match your search."
-                      : "No storage locations created yet."}
+                      ?"No storage locations match your search."
+                      :"No storage locations created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -946,13 +943,13 @@ export function MasterSetupSection({
                            {rack.rack_name}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {storageLocation?.storage_location_code ?? "-"}
+                           {storageLocation?.storage_location_code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {warehouse?.warehouse_code ?? "-"}
+                           {warehouse?.warehouse_code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                           {plant?.code ?? "-"}
+                           {plant?.code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            <AdminStatusBadge active={rack.is_active} />
@@ -963,10 +960,10 @@ export function MasterSetupSection({
                         >
                           <MasterEntityQrAction
                             target={{
-                              targetType: "RACK",
+                              targetType:"RACK",
                               code: rack.rack_code,
                               title: rack.rack_name,
-                              subtitle: `SLoc: ${storageLocation?.storage_location_code ?? "-"} · WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
+                              subtitle: `SLoc: ${storageLocation?.storage_location_code ??"-"} · WH: ${warehouse?.warehouse_code ??"-"} · Plant: ${plant?.code ??"-"}`,
                               rackCode: rack.rack_code,
                               rackName: rack.rack_name,
                               storageLocationCode: storageLocation?.storage_location_code,
@@ -1019,8 +1016,8 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={8}>
                     {sortedRacks.length
-                      ? "No racks match your search."
-                      : "No racks created yet."}
+                      ?"No racks match your search."
+                      :"No racks created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -1048,8 +1045,8 @@ export function MasterSetupSection({
                   <SearchableSelect
                     value={binWarehouseFilter}
                     onChange={(value) => {
-                      if (typeof onBinWarehouseFilterChange === "function") {
-                        onBinWarehouseFilterChange(value || "");
+                      if (typeof onBinWarehouseFilterChange ==="function") {
+                        onBinWarehouseFilterChange(value ||"");
                       }
                     }}
                     options={warehouseFilterOptions}
@@ -1100,16 +1097,16 @@ export function MasterSetupSection({
                           {bin.bin_name}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                          {rack?.rack_code ?? "—"}
+                          {rack?.rack_code ??"—"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                          {storageLocation?.storage_location_code ?? "-"}
+                          {storageLocation?.storage_location_code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                          {warehouse?.warehouse_code ?? "-"}
+                          {warehouse?.warehouse_code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
-                          {plant?.code ?? "-"}
+                          {plant?.code ??"-"}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           <AdminStatusBadge active={bin.is_active} />
@@ -1120,10 +1117,10 @@ export function MasterSetupSection({
                         >
                           <MasterEntityQrAction
                             target={{
-                              targetType: "BIN",
+                              targetType:"BIN",
                               code: bin.bin_code,
                               title: bin.bin_name,
-                              subtitle: `Rack: ${rack?.rack_code ?? "—"} · SLoc: ${storageLocation?.storage_location_code ?? "-"} · WH: ${warehouse?.warehouse_code ?? "-"} · Plant: ${plant?.code ?? "-"}`,
+                              subtitle: `Rack: ${rack?.rack_code ??"—"} · SLoc: ${storageLocation?.storage_location_code ??"-"} · WH: ${warehouse?.warehouse_code ??"-"} · Plant: ${plant?.code ??"-"}`,
                               binCode: bin.bin_code,
                               binName: bin.bin_name,
                               rackCode: rack?.rack_code,
@@ -1178,12 +1175,12 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={9}>
                     {binFilterLoading
-                      ? "Loading bins for selected warehouse…"
+                      ?"Loading bins for selected warehouse…"
                       : sortedBins.length
-                      ? "No bins match your search."
+                      ?"No bins match your search."
                       : binWarehouseFilter
-                        ? "No bins found for this warehouse."
-                        : "No bins created yet."}
+                        ?"No bins found for this warehouse."
+                        :"No bins created yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -1225,7 +1222,7 @@ export function MasterSetupSection({
                       interactive={false}
                     >
                       <AdminTableCell className={compactCellClass}>
-                        <span className="font-mono font-medium text-foreground">
+                        <span className="font-medium text-foreground">
                           {supplier.supplier_code}
                         </span>
                       </AdminTableCell>
@@ -1246,7 +1243,7 @@ export function MasterSetupSection({
                           type="SUPPLIER"
                           code={supplier.supplier_code}
                           payload={{
-                            entityType: "SUPPLIER",
+                            entityType:"SUPPLIER",
                             supplierCode: supplier.supplier_code,
                             supplierName: supplier.supplier_name,
                           }}
@@ -1292,8 +1289,8 @@ export function MasterSetupSection({
                 ) : (
                   <AdminTableEmptyRow colSpan={6}>
                     {sortedSuppliers.length
-                      ? "No suppliers match your search."
-                      : "No suppliers registered yet."}
+                      ?"No suppliers match your search."
+                      :"No suppliers registered yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>

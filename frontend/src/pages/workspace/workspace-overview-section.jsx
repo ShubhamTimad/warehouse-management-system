@@ -377,7 +377,7 @@ export function WorkspaceOverviewSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="w-[45%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[40%]">WAREHOUSE</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[15%] text-right">ACTION</AdminTableHeadCell>
+                  <AdminTableHeadCell>ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -402,7 +402,7 @@ export function WorkspaceOverviewSection({
                           {bin.warehouse_code || "WH-MAIN"}
                         </span>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right">
+                      <AdminTableCell>
                         <Button
                           type="button"
                           variant="outline"
@@ -469,7 +469,7 @@ export function WorkspaceOverviewSection({
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">MATERIAL(S)</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[10%] text-right">ACTION</AdminTableHeadCell>
+                  <AdminTableHeadCell>ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -495,7 +495,7 @@ export function WorkspaceOverviewSection({
                           {bin.materialCodeDisplay ?? "—"}
                         </span>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right">
+                      <AdminTableCell>
                         <Button
                           type="button"
                           variant="outline"
@@ -538,7 +538,7 @@ export function WorkspaceOverviewSection({
               <AdminTableHeadCell>RECEIPT DATE</AdminTableHeadCell>
               <AdminTableHeadCell>ITEMS (SU)</AdminTableHeadCell>
               <AdminTableHeadCell>STATUS</AdminTableHeadCell>
-              <AdminTableHeadCell className="w-16 text-right">ACTION</AdminTableHeadCell>
+              <AdminTableHeadCell>ACTION</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -565,7 +565,7 @@ export function WorkspaceOverviewSection({
                       Received
                     </AdminPillBadge>
                   </AdminTableCell>
-                  <AdminTableCell className="w-16 text-right">
+                  <AdminTableCell>
                     <Button
                       type="button"
                       variant="outline"

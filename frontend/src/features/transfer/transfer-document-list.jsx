@@ -1,44 +1,44 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState } from"react";
 import {
   downloadCsv,
   matchesTransferDocumentSearch,
-} from "@/features/transfer/transfer-shared";
-import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
-import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
+} from"@/features/transfer/transfer-shared";
+import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
+import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { PageLoader } from "@/components/ui/page-loader";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { formatDate } from "@/pages/workspace/workspace-shared";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { PageLoader } from"@/components/ui/page-loader";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { formatDate } from"@/pages/workspace/workspace-shared";
 
 /** Bin/SL transfer docs use BTR-/SLT- numbers — not GR document numbers. */
 function transferNumberLabel() {
-  return "Transfer No";
+  return"Transfer No";
 }
 
 function CodeCell({ code }) {
-  return <span className="text-sm font-normal text-slate-700 dark:text-slate-300">{code || "—"}</span>;
+  return <span>{code ||"—"}</span>;
 }
 
 export function TransferDocumentListPanel({
   documents = [],
   loading = false,
-  searchPlaceholder = "Search transfer by document no, warehouse, or material...",
-  emptyMessage = "No transfer documents found.",
-  exportFileName = "transfers.csv",
-  columns = "bin",
+  searchPlaceholder ="Search transfer by document no, warehouse, or material...",
+  emptyMessage ="No transfer documents found.",
+  exportFileName ="transfers.csv",
+  columns ="bin",
   canCreate = true,
-  createLabel = "Plant to Plant Transfer",
+  createLabel ="Plant to Plant Transfer",
   onCreate,
   onOpenDocument,
 }) {
   const [search, setSearch] = useState("");
-  const isSl = columns === "sl";
+  const isSl = columns ==="sl";
 
   const filtered = useMemo(
     () =>
@@ -52,9 +52,9 @@ export function TransferDocumentListPanel({
     const meta = document?.meta_json || {};
     if (isSl) {
       return {
-        fromCode: meta.source_storage_location_code || "—",
+        fromCode: meta.source_storage_location_code ||"—",
         fromName: meta.source_storage_location_name || document.warehouse_name || null,
-        toCode: meta.destination_storage_location_code || "—",
+        toCode: meta.destination_storage_location_code ||"—",
         toName:
           meta.destination_storage_location_name ||
           meta.destination_warehouse_name ||
@@ -66,8 +66,7 @@ export function TransferDocumentListPanel({
       fromCode:
         meta.from_bin_code ||
         document.warehouse_code ||
-        document.plant_code ||
-        "—",
+        document.plant_code ||"—",
       fromName:
         meta.from_bin_name ||
         document.warehouse_name ||
@@ -76,8 +75,7 @@ export function TransferDocumentListPanel({
       toCode:
         meta.to_bin_code ||
         document.warehouse_code ||
-        document.plant_code ||
-        "—",
+        document.plant_code ||"—",
       toName:
         meta.to_bin_name ||
         document.warehouse_name ||
@@ -87,12 +85,9 @@ export function TransferDocumentListPanel({
   }
 
   function exportList() {
-    const headers = [
-      "Transfer No",
-      isSl ? "Origin SLoc" : "Origin Bin",
-      isSl ? "Destination SLoc" : "Destination Bin",
-      "Posting Date",
-      "Items",
+    const headers = ["Transfer No",
+      isSl ?"Origin SLoc" :"Origin Bin",
+      isSl ?"Destination SLoc" :"Destination Bin","Posting Date","Items",
     ];
 
     const rows = filtered.map((document) => {
@@ -101,7 +96,7 @@ export function TransferDocumentListPanel({
         document.document_no,
         fromCode,
         toCode,
-        document.posting_date || document.document_date || "",
+        document.posting_date || document.document_date ||"",
         document.item_count ?? 0,
       ];
     });
@@ -128,10 +123,10 @@ export function TransferDocumentListPanel({
           <AdminTableHeaderRow>
             <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
             <AdminTableHeadCell>
-              {isSl ? "Origin SLoc" : "Origin Bin"}
+              {isSl ?"Origin SLoc" :"Origin Bin"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
-              {isSl ? "Destination SLoc" : "Destination Bin"}
+              {isSl ?"Destination SLoc" :"Destination Bin"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
             <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
@@ -147,7 +142,7 @@ export function TransferDocumentListPanel({
             <AdminTableEmptyRow colSpan={6}>
               <div className="py-8 text-center text-xs text-muted-foreground">
                 {documents.length
-                  ? "No matching transfer documents."
+                  ?"No matching transfer documents."
                   : emptyMessage}
               </div>
             </AdminTableEmptyRow>
@@ -159,7 +154,7 @@ export function TransferDocumentListPanel({
                   key={document.id}
                   interactive={false}
                 >
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell>
                     {document.document_no}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -168,12 +163,12 @@ export function TransferDocumentListPanel({
                   <AdminTableCell>
                     <CodeCell code={toCode} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell>
                     {formatDate(
                       document.posting_date || document.document_date,
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="!text-left text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
+                  <AdminTableCell className="!text-left tabular-nums">
                     {document.item_count ?? 0}
                   </AdminTableCell>
                   <AdminTableCell>

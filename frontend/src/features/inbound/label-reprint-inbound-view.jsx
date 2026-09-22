@@ -1,39 +1,32 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight } from"lucide-react";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
-} from "@/features/inbound/inbound-list-toolbar";
-import { downloadCsv, parseTimestamp } from "@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+} from"@/features/inbound/inbound-list-toolbar";
+import { downloadCsv, parseTimestamp } from"@/features/inbound/inbound-shared";
+import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
-export const REPRINT_REASON_OPTIONS = [
-  "Damaged Label",
-  "Barcode Not Scanning",
-  "Lost Label",
-  "Incorrect Label Information",
-  "Printer Error",
-  "Duplicate Label Required",
-  "Other",
+export const REPRINT_REASON_OPTIONS = ["Damaged Label","Barcode Not Scanning","Lost Label","Incorrect Label Information","Printer Error","Duplicate Label Required","Other",
 ];
 
 function matchesLabelSearch(label, query) {
@@ -41,17 +34,17 @@ function matchesLabelSearch(label, query) {
   if (!normalized) return true;
   return [
     label.label_no,
-    label.document_no ?? "",
+    label.document_no ??"",
     label.material_code,
     label.material_name,
-    label.batch_code ?? "",
-    label.su_no ?? "",
-    label.serial_number ?? "",
-    label.serial_no ?? "",
-    label.qr_payload?.serial_no ?? "",
-    label.warehouse_code ?? "",
+    label.batch_code ??"",
+    label.su_no ??"",
+    label.serial_number ??"",
+    label.serial_no ??"",
+    label.qr_payload?.serial_no ??"",
+    label.warehouse_code ??"",
   ]
-    .join(" ")
+    .join("")
     .toLowerCase()
     .includes(normalized);
 }
@@ -62,8 +55,8 @@ export function LabelReprintInboundView({
   reprintCopies,
   reprintReason,
   printerName,
-  labelSize = "large",
-  codeType = "qr",
+  labelSize ="large",
+  codeType ="qr",
   canReprintLabels,
   working,
   onSelectLabel,
@@ -106,7 +99,7 @@ export function LabelReprintInboundView({
             parseTimestamp(right.last_printed_at);
           const diff = timeRight - timeLeft;
           if (diff !== 0) return diff;
-          return (right.label_no ?? "").localeCompare(left.label_no ?? "");
+          return (right.label_no ??"").localeCompare(left.label_no ??"");
         }),
     [labels, search],
   );
@@ -123,22 +116,14 @@ export function LabelReprintInboundView({
   }
 
   function exportList() {
-    downloadCsv(
-      "label-reprint-list.csv",
-      [
-        "Label No.",
-        "GR no.",
-        "Material",
-        "SR no. / Batch no.",
-        "Printed",
-        "Last printed",
-        "Status",
+    downloadCsv("label-reprint-list.csv",
+      ["Label No.","GR no.","Material","SR no. / Batch no.","Printed","Last printed","Status",
       ],
       filteredLabels.map((label) => [
         label.label_no,
-        label.document_no ?? "",
+        label.document_no ??"",
         label.material_name || label.material_code,
-        label.serial_number || label.serial_no || label.batch_code || label.su_no || "",
+        label.serial_number || label.serial_no || label.batch_code || label.su_no ||"",
         label.print_count,
         formatDate(label.last_printed_at),
         label.status,
@@ -146,7 +131,7 @@ export function LabelReprintInboundView({
     );
   }
 
-  if (stage === "detail" && activeLabel) {
+  if (stage ==="detail" && activeLabel) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -158,16 +143,14 @@ export function LabelReprintInboundView({
             <dl className="divide-y divide-border/50">
               {[
                 ["Label No.", activeLabel.label_no],
-                ["GR No.", activeLabel.document_no ?? "—"],
+                ["GR No.", activeLabel.document_no ??"—"],
                 ["Material", activeLabel.material_code],
                 ["Description", activeLabel.material_name],
-                [
-                  "Quantity",
+                ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],
-                [
-                  "Batch ",
-                  activeLabel.batch_code ?? activeLabel.su_no ?? "—",
+                ["Batch",
+                  activeLabel.batch_code ?? activeLabel.su_no ??"—",
                 ],
                 ["Printed Count", String(activeLabel.print_count)],
                 ["Last Printed", formatDate(activeLabel.last_printed_at)],
@@ -208,7 +191,7 @@ export function LabelReprintInboundView({
                   value={
                     REPRINT_REASON_OPTIONS.includes(reprintReason)
                       ? reprintReason
-                      : ""
+                      :""
                   }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
@@ -232,14 +215,14 @@ export function LabelReprintInboundView({
                   type="number"
                   min={1}
                   max={20}
-                  value={reprintCopies === "" ? "" : reprintCopies}
+                  value={reprintCopies ==="" ?"" : reprintCopies}
                   onChange={(event) => {
                     const raw = event.target.value;
-                    if (raw === "") {
+                    if (raw ==="") {
                       onReprintCopiesChange("");
                     } else {
                       const num = parseInt(raw, 10);
-                      onReprintCopiesChange(isNaN(num) ? "" : num);
+                      onReprintCopiesChange(isNaN(num) ?"" : num);
                     }
                   }}
                   onBlur={() => {
@@ -297,14 +280,14 @@ export function LabelReprintInboundView({
                 className="w-full"
                 onClick={onOpenReprintPreview}
                 disabled={
-                  working === "reprint-label" ||
+                  working ==="reprint-label" ||
                   !reprintReason.trim() ||
                   !canReprintLabels
                 }
               >
-                {working === "reprint-label"
-                  ? "Reprinting..."
-                  : "Review & Reprint Label"}
+                {working ==="reprint-label"
+                  ?"Reprinting..."
+                  :"Review & Reprint Label"}
               </Button>
             </div>
           </AdminPanel>
@@ -353,28 +336,27 @@ export function LabelReprintInboundView({
                     {label.label_no}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.document_no ?? "—"}
+                    {label.document_no ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.material_name || label.material_code}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.serial_number || label.serial_no || label.batch_code || label.su_no || "—"}
+                    {label.serial_number || label.serial_no || label.batch_code || label.su_no ||"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"tabular-nums")}>
                     {label.print_count}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     <AdminPillBadge
-                      tone={label.status === "ACTIVE" ? "success" : "neutral"}
+                      tone={label.status ==="ACTIVE" ?"success" :"neutral"}
                     >
                       {label.status}
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      inboundCompactCellClass,
-                      "w-16",
+                      inboundCompactCellClass,"w-16",
                     )}
                   >
                     <Button
@@ -395,8 +377,8 @@ export function LabelReprintInboundView({
             ) : (
               <AdminTableEmptyRow colSpan={7}>
                 {labels.length
-                  ? "No matching printed labels."
-                  : "No printed labels are available for reprint."}
+                  ?"No matching printed labels."
+                  :"No printed labels are available for reprint."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

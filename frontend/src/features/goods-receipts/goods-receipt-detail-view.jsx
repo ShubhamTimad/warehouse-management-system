@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState } from"react";
 import {
   Boxes,
   ChevronLeft,
@@ -6,34 +6,34 @@ import {
   FileText,
   Pencil,
   Search,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PageLoader } from "@/components/ui/page-loader";
+} from"lucide-react";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
   DetailBackButton,
-} from "@/components/layout/admin-ui";
-import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
 function formatItemQuantity(item) {
   return formatQuantityWithUom(item.quantity, item.uom);
 }
 
 function formatGoodsReceiptDisplayNumber(documentNo) {
-  if (typeof documentNo !== "string") {
-    return documentNo ?? "—";
+  if (typeof documentNo !=="string") {
+    return documentNo ??"—";
   }
-  return documentNo.replace(/^GR-/i, "") || "—";
+  return documentNo.replace(/^GR-/i,"") ||"—";
 }
 
 export function GoodsReceiptDetailView({
@@ -57,9 +57,9 @@ export function GoodsReceiptDetailView({
 
     return safeItems.filter((item, index) => {
       const lineStr = String(item.line_no ?? index + 1).toLowerCase();
-      const matName = (item.material_name ?? "").toLowerCase();
-      const matCode = (item.material_code ?? "").toLowerCase();
-      const batchCode = (item.batch_code ?? item.su_no ?? "").toLowerCase();
+      const matName = (item.material_name ??"").toLowerCase();
+      const matCode = (item.material_code ??"").toLowerCase();
+      const batchCode = (item.batch_code ?? item.su_no ??"").toLowerCase();
       return (
         lineStr.includes(query) ||
         matName.includes(query) ||
@@ -123,19 +123,19 @@ export function GoodsReceiptDetailView({
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
               <span className="font-bold text-foreground">Posting Date</span>
               <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{formatDate(document.posting_date) || "—"}</span>
+              <span className="font-normal text-foreground">{formatDate(document.posting_date) ||"—"}</span>
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
               <span className="font-bold text-foreground">Plant</span>
               <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{document.plant_code ?? "—"}</span>
+              <span className="font-normal text-foreground">{document.plant_code ??"—"}</span>
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
               <span className="font-bold text-foreground">Warehouse</span>
               <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{document.warehouse_code ?? "—"}</span>
+              <span className="font-normal text-foreground">{document.warehouse_code ??"—"}</span>
             </div>
           </div>
 
@@ -145,21 +145,21 @@ export function GoodsReceiptDetailView({
               <span className="font-bold text-foreground">PO Number</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {document.po_no || document.meta_json?.po_no || "—"}
+                {document.po_no || document.meta_json?.po_no ||"—"}
               </span>
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
               <span className="font-bold text-foreground">PO Date</span>
               <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{formatDate(document.document_date) || "—"}</span>
+              <span className="font-normal text-foreground">{formatDate(document.document_date) ||"—"}</span>
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
               <span className="font-bold text-foreground">Supplier</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {document.supplier_name || document.supplier_code || "—"}
+                {document.supplier_name || document.supplier_code ||"—"}
               </span>
             </div>
 
@@ -167,7 +167,7 @@ export function GoodsReceiptDetailView({
               <span className="font-bold text-foreground">Reference No.</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {document.reference_no || document.meta_json?.reference_no || document.external_reference_no || "—"}
+                {document.reference_no || document.meta_json?.reference_no || document.external_reference_no ||"—"}
               </span>
             </div>
 
@@ -175,7 +175,7 @@ export function GoodsReceiptDetailView({
               <span className="font-bold text-foreground">Remarks</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
-                {document.remarks?.trim() || (items.length ? `This GR has ${items.length} material${items.length === 1 ? "" : "s"}` : "—")}
+                {document.remarks?.trim() || (items.length ? `This GR has ${items.length} material${items.length === 1 ?"" :"s"}` :"—")}
               </span>
             </div>
           </div>
@@ -237,13 +237,13 @@ export function GoodsReceiptDetailView({
                       {(currentPage - 1) * pageSize + idx + 1}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {item.material_code || "—"}
+                      {item.material_code ||"—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {item.material_name || "—"}
+                      {item.material_name ||"—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {item.batch_code ?? item.su_no ?? "—"}
+                      {item.batch_code ?? item.su_no ??"—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-right font-medium text-slate-800 dark:text-slate-100 pr-6">
                       <span className="text-sm font-medium tabular-nums">
@@ -254,7 +254,7 @@ export function GoodsReceiptDetailView({
                 ))
               ) : (
                 <AdminTableEmptyRow colSpan={5}>
-                  {search ? "No matching line items found." : "No line items recorded on this goods receipt."}
+                  {search ?"No matching line items found." :"No line items recorded on this goods receipt."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>
@@ -283,13 +283,12 @@ export function GoodsReceiptDetailView({
               <Button
                 key={pageNum}
                 type="button"
-                variant={currentPage === pageNum ? "default" : "outline"}
+                variant={currentPage === pageNum ?"default" :"outline"}
                 size="sm"
-                className={cn(
-                  "size-8 p-0 text-xs font-bold rounded-lg cursor-pointer",
+                className={cn("size-8 p-0 text-xs font-bold rounded-lg cursor-pointer",
                   currentPage === pageNum
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "border-border/70 hover:bg-muted"
+                    ?"bg-blue-600 text-white hover:bg-blue-700"
+                    :"border-border/70 hover:bg-muted"
                 )}
                 onClick={() => setCurrentPage(pageNum)}
               >

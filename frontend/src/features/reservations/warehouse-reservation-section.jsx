@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from"react";
 import {
   ChevronRight,
   Download,
@@ -6,12 +6,12 @@ import {
   Plus,
   RotateCcw,
   Search,
-} from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
+} from"lucide-react";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -19,8 +19,8 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -28,31 +28,31 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/ui/dialog";
+import { Input } from"@/components/ui/input";
+import { SearchableSelect } from"@/components/ui/searchable-select";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   formatDateTime,
   normalizeStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 import {
   applyMasterMaterialSelection,
   formatMasterLineUom,
   formatWarehouseProcessType,
   MasterMaterialSelect,
   MasterProcessTypeSelect,
-} from "@/features/warehouse/master-form-fields";
+} from"@/features/warehouse/master-form-fields";
 
 import {
   createEmptyWarehouseReservationForm,
   createWarehouseReservationLine,
-} from "./reservation-types";
+} from"./reservation-types";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function returnableQuantity(item) {
   return Math.max(
@@ -65,19 +65,19 @@ function matchesReservationSearch(reservation, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
   const itemCodes = Array.isArray(reservation?.items)
-    ? reservation.items.map((item) => item.material_code ?? "")
+    ? reservation.items.map((item) => item.material_code ??"")
     : [];
   return [
     reservation.reservation_number,
-    reservation.external_reference_no ?? "",
+    reservation.external_reference_no ??"",
     reservation.process_type,
-    reservation.plant_code ?? "",
-    reservation.warehouse_code ?? "",
+    reservation.plant_code ??"",
+    reservation.warehouse_code ??"",
     reservation.status,
-    reservation.remarks ?? "",
+    reservation.remarks ??"",
     ...itemCodes,
   ]
-    .join(" ")
+    .join("")
     .toLowerCase()
     .includes(normalized);
 }
@@ -141,7 +141,7 @@ function downloadCsv(filename, headers, rows) {
   const csv = [headers, ...rows]
     .map((row) => row.map(escape).join(","))
     .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -151,11 +151,11 @@ function downloadCsv(filename, headers, rows) {
 }
 
 function plantCodeOf(plant) {
-  return String(plant?.code || "").trim();
+  return String(plant?.code ||"").trim();
 }
 
 function warehouseCodeOf(warehouse) {
-  return String(warehouse?.warehouse_code || warehouse?.code || "").trim();
+  return String(warehouse?.warehouse_code || warehouse?.code ||"").trim();
 }
 
 export function WarehouseReservationSection({
@@ -204,16 +204,16 @@ export function WarehouseReservationSection({
     () => {
       return [...safeReservations]
         .filter((reservation) => {
-          const status = String(reservation?.status || "").trim().toUpperCase();
-          return status !== "CLOSED" && status !== "CANCELLED";
+          const status = String(reservation?.status ||"").trim().toUpperCase();
+          return status !=="CLOSED" && status !=="CANCELLED";
         })
         .filter((reservation) => matchesReservationSearch(reservation, search))
         .sort((left, right) => {
           const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
           const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
           if (rightTime !== leftTime) return rightTime - leftTime;
-          return String(right?.reservation_number ?? "").localeCompare(
-            String(left?.reservation_number ?? ""),
+          return String(right?.reservation_number ??"").localeCompare(
+            String(left?.reservation_number ??""),
           );
         });
     },
@@ -238,35 +238,35 @@ export function WarehouseReservationSection({
     if (!form?.plant_code) return [];
     const plantCode = String(form.plant_code).trim().toUpperCase();
     return scopedWarehouses.filter((warehouse) => {
-      const warehousePlant = String(warehouse.plant_code || "").trim().toUpperCase();
+      const warehousePlant = String(warehouse.plant_code ||"").trim().toUpperCase();
       return warehousePlant === plantCode;
     });
   }, [form?.plant_code, scopedWarehouses]);
 
   useEffect(() => {
-    if (view !== "create") return;
+    if (view !=="create") return;
     if (scopedPlants.length !== 1) return;
     const plantCode = plantCodeOf(scopedPlants[0]);
     if (!plantCode) return;
     setForm((current) => {
-      if (String(current?.plant_code || "").trim() === plantCode) return current;
+      if (String(current?.plant_code ||"").trim() === plantCode) return current;
       return {
         ...current,
         plant_code: plantCode,
-        warehouse_code: "",
+        warehouse_code:"",
         lines: [createWarehouseReservationLine()],
       };
     });
   }, [view, scopedPlants, setForm]);
 
   useEffect(() => {
-    if (view !== "create") return;
+    if (view !=="create") return;
     if (!form?.plant_code) return;
     if (warehousesForPlant.length !== 1) return;
     const warehouseCode = warehouseCodeOf(warehousesForPlant[0]);
     if (!warehouseCode) return;
     setForm((current) => {
-      if (String(current?.warehouse_code || "").trim() === warehouseCode) {
+      if (String(current?.warehouse_code ||"").trim() === warehouseCode) {
         return current;
       }
       return { ...current, warehouse_code: warehouseCode };
@@ -320,10 +320,10 @@ export function WarehouseReservationSection({
   useEffect(() => {
     onViewChange?.(
       view,
-      view === "detail"
+      view ==="detail"
         ? (selectedReservation?.reservation_number ?? null)
-        : view === "create"
-          ? "Create Reservation"
+        : view ==="create"
+          ?"Create Reservation"
           : null,
     );
   }, [onViewChange, selectedReservation?.reservation_number, view]);
@@ -344,24 +344,15 @@ export function WarehouseReservationSection({
   }
 
   function exportReservations() {
-    downloadCsv(
-      "warehouse-reservations.csv",
-      [
-        "Reservation",
-        "Date",
-        "Plant",
-        "Warehouse",
-        "Reference",
-        "Status",
-        "Lines",
-        "Open Line",
+    downloadCsv("warehouse-reservations.csv",
+      ["Reservation","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
       ],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
         reservation.reservation_date,
-        reservation.plant_code ?? "",
-        reservation.warehouse_code ?? "",
-        reservation.external_reference_no ?? "",
+        reservation.plant_code ??"",
+        reservation.warehouse_code ??"",
+        reservation.external_reference_no ??"",
         reservation.status,
         reservation.item_count,
         reservation.open_item_count,
@@ -379,15 +370,15 @@ export function WarehouseReservationSection({
   }
 
   function availableBinsForMaterial(materialCode) {
-    const code = String(materialCode || "").trim().toUpperCase();
-    const warehouse = String(form?.warehouse_code || "").trim().toUpperCase();
+    const code = String(materialCode ||"").trim().toUpperCase();
+    const warehouse = String(form?.warehouse_code ||"").trim().toUpperCase();
     if (!code || !warehouse) return [];
     return (Array.isArray(inventoryQuants) ? inventoryQuants : [])
       .filter((quant) => {
         const qty = Number(quant.available_qty) || 0;
         return (
-          String(quant.material_code || "").trim().toUpperCase() === code &&
-          String(quant.warehouse_code || "").trim().toUpperCase() === warehouse &&
+          String(quant.material_code ||"").trim().toUpperCase() === code &&
+          String(quant.warehouse_code ||"").trim().toUpperCase() === warehouse &&
           Boolean(quant.bin_code) &&
           qty > 0
         );
@@ -406,7 +397,7 @@ export function WarehouseReservationSection({
     const lines = Array.isArray(form?.lines) ? form.lines : [];
     return lines
       .map((line) => {
-        const code = String(line.material_code || "").trim().toUpperCase();
+        const code = String(line.material_code ||"").trim().toUpperCase();
         if (!code || !form?.warehouse_code) return null;
         const availableStock = availableQtyForMaterial(code);
         const requestedQty = Number(line.quantity) || 0;
@@ -416,7 +407,7 @@ export function WarehouseReservationSection({
           code,
           availableStock,
           requestedQty,
-          uom: line.uom || "EA",
+          uom: line.uom ||"EA",
         };
       })
       .filter(Boolean);
@@ -437,7 +428,7 @@ export function WarehouseReservationSection({
     if (created) backToList();
   }
 
-  if (view === "create") {
+  if (view ==="create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -490,7 +481,7 @@ export function WarehouseReservationSection({
                     setForm((c) => ({
                       ...c,
                       plant_code: next,
-                      warehouse_code: "",
+                      warehouse_code:"",
                       lines: [createWarehouseReservationLine()],
                     }))
                   }
@@ -509,7 +500,7 @@ export function WarehouseReservationSection({
                   value={form.warehouse_code}
                   disabled={!form.plant_code || warehousesForPlant.length === 1}
                   placeholder={
-                    !form.plant_code ? "Select plant first" : "Select warehouse"
+                    !form.plant_code ?"Select plant first" :"Select warehouse"
                   }
                   searchPlaceholder="Search warehouse…"
                   allowClear={warehousesForPlant.length !== 1}
@@ -523,7 +514,7 @@ export function WarehouseReservationSection({
                   options={warehousesForPlant.map((warehouse) => ({
                     value: warehouse.warehouse_code,
                     label: warehouse.warehouse_code,
-                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name || ""}`,
+                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name ||""}`,
                   }))}
                 />
               </label>
@@ -595,8 +586,8 @@ export function WarehouseReservationSection({
                           disabled={!headerReady}
                           placeholder={
                             headerReady
-                              ? "Select material"
-                              : "Fill plant and warehouse first"
+                              ?"Select material"
+                              :"Fill plant and warehouse first"
                           }
                           onChange={(materialCode) => {
                             const selection = applyMasterMaterialSelection(
@@ -626,7 +617,7 @@ export function WarehouseReservationSection({
                           inputMode="decimal"
                           disabled={!headerReady || !line.material_code}
                           onChange={(e) => {
-                            const next = e.target.value.replace(/[^\d.]/g, "");
+                            const next = e.target.value.replace(/[^\d.]/g,"");
                             const [whole, ...rest] = next.split(".");
                             const quantity = rest.length
                               ? `${whole}.${rest.join("")}`
@@ -668,14 +659,14 @@ export function WarehouseReservationSection({
                 size="sm"
                 onClick={() => void requestCreateReservation()}
                 disabled={
-                  working === "create-warehouse-reservation" ||
+                  working ==="create-warehouse-reservation" ||
                   !canCreate ||
                   !headerReady
                 }
               >
-                {working === "create-warehouse-reservation"
-                  ? "Creating..."
-                  : "Create Reservation"}
+                {working ==="create-warehouse-reservation"
+                  ?"Creating..."
+                  :"Create Reservation"}
               </Button>
             </div>
           </div>
@@ -697,7 +688,7 @@ export function WarehouseReservationSection({
                 <div className="space-y-2 pt-2 text-sm leading-relaxed text-muted-foreground">
                   {stockShortfallLines.map((row) => (
                     <p key={row.code}>
-                      <span className="font-mono font-semibold text-foreground">
+                      <span className="font-semibold text-foreground">
                         {row.code}
                       </span>
                       : only {row.availableStock} {row.uom} available in bins (
@@ -715,7 +706,7 @@ export function WarehouseReservationSection({
                 type="button"
                 variant="outline"
                 onClick={() => setStockConfirmOpen(false)}
-                disabled={working === "create-warehouse-reservation"}
+                disabled={working ==="create-warehouse-reservation"}
               >
                 No
               </Button>
@@ -723,9 +714,9 @@ export function WarehouseReservationSection({
                 type="button"
                 className="bg-blue-600 text-white hover:bg-blue-700"
                 onClick={() => void confirmCreateDespiteShortfall()}
-                disabled={working === "create-warehouse-reservation"}
+                disabled={working ==="create-warehouse-reservation"}
               >
-                {working === "create-warehouse-reservation" ? "Creating..." : "Yes"}
+                {working ==="create-warehouse-reservation" ?"Creating..." :"Yes"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -734,12 +725,12 @@ export function WarehouseReservationSection({
     );
   }
 
-  if (view === "detail" && selectedReservation) {
+  if (view ==="detail" && selectedReservation) {
     const returnableItemCount = selectedReservation.items.filter(
       (item) => returnableQuantity(item) > 0,
     ).length;
     const openLinkedReturns = linkedReturnDocuments.filter((document) =>
-      ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase()),
+      ["OPEN","IN_PROGRESS"].includes(document.status.toUpperCase()),
     );
 
     return (
@@ -756,22 +747,18 @@ export function WarehouseReservationSection({
               <>
                 <dl className="divide-y divide-border/50">
                   {[
-                    [
-                      "Reservation number",
+                    ["Reservation number",
                       selectedReservation.reservation_number,
                     ],
-                    [
-                      "Reservation date",
+                    ["Reservation date",
                       formatDate(selectedReservation.reservation_date),
                     ],
-                    ["Plant", selectedReservation.plant_code ?? "—"],
-                    ["Warehouse", selectedReservation.warehouse_code ?? "—"],
-                    [
-                      "Reference",
-                      selectedReservation.external_reference_no ?? "—",
+                    ["Plant", selectedReservation.plant_code ??"—"],
+                    ["Warehouse", selectedReservation.warehouse_code ??"—"],
+                    ["Reference",
+                      selectedReservation.external_reference_no ??"—",
                     ],
-                    [
-                      "Process",
+                    ["Process",
                       formatWarehouseProcessType(
                         selectedReservation.process_type,
                       ),
@@ -796,19 +783,19 @@ export function WarehouseReservationSection({
                   <StatusBadge status={selectedReservation.status} />
                 </div>
                 {canIssue &&
-                  selectedReservation.process_type === "ISSUE" &&
+                  selectedReservation.process_type ==="ISSUE" &&
                   selectedReservation.open_item_count > 0 ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
                       className="w-full"
                       onClick={() => void onIssueFromReservation?.()}
-                      disabled={working === "create-issue-from-reservation"}
+                      disabled={working ==="create-issue-from-reservation"}
                     >
                       <PackageMinus className="size-4" aria-hidden />
-                      {working === "create-issue-from-reservation"
-                        ? "Creating issue..."
-                        : "Create issue document"}
+                      {working ==="create-issue-from-reservation"
+                        ?"Creating issue..."
+                        :"Create issue document"}
                     </Button>
                     <p className="mt-2 text-xs text-muted-foreground">
                       Creates an ISSUE_RESERVATION document from open
@@ -817,7 +804,7 @@ export function WarehouseReservationSection({
                   </div>
                 ) : null}
                 {canReturn &&
-                  selectedReservation.process_type === "RETURN" &&
+                  selectedReservation.process_type ==="RETURN" &&
                   returnableItemCount > 0 &&
                   openLinkedReturns.length === 0 ? (
                   <div className="space-y-3 border-t border-border/50 px-4 py-3">
@@ -843,14 +830,14 @@ export function WarehouseReservationSection({
                         )
                       }
                       disabled={
-                        working === "create-return-from-reservation" ||
+                        working ==="create-return-from-reservation" ||
                         !returnBinCode.trim()
                       }
                     >
                       <RotateCcw className="size-4" aria-hidden />
-                      {working === "create-return-from-reservation"
-                        ? "Creating return..."
-                        : "Create return document"}
+                      {working ==="create-return-from-reservation"
+                        ?"Creating return..."
+                        :"Create return document"}
                     </Button>
                     <p className="text-xs text-muted-foreground">
                       Creates a RETURN_RESERVATION document for issued
@@ -869,7 +856,7 @@ export function WarehouseReservationSection({
                         className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
                       >
                         <div>
-                          <div className="font-mono text-sm font-semibold">
+                          <div className="text-sm font-semibold">
                             {document.document_no}
                           </div>
                           <div className="text-xs text-muted-foreground">
@@ -877,7 +864,7 @@ export function WarehouseReservationSection({
                           </div>
                         </div>
                         {canReturn &&
-                          ["OPEN", "IN_PROGRESS"].includes(
+                          ["OPEN","IN_PROGRESS"].includes(
                             document.status.toUpperCase(),
                           ) ? (
                           <Button
@@ -894,8 +881,8 @@ export function WarehouseReservationSection({
                           >
                             {working ===
                               `confirm-reservation-return-${document.id}`
-                              ? "Confirming..."
-                              : "Confirm"}
+                              ?"Confirming..."
+                              :"Confirm"}
                           </Button>
                         ) : null}
                       </div>
@@ -947,51 +934,46 @@ export function WarehouseReservationSection({
                           );
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                          {item.material_code || "—"}
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                          {item.material_code ||"—"}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                          {item.material_name || item.material_description || "—"}
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                          {item.material_name || item.material_description ||"—"}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.issued_quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.returned_quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {netIssued}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.open_quantity}
@@ -1022,8 +1004,8 @@ export function WarehouseReservationSection({
         onSearchChange={setSearch}
         filteredCount={filteredReservations.length}
         totalCount={safeReservations.filter((reservation) => {
-          const status = String(reservation?.status || "").trim().toUpperCase();
-          return status !== "CLOSED" && status !== "CANCELLED";
+          const status = String(reservation?.status ||"").trim().toUpperCase();
+          return status !=="CLOSED" && status !=="CANCELLED";
         }).length}
         canCreate={canCreate}
         onExport={exportReservations}
@@ -1054,27 +1036,26 @@ export function WarehouseReservationSection({
               >
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "text-sm font-medium text-slate-800 dark:text-slate-100",
+                    compactCellClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.plant_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.warehouse_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   <AdminPillBadge
                     tone={
-                      reservation.process_type === "RETURN" ? "warning" : "info"
+                      reservation.process_type ==="RETURN" ?"warning" :"info"
                     }
                   >
                     {formatWarehouseProcessType(reservation.process_type)}
@@ -1086,14 +1067,13 @@ export function WarehouseReservationSection({
                   </AdminPillBadge>
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "!text-left tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
+                  className={cn(compactCellClass,"!text-left tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
                 >
                   {reservation.open_item_count}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-16",
+                    compactCellClass,"w-16",
                   )}
                 >
                   <Button
@@ -1114,8 +1094,8 @@ export function WarehouseReservationSection({
           ) : (
             <AdminTableEmptyRow colSpan={8}>
               {safeReservations.length
-                ? "No matching reservations."
-                : "No warehouse reservations yet."}
+                ?"No matching reservations."
+                :"No warehouse reservations yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

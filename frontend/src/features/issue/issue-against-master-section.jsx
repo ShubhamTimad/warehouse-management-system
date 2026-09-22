@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, ChevronRight, Clock, History, Search, ShieldCheck } from "lucide-react";
-import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
-import { useAuth } from "@/context/auth-context";
+import { useEffect, useMemo, useState } from"react";
+import { CheckCircle2, ChevronRight, Clock, History, Search, ShieldCheck } from"lucide-react";
+import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
+import { useAuth } from"@/context/auth-context";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -13,32 +13,32 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   formatDateTime,
   formatQuantityWithUom,
   normalizeStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
 function auditDateTime(...values) {
   for (const value of values) {
     if (!value) continue;
     const formatted = formatDateTime(value);
-    if (formatted && formatted !== "—") return formatted;
+    if (formatted && formatted !=="—") return formatted;
   }
-  return "—";
+  return"—";
 }
 
-import { PageLoader } from "@/components/ui/page-loader";
-import { MasterIssueScanPanel } from "@/features/warehouse/master-issue-scan-panel";
+import { PageLoader } from"@/components/ui/page-loader";
+import { MasterIssueScanPanel } from"@/features/warehouse/master-issue-scan-panel";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 export function IssueAgainstMasterSection({
   sourceType,
@@ -62,7 +62,7 @@ export function IssueAgainstMasterSection({
   onRefreshSource,
   onViewChange,
   navResetKey,
-  warehouseCode = "",
+  warehouseCode ="",
 }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
@@ -74,10 +74,10 @@ export function IssueAgainstMasterSection({
   }, [navResetKey]);
 
   const auth = useAuth();
-  const operatorName = auth?.user?.full_name || auth?.user?.username || "System User";
+  const operatorName = auth?.user?.full_name || auth?.user?.username ||"System User";
 
   const selectedSource =
-    sourceType === "order" ? selectedOrder : selectedReservation;
+    sourceType ==="order" ? selectedOrder : selectedReservation;
 
   const filteredOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -86,15 +86,15 @@ export function IssueAgainstMasterSection({
         if (!normalized) return true;
         return [
           order.order_number,
-          order.external_reference_no ?? "",
-          order.plant_code ?? "",
-          order.warehouse_code ?? "",
+          order.external_reference_no ??"",
+          order.plant_code ??"",
+          order.warehouse_code ??"",
           order.status,
           ...(Array.isArray(order?.items)
-            ? order.items.map((item) => item.material_code ?? "")
+            ? order.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -111,24 +111,24 @@ export function IssueAgainstMasterSection({
     const normalized = search.trim().toLowerCase();
     return [...reservations]
       .filter((reservation) => {
-        const status = String(reservation?.status || "").trim().toUpperCase();
-        const isClosed = status === "CLOSED" || status === "CANCELLED";
-        if (statusTab === "closed") return isClosed;
+        const status = String(reservation?.status ||"").trim().toUpperCase();
+        const isClosed = status ==="CLOSED" || status ==="CANCELLED";
+        if (statusTab ==="closed") return isClosed;
         return !isClosed;
       })
       .filter((reservation) => {
         if (!normalized) return true;
         return [
           reservation.reservation_number,
-          reservation.external_reference_no ?? "",
-          reservation.plant_code ?? "",
-          reservation.warehouse_code ?? "",
+          reservation.external_reference_no ??"",
+          reservation.plant_code ??"",
+          reservation.warehouse_code ??"",
           reservation.status,
           ...(Array.isArray(reservation?.items)
-            ? reservation.items.map((item) => item.material_code ?? "")
+            ? reservation.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -136,16 +136,16 @@ export function IssueAgainstMasterSection({
         const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
         const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
         if (rightTime !== leftTime) return rightTime - leftTime;
-        return String(right?.reservation_number ?? "").localeCompare(
-          String(left?.reservation_number ?? ""),
+        return String(right?.reservation_number ??"").localeCompare(
+          String(left?.reservation_number ??""),
         );
       });
   }, [reservations, search, statusTab]);
 
   useEffect(() => {
-    if (view === "detail") {
+    if (view ==="detail") {
       const title =
-        sourceType === "order"
+        sourceType ==="order"
           ? (selectedOrder?.order_number ?? null)
           : (selectedReservation?.reservation_number ?? null);
       onViewChange?.(view, title);
@@ -166,7 +166,7 @@ export function IssueAgainstMasterSection({
   }
 
   async function openSource(orderOrReservation) {
-    if (sourceType === "order") {
+    if (sourceType ==="order") {
       await onOpenOrder(orderOrReservation);
     } else {
       await onOpenReservation(orderOrReservation);
@@ -174,13 +174,13 @@ export function IssueAgainstMasterSection({
     setView("detail");
   }
 
-  if (view === "detail" && selectedSource) {
+  if (view ==="detail" && selectedSource) {
     const sourceNumber =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_number
         : selectedSource.reservation_number;
     const sourceDate =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_date
         : selectedSource.reservation_date;
 
@@ -189,9 +189,9 @@ export function IssueAgainstMasterSection({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
-              sourceType === "order"
-                ? "Warehouse Order"
-                : "Warehouse Reservation"
+              sourceType ==="order"
+                ?"Warehouse Order"
+                :"Warehouse Reservation"
             }
             onBack={backToList}
           // description="Scan bins and confirm quantity until all open lines are issued."
@@ -203,12 +203,12 @@ export function IssueAgainstMasterSection({
                 <dl className="divide-y divide-border/50">
                   {[
                     [
-                      sourceType === "order" ? "Order" : "Reservation",
+                      sourceType ==="order" ?"Order" :"Reservation",
                       sourceNumber,
                     ],
                     ["Date", formatDate(sourceDate)],
-                    ["Plant", selectedSource.plant_code ?? "—"],
-                    ["Warehouse", selectedSource.warehouse_code ?? "—"],
+                    ["Plant", selectedSource.plant_code ??"—"],
+                    ["Warehouse", selectedSource.warehouse_code ??"—"],
                     ["Status", normalizeStatus(selectedSource.status)],
                     ["Open Line", String(selectedSource.open_item_count)],
                   ].map(([label, value]) => (
@@ -260,42 +260,40 @@ export function IssueAgainstMasterSection({
                         );
                   return (
                     <AdminTableBodyRow key={item.id} interactive={false}>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_code || "—"}
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_code ||"—"}
                       </AdminTableCell>
-                      <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                        {item.material_name || item.material_description || "—"}
+                      <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        {item.material_name || item.material_description ||"—"}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.issued_quantity, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(compactCellClass, "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
+                        className={cn(compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}
                       >
                         {formatQuantityWithUom(item.returned_quantity || 0, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          compactCellClass,
-                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(netIssued, item.uom)}
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          compactCellClass,
-                          "!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
+                          compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                         )}
                       >
                         {formatQuantityWithUom(item.open_quantity, item.uom)}
@@ -325,8 +323,8 @@ export function IssueAgainstMasterSection({
 
         {/* Issue Activity & Picking Audit Log Card */}
         {(() => {
-          const docTypeLabel = sourceType === "order" ? "Warehouse Order" : "Reservation";
-          const docNo = selectedSource.order_number || selectedSource.reservation_number || "Document";
+          const docTypeLabel = sourceType ==="order" ?"Warehouse Order" :"Reservation";
+          const docNo = selectedSource.order_number || selectedSource.reservation_number ||"Document";
           const createdTime = auditDateTime(
             selectedSource.created_at,
             selectedSource.order_date,
@@ -343,19 +341,19 @@ export function IssueAgainstMasterSection({
 
           // 1. Order/Reservation Created Event
           events.push({
-            id: "doc-created",
+            id:"doc-created",
             title: `${docTypeLabel} Created & Open for Issue`,
-            action: "CREATED",
+            action:"CREATED",
             display_time: createdTime,
             actor_name: creatorName,
             description: `${docTypeLabel} ${docNo} created for Plant ${selectedSource.plant_code || 'Plant'} (${selectedSource.warehouse_code || 'Warehouse'}). Total demand lines: ${(selectedSource.items || []).length}.`,
-            iconColor: "text-blue-600 bg-blue-500/10 border-blue-500/20",
+            iconColor:"text-blue-600 bg-blue-500/10 border-blue-500/20",
           });
 
           // 2. Item level issuance events
           (selectedSource.items || []).forEach((item, idx) => {
-            const matCode = item.material_code || "Material";
-            const matName = item.material_name || "";
+            const matCode = item.material_code ||"Material";
+            const matName = item.material_name ||"";
             const issuedQty = Number(item.issued_quantity || 0);
             const openQty = Number(item.open_quantity || 0);
 
@@ -363,7 +361,7 @@ export function IssueAgainstMasterSection({
               events.push({
                 id: `item-issued-${item.id || idx}`,
                 title: `Stock Picked & Issued (${matCode})`,
-                action: "ISSUED",
+                action:"ISSUED",
                 display_time: auditDateTime(
                   item.updated_at,
                   selectedSource.updated_at,
@@ -371,7 +369,7 @@ export function IssueAgainstMasterSection({
                 ),
                 actor_name: operatorName,
                 description: `Issued ${formatQuantityWithUom(issuedQty, item.uom)} of ${matCode} (${matName}) for ${docNo}. Remaining open quantity: ${formatQuantityWithUom(openQty, item.uom)}.`,
-                iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+                iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
               });
             }
           });
@@ -382,8 +380,8 @@ export function IssueAgainstMasterSection({
               const binCode = task.scanned_bin_code || task.source_bin_code;
               events.push({
                 id: `task-scan-${task.id || idx}`,
-                title: "Source Bin Validated for Picking",
-                action: "BIN_VALIDATED",
+                title:"Source Bin Validated for Picking",
+                action:"BIN_VALIDATED",
                 display_time: auditDateTime(
                   task.confirmed_at,
                   task.completed_at,
@@ -392,13 +390,13 @@ export function IssueAgainstMasterSection({
                 ),
                 actor_name: operatorName,
                 description: `Source bin ${binCode} scanned and validated for material line ${task.material_code || 'Item'}.`,
-                iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
+                iconColor:"text-purple-600 bg-purple-500/10 border-purple-500/20",
               });
             }
           });
 
           // 4. Overall status audit event
-          const isCompleted = normalizeStatus(selectedSource.status) === "COMPLETED" || selectedSource.open_item_count === 0;
+          const isCompleted = normalizeStatus(selectedSource.status) ==="COMPLETED" || selectedSource.open_item_count === 0;
           if (isCompleted) {
             const completedTime = auditDateTime(
               selectedSource.completed_at,
@@ -407,13 +405,13 @@ export function IssueAgainstMasterSection({
             );
 
             events.push({
-              id: "fulfillment-completed",
+              id:"fulfillment-completed",
               title: `${docTypeLabel} Fulfillment Completed`,
-              action: "COMPLETED",
+              action:"COMPLETED",
               display_time: completedTime,
               actor_name: operatorName,
               description: `All items on ${docNo} have been picked and issued from warehouse bins. Document status closed.`,
-              iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+              iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
             });
           }
 
@@ -427,7 +425,7 @@ export function IssueAgainstMasterSection({
                   </h2>
                 </div>
                 <span className="text-xs font-medium text-muted-foreground">
-                  {events.length} {events.length === 1 ? "record" : "records"}
+                  {events.length} {events.length === 1 ?"record" :"records"}
                 </span>
               </div>
 
@@ -442,16 +440,16 @@ export function IssueAgainstMasterSection({
   }
 
   const listCount =
-    sourceType === "order"
+    sourceType ==="order"
       ? filteredOrders.length
       : filteredReservations.length;
   const totalCount =
-    sourceType === "order"
+    sourceType ==="order"
       ? orders.length
       : reservations.filter((reservation) => {
-          const status = String(reservation?.status || "").trim().toUpperCase();
-          const isClosed = status === "CLOSED" || status === "CANCELLED";
-          return statusTab === "closed" ? isClosed : !isClosed;
+          const status = String(reservation?.status ||"").trim().toUpperCase();
+          const isClosed = status ==="CLOSED" || status ==="CANCELLED";
+          return statusTab ==="closed" ? isClosed : !isClosed;
         }).length;
 
   return (
@@ -459,11 +457,11 @@ export function IssueAgainstMasterSection({
       className="min-h-[20rem] flex-1"
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
-      {sourceType === "reservation" ? (
+      {sourceType ==="reservation" ? (
         <div className="flex flex-wrap items-center gap-1 border-b border-border/60 bg-muted/20 px-4 py-2">
           {[
-            { id: "open", label: "Open" },
-            { id: "closed", label: "Closed" },
+            { id:"open", label:"Open" },
+            { id:"closed", label:"Closed" },
           ].map((tab) => {
             const isActive = statusTab === tab.id;
             return (
@@ -471,11 +469,10 @@ export function IssueAgainstMasterSection({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusTab(tab.id)}
-                className={cn(
-                  "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                   isActive
-                    ? "bg-background text-foreground shadow-sm border border-border/80"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                    ?"bg-background text-foreground shadow-sm border border-border/80"
+                    :"text-muted-foreground hover:bg-background/50 hover:text-foreground",
                 )}
               >
                 {tab.label}
@@ -495,9 +492,9 @@ export function IssueAgainstMasterSection({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
-              sourceType === "order"
-                ? "Search order no., reference, plant, or material"
-                : "Search reservation no., reference, plant, or material"
+              sourceType ==="order"
+                ?"Search order no., reference, plant, or material"
+                :"Search reservation no., reference, plant, or material"
             }
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
@@ -512,10 +509,10 @@ export function IssueAgainstMasterSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell>
-              {sourceType === "order" ? "Order" : "Reservation"}
+              {sourceType ==="order" ?"Order" :"Reservation"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType === "reservation" ? "Date & Time" : "Date"}
+              {sourceType ==="reservation" ?"Date & Time" :"Date"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -525,7 +522,7 @@ export function IssueAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType === "order" ? (
+          {sourceType ==="order" ? (
             filteredOrders.length ? (
               filteredOrders.map((order) => (
                 <AdminTableBodyRow
@@ -534,23 +531,22 @@ export function IssueAgainstMasterSection({
                 >
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "text-sm font-medium text-slate-900 dark:text-slate-100",
+                      compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                    {order.plant_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                    {order.plant_code ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                    {order.warehouse_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                    {order.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>
@@ -561,8 +557,7 @@ export function IssueAgainstMasterSection({
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "w-16",
+                      compactCellClass,"w-16",
                     )}
                   >
                     <Button
@@ -580,8 +575,8 @@ export function IssueAgainstMasterSection({
             ) : (
               <AdminTableEmptyRow colSpan={7}>
                 {orders.length
-                  ? "No matching warehouse orders."
-                  : "No issue orders yet. Create an ISSUE order under Warehouse Orders."}
+                  ?"No matching warehouse orders."
+                  :"No issue orders yet. Create an ISSUE order under Warehouse Orders."}
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
@@ -592,23 +587,22 @@ export function IssueAgainstMasterSection({
               >
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "text-sm font-medium text-slate-900 dark:text-slate-100",
+                    compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDateTime(reservation.created_at || reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.plant_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.warehouse_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  className={cn(compactCellClass,"tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
                 >
                   {reservation.open_item_count}
                 </AdminTableCell>
@@ -619,8 +613,7 @@ export function IssueAgainstMasterSection({
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-16",
+                    compactCellClass,"w-16",
                   )}
                 >
                   <Button
@@ -640,11 +633,11 @@ export function IssueAgainstMasterSection({
             ))
           ) : (
             <AdminTableEmptyRow colSpan={7}>
-              {statusTab === "closed"
-                ? "No closed reservations."
+              {statusTab ==="closed"
+                ?"No closed reservations."
                 : reservations.length
-                  ? "No open reservations."
-                  : "No issue reservations yet. Create an ISSUE reservation under Warehouse Reservations."}
+                  ?"No open reservations."
+                  :"No issue reservations yet. Create an ISSUE reservation under Warehouse Reservations."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

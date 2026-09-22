@@ -183,7 +183,7 @@ function TableCell({ className, ...props }) {
     <td
       data-slot="table-cell"
       className={cn(
-        "px-5 py-3.5 align-middle text-sm font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "px-5 py-3.5 align-middle text-sm font-normal text-slate-700 dark:text-slate-300 whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className,
       )}
       {...props}

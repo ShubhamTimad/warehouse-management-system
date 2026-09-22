@@ -1,34 +1,34 @@
-import { useState } from "react";
+import { useState } from"react";
 import {
   FileText,
   MapPin,
   Package,
   Pencil,
   ZoomIn,
-} from "lucide-react";
-import { useAuth } from "@/context/auth-context";
-import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
-import { PageLoader } from "@/components/ui/page-loader";
+} from"lucide-react";
+import { useAuth } from"@/context/auth-context";
+import { ImageLightboxModal } from"@/components/ui/image-lightbox-modal";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
   DetailBackButton,
-} from "@/components/layout/admin-ui";
+} from"@/components/layout/admin-ui";
 import {
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
+} from"@/components/layout/list-page-ui";
+import { Button } from"@/components/ui/button";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import {
   formatDate,
   formatUomDisplay,
-} from "@/pages/workspace/workspace-shared";
-import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
+} from"@/pages/workspace/workspace-shared";
+import { getRackCodeFromBin } from"@/features/inventory/stock-utils";
 
 function formatQty(value) {
-  if (value == null || value === "") return "—";
+  if (value == null || value ==="") return"—";
   const num = Number(value);
   if (isNaN(num)) return String(value);
   if (Number.isInteger(num)) return num.toLocaleString();
@@ -36,8 +36,8 @@ function formatQty(value) {
 }
 
 function formatListDate(value) {
-  if (!value) return "—";
-  return formatDate(value) || "—";
+  if (!value) return"—";
+  return formatDate(value) ||"—";
 }
 
 export function MaterialMasterDetailView({
@@ -56,14 +56,13 @@ export function MaterialMasterDetailView({
   const [isImageOpen, setIsImageOpen] = useState(false);
 
   const activeWarehouseCode =
-    (typeof window !== "undefined" ? localStorage.getItem("wms_active_warehouse") : "") ||
-    auth?.user?.warehouse_code ||
-    "";
+    (typeof window !=="undefined" ? localStorage.getItem("wms_active_warehouse") :"") ||
+    auth?.user?.warehouse_code ||"";
 
   const userWhQuants = activeWarehouseCode
     ? (quants || []).filter(
         (q) =>
-          String(q.warehouse_code || "")
+          String(q.warehouse_code ||"")
             .trim()
             .toUpperCase() === activeWarehouseCode.trim().toUpperCase(),
       )
@@ -81,9 +80,9 @@ export function MaterialMasterDetailView({
 
   // One row per inventory quant (BIN + Material [+ Batch]).
   const stockRows = [...(quants || [])].sort((a, b) => {
-    const binCmp = String(a.bin_code ?? "").localeCompare(String(b.bin_code ?? ""));
+    const binCmp = String(a.bin_code ??"").localeCompare(String(b.bin_code ??""));
     if (binCmp !== 0) return binCmp;
-    return String(a.batch_code ?? "").localeCompare(String(b.batch_code ?? ""));
+    return String(a.batch_code ??"").localeCompare(String(b.batch_code ??""));
   });
 
   return (
@@ -127,7 +126,7 @@ export function MaterialMasterDetailView({
             </h1>
 
             {/* <p className="text-xs text-muted-foreground leading-relaxed">
-              {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
+              {material.material_description?.trim() ||"Batch-managed bulk industrial polymer resin concentrate."}
             </p> */}
           </div>
 
@@ -171,7 +170,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Extended Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
-                {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
+                {material.material_description?.trim() ||"Batch-managed bulk industrial polymer resin concentrate."}
               </span>
             </div>
           </div>
@@ -182,7 +181,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Material Group</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {material.material_group || "—"}
+                {material.material_group ||"—"}
               </span>
             </div>
 
@@ -209,7 +208,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Min. Stock Level</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {material.reorder_level != null ? `${formatQty(material.reorder_level)} ${uomLabel}` : "—"}
+                {material.reorder_level != null ? `${formatQty(material.reorder_level)} ${uomLabel}` :"—"}
               </span>
             </div>
           </div>
@@ -245,19 +244,19 @@ export function MaterialMasterDetailView({
               stockRows.map((quant) => (
                 <AdminTableBodyRow key={quant.id} interactive={false}>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.warehouse_code ?? "—"}
+                    {quant.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.storage_location_code ?? "—"}
+                    {quant.storage_location_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {getRackCodeFromBin(quant) || "—"}
+                    {getRackCodeFromBin(quant) ||"—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.bin_code ?? "—"}
+                    {quant.bin_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.batch_code ?? "—"}
+                    {quant.batch_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {formatListDate(quant.manufacturing_date)}

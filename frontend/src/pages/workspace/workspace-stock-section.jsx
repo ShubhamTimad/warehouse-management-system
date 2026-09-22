@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from"react";
+import { useSearchParams } from"react-router-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,35 +9,35 @@ import {
   Filter,
   Search,
   Warehouse as WarehouseIcon,
-} from "lucide-react";
-import { toast } from "sonner";
-import { PageLoader } from "@/components/ui/page-loader";
-import { BinStockDetailView } from "@/features/inventory/bin-stock-detail-view";
+} from"lucide-react";
+import { toast } from"sonner";
+import { PageLoader } from"@/components/ui/page-loader";
+import { BinStockDetailView } from"@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
   downloadCsv,
   enrichBinStockLines,
   matchesBinSummarySearch,
   matchesEmptyBinSearch,
-} from "@/features/inventory/stock-utils";
+} from"@/features/inventory/stock-utils";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import { inventoryService } from "@/services";
-import { renderError } from "./workspace-helpers";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
+import { inventoryService } from"@/services";
+import { renderError } from"./workspace-helpers";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function ListToolbar({
   search,
@@ -79,7 +79,7 @@ function ListToolbar({
               <option value="ALL">All Warehouses ({totalCount})</option>
               {warehouseOptions.map((wh) => (
                 <option key={wh.code} value={wh.code}>
-                  {wh.code} {wh.name ? `— ${wh.name}` : ""}
+                  {wh.code} {wh.name ? `— ${wh.name}` :""}
                 </option>
               ))}
             </select>
@@ -145,7 +145,7 @@ function PaginationBar({
 
       <div className="flex items-center gap-1.5">
         <span className="mr-2">
-          Page <strong className="text-foreground">{currentPage}</strong> of{" "}
+          Page <strong className="text-foreground">{currentPage}</strong> of{""}
           <strong className="text-foreground">{totalPages}</strong>
         </span>
 
@@ -199,7 +199,7 @@ function PaginationBar({
 
 export function WorkspaceStockSection({
   activePage,
-  activeWarehouseCode = "WH-RAW",
+  activeWarehouseCode ="WH-RAW",
   availableWarehouses = [],
   embedded = true,
   onViewChange,
@@ -212,7 +212,7 @@ export function WorkspaceStockSection({
   const [loading, setLoading] = useState(true);
 
   // Filter & Pagination state
-  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(activeWarehouseCode || "ALL");
+  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(activeWarehouseCode ||"ALL");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -240,11 +240,11 @@ export function WorkspaceStockSection({
   async function loadStockData() {
     try {
       const warehouseCode =
-        String(selectedWarehouseFilter || activeWarehouseCode || "")
+        String(selectedWarehouseFilter || activeWarehouseCode ||"")
           .trim()
           .toUpperCase();
       const scopedWh =
-        warehouseCode && warehouseCode !== "ALL" ? warehouseCode : undefined;
+        warehouseCode && warehouseCode !=="ALL" ? warehouseCode : undefined;
 
       // List view needs quants + empty bins only. Labels/tasks/GR enrich on demand
       // when opening a bin detail (keeps first paint fast).
@@ -265,7 +265,7 @@ export function WorkspaceStockSection({
       setTasks([]);
       setGoodsReceipts([]);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load stock data"));
+      toast.error(renderError(err,"Failed to load stock data"));
     }
   }
 
@@ -290,15 +290,15 @@ export function WorkspaceStockSection({
   const warehouseOptions = useMemo(() => {
     const map = new Map();
     (availableWarehouses || []).forEach((w) => {
-      const code = (w.warehouse_code || w.code || "").trim().toUpperCase();
-      if (code) map.set(code, { code, name: w.warehouse_name || w.name || "" });
+      const code = (w.warehouse_code || w.code ||"").trim().toUpperCase();
+      if (code) map.set(code, { code, name: w.warehouse_name || w.name ||"" });
     });
     binSummaries.forEach((b) => {
-      const code = (b.warehouseCode || "").trim().toUpperCase();
+      const code = (b.warehouseCode ||"").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     (emptyBins || []).forEach((b) => {
-      const code = (b.warehouse_code || "").trim().toUpperCase();
+      const code = (b.warehouse_code ||"").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
@@ -309,8 +309,8 @@ export function WorkspaceStockSection({
     return binSummaries.filter((summary) => {
       if (
         selectedWarehouseFilter &&
-        selectedWarehouseFilter !== "ALL" &&
-        (summary.warehouseCode || "").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
+        selectedWarehouseFilter !=="ALL" &&
+        (summary.warehouseCode ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
       ) {
         return false;
       }
@@ -325,8 +325,8 @@ export function WorkspaceStockSection({
       .filter((bin) => {
         if (
           selectedWarehouseFilter &&
-          selectedWarehouseFilter !== "ALL" &&
-          (bin.warehouse_code || "").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
+          selectedWarehouseFilter !=="ALL" &&
+          (bin.warehouse_code ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
         ) {
           return false;
         }
@@ -360,7 +360,7 @@ export function WorkspaceStockSection({
       );
   }, [enrichedLines, selectedBin]);
 
-  const activeView = selectedBin ? "detail" : "list";
+  const activeView = selectedBin ?"detail" :"list";
 
   useEffect(() => {
     onViewChange?.(activeView, selectedBin);
@@ -383,23 +383,15 @@ export function WorkspaceStockSection({
   }, [activePage, binParam, binSummaries]);
 
   function exportBinStock() {
-    downloadCsv(
-      "bin-stock.csv",
-      [
-        "Bin",
-        "Warehouse",
-        "Plant",
-        "Rack",
-        "Material",
-        "Material Count",
-        "Positions",
+    downloadCsv("bin-stock.csv",
+      ["Bin","Warehouse","Plant","Rack","Material","Material Count","Positions",
       ],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
         summary.warehouseCode,
         summary.plantCode,
-        summary.rackCode ?? "",
-        summary.materialCodeDisplay ?? "",
+        summary.rackCode ??"",
+        summary.materialCodeDisplay ??"",
         String(summary.materialCount),
         String(summary.positionCount),
       ]),
@@ -407,18 +399,12 @@ export function WorkspaceStockSection({
   }
 
   function exportEmptyBins() {
-    downloadCsv(
-      "empty-bins.csv",
-      [
-        "Bin",
-        "Rack",
-        "Storage location",
-        "Warehouse",
-        "Plant",
+    downloadCsv("empty-bins.csv",
+      ["Bin","Rack","Storage location","Warehouse","Plant",
       ],
       filteredEmptyBins.map((bin) => [
         bin.bin_code,
-        bin.rack_code ?? "",
+        bin.rack_code ??"",
         bin.storage_location_code,
         bin.warehouse_code,
         bin.plant_code,
@@ -430,7 +416,7 @@ export function WorkspaceStockSection({
     return <PageLoader />;
   }
 
-  if (activePage === "stock-view" && selectedBin) {
+  if (activePage ==="stock-view" && selectedBin) {
     return (
       <BinStockDetailView
         summary={selectedBin}
@@ -441,7 +427,7 @@ export function WorkspaceStockSection({
   }
 
   const listPanel =
-    activePage === "stock-view" ? (
+    activePage ==="stock-view" ? (
       <AdminDataTable
         className="min-h-[20rem] flex-1"
         contentClassName="flex min-h-0 flex-1 flex-col"
@@ -483,32 +469,31 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.plantCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                    {summary.rackCode ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                    {summary.rackCode ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                     {summary.materialsList?.length
                       ? summary.materialsList.length > 5
-                        ? `${summary.materialsList.slice(0, 5).join(", ")} ...`
-                        : summary.materialsList.join(", ")
-                      : "—"}
+                        ? `${summary.materialsList.slice(0, 5).join(",")} ...`
+                        : summary.materialsList.join(",")
+                      :"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
                     {summary.materialCount}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "w-16",
+                      compactCellClass,"w-16",
                     )}
                   >
                     <Button
@@ -529,8 +514,8 @@ export function WorkspaceStockSection({
             ) : (
               <AdminTableEmptyRow colSpan={7}>
                 {binSummaries.length
-                  ? `No matching stock bins in ${selectedWarehouseFilter === "ALL" ? "any warehouse" : selectedWarehouseFilter}.`
-                  : "No stock in bins yet."}
+                  ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
+                  :"No stock in bins yet."}
               </AdminTableEmptyRow>
             )}
           </TableBody>
@@ -583,29 +568,28 @@ export function WorkspaceStockSection({
                 <AdminTableBodyRow key={bin.bin_id} interactive={false}>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "text-sm font-medium text-slate-900 dark:text-slate-100",
+                      compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {bin.bin_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
-                    {bin.rack_code ?? "—"}
+                    {bin.rack_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {bin.storage_location_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {bin.warehouse_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
                   >
                     {bin.plant_code}
                   </AdminTableCell>
@@ -614,8 +598,8 @@ export function WorkspaceStockSection({
             ) : (
               <AdminTableEmptyRow colSpan={5}>
                 {Array.isArray(emptyBins) && emptyBins.length
-                  ? `No matching empty bins in ${selectedWarehouseFilter === "ALL" ? "any warehouse" : selectedWarehouseFilter}.`
-                  : "No empty bins available."}
+                  ? `No matching empty bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
+                  :"No empty bins available."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

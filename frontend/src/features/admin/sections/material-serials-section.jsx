@@ -1,33 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
-import { Boxes, MapPin, QrCode, RefreshCw, Search, ShieldCheck, Tag } from "lucide-react";
-import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
-import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { useEffect, useMemo, useState } from"react";
+import { Boxes, MapPin, QrCode, RefreshCw, Search, ShieldCheck, Tag } from"lucide-react";
+import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
+import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { PageLoader } from "@/components/ui/page-loader";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { loadMaterialSerials } from "../api/admin-portal-api";
-import { MasterEntityQrAction } from "../components/master-entity-qr-action";
-import { MasterEntityQrDialog } from "../components/master-entity-qr-dialog";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { PageLoader } from"@/components/ui/page-loader";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { loadMaterialSerials } from"../api/admin-portal-api";
+import { MasterEntityQrAction } from"../components/master-entity-qr-action";
+import { MasterEntityQrDialog } from"../components/master-entity-qr-dialog";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function formatDate(value) {
-  if (!value) return "—";
+  if (!value) return"—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2,"0");
+  const month = String(date.getMonth() + 1).padStart(2,"0");
   const year = date.getFullYear();
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2,"0");
+  const minutes = String(date.getMinutes()).padStart(2,"0");
   return `${day}/${month}/${year} ${hours}:${minutes}`;
 }
 
@@ -61,24 +61,24 @@ export function MaterialSerialsSection() {
       serials.filter((s) => {
         if (!normalizedSearch) return true;
         return (
-          (s.serial_no || "").toLowerCase().includes(normalizedSearch) ||
-          (s.material_code || "").toLowerCase().includes(normalizedSearch) ||
-          (s.material_name || "").toLowerCase().includes(normalizedSearch) ||
-          (s.current_bin_code || "").toLowerCase().includes(normalizedSearch) ||
-          (s.document_no || "").toLowerCase().includes(normalizedSearch) ||
-          (s.status || "").toLowerCase().includes(normalizedSearch)
+          (s.serial_no ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.material_code ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.material_name ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.current_bin_code ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.document_no ||"").toLowerCase().includes(normalizedSearch) ||
+          (s.status ||"").toLowerCase().includes(normalizedSearch)
         );
       }),
     [normalizedSearch, serials],
   );
 
   const storedCount = useMemo(
-    () => serials.filter((s) => s.status === "STORED" || Boolean(s.current_bin_code)).length,
+    () => serials.filter((s) => s.status ==="STORED" || Boolean(s.current_bin_code)).length,
     [serials],
   );
 
   const pendingCount = useMemo(
-    () => serials.filter((s) => s.status === "ACTIVE" && !s.current_bin_code).length,
+    () => serials.filter((s) => s.status ==="ACTIVE" && !s.current_bin_code).length,
     [serials],
   );
 
@@ -128,7 +128,7 @@ export function MaterialSerialsSection() {
               disabled={loading}
               className="h-9 gap-1.5"
             >
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`size-3.5 ${loading ?"animate-spin" :""}`} />
               Refresh
             </Button>
           </div>
@@ -157,7 +157,7 @@ export function MaterialSerialsSection() {
                   <AdminTableCell className={compactCellClass}>
                     <div className="flex items-center gap-2">
                       <Tag className="size-3.5 text-primary/70" />
-                      <span className="font-mono font-semibold text-foreground">
+                      <span className="font-semibold text-foreground">
                         {s.serial_no}
                       </span>
                     </div>
@@ -170,7 +170,7 @@ export function MaterialSerialsSection() {
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     {s.current_bin_code ? (
-                      <span className="inline-flex items-center gap-1 font-mono font-semibold text-xs text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                      <span className="inline-flex items-center gap-1 font-semibold text-xs text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
                         <MapPin className="size-3" />
                         {s.current_bin_code}
                       </span>
@@ -179,13 +179,13 @@ export function MaterialSerialsSection() {
                     )}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    <span className="font-mono text-xs text-foreground">
-                      {s.document_no || "—"}
+                    <span className="text-xs text-foreground">
+                      {s.document_no ||"—"}
                     </span>
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    <AdminStatusBadge active={s.status === "STORED" || s.status === "ACTIVE"} />
-                    <span className="ml-1.5 text-xs text-muted-foreground font-mono">
+                    <AdminStatusBadge active={s.status ==="STORED" || s.status ==="ACTIVE"} />
+                    <span className="ml-1.5 text-xs text-muted-foreground">
                       {s.status}
                     </span>
                   </AdminTableCell>
@@ -197,7 +197,7 @@ export function MaterialSerialsSection() {
                       type="SERIAL"
                       code={s.serial_no}
                       payload={{
-                        entityType: "SERIAL",
+                        entityType:"SERIAL",
                         serialNo: s.serial_no,
                         materialCode: s.material_code,
                         materialName: s.material_name,
@@ -211,8 +211,8 @@ export function MaterialSerialsSection() {
             ) : (
               <AdminTableEmptyRow colSpan={7}>
                 {serials.length
-                  ? "No serial numbers match your search."
-                  : "No serial numbers found."}
+                  ?"No serial numbers match your search."
+                  :"No serial numbers found."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

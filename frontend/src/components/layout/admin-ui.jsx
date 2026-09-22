@@ -119,7 +119,7 @@ export function AdminTableCell({ children, className }) {
   return (
     <TableCell
       className={cn(
-        "h-auto px-5 py-3.5 align-middle text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug",
+        "h-auto px-5 py-3.5 align-middle text-sm font-normal text-slate-700 dark:text-slate-300 leading-snug",
         className,
       )}
     >

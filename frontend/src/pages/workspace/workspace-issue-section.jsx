@@ -1,42 +1,42 @@
-import { useState, useEffect, useMemo } from "react";
-import { toast } from "sonner";
+import { useState, useEffect, useMemo } from"react";
+import { toast } from"sonner";
 
-const issueToast = { duration: 3000, position: "top-center" };
-import { useAuth } from "@/context/auth-context";
-import { api } from "@/lib/api";
-import { IssueAgainstMasterSection } from "@/features/issue/issue-against-master-section";
-import { PageLoader } from "@/components/ui/page-loader";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
+const issueToast = { duration: 3000, position:"top-center" };
+import { useAuth } from"@/context/auth-context";
+import { api } from"@/lib/api";
+import { IssueAgainstMasterSection } from"@/features/issue/issue-against-master-section";
+import { PageLoader } from"@/components/ui/page-loader";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { StatusBadge } from "./workspace-shared";
+} from"@/components/layout/admin-ui";
+import { StatusBadge } from"./workspace-shared";
 import {
   goodsReceiptService,
   inventoryService,
   orderService,
   issueReturnService,
-} from "@/services";
+} from"@/services";
 import {
   isOpenDocumentStatus,
   findOpenIssueDocumentForOrder,
   findOpenIssueDocumentForReservation,
   renderError,
-} from "./workspace-helpers";
+} from"./workspace-helpers";
 
 export function WorkspaceIssueDocumentsSection({
   activePage,
   onViewChange,
   navResetKey,
-  warehouseCode = "",
+  warehouseCode ="",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -90,7 +90,7 @@ export function WorkspaceIssueDocumentsSection({
       setTasks(taskRows);
       setInventoryQuants(quants);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load issue data"), issueToast);
+      toast.error(renderError(err,"Failed to load issue data"), issueToast);
     }
   }
 
@@ -104,12 +104,12 @@ export function WorkspaceIssueDocumentsSection({
   // Derived lists
   const issueWarehouseOrders = useMemo(() => {
     if (!Array.isArray(warehouseOrders)) return [];
-    return warehouseOrders.filter((order) => order?.process_type === "ISSUE");
+    return warehouseOrders.filter((order) => order?.process_type ==="ISSUE");
   }, [warehouseOrders]);
 
   const issueWarehouseReservations = useMemo(() => {
     if (!Array.isArray(warehouseReservations)) return [];
-    return warehouseReservations.filter((res) => res?.process_type === "ISSUE");
+    return warehouseReservations.filter((res) => res?.process_type ==="ISSUE");
   }, [warehouseReservations]);
 
   const issueDocuments = useMemo(() => {
@@ -173,7 +173,7 @@ export function WorkspaceIssueDocumentsSection({
       toast.success("Issue tasks created.", issueToast);
       await loadIssueData();
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to create issue tasks."), issueToast);
+      toast.error(renderError(caught,"Unable to create issue tasks."), issueToast);
     } finally {
       setWorking(null);
     }
@@ -193,7 +193,7 @@ export function WorkspaceIssueDocumentsSection({
           try {
             const created = await api.post(
               `/warehouse/issues/${documentId}/tasks`,
-              { priority: taskPriority || "MEDIUM" },
+              { priority: taskPriority ||"MEDIUM" },
               { auth: true },
             );
             list = Array.isArray(created) ? created : [];
@@ -213,15 +213,15 @@ export function WorkspaceIssueDocumentsSection({
             return pick;
           }
           const material = String(
-            pick.materialCode || pick.task?.material_code || "",
+            pick.materialCode || pick.task?.material_code ||"",
           )
             .trim()
             .toUpperCase();
           const lineNo = Number(pick.lineNo);
           const openPicks = list.filter((candidate) => {
             if (used.has(String(candidate.id))) return false;
-            if (String(candidate.task_type || "").toUpperCase() !== "PICK") return false;
-            return ["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase());
+            if (String(candidate.task_type ||"").toUpperCase() !=="PICK") return false;
+            return ["OPEN","IN_PROGRESS"].includes(String(candidate.status ||"").toUpperCase());
           });
           const onDocument = documentId
             ? openPicks.filter((candidate) => String(candidate.document_id) === String(documentId))
@@ -229,20 +229,20 @@ export function WorkspaceIssueDocumentsSection({
           const task =
             onDocument.find(
               (candidate) =>
-                String(candidate.material_code || "").trim().toUpperCase() === material,
+                String(candidate.material_code ||"").trim().toUpperCase() === material,
             ) ||
             onDocument.find((candidate) => Number(candidate.line_no) === lineNo) ||
             openPicks.find(
               (candidate) =>
-                String(candidate.material_code || "").trim().toUpperCase() === material,
+                String(candidate.material_code ||"").trim().toUpperCase() === material,
             );
           if (task) used.add(String(task.id));
           return { ...pick, task: task || pick.task };
         });
         const leftover = list.filter((candidate) => {
           if (used.has(String(candidate.id))) return false;
-          if (String(candidate.task_type || "").toUpperCase() !== "PICK") return false;
-          if (!["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase())) {
+          if (String(candidate.task_type ||"").toUpperCase() !=="PICK") return false;
+          if (!["OPEN","IN_PROGRESS"].includes(String(candidate.status ||"").toUpperCase())) {
             return false;
           }
           if (documentId && String(candidate.document_id) !== String(documentId)) return false;
@@ -279,7 +279,7 @@ export function WorkspaceIssueDocumentsSection({
           if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
             throw new Error("Enter a valid confirmed quantity.");
           }
-          const sourceBinId = String(allocation.sourceBinId || "").trim();
+          const sourceBinId = String(allocation.sourceBinId ||"").trim();
           if (!sourceBinId) {
             throw new Error("Select a source bin before confirming the pick.");
           }
@@ -301,7 +301,7 @@ export function WorkspaceIssueDocumentsSection({
       toast.success(
         picks.length > 1
           ? `Issued ${picks.length} materials.`
-          : "Pick confirmed.",
+          :"Pick confirmed.",
         issueToast,
       );
       await loadIssueData();
@@ -319,10 +319,9 @@ export function WorkspaceIssueDocumentsSection({
       // Issued quantity closes the source. Any leftover open qty is cleared.
       const orderId = selectedIssueOrder?.id ?? refreshedOrder?.id;
       const reservationId = selectedIssueReservation?.id ?? refreshedRes?.id;
-      const closeRemarks = encodeURIComponent(
-        "Closed after issue. Remaining open quantity cleared.",
+      const closeRemarks = encodeURIComponent("Closed after issue. Remaining open quantity cleared.",
       );
-      if (reservationId && refreshedRes?.status !== "CLOSED") {
+      if (reservationId && refreshedRes?.status !=="CLOSED") {
         setWorking("close-remaining");
         await api.post(
           `/warehouse/reservations/${reservationId}/close-remaining?remarks=${closeRemarks}`,
@@ -335,7 +334,7 @@ export function WorkspaceIssueDocumentsSection({
         await loadIssueData();
         return;
       }
-      if (orderId && refreshedOrder?.status !== "CLOSED") {
+      if (orderId && refreshedOrder?.status !=="CLOSED") {
         setWorking("close-remaining");
         await api.post(
           `/warehouse/orders/${orderId}/close-remaining?remarks=${closeRemarks}`,
@@ -353,13 +352,13 @@ export function WorkspaceIssueDocumentsSection({
         return;
       }
 
-      if (refreshedOrder && refreshedOrder.status !== "CLOSED" && Number(refreshedOrder.open_item_count) > 0) {
+      if (refreshedOrder && refreshedOrder.status !=="CLOSED" && Number(refreshedOrder.open_item_count) > 0) {
         await handlePrepareIssueExecution(refreshedOrder, null);
-      } else if (refreshedRes && refreshedRes.status !== "CLOSED" && Number(refreshedRes.open_item_count) > 0) {
+      } else if (refreshedRes && refreshedRes.status !=="CLOSED" && Number(refreshedRes.open_item_count) > 0) {
         await handlePrepareIssueExecution(null, refreshedRes);
       }
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to confirm the issue task."), issueToast);
+      toast.error(renderError(caught,"Unable to confirm the issue task."), issueToast);
       throw caught;
     } finally {
       setWorking(null);
@@ -371,10 +370,10 @@ export function WorkspaceIssueDocumentsSection({
     const reservation = overrideRes ?? selectedIssueReservation;
     if (!order && !reservation) return;
 
-    if (order && (order.status === "CLOSED" || Number(order.open_item_count) === 0)) {
+    if (order && (order.status ==="CLOSED" || Number(order.open_item_count) === 0)) {
       return;
     }
-    if (reservation && (reservation.status === "CLOSED" || Number(reservation.open_item_count) === 0)) {
+    if (reservation && (reservation.status ==="CLOSED" || Number(reservation.open_item_count) === 0)) {
       return;
     }
 
@@ -401,7 +400,7 @@ export function WorkspaceIssueDocumentsSection({
       const openPickTasks = (Array.isArray(taskRows) ? taskRows : []).filter(
         (task) =>
           String(task.document_id) === String(issueDocument.id) &&
-          task.task_type === "PICK" &&
+          task.task_type ==="PICK" &&
           isOpenDocumentStatus(task.status)
       );
       const openLineCount = Number(order?.open_item_count ?? reservation?.open_item_count ?? 0);
@@ -426,7 +425,7 @@ export function WorkspaceIssueDocumentsSection({
       await loadIssueData();
       return issueDocument.id;
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to prepare issue execution."), issueToast);
+      toast.error(renderError(caught,"Unable to prepare issue execution."), issueToast);
       return null;
     } finally {
       setPreparingIssueExecution(false);
@@ -473,7 +472,7 @@ export function WorkspaceIssueDocumentsSection({
       }
       await loadIssueData();
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to close remaining open quantity."), issueToast);
+      toast.error(renderError(caught,"Unable to close remaining open quantity."), issueToast);
       throw caught;
     } finally {
       setWorking(null);
@@ -484,7 +483,7 @@ export function WorkspaceIssueDocumentsSection({
     return <PageLoader />;
   }
 
-  if (activePage === "issue-order") {
+  if (activePage ==="issue-order") {
     return (
       <IssueAgainstMasterSection
         sourceType="order"
@@ -513,7 +512,7 @@ export function WorkspaceIssueDocumentsSection({
     );
   }
 
-  if (activePage === "issue-reservation") {
+  if (activePage ==="issue-reservation") {
     return (
       <IssueAgainstMasterSection
         sourceType="reservation"
@@ -542,7 +541,7 @@ export function WorkspaceIssueDocumentsSection({
     );
   }
 
-  // Fallback to legacy "issue-documents" view
+  // Fallback to legacy"issue-documents" view
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <AdminDataTable
@@ -565,14 +564,14 @@ export function WorkspaceIssueDocumentsSection({
                 <AdminTableBodyRow
                   key={document.id}
                   onClick={() => setSelectedIssueDocument(document)}
-                  data-state={selectedIssueDocument?.id === document.id ? "selected" : undefined}
+                  data-state={selectedIssueDocument?.id === document.id ?"selected" : undefined}
                 >
                   <AdminTableCell>{document.document_type}</AdminTableCell>
                   <AdminTableCell className="text-sm font-semibold">
                     {document.document_no}
                   </AdminTableCell>
-                  <AdminTableCell>{document.warehouse_code ?? "—"}</AdminTableCell>
-                  <AdminTableCell>{document.external_reference_no ?? "—"}</AdminTableCell>
+                  <AdminTableCell>{document.warehouse_code ??"—"}</AdminTableCell>
+                  <AdminTableCell>{document.external_reference_no ??"—"}</AdminTableCell>
                   <AdminTableCell>
                     <StatusBadge status={document.status} />
                   </AdminTableCell>
@@ -600,7 +599,7 @@ export function WorkspaceIssueDocumentsSection({
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">Reference</dt>
-                <dd className="font-medium">{selectedIssueDocument.external_reference_no ?? "—"}</dd>
+                <dd className="font-medium">{selectedIssueDocument.external_reference_no ??"—"}</dd>
               </div>
             </dl>
             <label className="block space-y-1.5 text-sm">
@@ -628,9 +627,9 @@ export function WorkspaceIssueDocumentsSection({
               type="button"
               className="inline-flex h-9 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50"
               onClick={() => void handleCreateTasks()}
-              disabled={working === "create-tasks" || !canConfirmTasks}
+              disabled={working ==="create-tasks" || !canConfirmTasks}
             >
-              {working === "create-tasks" ? "Creating..." : "Create issue tasks"}
+              {working ==="create-tasks" ?"Creating..." :"Create issue tasks"}
             </button>
           </div>
         ) : (

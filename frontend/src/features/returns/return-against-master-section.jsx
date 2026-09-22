@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight, Search } from"lucide-react";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -12,20 +12,20 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   normalizeStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
-import { MasterReturnScanPanel } from "@/features/warehouse/master-return-scan-panel";
+import { MasterReturnScanPanel } from"@/features/warehouse/master-return-scan-panel";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function returnableQuantity(item) {
   return Math.max(
@@ -58,7 +58,7 @@ export function ReturnAgainstMasterSection({
   const [view, setView] = useState("list");
 
   const selectedSource =
-    sourceType === "order" ? selectedOrder : selectedReservation;
+    sourceType ==="order" ? selectedOrder : selectedReservation;
 
   const filteredOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -67,15 +67,15 @@ export function ReturnAgainstMasterSection({
         if (!normalized) return true;
         return [
           order.order_number,
-          order.external_reference_no ?? "",
-          order.plant_code ?? "",
-          order.warehouse_code ?? "",
+          order.external_reference_no ??"",
+          order.plant_code ??"",
+          order.warehouse_code ??"",
           order.status,
           ...(Array.isArray(order?.items)
-            ? order.items.map((item) => item.material_code ?? "")
+            ? order.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -94,15 +94,15 @@ export function ReturnAgainstMasterSection({
         if (!normalized) return true;
         return [
           reservation.reservation_number,
-          reservation.external_reference_no ?? "",
-          reservation.plant_code ?? "",
-          reservation.warehouse_code ?? "",
+          reservation.external_reference_no ??"",
+          reservation.plant_code ??"",
+          reservation.warehouse_code ??"",
           reservation.status,
           ...(Array.isArray(reservation?.items)
-            ? reservation.items.map((item) => item.material_code ?? "")
+            ? reservation.items.map((item) => item.material_code ??"")
             : []),
         ]
-          .join(" ")
+          .join("")
           .toLowerCase()
           .includes(normalized);
       })
@@ -115,9 +115,9 @@ export function ReturnAgainstMasterSection({
   }, [reservations, search]);
 
   useEffect(() => {
-    if (view === "detail") {
+    if (view ==="detail") {
       const title =
-        sourceType === "order"
+        sourceType ==="order"
           ? (selectedOrder?.order_number ?? null)
           : (selectedReservation?.reservation_number ?? null);
       onViewChange?.(view, title);
@@ -138,7 +138,7 @@ export function ReturnAgainstMasterSection({
   }
 
   async function openSource(orderOrReservation) {
-    if (sourceType === "order") {
+    if (sourceType ==="order") {
       await onOpenOrder(orderOrReservation);
     } else {
       await onOpenReservation(orderOrReservation);
@@ -146,13 +146,13 @@ export function ReturnAgainstMasterSection({
     setView("detail");
   }
 
-  if (view === "detail" && selectedSource) {
+  if (view ==="detail" && selectedSource) {
     const sourceNumber =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_number
         : selectedSource.reservation_number;
     const sourceDate =
-      sourceType === "order"
+      sourceType ==="order"
         ? selectedSource.order_date
         : selectedSource.reservation_date;
     const returnableLineCount = sourceReturnableLineCount(selectedSource);
@@ -162,9 +162,9 @@ export function ReturnAgainstMasterSection({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <AdminPanel
             title={
-              sourceType === "order"
-                ? "Warehouse Order"
-                : "Warehouse Reservation"
+              sourceType ==="order"
+                ?"Warehouse Order"
+                :"Warehouse Reservation"
             }
             description="Scan return bins and confirm quantity until all returnable stock is posted back."
             onBack={backToList}
@@ -176,12 +176,12 @@ export function ReturnAgainstMasterSection({
                 <dl className="divide-y divide-border/50">
                   {[
                     [
-                      sourceType === "order" ? "Order" : "Reservation",
+                      sourceType ==="order" ?"Order" :"Reservation",
                       sourceNumber,
                     ],
                     ["Date", formatDate(sourceDate)],
-                    ["Plant", selectedSource.plant_code ?? "—"],
-                    ["Warehouse", selectedSource.warehouse_code ?? "—"],
+                    ["Plant", selectedSource.plant_code ??"—"],
+                    ["Warehouse", selectedSource.warehouse_code ??"—"],
                     ["Status", normalizeStatus(selectedSource.status)],
                     ["Returnable lines", String(returnableLineCount)],
                   ].map(([label, value]) => (
@@ -226,7 +226,7 @@ export function ReturnAgainstMasterSection({
                       {displayLineNo(item.line_no)}
                     </AdminTableCell>
                     <AdminTableCell className={compactCellClass}>
-                      <div className="font-mono text-sm">
+                      <div className="text-sm">
                         {item.material_code}
                       </div>
                       <div className="truncate text-xs text-muted-foreground">
@@ -234,17 +234,17 @@ export function ReturnAgainstMasterSection({
                       </div>
                     </AdminTableCell>
                     <AdminTableCell
-                      className={cn(compactCellClass, "tabular-nums")}
+                      className={cn(compactCellClass,"tabular-nums")}
                     >
                       {item.issued_quantity}
                     </AdminTableCell>
                     <AdminTableCell
-                      className={cn(compactCellClass, "tabular-nums")}
+                      className={cn(compactCellClass,"tabular-nums")}
                     >
                       {item.returned_quantity}
                     </AdminTableCell>
                     <AdminTableCell
-                      className={cn(compactCellClass, "tabular-nums")}
+                      className={cn(compactCellClass,"tabular-nums")}
                     >
                       {returnableQuantity(item)} {item.uom}
                     </AdminTableCell>
@@ -267,11 +267,11 @@ export function ReturnAgainstMasterSection({
   }
 
   const listCount =
-    sourceType === "order"
+    sourceType ==="order"
       ? filteredOrders.length
       : filteredReservations.length;
   const totalCount =
-    sourceType === "order" ? orders.length : reservations.length;
+    sourceType ==="order" ? orders.length : reservations.length;
 
   return (
     <AdminDataTable
@@ -289,9 +289,9 @@ export function ReturnAgainstMasterSection({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
-              sourceType === "order"
-                ? "Search order no., reference, plant, or material"
-                : "Search reservation no., reference, plant, or material"
+              sourceType ==="order"
+                ?"Search order no., reference, plant, or material"
+                :"Search reservation no., reference, plant, or material"
             }
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
@@ -306,7 +306,7 @@ export function ReturnAgainstMasterSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell>
-              {sourceType === "order" ? "Order" : "Reservation"}
+              {sourceType ==="order" ?"Order" :"Reservation"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -317,7 +317,7 @@ export function ReturnAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType === "order" ? (
+          {sourceType ==="order" ? (
             filteredOrders.length ? (
               filteredOrders.map((order) => (
                 <AdminTableBodyRow
@@ -326,8 +326,7 @@ export function ReturnAgainstMasterSection({
                 >
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "text-sm font-semibold",
+                      compactCellClass,"text-sm font-semibold",
                     )}
                   >
                     {order.order_number}
@@ -336,13 +335,13 @@ export function ReturnAgainstMasterSection({
                     {formatDate(order.order_date)}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    {order.plant_code ?? "—"}
+                    {order.plant_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
-                    {order.warehouse_code ?? "—"}
+                    {order.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "tabular-nums")}
+                    className={cn(compactCellClass,"tabular-nums")}
                   >
                     {sourceReturnableLineCount(order)}
                   </AdminTableCell>
@@ -353,8 +352,7 @@ export function ReturnAgainstMasterSection({
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "w-16",
+                      compactCellClass,"w-16",
                     )}
                   >
                     <Button
@@ -375,8 +373,8 @@ export function ReturnAgainstMasterSection({
             ) : (
               <AdminTableEmptyRow colSpan={7}>
                 {orders.length
-                  ? "No matching warehouse orders."
-                  : "No return orders yet. Create a RETURN order under Warehouse Orders."}
+                  ?"No matching warehouse orders."
+                  :"No return orders yet. Create a RETURN order under Warehouse Orders."}
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
@@ -387,23 +385,22 @@ export function ReturnAgainstMasterSection({
               >
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "text-sm font-medium text-slate-800 dark:text-slate-100",
+                    compactCellClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
                   )}
                 >
                   {reservation.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
                   {formatDate(reservation.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.plant_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-slate-700 dark:text-slate-300")}>
-                  {reservation.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  {reservation.warehouse_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
+                  className={cn(compactCellClass,"tabular-nums text-sm font-medium text-slate-800 dark:text-slate-100")}
                 >
                   {sourceReturnableLineCount(reservation)}
                 </AdminTableCell>
@@ -414,8 +411,7 @@ export function ReturnAgainstMasterSection({
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-16",
+                    compactCellClass,"w-16",
                   )}
                 >
                   <Button
@@ -436,8 +432,8 @@ export function ReturnAgainstMasterSection({
           ) : (
             <AdminTableEmptyRow colSpan={7}>
               {reservations.length
-                ? "No matching warehouse reservations."
-                : "No return reservations yet. Create a RETURN reservation under Warehouse Reservations."}
+                ?"No matching warehouse reservations."
+                :"No return reservations yet. Create a RETURN reservation under Warehouse Reservations."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

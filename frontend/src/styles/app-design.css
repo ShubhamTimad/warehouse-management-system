@@ -319,10 +319,16 @@
     padding: 0.875rem 1.25rem;
     border-bottom: 1px solid #f1f5f9;
     vertical-align: middle;
+    font-family: inherit;
     font-size: 0.875rem;
-    font-weight: 500;
-    color: #1e293b;
+    font-weight: 400;
+    color: #334155;
     line-height: 1.45;
+  }
+
+  /* List values share one typeface; badges/buttons keep their own colors. */
+  .app-data-table-wrap tbody td .font-mono {
+    font-family: inherit !important;
   }
 
   .app-data-table-wrap thead tr {
