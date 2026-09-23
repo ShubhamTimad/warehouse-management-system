@@ -207,12 +207,21 @@ export function WarehouseReportsView({
       }
       setLoadingPiDocs(true);
       try {
-        const res = await api.get("/warehouse/physical-inventory/documents", {
+        const res = await api.get("/warehouse/physical-scan/sessions", {
           params: { warehouse_code: warehouseCode, limit: 100 },
           auth: true,
         });
         if (active) {
-          const docs = Array.isArray(res) ? res : res?.items || [];
+          const rawDocs = Array.isArray(res) ? res : res?.items || [];
+          const docs = rawDocs.map((d) => ({
+            id: d.id,
+            pi_no: d.session_no || d.pi_no,
+            warehouse_code: d.warehouse_code,
+            status: d.status,
+            item_count: d.line_count ?? (Array.isArray(d.lines) ? d.lines.length : 0),
+            count_due_date: d.started_at ? d.started_at.slice(0, 10) : d.count_due_date,
+            created_at: d.started_at || d.created_at,
+          }));
           setPiDocuments(docs);
           if (docs.length > 0) {
             setReportStateMap((prev) => ({

@@ -13,6 +13,8 @@ from modules.reports.export import ReportDocument, build_pdf
 from modules.warehouse.model import (
     PhysicalInventoryDocument,
     PhysicalInventoryItem,
+    PhysicalScanLine,
+    PhysicalScanSession,
     WarehouseDocument,
     WarehouseDocumentItem,
 )
@@ -517,48 +519,121 @@ def list_physical_inventory_report(
     )
     items = svc._db.scalars(stmt).unique().all()
     rows: list[PhysicalInventoryReportRowPublic] = []
-    for index, item in enumerate(items, start=1):
-        doc = item.document
-        mat = item.material
-        counted = item.final_physical_quantity if item.final_physical_quantity is not None else item.counted_qty
-        diff = item.difference if item.difference is not None else (item.variance_qty if item.variance_qty is not None else (
-            counted - item.book_qty if counted is not None else None
-        ))
-        if item.counted_by is not None:
-            c_by = item.counted_by.full_name or item.counted_by.username
-        elif doc.created_by is not None:
-            c_by = doc.created_by.full_name or doc.created_by.username
-        else:
-            c_by = None
-        if item.verified_by is not None:
-            v_by = item.verified_by.full_name or item.verified_by.username
-        elif doc.verified_by is not None:
-            v_by = doc.verified_by.full_name or doc.verified_by.username
-        else:
-            v_by = None
-        rows.append(
-            PhysicalInventoryReportRowPublic(
-                pi_no=doc.pi_no,
-                count_date=item.counted_at.date() if item.counted_at else (doc.count_due_date or doc.created_at.date()),
-                document_date=doc.created_at.date(),
-                line_no=index,
-                material_code=mat.material_code if mat else "",
-                material_name=mat.material_name if mat else None,
-                batch_no=item.batch.batch_code if item.batch else None,
-                book_qty=item.book_qty,
-                counted_qty=counted,
-                difference_qty=diff,
-                uom=item.uom,
-                bin_code=item.bin.bin_code if item.bin else None,
-                storage_location=None,
-                plant=doc.plant.name if doc.plant else None,
-                warehouse=warehouse_code,
-                status=item.count_status or doc.status,
-                counted_by=c_by,
-                verified_by=v_by,
-                remarks=item.remarks or doc.remarks,
+    if items:
+        for index, item in enumerate(items, start=1):
+            doc = item.document
+            mat = item.material
+            counted = item.final_physical_quantity if item.final_physical_quantity is not None else item.counted_qty
+            diff = item.difference if item.difference is not None else (item.variance_qty if item.variance_qty is not None else (
+                counted - item.book_qty if counted is not None else None
+            ))
+            if item.counted_by is not None:
+                c_by = item.counted_by.full_name or item.counted_by.username
+            elif doc.created_by is not None:
+                c_by = doc.created_by.full_name or doc.created_by.username
+            else:
+                c_by = None
+            if item.verified_by is not None:
+                v_by = item.verified_by.full_name or item.verified_by.username
+            elif doc.verified_by is not None:
+                v_by = doc.verified_by.full_name or doc.verified_by.username
+            else:
+                v_by = None
+            rows.append(
+                PhysicalInventoryReportRowPublic(
+                    pi_no=doc.pi_no,
+                    count_date=item.counted_at.date() if item.counted_at else (doc.count_due_date or doc.created_at.date()),
+                    document_date=doc.created_at.date(),
+                    line_no=index,
+                    material_code=mat.material_code if mat else "",
+                    material_name=mat.material_name if mat else None,
+                    batch_no=item.batch.batch_code if item.batch else None,
+                    book_qty=item.book_qty,
+                    counted_qty=counted,
+                    difference_qty=diff,
+                    uom=item.uom,
+                    bin_code=item.bin.bin_code if item.bin else None,
+                    storage_location=None,
+                    plant=doc.plant.name if doc.plant else None,
+                    warehouse=warehouse_code,
+                    status=item.count_status or doc.status,
+                    counted_by=c_by,
+                    verified_by=v_by,
+                    remarks=item.remarks or doc.remarks,
+                )
             )
+    else:
+        # Fallback to physical_scan_sessions (the active physical inventory workflow)
+        scan_stmt = (
+            select(PhysicalScanSession)
+            .options(selectinload(PhysicalScanSession.lines))
+            .where(func.upper(PhysicalScanSession.warehouse_code) == warehouse)
         )
+        if pi_no:
+            scan_stmt = scan_stmt.where(func.upper(PhysicalScanSession.session_no) == pi_no.strip().upper())
+        elif date_from and date_to:
+            scan_stmt = scan_stmt.where(cast(PhysicalScanSession.started_at, Date).between(date_from, date_to))
+        elif date_from:
+            scan_stmt = scan_stmt.where(cast(PhysicalScanSession.started_at, Date) >= date_from)
+        elif date_to:
+            scan_stmt = scan_stmt.where(cast(PhysicalScanSession.started_at, Date) <= date_to)
+
+        scan_stmt = scan_stmt.order_by(PhysicalScanSession.started_at.desc())
+        sessions = svc._db.scalars(scan_stmt).unique().all()
+        idx = 1
+        for session in sessions:
+            lines = session.lines or []
+            if not lines:
+                rows.append(
+                    PhysicalInventoryReportRowPublic(
+                        pi_no=session.session_no,
+                        count_date=session.started_at.date() if session.started_at else None,
+                        document_date=session.started_at.date() if session.started_at else None,
+                        line_no=idx,
+                        material_code="—",
+                        material_name="No lines counted",
+                        batch_no=None,
+                        book_qty=Decimal("0"),
+                        counted_qty=Decimal("0"),
+                        difference_qty=Decimal("0"),
+                        uom="—",
+                        bin_code=None,
+                        storage_location=None,
+                        plant=session.plant_code,
+                        warehouse=session.warehouse_code,
+                        status=session.status,
+                        counted_by=None,
+                        verified_by=None,
+                        remarks=session.remarks,
+                    )
+                )
+                idx += 1
+            for line in lines:
+                qty_val = Decimal(str(line.quantity or 0))
+                rows.append(
+                    PhysicalInventoryReportRowPublic(
+                        pi_no=session.session_no,
+                        count_date=line.scanned_at.date() if line.scanned_at else (session.started_at.date() if session.started_at else None),
+                        document_date=session.started_at.date() if session.started_at else None,
+                        line_no=idx,
+                        material_code=line.material_code or "—",
+                        material_name=line.material_name or line.material_code,
+                        batch_no=line.serial_number,
+                        book_qty=Decimal("0"),
+                        counted_qty=qty_val,
+                        difference_qty=qty_val,
+                        uom=line.uom or "EA",
+                        bin_code=line.bin_code,
+                        storage_location=None,
+                        plant=session.plant_code,
+                        warehouse=session.warehouse_code,
+                        status=session.status,
+                        counted_by=None,
+                        verified_by=None,
+                        remarks=session.remarks,
+                    )
+                )
+                idx += 1
     return rows
 
 
