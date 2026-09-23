@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, PackageMinus, ScanLine, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, PackageMinus, ScanLine, X } from "lucide-react";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { AdminPanel } from "@/components/layout/admin-ui";
@@ -101,9 +101,9 @@ function lineIsSerialManaged(line) {
   if (!line) return false;
   return Boolean(
     line.is_serial_managed ||
-      line.tracking_type === "SERIAL" ||
-      line.tracking_type === "SERIAL_MANAGED" ||
-      line.serial_managed,
+    line.tracking_type === "SERIAL" ||
+    line.tracking_type === "SERIAL_MANAGED" ||
+    line.serial_managed,
   );
 }
 
@@ -203,9 +203,9 @@ export function MasterIssueScanPanel({
     if (!selectedLine) return false;
     return Boolean(
       selectedLine.is_serial_managed ||
-        selectedLine.tracking_type === "SERIAL" ||
-        selectedLine.tracking_type === "SERIAL_MANAGED" ||
-        selectedLine.serial_managed,
+      selectedLine.tracking_type === "SERIAL" ||
+      selectedLine.tracking_type === "SERIAL_MANAGED" ||
+      selectedLine.serial_managed,
     );
   }, [selectedLine]);
 
@@ -213,6 +213,7 @@ export function MasterIssueScanPanel({
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
   const [availableBinSerials, setAvailableBinSerials] = useState([]);
   const [loadingBinSerials, setLoadingBinSerials] = useState(false);
+  const [showAllMaterials, setShowAllMaterials] = useState(false);
 
   const isBinValidated = Boolean(
     validatedBinCode && validatedBinCode.trim(),
@@ -224,8 +225,8 @@ export function MasterIssueScanPanel({
     }
     return Boolean(
       validatedMaterialCode &&
-        validatedMaterialCode.toUpperCase() ===
-          selectedLine?.material_code?.toUpperCase(),
+      validatedMaterialCode.toUpperCase() ===
+      selectedLine?.material_code?.toUpperCase(),
     );
   }, [isSerialManaged, scannedSerials.length, selectedLine?.material_code, validatedMaterialCode]);
 
@@ -354,9 +355,9 @@ export function MasterIssueScanPanel({
     setFeedback(
       nextLine && draftIsReady(nextLine, lineDrafts[lineId])
         ? {
-            type: "success",
-            text: `${nextLine.material_code} is already prepared. You can confirm it with the other ready materials.`,
-          }
+          type: "success",
+          text: `${nextLine.material_code} is already prepared. You can confirm it with the other ready materials.`,
+        }
         : null,
     );
   };
@@ -402,8 +403,8 @@ export function MasterIssueScanPanel({
 
   const isReservationSource = Boolean(
     source?.reservation_number ||
-      source?.warehouse_reservation_id ||
-      source?.source_type === "reservation",
+    source?.warehouse_reservation_id ||
+    source?.source_type === "reservation",
   );
 
   const stockAtSelectedBin = useMemo(() => {
@@ -460,7 +461,7 @@ export function MasterIssueScanPanel({
         const code = String(quant.warehouse_code || "").trim().toUpperCase();
         return (
           quant.material_code?.toUpperCase() ===
-            selectedLine.material_code?.toUpperCase() &&
+          selectedLine.material_code?.toUpperCase() &&
           quant.bin_code &&
           quant.physicalQty > 0 &&
           (!suggestionWarehouse || code === suggestionWarehouse)
@@ -628,7 +629,7 @@ export function MasterIssueScanPanel({
         Number(row.available_qty) > 0 &&
         (!suggestionWarehouse ||
           String(row.warehouse_code || "").trim().toUpperCase() ===
-            suggestionWarehouse),
+          suggestionWarehouse),
     );
 
     if (!candidate && !quant) {
@@ -1069,7 +1070,7 @@ export function MasterIssueScanPanel({
             String(candidate.task_type || "").toUpperCase() === "PICK" &&
             ["OPEN", "IN_PROGRESS"].includes(String(candidate.status || "").toUpperCase()) &&
             String(candidate.material_code || "").trim().toUpperCase() ===
-              String(row.line.material_code || "").trim().toUpperCase()
+            String(row.line.material_code || "").trim().toUpperCase()
           );
         });
         if (task) usedTaskIds.add(String(task.id));
@@ -1146,8 +1147,8 @@ export function MasterIssueScanPanel({
 
   return (
     <AdminPanel
-      title="Scan and Issue"
-      // description="Select a line, scan source bins, verify material/serial QR, and confirm quantity until the source is complete."
+      title="Issue"
+    // description="Select a line, scan source bins, verify material/serial QR, and confirm quantity until the source is complete."
     >
       <div className="space-y-4 p-4">
         {preparing ? (
@@ -1159,21 +1160,50 @@ export function MasterIssueScanPanel({
         {/* OPEN LINES LIST */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              Materials to issue
-            </p>
-            <p className="text-xs font-medium text-foreground">
-              {Math.max(
-                1,
-                openLines.findIndex((line) => line.id === selectedLine?.id) + 1,
-              )}{" "}
-              of {openLines.length}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Material to issue
+              </p>
+              {openLines.length > 0 && (
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {openLines.length} {openLines.length === 1 ? "item" : "items"}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <p className="text-xs font-medium text-foreground">
+                {Math.max(
+                  1,
+                  openLines.findIndex((line) => line.id === selectedLine?.id) + 1,
+                )}{" "}
+                of {openLines.length}
+              </p>
+              {openLines.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllMaterials((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <span>
+                    {showAllMaterials ? "Show less" : `View all (${openLines.length})`}
+                  </span>
+                  {showAllMaterials ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {openLines.map((line, index) => {
+            {(showAllMaterials || openLines.length <= 4
+              ? openLines
+              : openLines.slice(0, 4)
+            ).map((line) => {
               const ready = draftIsReady(line, draftForLine(line));
               const active = selectedLine?.id === line.id;
+              const originalIndex = openLines.findIndex((l) => l.id === line.id);
               return (
                 <button
                   key={line.id}
@@ -1181,13 +1211,13 @@ export function MasterIssueScanPanel({
                   className={cn(
                     "rounded-lg border bg-white px-3 py-2 text-left text-sm transition-colors",
                     active
-                      ? "border-foreground/40 font-semibold"
+                      ? "border-foreground/40 font-semibold shadow-xs"
                       : "border-border/60 hover:border-border",
                   )}
                   onClick={() => handleSelectLine(line.id)}
                 >
                   <div className="font-mono font-semibold">
-                    {index + 1}. {line.material_code}
+                    {originalIndex + 1}. {line.material_code}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {ready ? "Ready · " : active ? "Preparing · " : "Not started · "}
@@ -1196,11 +1226,43 @@ export function MasterIssueScanPanel({
                 </button>
               );
             })}
+
+            {!showAllMaterials && openLines.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllMaterials(true)}
+                className="group flex flex-col justify-center rounded-lg border border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 px-3 py-2 text-left text-sm transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-1 font-mono font-semibold text-primary">
+                  <span>+{openLines.length - 4} More</span>
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Click to view all
+                </div>
+              </button>
+            )}
+
+            {showAllMaterials && openLines.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllMaterials(false)}
+                className="group flex flex-col justify-center rounded-lg border border-dashed border-muted-foreground/30 bg-muted/20 hover:bg-muted/40 px-3 py-2 text-left text-sm transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-1 font-mono font-semibold text-muted-foreground">
+                  <span>Show less</span>
+                  <ChevronUp className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5" />
+                </div>
+                <div className="text-xs text-muted-foreground/80">
+                  Collapse list
+                </div>
+              </button>
+            )}
           </div>
         </div>
 
         {/* SELECTED LINE HEADER CARD */}
-        {selectedLine ? (
+        {/* {selectedLine ? (
           <div className="rounded-lg border border-border/60 bg-muted/10 p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1219,7 +1281,7 @@ export function MasterIssueScanPanel({
               <StatusBadge status={selectedTask?.status ?? "OPEN"} />
             </div>
           </div>
-        ) : null}
+        ) : null} */}
 
         {/* 2-STEP VERIFICATION CARDS GRID */}
         <div className="grid gap-4 md:grid-cols-2">
@@ -1288,7 +1350,7 @@ export function MasterIssueScanPanel({
                           (quant) =>
                             quant.material_code === selectedLine?.material_code &&
                             String(quant.bin_code || "").toUpperCase() ===
-                              binCode.toUpperCase(),
+                            binCode.toUpperCase(),
                         )
                         .reduce(
                           (sum, quant) => sum + Math.max(0, Number(quant.available_qty) || 0),
@@ -1709,8 +1771,8 @@ export function MasterIssueScanPanel({
             cameraScanTarget === "BIN"
               ? "Scan Source Bin QR Code"
               : isSerialManaged
-              ? "Scan Serial QR Code"
-              : "Scan Material QR Code"
+                ? "Scan Serial QR Code"
+                : "Scan Material QR Code"
           }
           onResult={(scannedText) => {
             const target = cameraScanTarget;
