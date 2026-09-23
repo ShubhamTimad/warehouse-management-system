@@ -686,10 +686,10 @@ export function UsersSection({
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.full_name}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.email ||"—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.username}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -701,7 +701,7 @@ export function UsersSection({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.org_unit?.name ||"—"}
                   </AdminTableCell>
                   <AdminTableCell>

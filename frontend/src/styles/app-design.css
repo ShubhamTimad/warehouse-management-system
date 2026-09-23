@@ -310,8 +310,12 @@
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #475569;
+    color: #0f172a !important;
     white-space: nowrap;
+  }
+
+  .app-data-table-wrap thead th * {
+    color: inherit !important;
   }
 
   .app-data-table-wrap tbody td {
@@ -321,14 +325,22 @@
     vertical-align: middle;
     font-family: inherit;
     font-size: 0.875rem;
-    font-weight: 400;
-    color: #334155;
+    font-weight: 500;
+    color: #0f172a;
     line-height: 1.45;
   }
 
   /* List values share one typeface; badges/buttons keep their own colors. */
   .app-data-table-wrap tbody td .font-mono {
     font-family: inherit !important;
+  }
+
+  /* Default list text stays near-black even when utility classes are lighter. */
+  .app-data-table-wrap tbody td.text-slate-700,
+  .app-data-table-wrap tbody td.text-slate-600,
+  .app-data-table-wrap tbody td.text-slate-500,
+  .app-data-table-wrap tbody td.text-muted-foreground {
+    color: #0f172a !important;
   }
 
   .app-data-table-wrap thead tr {

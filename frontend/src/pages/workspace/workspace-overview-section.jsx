@@ -550,13 +550,13 @@ export function WorkspaceOverviewSection({
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.supplier_name ?? document.supplier_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {formatDate(document.posting_date)}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                     {formatMetricValue(document.total_quantity || String(document.item_count))} SU
                   </AdminTableCell>
                   <AdminTableCell>

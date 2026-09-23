@@ -131,10 +131,10 @@ export function IssueExecutionSection({
           {pickTasks.length ? (
             pickTasks.map((task) => (
               <AdminTableBodyRow key={task.id} interactive={false}>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.task_no}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.document_no ??"—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
@@ -145,11 +145,11 @@ export function IssueExecutionSection({
                     {task.material_name ??""}
                   </div>
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.from_bin_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass,"tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                  className={cn(compactCellClass,"tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                 >
                   {task.planned_qty} {task.uom}
                 </AdminTableCell>

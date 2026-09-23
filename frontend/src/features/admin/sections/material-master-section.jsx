@@ -343,7 +343,7 @@ export function MaterialMasterSection({
                           {material.material_code.slice(0, 2)}
                         </div>
                       )}
-                      <span className="whitespace-nowrap text-sm font-normal text-slate-700 dark:text-slate-300">{material.material_code}</span>
+                      <span className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{material.material_code}</span>
                     </div>
                   </AdminTableCell>
                   <AdminTableCell

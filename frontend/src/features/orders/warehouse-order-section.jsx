@@ -750,13 +750,13 @@ export function WarehouseOrderSection({
                     const reserved = Number(item.reserved_quantity || 0);
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {item.material_code ||"—"}
                         </AdminTableCell>
-                        <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {item.material_name || item.material_description ||"—"}
                         </AdminTableCell>
                         <AdminTableCell
@@ -873,14 +873,14 @@ export function WarehouseOrderSection({
                     {order.order_number}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.plant_code ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
@@ -896,7 +896,7 @@ export function WarehouseOrderSection({
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {totalReserved > 0 ? (
                       <AdminPillBadge tone="info">
@@ -907,7 +907,7 @@ export function WarehouseOrderSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>

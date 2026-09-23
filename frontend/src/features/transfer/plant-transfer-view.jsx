@@ -1886,19 +1886,19 @@ export function PlantTransferInboundView({
                     key={document.id}
                     interactive={false}
                   >
-                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.document_no}
                     </AdminTableCell>
-                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.plant_code ||"—"}
                     </AdminTableCell>
-                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.meta_json?.destination_plant_code ||"—"}
                     </AdminTableCell>
-                    <AdminTableCell className="text-sm font-normal text-slate-700 dark:text-slate-300">
+                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {formatDate(document.posting_date)}
                     </AdminTableCell>
-                    <AdminTableCell className="!text-left text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums">
+                    <AdminTableCell className="!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                       {document.item_count ?? 1}
                     </AdminTableCell>
                     <AdminTableCell>

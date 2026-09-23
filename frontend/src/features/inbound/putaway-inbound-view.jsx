@@ -954,19 +954,19 @@ export function PutawayInboundView({
                   key={summary.key}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {formatDate(summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.supplierName || summary.supplierCode ||"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.warehouseCode ||"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.totalLines}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>

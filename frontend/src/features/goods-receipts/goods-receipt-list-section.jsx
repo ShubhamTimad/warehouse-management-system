@@ -414,22 +414,22 @@ export function GoodsReceiptListSection({
                 key={document.id}
                 interactive={false}
               >
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.warehouse_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"max-w-[12rem] truncate text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                <AdminTableCell className={cn(compactCellClass,"max-w-[12rem] truncate text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.supplier_name || document.supplier_code ||"—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                   {document.item_count}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"w-16")}>

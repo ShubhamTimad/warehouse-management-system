@@ -469,26 +469,26 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.plantCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.rackCode ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.materialsList?.length
                       ? summary.materialsList.length > 5
                         ? `${summary.materialsList.slice(0, 5).join(",")} ...`
                         : summary.materialsList.join(",")
                       :"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.materialCount}
                   </AdminTableCell>
                   <AdminTableCell
@@ -574,22 +574,22 @@ export function WorkspaceStockSection({
                     {bin.bin_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {bin.rack_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {bin.storage_location_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {bin.warehouse_code}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {bin.plant_code}
                   </AdminTableCell>

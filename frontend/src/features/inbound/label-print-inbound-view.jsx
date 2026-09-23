@@ -565,16 +565,16 @@ export function LabelPrintInboundView({
                   key={summary.documentId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {formatDateTime(summary.createdAt || summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.supplierLabel}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-normal text-slate-700 dark:text-slate-300 tabular-nums")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.pendingItemCount}
                   </AdminTableCell>
                   <AdminTableCell

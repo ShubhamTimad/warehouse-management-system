@@ -498,7 +498,7 @@ export function RolesSection({
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {role.name}
                   </AdminTableCell>
-                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-sm font-normal text-slate-700 dark:text-slate-300">
+                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-sm font-medium text-slate-900 dark:text-slate-100">
                     {role.description ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className="text-left">
