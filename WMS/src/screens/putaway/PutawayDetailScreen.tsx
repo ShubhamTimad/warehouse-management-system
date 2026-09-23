@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import PutawayService from '../../api/putawayService';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
@@ -99,6 +100,14 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     return Math.max(1, Math.round(remainingQty));
   }, [remainingQty]);
 
+  // Configure navigation options
+  useEffect(() => {
+    navigation.setOptions({
+      headerShown: false,
+      title: 'Putaway',
+    });
+  }, [navigation]);
+
   // Load fresh task state
   const refreshCurrentTask = useCallback(async () => {
     if (!activeTaskId) return;
@@ -155,7 +164,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           : String(rem),
       );
     }
-  }, [activeTaskId]);
+  }, [activeTaskId, activeTask]);
 
   // Update confirmQty when serials change
   useEffect(() => {
@@ -231,6 +240,22 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     }
   };
 
+  const onBinInputChange = (text: string) => {
+    if (text.includes('\n') || text.includes('\r')) {
+      const cleaned = text.replace(/[\r\n]/g, '').trim();
+      setBinInput(cleaned);
+      if (cleaned) {
+        handleValidateBin(cleaned);
+      }
+      return;
+    }
+    setBinInput(text);
+    if (validatedBinCode && text !== validatedBinCode) {
+      setValidatedBinId('');
+      setValidatedBinCode('');
+    }
+  };
+
   // -------------------------------------------------------------
   // STEP 2: MATERIAL / BATCH / SERIAL VALIDATION
   // -------------------------------------------------------------
@@ -285,6 +310,18 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     } finally {
       setMaterialLoading(false);
     }
+  };
+
+  const onMaterialInputChange = (text: string) => {
+    if (text.includes('\n') || text.includes('\r')) {
+      const cleaned = text.replace(/[\r\n]/g, '').trim();
+      setMaterialScanInput(cleaned);
+      if (cleaned) {
+        handleValidateMaterialOrBatch(cleaned);
+      }
+      return;
+    }
+    setMaterialScanInput(text);
   };
 
   const handleValidateSerial = async (
@@ -358,6 +395,17 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     }
   };
 
+  const onSerialInputChange = (text: string) => {
+    if (text.includes('\n') || text.includes('\r')) {
+      const cleaned = text.replace(/[\r\n]/g, '').trim();
+      if (cleaned) {
+        handleValidateSerial(cleaned);
+      }
+      return;
+    }
+    setMaterialScanInput(text);
+  };
+
   const handleRemoveSerial = async (serialCode: string) => {
     try {
       const res = await PutawayService.unscan(activeTask.id, serialCode);
@@ -373,7 +421,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           toAlertString(res.message, 'Could not unscan serial.'),
         );
       }
-    } catch (err: any) {
+    } catch {
       setScannedSerials(prev => {
         const updated = prev.filter(s => s !== serialCode);
         setIsMaterialValidated(updated.length > 0);
@@ -388,7 +436,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   const handleScannerResult = async (scannedValue: string) => {
     const target = scannerTarget;
     if (target === 'bin') {
-      // Close camera first so the operator is not blocked while the API runs.
       setScannerTarget(null);
       await handleValidateBin(scannedValue);
     } else if (target === 'material') {
@@ -433,7 +480,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     try {
       setConfirmLoading(true);
 
-      const res = await PutawayService.confirm(activeTask.id, {
+      await PutawayService.confirm(activeTask.id, {
         destination_bin_id: validatedBinId,
         storage_unit_id: activeTask.storage_unit_id ?? null,
         confirmed_qty: parsedConfirmQty,
@@ -471,42 +518,70 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         : 'Standard';
 
   return (
-    <>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {/* 1. HEADER: Simple back arrow + "Putaway" */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back">
+          <Text style={styles.backArrow}>←</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Putaway</Text>
+      </View>
+
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}>
-        <View style={styles.infoCard}>
-          <Text style={styles.grNumberText} numberOfLines={2}>
-            {summary?.documentNo || activeTask?.document_no || '—'}
-          </Text>
-          <Text style={styles.matCodeText} numberOfLines={2}>
+
+        {/* 2. MATERIAL / GR INFORMATION CARD */}
+        <View style={styles.card}>
+          <View style={styles.infoCardTop}>
+            <View style={styles.grBadge}>
+              <Text style={styles.grBadgeLabel}>GR</Text>
+              <Text style={styles.grBadgeValue} numberOfLines={1}>
+                {summary?.documentNo || activeTask?.document_no || '—'}
+              </Text>
+            </View>
+            <View style={styles.whBadge}>
+              <Text style={styles.whBadgeText} numberOfLines={1}>
+                {warehouseCode}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.materialCodeText} numberOfLines={1}>
             {activeTask?.material_code || '—'}
           </Text>
           {activeTask?.material_name ? (
-            <Text style={styles.matDescText} numberOfLines={2}>
+            <Text style={styles.materialDescText} numberOfLines={2}>
               {activeTask.material_name}
             </Text>
           ) : null}
 
-          <View style={styles.metaRow}>
-            <View style={styles.chip}>
-              <Text style={styles.chipText} numberOfLines={1}>
-                {warehouseCode}
+          <View style={styles.metaDivider} />
+
+          <View style={styles.infoGrid}>
+            <View style={styles.infoCol}>
+              <Text style={styles.infoLabel}>Tracking</Text>
+              <Text style={styles.infoValue}>{trackingLabel}</Text>
+            </View>
+            <View style={styles.infoCol}>
+              <Text style={styles.infoLabel}>Remaining</Text>
+              <Text style={[styles.infoValue, styles.remainingValue]}>
+                {formatLabelQuantity(remainingQty, activeTask?.uom || '')}
               </Text>
             </View>
-            <Text style={styles.metaMuted} numberOfLines={1}>
-              {trackingLabel}
-            </Text>
-            <Text style={styles.metaMuted} numberOfLines={1}>
-              {formatLabelQuantity(remainingQty, activeTask?.uom || '')} left
-            </Text>
           </View>
         </View>
 
+        {/* Multi-line selector if multiple tasks */}
         {tasks.length > 1 && (
           <View style={styles.lineContainer}>
-            <Text style={styles.lineSelectorTitle}>GR lines</Text>
+            <Text style={styles.lineSelectorTitle}>GR Lines ({tasks.length})</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.lineTabsRow}>
                 {tasks.map((t, idx) => {
@@ -544,313 +619,295 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           </View>
         )}
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 1: DESTINATION BIN SCAN & VALIDATION                     */}
-        {/* ------------------------------------------------------------- */}
-        <View style={styles.stepCard}>
-          <View style={styles.stepHeaderRow}>
-            <Text style={styles.stepTitle} numberOfLines={2}>
-              Destination bin
-            </Text>
+        {/* 3. DESTINATION BIN SECTION */}
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>Destination Bin</Text>
             {isBinValidated ? (
-              <Text style={styles.verifiedText}>Verified</Text>
+              <View style={styles.verifiedTag}>
+                <Text style={styles.verifiedTagText}>✓ Verified</Text>
+              </View>
             ) : null}
           </View>
 
           <RfidTextField
             value={binInput}
-            onChangeText={text => {
-              setBinInput(text);
-              if (validatedBinCode && text !== validatedBinCode) {
-                setValidatedBinId('');
-                setValidatedBinCode('');
-              }
-            }}
+            onChangeText={onBinInputChange}
             placeholder="Scan destination bin RFID"
             validated={isBinValidated}
+            right={
+              binLoading ? (
+                <ActivityIndicator size="small" color={Colors.primary} style={styles.inlineLoader} />
+              ) : null
+            }
           />
 
-          <TouchableOpacity
-            style={[
-              styles.stepActionButton,
-              (!binInput.trim() || binLoading) && styles.disabledButton,
-            ]}
-            disabled={!binInput.trim() || binLoading}
-            onPress={() => handleValidateBin()}>
-            {binLoading ? (
-              <ActivityIndicator color="#FFF" />
-            ) : (
-              <Text style={styles.stepActionText}>
-                {isBinValidated ? 'Re-validate Bin' : 'Validate Bin'}
-              </Text>
-            )}
-          </TouchableOpacity>
-
           {isBinValidated ? (
-            <View style={styles.validatedBinBox}>
-              <Text style={styles.validatedBinLabel}>Validated bin</Text>
-              <Text style={styles.validatedBinValue} selectable>
-                {validatedBinCode}
-              </Text>
+            <View style={styles.binSuccessBox}>
+              <Text style={styles.binSuccessCheck}>✓</Text>
+              <View style={styles.binSuccessInfo}>
+                <Text style={styles.binSuccessCode} selectable>
+                  {validatedBinCode}
+                </Text>
+                <Text style={styles.binSuccessLabel}>Verified destination bin</Text>
+              </View>
             </View>
           ) : null}
         </View>
 
-        {/* ------------------------------------------------------------- */}
-        {/* STEP 2: MATERIAL / BATCH / SERIAL VALIDATION                  */}
-        {/* ------------------------------------------------------------- */}
-        <View
-          style={[
-            styles.stepCard,
-            !isBinValidated && styles.stepCardDisabled,
-          ]}>
-          <View style={styles.stepHeaderRow}>
-            <Text
-              style={[
-                styles.stepTitle,
-                !isBinValidated && styles.stepTitleDisabled,
-              ]}
-              numberOfLines={2}>
-              {trackingType === 'SERIAL'
-                ? 'Serials'
-                : trackingType === 'BATCH'
-                  ? 'Batch'
-                  : 'Material'}
-            </Text>
-            {isBinValidated && isMaterialValidated ? (
-              <Text style={styles.verifiedText}>Validated</Text>
-            ) : null}
-          </View>
+        {/* 4. MATERIAL / BATCH / SERIAL SECTION */}
 
-          {/* SERIAL MANAGEMENT FLOW */}
-          {trackingType === 'SERIAL' && (
-            <>
-              <Text style={styles.stepDescription}>
-                Scan serial QR codes to add serials.
+        {/* STANDARD OR BATCH FLOW */}
+        {trackingType !== 'SERIAL' && (
+          <View style={styles.card}>
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.cardTitle}>
+                {trackingType === 'BATCH' ? 'Batch' : 'Material'}
               </Text>
+              {isMaterialValidated ? (
+                <View style={styles.verifiedTag}>
+                  <Text style={styles.verifiedTagText}>✓ Verified</Text>
+                </View>
+              ) : null}
+            </View>
 
-              {/* Progress Counter */}
-              <View style={styles.progressContainer}>
-                <View style={styles.progressTextRow}>
-                  <Text style={styles.progressTitle}>Scanned</Text>
-                  <Text style={styles.progressCounterText}>
-                    {scannedSerials.length} / {requiredSerialCount}
+            <Text style={styles.cardSubtitle}>
+              {trackingType === 'BATCH'
+                ? 'Scan or enter batch code to verify.'
+                : 'Scan or enter material code to verify.'}
+            </Text>
+
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  isMaterialValidated && styles.validatedInput,
+                  !isBinValidated && styles.disabledInput,
+                ]}
+                value={materialScanInput}
+                onChangeText={onMaterialInputChange}
+                onSubmitEditing={() => {
+                  if (materialScanInput.trim()) {
+                    handleValidateMaterialOrBatch(materialScanInput.trim());
+                  }
+                }}
+                placeholder={
+                  trackingType === 'BATCH'
+                    ? 'Scan or enter batch'
+                    : 'Scan or enter material'
+                }
+                placeholderTextColor={Colors.placeholder}
+                editable={isBinValidated && !materialLoading}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="done"
+              />
+              <CameraScanButton
+                onPress={() => setScannerTarget('material')}
+                disabled={!isBinValidated || materialLoading}
+              />
+            </View>
+
+            {!isBinValidated && (
+              <Text style={styles.helperNotice}>
+                Validate destination bin first
+              </Text>
+            )}
+
+            {materialLoading && (
+              <View style={styles.inlineLoadingRow}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={styles.inlineLoadingText}>Verifying...</Text>
+              </View>
+            )}
+
+            {isMaterialValidated && !materialLoading ? (
+              <View style={styles.binSuccessBox}>
+                <Text style={styles.binSuccessCheck}>✓</Text>
+                <View style={styles.binSuccessInfo}>
+                  <Text style={styles.binSuccessCode} selectable>
+                    {materialScanInput || (trackingType === 'BATCH' ? activeTask?.batch_code : activeTask?.material_code) || (trackingType === 'BATCH' ? 'Batch' : 'Material')}
+                  </Text>
+                  <Text style={styles.binSuccessLabel}>
+                    {trackingType === 'BATCH' ? 'Batch verified' : 'Material verified'}
                   </Text>
                 </View>
-                <View style={styles.progressBarBg}>
-                  <View
-                    style={[
-                      styles.progressBarFill,
-                      {
-                        width: `${Math.min(
-                          100,
-                          (scannedSerials.length / requiredSerialCount) * 100,
-                        )}%`,
-                      },
-                    ]}
-                  />
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        {/* SERIAL FLOW */}
+        {trackingType === 'SERIAL' && (
+          <View style={styles.card}>
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.cardTitle}>
+                Serial Numbers
+              </Text>
+              {scannedSerials.length >= requiredSerialCount ? (
+                <View style={styles.verifiedTag}>
+                  <Text style={styles.verifiedTagText}>✓ Complete</Text>
                 </View>
-              </View>
+              ) : null}
+            </View>
 
-              <View style={styles.inputWithScannerRow}>
-                <TextInput
+            {/* Progress counter */}
+            <View style={styles.progressContainer}>
+              <View style={styles.progressTextRow}>
+                <Text style={styles.progressLabel}>Scanned Progress</Text>
+                <Text style={styles.progressCounterText}>
+                  {scannedSerials.length} / {requiredSerialCount}
+                </Text>
+              </View>
+              <View style={styles.progressBarBg}>
+                <View
                   style={[
-                    styles.textInput,
-                    !isBinValidated && styles.disabledInput,
+                    styles.progressBarFill,
+                    {
+                      width: `${Math.min(
+                        100,
+                        (scannedSerials.length / requiredSerialCount) * 100,
+                      )}%`,
+                    },
                   ]}
-                  value={materialScanInput}
-                  onChangeText={setMaterialScanInput}
-                  placeholder={
-                    isBinValidated
-                      ? 'Scan or enter Serial No.'
-                      : 'Disabled — Validate Bin First'
+                />
+              </View>
+            </View>
+
+            {/* Serial Input with CameraScanButton */}
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  !isBinValidated && styles.disabledInput,
+                ]}
+                value={materialScanInput}
+                onChangeText={onSerialInputChange}
+                onSubmitEditing={() => {
+                  if (materialScanInput.trim()) {
+                    handleValidateSerial(materialScanInput.trim());
                   }
-                  editable={isBinValidated}
-                  autoCapitalize="characters"
-                  multiline
-                  textAlignVertical="center"
-                />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('serial_continuous')}
-                  disabled={!isBinValidated}
-                />
-              </View>
+                }}
+                placeholder="Scan or enter Serial No."
+                placeholderTextColor={Colors.placeholder}
+                editable={isBinValidated && !materialLoading}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="done"
+              />
+              <CameraScanButton
+                onPress={() => setScannerTarget('serial_continuous')}
+                disabled={!isBinValidated || materialLoading}
+                label="SCAN"
+              />
+            </View>
 
-              <View style={styles.serialActionsRow}>
+            {!isBinValidated && (
+              <Text style={styles.helperNotice}>
+                Validate destination bin first
+              </Text>
+            )}
+
+            {materialLoading && (
+              <View style={styles.inlineLoadingRow}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={styles.inlineLoadingText}>Verifying serial...</Text>
+              </View>
+            )}
+
+            {/* Scanned Serials List */}
+            {scannedSerials.length > 0 ? (
+              <View style={styles.serialListContainer}>
                 <TouchableOpacity
-                  style={[
-                    styles.continuousScanBtn,
-                    (!isBinValidated || materialLoading) && styles.disabledButton,
-                  ]}
-                  disabled={!isBinValidated || materialLoading}
-                  onPress={() => setScannerTarget('serial_continuous')}>
-                  <Text style={styles.continuousScanText}>
-                    Continuous scan
+                  style={styles.serialListHeader}
+                  activeOpacity={0.7}
+                  onPress={() => setSerialsExpanded(prev => !prev)}>
+                  <Text style={styles.serialListTitle}>
+                    Scanned Serials ({scannedSerials.length})
+                  </Text>
+                  <Text style={styles.serialListArrow}>
+                    {serialsExpanded ? '▲' : '▼'}
                   </Text>
                 </TouchableOpacity>
 
-                {materialScanInput.trim().length > 0 && (
-                  <TouchableOpacity
-                    style={[
-                      styles.addSerialBtn,
-                      materialLoading && styles.disabledButton,
-                    ]}
-                    disabled={materialLoading}
-                    onPress={() => handleValidateSerial(materialScanInput)}>
-                    {materialLoading ? (
-                      <ActivityIndicator color="#FFF" />
-                    ) : (
-                      <Text style={styles.addSerialText}>Add Serial</Text>
-                    )}
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* Scanned Serial Chips */}
-              {scannedSerials.length > 0 ? (
-                <View style={styles.scannedList}>
-                  <TouchableOpacity
-                    style={styles.serialListHeader}
-                    activeOpacity={0.7}
-                    onPress={() => setSerialsExpanded(prev => !prev)}>
-                    <Text style={styles.scannedListTitle}>
-                      Serials ({scannedSerials.length})
-                    </Text>
-                    <Text style={styles.serialListArrow}>
-                      {serialsExpanded ? '▲' : '▼'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {serialsExpanded
-                    ? scannedSerials.map(sn => (
+                {serialsExpanded ? (
+                  <View style={styles.serialItemsList}>
+                    {scannedSerials.map((sn, idx) => (
                       <View key={sn} style={styles.serialRow}>
-                        <Text style={styles.serialRowText} selectable>
+                        <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                        <Text style={styles.serialRowText} selectable numberOfLines={1}>
                           {sn}
                         </Text>
                         <TouchableOpacity
                           style={styles.chipRemoveBtn}
                           onPress={() => handleRemoveSerial(sn)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                          <Text style={styles.chipRemoveText}>Remove</Text>
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel={`Remove serial ${sn}`}>
+                          <Text style={styles.chipRemoveText}>✕</Text>
                         </TouchableOpacity>
                       </View>
-                    ))
-                    : null}
-                </View>
-              ) : null}
-            </>
-          )}
-
-          {/* BATCH OR STANDARD FLOW */}
-          {trackingType !== 'SERIAL' && (
-            <>
-              <Text style={styles.stepDescription}>
-                {trackingType === 'BATCH'
-                  ? 'Scan the batch QR code to verify the batch.'
-                  : 'Scan the material QR code to verify the material.'}
-              </Text>
-
-              <View style={styles.inputWithScannerRow}>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    isMaterialValidated && styles.validatedInput,
-                    !isBinValidated && styles.disabledInput,
-                  ]}
-                  value={materialScanInput}
-                  onChangeText={setMaterialScanInput}
-                  placeholder={
-                    isBinValidated
-                      ? trackingType === 'BATCH'
-                        ? 'Scan or enter Batch code'
-                        : 'Scan or enter Material code'
-                      : 'Disabled — Validate Bin First'
-                  }
-                  editable={isBinValidated}
-                  autoCapitalize="characters"
-                  multiline
-                  textAlignVertical="center"
-                />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('material')}
-                  disabled={!isBinValidated}
-                />
+                    ))}
+                  </View>
+                ) : null}
               </View>
+            ) : null}
+          </View>
+        )}
 
-              <TouchableOpacity
-                style={[
-                  styles.stepActionButton,
-                  (!isBinValidated ||
-                    !materialScanInput.trim() ||
-                    materialLoading) &&
-                  styles.disabledButton,
-                ]}
-                disabled={
-                  !isBinValidated ||
-                  !materialScanInput.trim() ||
-                  materialLoading
-                }
-                onPress={() => handleValidateMaterialOrBatch()}>
-                {materialLoading ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.stepActionText}>
-                    {trackingType === 'BATCH'
-                      ? 'Validate Batch'
-                      : 'Validate Material'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+        {/* 5. QUANTITY SECTION */}
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>Putaway Quantity</Text>
+            <View style={styles.uomBadge}>
+              <Text style={styles.uomBadgeText}>{activeTask?.uom || 'EA'}</Text>
+            </View>
+          </View>
 
-        {/* Quantity Confirmation Card */}
-        <View style={styles.qtyCard}>
-          <Text style={styles.qtyCardTitle}>Confirm Putaway Quantity</Text>
-          <TextInput
-            style={[
-              styles.textInput,
-              trackingType === 'SERIAL' && styles.readOnlyInput,
-            ]}
-            editable={trackingType !== 'SERIAL'}
-            keyboardType="numeric"
-            value={confirmQty}
-            onChangeText={setConfirmQty}
-          />
+          <View style={styles.qtyInputRow}>
+            <TextInput
+              style={[
+                styles.qtyInput,
+                trackingType === 'SERIAL' && styles.qtyInputReadOnly,
+              ]}
+              editable={trackingType !== 'SERIAL'}
+              keyboardType="numeric"
+              value={confirmQty}
+              onChangeText={setConfirmQty}
+              placeholder="0"
+              placeholderTextColor={Colors.placeholder}
+            />
+            <View style={styles.qtyUnitSuffix}>
+              <Text style={styles.qtyUnitSuffixText}>{activeTask?.uom || 'Units'}</Text>
+            </View>
+          </View>
+
           <Text style={styles.qtyHelperText}>
             {trackingType === 'SERIAL'
-              ? `Auto-synced with ${scannedSerials.length} scanned serials. Max: ${remainingQty} ${activeTask?.uom || ''}`
-              : `Enter quantity to put away now (Max: ${remainingQty} ${activeTask?.uom || ''})`}
+              ? `Auto-synced with ${scannedSerials.length} scanned serials · Max: ${remainingQty} ${activeTask?.uom || ''}`
+              : `Enter quantity to put away · Max: ${remainingQty} ${activeTask?.uom || ''}`}
           </Text>
         </View>
 
-        {/* Primary Bottom Action */}
-        <TouchableOpacity
-          style={[
-            styles.confirmPutawayBtn,
-            (!canConfirm || confirmLoading) && styles.disabledConfirmBtn,
-          ]}
-          disabled={!canConfirm || confirmLoading}
-          onPress={handleConfirmPutaway}>
-          {confirmLoading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.confirmPutawayBtnText}>
-              {canConfirm
-                ? 'Confirm putaway'
-                : !isBinValidated
-                  ? 'Validate destination bin first'
-                  : trackingType === 'SERIAL'
-                    ? 'Scan serials to continue'
-                    : trackingType === 'BATCH'
-                      ? 'Validate batch to continue'
-                      : 'Validate material to continue'}
-            </Text>
-          )}
-        </TouchableOpacity>
+        {/* 6. BOTTOM ACTION: Only ONE main action button */}
+        <View style={styles.bottomActionContainer}>
+          <TouchableOpacity
+            style={[
+              styles.confirmButton,
+              (!canConfirm || confirmLoading) && styles.confirmButtonDisabled,
+            ]}
+            disabled={!canConfirm || confirmLoading}
+            activeOpacity={0.8}
+            onPress={handleConfirmPutaway}>
+            {confirmLoading ? (
+              <ActivityIndicator color={Colors.white} size="small" />
+            ) : (
+              <Text style={styles.confirmButtonText}>CONFIRM PUTAWAY</Text>
+            )}
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
+      {/* 8. SCANNER MODAL: Existing functional BarcodeScannerModal */}
       <BarcodeScannerModal
         visible={scannerTarget !== null}
         isContinuous={scannerTarget === 'serial_continuous'}
@@ -870,7 +927,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         onScan={handleScannerResult}
       />
 
-      {/* Success Modal */}
+      {/* 7. SUCCESS MODAL: Clean redesigned modal */}
       {putawaySuccess && (
         <Modal visible transparent animationType="fade">
           <View style={styles.modalOverlay}>
@@ -885,22 +942,37 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               </Text>
 
               <View style={styles.successSummaryBox}>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={{ fontWeight: '700' }}>Material: </Text>
-                  {putawaySuccess.materialCode}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={{ fontWeight: '700' }}>Quantity: </Text>
-                  {putawaySuccess.qty}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={{ fontWeight: '700' }}>Bin: </Text>
-                  {putawaySuccess.binCode}
-                </Text>
+                <View style={styles.successSummaryRow}>
+                  <Text style={styles.successSummaryLabel}>Material:</Text>
+                  <Text style={styles.successSummaryValue} numberOfLines={1}>
+                    {putawaySuccess.materialCode}
+                  </Text>
+                </View>
+                {putawaySuccess.materialName ? (
+                  <View style={styles.successSummaryRow}>
+                    <Text style={styles.successSummaryLabel}>Name:</Text>
+                    <Text style={styles.successSummaryValue} numberOfLines={1}>
+                      {putawaySuccess.materialName}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.successSummaryRow}>
+                  <Text style={styles.successSummaryLabel}>Quantity:</Text>
+                  <Text style={[styles.successSummaryValue, styles.successSummaryHighlight]} numberOfLines={1}>
+                    {putawaySuccess.qty}
+                  </Text>
+                </View>
+                <View style={styles.successSummaryRow}>
+                  <Text style={styles.successSummaryLabel}>Destination Bin:</Text>
+                  <Text style={[styles.successSummaryValue, styles.successSummaryHighlight]} numberOfLines={1}>
+                    {putawaySuccess.binCode}
+                  </Text>
+                </View>
               </View>
 
               <TouchableOpacity
                 style={styles.successDoneBtn}
+                activeOpacity={0.8}
                 onPress={handleSuccessClose}>
                 <Text style={styles.successDoneBtnText}>Done</Text>
               </TouchableOpacity>
@@ -908,11 +980,40 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           </View>
         </Modal>
       )}
-    </>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: 12,
+    backgroundColor: Colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  backButton: {
+    paddingRight: 14,
+    paddingVertical: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backArrow: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.text,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -921,7 +1022,9 @@ const styles = StyleSheet.create({
     padding: Spacing.screenPadding,
     paddingBottom: 40,
   },
-  infoCard: {
+
+  // Cards
+  card: {
     backgroundColor: Colors.white,
     borderRadius: Radius.lg,
     padding: 16,
@@ -930,47 +1033,117 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     ...Shadows.card,
   },
-  grNumberText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    minWidth: 0,
   },
-  matCodeText: {
-    marginTop: 6,
+  cardTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
   },
-  matDescText: {
-    marginTop: 2,
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
-  metaRow: {
-    marginTop: 12,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  chip: {
-    backgroundColor: Colors.divider,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '100%',
-  },
-  chipText: {
-    color: Colors.text,
+  cardSubtitle: {
     fontSize: 12,
+    color: Colors.textSecondary,
+    marginBottom: 10,
+  },
+
+  // Tags & Badges
+  verifiedTag: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#86EFAC',
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  verifiedTagText: {
+    color: Colors.success,
+    fontSize: 11,
     fontWeight: '700',
   },
-  metaMuted: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: Colors.textSecondary,
+
+  // Material / GR Info Card
+  infoCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  grBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     flexShrink: 1,
   },
+  grBadgeLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.primary,
+    backgroundColor: '#E3F2FD',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  grBadgeValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+    flexShrink: 1,
+  },
+  whBadge: {
+    backgroundColor: Colors.divider,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  whBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  materialCodeText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.text,
+    marginTop: 2,
+  },
+  materialDescText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  metaDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.border,
+    marginVertical: 12,
+  },
+  infoGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  infoCol: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  infoValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  remainingValue: {
+    color: Colors.primary,
+  },
+
+  // Multi-line Selector
   lineContainer: {
     marginBottom: 12,
   },
@@ -1013,63 +1186,23 @@ const styles = StyleSheet.create({
   activeLineTabQty: {
     color: '#BBDEFB',
   },
-  stepCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-    marginBottom: 12,
-    ...Shadows.card,
-  },
-  stepCardDisabled: {
-    backgroundColor: '#FAFBFC',
-  },
-  stepHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-    gap: 8,
-    minWidth: 0,
-  },
-  stepTitle: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  stepTitleDisabled: {
-    color: Colors.placeholder,
-  },
-  verifiedText: {
-    color: Colors.success,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  stepDescription: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 10,
-  },
+
+  // Input with Scanner
   inputWithScannerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 8,
-    marginBottom: 10,
     minWidth: 0,
   },
   textInput: {
     flex: 1,
     minWidth: 0,
-    minHeight: 46,
-    maxHeight: 88,
+    height: 46,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.border,
     borderRadius: Radius.md,
     backgroundColor: Colors.white,
     paddingHorizontal: 12,
-    paddingVertical: 10,
     fontSize: 14,
     fontWeight: '600',
     color: Colors.text,
@@ -1079,49 +1212,64 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F8F2',
   },
   disabledInput: {
-    backgroundColor: Colors.divider,
+    backgroundColor: '#F9FAFB',
     borderColor: Colors.border,
     color: Colors.placeholder,
   },
-  readOnlyInput: {
-    backgroundColor: Colors.background,
-    color: Colors.text,
-  },
-  stepActionButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  disabledButton: {
-    backgroundColor: Colors.disabled,
-  },
-  stepActionText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  validatedBinBox: {
-    marginTop: 10,
-    backgroundColor: Colors.background,
-    padding: 10,
-    borderRadius: Radius.md,
-    minWidth: 0,
-  },
-  validatedBinLabel: {
-    fontSize: 11,
+  helperNotice: {
+    fontSize: 12,
     color: Colors.textSecondary,
-    fontWeight: '600',
-    marginBottom: 4,
+    marginTop: 6,
   },
-  validatedBinValue: {
+  inlineLoader: {
+    marginRight: 4,
+  },
+  inlineLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  inlineLoadingText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+
+  // Bin Success State Box
+  binSuccessBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: Radius.md,
+    padding: 10,
+    marginTop: 10,
+    gap: 10,
+  },
+  binSuccessCheck: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: Colors.success,
+  },
+  binSuccessInfo: {
+    flex: 1,
+  },
+  binSuccessCode: {
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.text,
+    color: '#14532D',
   },
+  binSuccessLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.success,
+    marginTop: 1,
+  },
+
+  // Progress Bar for Serials
   progressContainer: {
-    marginBottom: 12,
+    marginBottom: 10,
     backgroundColor: Colors.background,
     padding: 10,
     borderRadius: Radius.md,
@@ -1131,9 +1279,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
-    gap: 8,
   },
-  progressTitle: {
+  progressLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: Colors.textSecondary,
@@ -1153,53 +1300,21 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: Colors.primary,
   },
-  serialActionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 10,
-  },
-  continuousScanBtn: {
-    flexGrow: 1,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-  continuousScanText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  addSerialBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    minHeight: 44,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addSerialText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  scannedList: {
-    marginTop: 4,
+
+  // Scanned Serials List
+  serialListContainer: {
+    marginTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
-    paddingTop: 10,
+    paddingTop: 8,
   },
   serialListHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
-    marginBottom: 4,
+    paddingVertical: 6,
   },
-  scannedListTitle: {
+  serialListTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: Colors.textSecondary,
@@ -1209,101 +1324,147 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.textSecondary,
   },
+  serialItemsList: {
+    marginTop: 6,
+    gap: 6,
+  },
   serialRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 10,
+    alignItems: 'center',
     backgroundColor: Colors.background,
     borderRadius: Radius.md,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    marginBottom: 6,
-    minWidth: 0,
+    gap: 8,
+  },
+  serialIndexText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   serialRowText: {
     flex: 1,
-    minWidth: 0,
     fontSize: 12,
     fontWeight: '600',
     color: Colors.text,
   },
   chipRemoveBtn: {
-    paddingTop: 1,
+    padding: 2,
   },
   chipRemoveText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.danger,
   },
-  qtyCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 16,
+
+  // Quantity Card
+  uomBadge: {
+    backgroundColor: Colors.divider,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  uomBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  qtyInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.border,
-    marginBottom: 12,
-    ...Shadows.card,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    overflow: 'hidden',
   },
-  qtyCardTitle: {
-    fontSize: 13,
+  qtyInput: {
+    flex: 1,
+    height: 46,
+    paddingHorizontal: 12,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.text,
-    marginBottom: 8,
+  },
+  qtyInputReadOnly: {
+    backgroundColor: Colors.background,
+    color: Colors.text,
+  },
+  qtyUnitSuffix: {
+    backgroundColor: Colors.background,
+    height: 46,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: Colors.border,
+  },
+  qtyUnitSuffixText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
   },
   qtyHelperText: {
     fontSize: 11,
     color: Colors.textSecondary,
-    marginTop: 6,
+    marginTop: 8,
   },
-  confirmPutawayBtn: {
+
+  // Bottom Action
+  bottomActionContainer: {
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  confirmButton: {
+    height: Spacing.buttonHeight,
     backgroundColor: Colors.primary,
     borderRadius: Radius.lg,
-    minHeight: 52,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    ...Shadows.button,
   },
-  disabledConfirmBtn: {
+  confirmButtonDisabled: {
     backgroundColor: Colors.disabled,
   },
-  confirmPutawayBtnText: {
+  confirmButtonText: {
     color: Colors.white,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
-    textAlign: 'center',
+    letterSpacing: 0.5,
   },
+
+  // Success Modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: Spacing.screenPadding,
   },
   successModalContent: {
     backgroundColor: Colors.white,
-    borderRadius: 20,
+    borderRadius: Radius.lg,
     padding: 24,
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 380,
     alignItems: 'center',
+    ...Shadows.card,
   },
   successIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: '#E8F5E9',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   successCheckmark: {
-    fontSize: 32,
+    fontSize: 30,
     color: Colors.success,
     fontWeight: '800',
   },
   successModalTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
     color: Colors.text,
     marginBottom: 6,
@@ -1317,18 +1478,33 @@ const styles = StyleSheet.create({
   successSummaryBox: {
     width: '100%',
     backgroundColor: Colors.background,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     padding: 12,
     marginBottom: 20,
-    gap: 4,
+    gap: 8,
   },
-  successSummaryLine: {
+  successSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  successSummaryLabel: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  successSummaryValue: {
     fontSize: 13,
+    fontWeight: '700',
     color: Colors.text,
+    maxWidth: '60%',
+  },
+  successSummaryHighlight: {
+    color: Colors.primary,
   },
   successDoneBtn: {
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     width: '100%',
     height: 48,
     justifyContent: 'center',
