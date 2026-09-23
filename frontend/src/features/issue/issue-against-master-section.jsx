@@ -250,8 +250,8 @@ export function IssueAgainstMasterSection({
         </div>
 
         <AdminDataTable title="Line Item">
-          <Table>
-            <TableHeader>
+          <Table containerClassName="max-h-[265px] overflow-y-auto border-0 rounded-none">
+            <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
                 <AdminTableHeadCell>Material</AdminTableHeadCell>

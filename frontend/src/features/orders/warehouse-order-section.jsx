@@ -708,10 +708,9 @@ export function WarehouseOrderSection({
           <AdminDataTable
             title="Order lines"
             description="Materials requested on this order."
-            className="min-h-[18rem]"
           >
-            <Table>
-              <TableHeader>
+            <Table containerClassName="max-h-[265px] overflow-y-auto border-0 rounded-none">
+              <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
