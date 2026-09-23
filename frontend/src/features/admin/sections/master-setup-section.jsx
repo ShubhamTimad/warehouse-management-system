@@ -1210,7 +1210,6 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Display Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-[110px]">QR Code</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
@@ -1234,21 +1233,6 @@ export function MasterSetupSection({
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <AdminStatusBadge active={supplier.is_active} />
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={`${compactCellClass} text-left`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <MasterEntityQrAction
-                          type="SUPPLIER"
-                          code={supplier.supplier_code}
-                          payload={{
-                            entityType:"SUPPLIER",
-                            supplierCode: supplier.supplier_code,
-                            supplierName: supplier.supplier_name,
-                          }}
-                          onOpen={setQrTarget}
-                        />
                       </AdminTableCell>
                       <AdminTableCell className={`${compactCellClass} text-left`}>
                         <div className="flex justify-end gap-1.5">
@@ -1287,10 +1271,10 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={5}>
                     {sortedSuppliers.length
-                      ?"No suppliers match your search."
-                      :"No suppliers registered yet."}
+                      ? "No suppliers match your search."
+                      : "No suppliers registered yet."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
