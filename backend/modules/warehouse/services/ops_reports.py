@@ -476,10 +476,11 @@ def list_physical_inventory_report(
     svc: WarehouseOpsService,
     *,
     warehouse_code: str,
-    date_from: date,
-    date_to: date,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    pi_no: str | None = None,
 ) -> list[PhysicalInventoryReportRowPublic]:
-    if date_from > date_to:
+    if date_from and date_to and date_from > date_to:
         raise ValueError("From date cannot be later than to date")
 
     warehouse = warehouse_code.strip().upper()
@@ -499,12 +500,20 @@ def list_physical_inventory_report(
         )
         .where(
             func.upper(Warehouse.warehouse_code) == warehouse,
-            cast(PhysicalInventoryDocument.created_at, Date).between(date_from, date_to),
         )
-        .order_by(
-            PhysicalInventoryDocument.created_at.desc(),
-            PhysicalInventoryDocument.pi_no.desc(),
-        )
+    )
+    if pi_no:
+        stmt = stmt.where(func.upper(PhysicalInventoryDocument.pi_no) == pi_no.strip().upper())
+    elif date_from and date_to:
+        stmt = stmt.where(cast(PhysicalInventoryDocument.created_at, Date).between(date_from, date_to))
+    elif date_from:
+        stmt = stmt.where(cast(PhysicalInventoryDocument.created_at, Date) >= date_from)
+    elif date_to:
+        stmt = stmt.where(cast(PhysicalInventoryDocument.created_at, Date) <= date_to)
+
+    stmt = stmt.order_by(
+        PhysicalInventoryDocument.created_at.desc(),
+        PhysicalInventoryDocument.pi_no.desc(),
     )
     items = svc._db.scalars(stmt).unique().all()
     rows: list[PhysicalInventoryReportRowPublic] = []
@@ -557,8 +566,9 @@ def build_physical_inventory_report_pdf(
     svc: WarehouseOpsService,
     *,
     warehouse_code: str,
-    date_from: date,
-    date_to: date,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    pi_no: str | None = None,
     columns: str | list[str] | None = None,
 ) -> tuple[str, bytes]:
     rows = list_physical_inventory_report(
@@ -566,6 +576,7 @@ def build_physical_inventory_report_pdf(
         warehouse_code=warehouse_code,
         date_from=date_from,
         date_to=date_to,
+        pi_no=pi_no,
     )
     selected_keys = _parse_columns(columns, PI_COLUMN_DEFS, PI_DEFAULT_KEYS)
     pdf_headers = [PI_COLUMN_DEFS[k][0] for k in selected_keys]
@@ -573,16 +584,28 @@ def build_physical_inventory_report_pdf(
         [PI_COLUMN_DEFS[k][1](row) for k in selected_keys]
         for row in rows
     ]
+    meta_pairs: list[tuple[str, str]] = [
+        ("Warehouse", warehouse_code.strip().upper()),
+    ]
+    if pi_no:
+        meta_pairs.append(("PI Document", pi_no.strip().upper()))
+    if date_from:
+        meta_pairs.append(("From date", _fmt_date(date_from)))
+    if date_to:
+        meta_pairs.append(("To date", _fmt_date(date_to)))
+
     content = _pdf(
         "Physical Inventory Report",
         pdf_headers,
         pdf_rows,
-        (
-            ("Warehouse", warehouse_code.strip().upper()),
-            ("From date", _fmt_date(date_from)),
-            ("To date", _fmt_date(date_to)),
-        ),
+        tuple(meta_pairs),
         summary_count=str(len(rows)),
     )
-    return f"pi-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
+    if pi_no:
+        filename = f"pi-report-{pi_no.strip()}.pdf"
+    elif date_from and date_to:
+        filename = f"pi-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf"
+    else:
+        filename = f"pi-report-{warehouse_code.strip().upper()}.pdf"
+    return filename, content
 

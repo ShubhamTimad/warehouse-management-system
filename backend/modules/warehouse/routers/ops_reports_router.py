@@ -113,8 +113,9 @@ def physical_inventory_report(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
     warehouse_code: str = Query(...),
-    date_from: date = Query(..., alias="from"),
-    date_to: date = Query(..., alias="to"),
+    date_from: date | None = Query(None, alias="from"),
+    date_to: date | None = Query(None, alias="to"),
+    pi_no: str | None = Query(None),
 ) -> list[PhysicalInventoryReportRowPublic]:
     try:
         return ops_reports.list_physical_inventory_report(
@@ -122,6 +123,7 @@ def physical_inventory_report(
             warehouse_code=warehouse_code,
             date_from=date_from,
             date_to=date_to,
+            pi_no=pi_no,
         )
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
@@ -132,8 +134,9 @@ def physical_inventory_report_pdf(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
     warehouse_code: str = Query(...),
-    date_from: date = Query(..., alias="from"),
-    date_to: date = Query(..., alias="to"),
+    date_from: date | None = Query(None, alias="from"),
+    date_to: date | None = Query(None, alias="to"),
+    pi_no: str | None = Query(None),
     columns: str | None = Query(None),
 ) -> Response:
     try:
@@ -142,6 +145,7 @@ def physical_inventory_report_pdf(
             warehouse_code=warehouse_code,
             date_from=date_from,
             date_to=date_to,
+            pi_no=pi_no,
             columns=columns,
         )
     except Exception as exc:

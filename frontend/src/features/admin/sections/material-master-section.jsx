@@ -405,13 +405,14 @@ export function MaterialMasterSection({
                     className={cn(compactCellClass, openColClass)}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
                       onClick={() => onOpenMaterial(material)}
-                      className="inline-flex h-7 items-center justify-center rounded-md border border-blue-200/80 bg-blue-50/70 px-2.5 text-xs font-medium text-blue-700 transition-all hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-2xs dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white"
                     >
                       Details
-                    </button>
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               );

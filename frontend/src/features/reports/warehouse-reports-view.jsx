@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -167,8 +167,10 @@ export function WarehouseReportsView({
   canViewPi = true,
 }) {
   const [hubSearchQuery, setHubSearchQuery] = useState("");
+  const [piDocuments, setPiDocuments] = useState([]);
+  const [loadingPiDocs, setLoadingPiDocs] = useState(false);
 
-  // Per-report filter state (fields, dateFrom, dateTo, isTodayOnly)
+  // Per-report filter state (fields, dateFrom, dateTo, isTodayOnly, piNo)
   const [reportStateMap, setReportStateMap] = useState(() => {
     const today = getTodayDateString();
     const firstOfMonth = `${today.slice(0, 8)}01`;
@@ -190,9 +192,49 @@ export function WarehouseReportsView({
         dateFrom: firstOfMonth,
         dateTo: today,
         isTodayOnly: false,
+        piNo: "",
       },
     };
   });
+
+  // Fetch PI documents when warehouse changes
+  useEffect(() => {
+    let active = true;
+    async function fetchPiDocs() {
+      if (!warehouseCode) {
+        setPiDocuments([]);
+        return;
+      }
+      setLoadingPiDocs(true);
+      try {
+        const res = await api.get("/warehouse/physical-inventory/documents", {
+          params: { warehouse_code: warehouseCode, limit: 100 },
+          auth: true,
+        });
+        if (active) {
+          const docs = Array.isArray(res) ? res : res?.items || [];
+          setPiDocuments(docs);
+          if (docs.length > 0) {
+            setReportStateMap((prev) => ({
+              ...prev,
+              pi: {
+                ...prev.pi,
+                piNo: prev.pi.piNo || docs[0].pi_no,
+              },
+            }));
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load PI documents for reports:", err);
+      } finally {
+        if (active) setLoadingPiDocs(false);
+      }
+    }
+    fetchPiDocs();
+    return () => {
+      active = false;
+    };
+  }, [warehouseCode]);
 
   const [modalReportKey, setModalReportKey] = useState(null);
 
@@ -243,25 +285,50 @@ export function WarehouseReportsView({
     return true;
   }
 
-  function buildPdfUrl(reportKey, fields, dateFrom, dateTo) {
+  function buildPdfUrl(reportKey, fields, dateFrom, dateTo, piNo) {
     const config = REPORT_TYPES[reportKey];
     const columnsParam = fields.join(",");
-    const query = new URLSearchParams({
+    const params = {
       warehouse_code: warehouseCode,
-      from: dateFrom,
-      to: dateTo,
       columns: columnsParam,
-    });
+    };
+    if (reportKey === "pi") {
+      if (piNo) {
+        params.pi_no = piNo;
+      } else if (dateFrom && dateTo) {
+        params.from = dateFrom;
+        params.to = dateTo;
+      }
+    } else {
+      params.from = dateFrom;
+      params.to = dateTo;
+    }
+    const query = new URLSearchParams(params);
     return `${config.pdfPath}?${query.toString()}`;
   }
 
-  function getPdfFilename(reportKey, dateFrom, dateTo) {
+  function getPdfFilename(reportKey, dateFrom, dateTo, piNo) {
+    if (reportKey === "pi" && piNo) {
+      return `pi-report-${piNo}.pdf`;
+    }
     return `${reportKey}-report-${dateFrom}-to-${dateTo}.pdf`;
   }
 
   async function handleGeneratePdf(reportKey, filterConfig, isDownload) {
-    const { fields, dateFrom, dateTo, isTodayOnly } = filterConfig;
-    if (!validateDates(dateFrom, dateTo)) return;
+    const { fields, dateFrom, dateTo, isTodayOnly, piNo } = filterConfig;
+    if (!warehouseCode) {
+      toast.error("Select a warehouse first.");
+      return;
+    }
+
+    if (reportKey === "pi") {
+      if (!piNo && !dateFrom) {
+        toast.error("Please select a PI Document to view report.");
+        return;
+      }
+    } else {
+      if (!validateDates(dateFrom, dateTo)) return;
+    }
 
     // Update state for this report
     setReportStateMap((prev) => ({
@@ -271,23 +338,24 @@ export function WarehouseReportsView({
         dateFrom,
         dateTo,
         isTodayOnly,
+        piNo,
       },
     }));
 
     setLoadingReportKey(reportKey);
     try {
       const config = REPORT_TYPES[reportKey];
-      const url = buildPdfUrl(reportKey, fields, dateFrom, dateTo);
+      const url = buildPdfUrl(reportKey, fields, dateFrom, dateTo, piNo);
       const blob = await api.download(url, { auth: true });
 
       if (isDownload) {
-        downloadBlob(blob, getPdfFilename(reportKey, dateFrom, dateTo));
+        downloadBlob(blob, getPdfFilename(reportKey, dateFrom, dateTo, piNo));
         toast.success(`${config.title} PDF downloaded.`);
         setModalReportKey(null);
         return;
       }
 
-      setPreviewTitle(`${config.title} Report`);
+      setPreviewTitle(`${config.title} Report${piNo ? ` — ${piNo}` : ""}`);
       setPreviewBlob(blob);
       setActivePreviewReportKey(reportKey);
       setModalReportKey(null);
@@ -351,6 +419,9 @@ export function WarehouseReportsView({
           dateFrom={activeModalState.dateFrom}
           dateTo={activeModalState.dateTo}
           isTodayOnly={activeModalState.isTodayOnly}
+          piDocuments={piDocuments}
+          piNo={activeModalState.piNo}
+          loadingPiDocs={loadingPiDocs}
           isLoading={loadingReportKey === modalReportKey}
           onPreviewPdf={(config) => handleGeneratePdf(modalReportKey, config, false)}
           onDownloadPdf={(config) => handleGeneratePdf(modalReportKey, config, true)}

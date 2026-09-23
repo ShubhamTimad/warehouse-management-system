@@ -27,6 +27,9 @@ export function SelectFieldsModal({
   dateFrom: initialDateFrom,
   dateTo: initialDateTo,
   isTodayOnly: initialIsTodayOnly = false,
+  piDocuments = [],
+  piNo: initialPiNo = "",
+  loadingPiDocs = false,
   onApply,
   onPreviewPdf,
   onDownloadPdf,
@@ -37,6 +40,9 @@ export function SelectFieldsModal({
   const [activeCategoryId, setActiveCategoryId] = useState(() => categories[0]?.id || "header");
   const [searchQuery, setSearchQuery] = useState("");
   const [draftSelection, setDraftSelection] = useState(selectedFields);
+
+  // PI Document selection for Physical Inventory
+  const [piNo, setPiNo] = useState(() => initialPiNo || piDocuments[0]?.pi_no || "");
 
   // Date filters inside the popup
   const [isTodayOnly, setIsTodayOnly] = useState(initialIsTodayOnly);
@@ -54,6 +60,13 @@ export function SelectFieldsModal({
       setSearchQuery("");
       setActiveCategoryId(categories[0]?.id || "header");
       setIsTodayOnly(initialIsTodayOnly);
+      if (initialPiNo) {
+        setPiNo(initialPiNo);
+      } else if (piDocuments.length > 0) {
+        setPiNo(piDocuments[0].pi_no);
+      } else {
+        setPiNo("");
+      }
       if (initialIsTodayOnly) {
         const today = getTodayDateString();
         setDateFrom(today);
@@ -63,7 +76,7 @@ export function SelectFieldsModal({
         if (initialDateTo) setDateTo(initialDateTo);
       }
     }
-  }, [open, selectedFields, reportTypeKey, categories, initialIsTodayOnly, initialDateFrom, initialDateTo]);
+  }, [open, selectedFields, reportTypeKey, categories, initialIsTodayOnly, initialDateFrom, initialDateTo, initialPiNo, piDocuments]);
 
   function handleTodayToggle(checked) {
     setIsTodayOnly(checked);
@@ -130,6 +143,7 @@ export function SelectFieldsModal({
         dateFrom,
         dateTo,
         isTodayOnly,
+        piNo: reportTypeKey === "pi" ? piNo : undefined,
       });
     }
   }
@@ -144,10 +158,12 @@ export function SelectFieldsModal({
         <div className="flex items-start justify-between p-6 pb-4 border-b border-border/60">
           <div>
             <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
-              {config.title} Report Filters & Fields
+              {config.title} Report {reportTypeKey === "pi" ? "Document & Fields" : "Filters & Fields"}
             </DialogTitle>
             <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              Configure date range and choose the fields to include in the {config.title} report.
+              {reportTypeKey === "pi"
+                ? "Select a Physical Inventory count document to generate its report and choose fields to include."
+                : `Configure date range and choose the fields to include in the ${config.title} report.`}
             </DialogDescription>
           </div>
           <button
@@ -159,59 +175,96 @@ export function SelectFieldsModal({
           </button>
         </div>
 
-        {/* Upper Side: Date Range & Today Toggle Filter Bar */}
-        <div className="flex flex-wrap items-center gap-6 px-6 py-4 bg-blue-50/40 dark:bg-blue-950/20 border-b border-border/60">
-          {/* Today's Report Toggle */}
-          <div className="flex items-center gap-3 rounded-xl border border-blue-200/80 bg-background py-2 px-3.5 shadow-2xs">
-            <Switch
-              id="modal-today-toggle"
-              checked={isTodayOnly}
-              onCheckedChange={handleTodayToggle}
-              className="data-[state=checked]:bg-blue-600"
-            />
-            <label
-              htmlFor="modal-today-toggle"
-              className="cursor-pointer select-none text-xs font-bold text-blue-900 dark:text-blue-200 flex flex-col"
-            >
-              <span>Today&apos;s Report</span>
-              <span className="text-[11px] font-normal text-muted-foreground">
-                {isTodayOnly ? "Locked to today" : "Custom date range"}
-              </span>
-            </label>
-          </div>
-
-          {/* From Date */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-foreground">From date:</span>
-            <Input
-              type="date"
-              disabled={isTodayOnly}
-              max={getTodayDateString()}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className={cn(
-                "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
-                isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
+        {/* Upper Side: Filter Bar (PI Document list for PI; Date Range for others) */}
+        {reportTypeKey === "pi" ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 bg-blue-50/40 dark:bg-blue-950/20 border-b border-border/60">
+            <div className="flex flex-wrap items-center gap-3 text-xs flex-1 min-w-[280px]">
+              <span className="font-bold text-foreground shrink-0">Select PI Document:</span>
+              {loadingPiDocs ? (
+                <div className="text-xs text-muted-foreground animate-pulse">Loading PI documents...</div>
+              ) : piDocuments.length === 0 ? (
+                <div className="text-xs text-amber-700 dark:text-amber-300 font-medium">
+                  No PI documents found for this warehouse.
+                </div>
+              ) : (
+                <select
+                  value={piNo}
+                  onChange={(e) => setPiNo(e.target.value)}
+                  className="h-9 w-full max-w-md rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground shadow-2xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
+                >
+                  {piDocuments.map((doc) => {
+                    const countDateStr = doc.count_due_date || (doc.created_at ? doc.created_at.slice(0, 10) : "");
+                    return (
+                      <option key={doc.id || doc.pi_no} value={doc.pi_no}>
+                        {doc.pi_no} {countDateStr ? `(${countDateStr})` : ""} — {doc.status || "DRAFT"} ({doc.item_count || 0} items)
+                      </option>
+                    );
+                  })}
+                </select>
               )}
-            />
-          </div>
+            </div>
 
-          {/* To Date */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-foreground">To date:</span>
-            <Input
-              type="date"
-              disabled={isTodayOnly}
-              max={getTodayDateString()}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className={cn(
-                "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
-                isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
-              )}
-            />
+            {piNo ? (
+              <div className="flex items-center gap-2 rounded-lg bg-blue-100/70 dark:bg-blue-900/40 px-3 py-1.5 text-[11px] font-bold text-blue-800 dark:text-blue-200">
+                <span className="text-muted-foreground font-normal">Selected PI:</span>
+                <span className="font-mono">{piNo}</span>
+              </div>
+            ) : null}
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-6 px-6 py-4 bg-blue-50/40 dark:bg-blue-950/20 border-b border-border/60">
+            {/* Today's Report Toggle */}
+            <div className="flex items-center gap-3 rounded-xl border border-blue-200/80 bg-background py-2 px-3.5 shadow-2xs">
+              <Switch
+                id="modal-today-toggle"
+                checked={isTodayOnly}
+                onCheckedChange={handleTodayToggle}
+                className="data-[state=checked]:bg-blue-600"
+              />
+              <label
+                htmlFor="modal-today-toggle"
+                className="cursor-pointer select-none text-xs font-bold text-blue-900 dark:text-blue-200 flex flex-col"
+              >
+                <span>Today&apos;s Report</span>
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  {isTodayOnly ? "Locked to today" : "Custom date range"}
+                </span>
+              </label>
+            </div>
+
+            {/* From Date */}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-semibold text-foreground">From date:</span>
+              <Input
+                type="date"
+                disabled={isTodayOnly}
+                max={getTodayDateString()}
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className={cn(
+                  "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
+                  isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
+                )}
+              />
+            </div>
+
+            {/* To Date */}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-semibold text-foreground">To date:</span>
+              <Input
+                type="date"
+                disabled={isTodayOnly}
+                max={getTodayDateString()}
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className={cn(
+                  "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
+                  isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
+                )}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Body: Fields selection */}
         <div className="grid grid-cols-1 md:grid-cols-12 min-h-[340px] max-h-[460px]">
