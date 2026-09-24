@@ -413,7 +413,7 @@ export function SelectFieldsModal({
                 className="gap-2 text-xs font-semibold rounded-xl px-4 h-10 border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-300 cursor-pointer"
               >
                 <Download className="size-4 text-blue-600" />
-                Download PDF
+                PDF
               </Button>
             ) : null}
 
@@ -424,7 +424,7 @@ export function SelectFieldsModal({
               className="gap-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-5 h-10 shadow-xs cursor-pointer"
             >
               <Eye className="size-4" />
-              {isLoading ? "Generating…" : "View Report"}
+              {isLoading ? "Generating…" : "View"}
             </Button>
           </div>
         </div>
