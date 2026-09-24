@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   ExternalLink,
   FileDown,
-  PackageCheck,
   PackageMinus,
   PackageX,
   RotateCcw,
@@ -798,43 +797,6 @@ export function QualityInspectionSection({
               </div>
             ) : null}
 
-            {/* If Accepted: Next Steps */}
-            {Number(selectedInspection.accepted_qty) > 0 && onNavigateToPage ? (
-              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
-                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
-                  <PackageCheck className="size-4 text-primary" />
-                  Accepted Stock Actions
-                </h4>
-                <p className="text-muted-foreground">
-                  {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)} passed quality inspection and is available for label printing and putaway.
-                </p>
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs flex-1"
-                    onClick={() => {
-                      setIsDetailDrawerOpen(false);
-                      onNavigateToPage("label-print");
-                    }}
-                  >
-                    Print Labels
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 text-xs flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
-                    onClick={() => {
-                      setIsDetailDrawerOpen(false);
-                      onNavigateToPage("putaway");
-                    }}
-                  >
-                    Go to Putaway
-                  </Button>
-                </div>
-              </div>
-            ) : null}
           </div>
         </div>
       ) : null}
