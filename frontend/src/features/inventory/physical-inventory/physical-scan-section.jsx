@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from"react";
 import {
   CheckCircle2,
   Download,
@@ -7,64 +7,64 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-} from "lucide-react";
-import { toast } from "sonner";
-import { CameraQrModal } from "@/components/camera/camera-qr-modal";
+} from"lucide-react";
+import { toast } from"sonner";
+import { CameraQrModal } from"@/components/camera/camera-qr-modal";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
+} from"@/components/layout/admin-ui";
 import {
   MasterField,
   MasterFormActions,
   MasterFormGrid,
   MasterStepCard,
   masterInputClass,
-} from "@/features/admin/components/master-setup-ui";
-import { Button } from "@/components/ui/button";
-import { ScanPillButton } from "@/components/ui/scan-button";
+} from"@/features/admin/components/master-setup-ui";
+import { Button } from"@/components/ui/button";
+import { ScanPillButton } from"@/components/ui/scan-button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
-import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
-import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
-import { formatDateTime } from "@/pages/workspace/workspace-shared";
-import { parseScannedQrText } from "@/utils/qr-scan-parser";
+} from"@/components/ui/dialog";
+import { Input } from"@/components/ui/input";
+import { SearchableSelect } from"@/components/ui/searchable-select";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { PdfPreviewDialog } from"@/components/reports/pdf-preview-dialog";
+import { api } from"@/lib/api";
+import { cn } from"@/lib/utils";
+import { downloadBlob, renderError } from"@/pages/workspace/workspace-helpers";
+import { formatDateTime } from"@/pages/workspace/workspace-shared";
+import { parseScannedQrText } from"@/utils/qr-scan-parser";
 
 const TABS = [
-  { key: "operations", label: "Operations" },
-  { key: "reports", label: "Reports" },
+  { key:"operations", label:"Operations" },
+  { key:"reports", label:"Reports" },
 ];
 
 function formatReportDateTime(value) {
-  if (!value) return "";
+  if (!value) return"";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2,"0");
+  const month = String(date.getMonth() + 1).padStart(2,"0");
   const year = date.getFullYear();
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2,"0");
+  const minutes = String(date.getMinutes()).padStart(2,"0");
   return `${day}/${month}/${year} ${hours}:${minutes}`;
 }
 
-function downloadTextFile(filename, content, mime = "text/csv;charset=utf-8") {
+function downloadTextFile(filename, content, mime ="text/csv;charset=utf-8") {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -77,44 +77,44 @@ function downloadTextFile(filename, content, mime = "text/csv;charset=utf-8") {
 }
 
 function lineKey(line) {
-  return `${line.bin_code}|${line.material_code}|${line.serial_number || ""}`;
+  return `${line.bin_code}|${line.material_code}|${line.serial_number ||""}`;
 }
 
 function isDraftStatus(status) {
-  const raw = String(status || "").toUpperCase();
-  return raw === "DRAFT" || raw === "OPEN";
+  const raw = String(status ||"").toUpperCase();
+  return raw ==="DRAFT" || raw ==="OPEN";
 }
 
 function formatScanStatus(status) {
-  if (isDraftStatus(status)) return "Draft";
-  const raw = String(status || "").toUpperCase();
-  if (raw === "COMPLETED") return "Completed";
-  return status || "—";
+  if (isDraftStatus(status)) return"Draft";
+  const raw = String(status ||"").toUpperCase();
+  if (raw ==="COMPLETED") return"Completed";
+  return status ||"—";
 }
 
 function scanStatusClass(status) {
-  if (isDraftStatus(status)) return "bg-slate-100 text-slate-700 ring-1 ring-slate-300";
-  if (String(status || "").toUpperCase() === "COMPLETED") {
-    return "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300";
+  if (isDraftStatus(status)) return"bg-slate-100 text-slate-700 ring-1 ring-slate-300";
+  if (String(status ||"").toUpperCase() ==="COMPLETED") {
+    return"bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300";
   }
-  return "bg-muted text-foreground ring-1 ring-border";
+  return"bg-muted text-foreground ring-1 ring-border";
 }
 
 function formatQtyDisplay(value) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return "0";
-  return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, "");
+  if (!Number.isFinite(n)) return"0";
+  return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/,"");
 }
 
 function formatDiffDisplay(diff) {
   const n = Number(diff);
-  if (!Number.isFinite(n) || n === 0) return "0";
+  if (!Number.isFinite(n) || n === 0) return"0";
   const abs = formatQtyDisplay(Math.abs(n));
   return n > 0 ? `+${abs}` : `-${abs}`;
 }
 
-export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = false, pdfOnly = false }) {
-  const [tab, setTab] = useState(reportsOnly ? "reports" : "operations");
+export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = false, pdfOnly = false }) {
+  const [tab, setTab] = useState(reportsOnly ?"reports" :"operations");
   const [view, setView] = useState("list"); // list | count
   const [operation, setOperation] = useState(null);
   const [history, setHistory] = useState([]);
@@ -148,22 +148,22 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   const qtyRef = useRef(null);
   const serialRef = useRef(null);
 
-  const warehouseCode = String(activeWarehouseCode || "").trim().toUpperCase();
+  const warehouseCode = String(activeWarehouseCode ||"").trim().toUpperCase();
 
   const completedSessions = useMemo(
-    () => (history || []).filter((row) => String(row.status).toUpperCase() === "COMPLETED"),
+    () => (history || []).filter((row) => String(row.status).toUpperCase() ==="COMPLETED"),
     [history],
   );
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
-      const params = new URLSearchParams({ limit: "200" });
+      const params = new URLSearchParams({ limit:"200" });
       if (warehouseCode) params.set("warehouse_code", warehouseCode);
       const rows = await api.get(`/warehouse/physical-scan/sessions?${params}`, { auth: true });
       setHistory(Array.isArray(rows) ? rows : []);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load scan history"));
+      toast.error(renderError(err,"Failed to load scan history"));
       setHistory([]);
     } finally {
       setHistoryLoading(false);
@@ -206,7 +206,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           const whRows = Array.isArray(formOpts?.warehouses) ? formOpts.warehouses : [];
           const match = whRows.find(
             (w) =>
-              String(w.warehouse_code || w.code || "")
+              String(w.warehouse_code || w.code ||"")
                 .trim()
                 .toUpperCase() === warehouseCode,
           );
@@ -224,7 +224,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               : [];
           const warehouse = warehouses.find(
             (w) =>
-              String(w.warehouse_code || w.code || "")
+              String(w.warehouse_code || w.code ||"")
                 .trim()
                 .toUpperCase() === warehouseCode,
           );
@@ -241,7 +241,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           const whList = Array.isArray(whRes?.items) ? whRes.items : Array.isArray(whRes) ? whRes : [];
           const whId = whList.find(
             (w) =>
-              String(w.warehouse_code || w.code || "")
+              String(w.warehouse_code || w.code ||"")
                 .trim()
                 .toUpperCase() === warehouseCode,
           )?.id;
@@ -254,8 +254,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
         const params = new URLSearchParams({
           warehouse_id: String(warehouseId),
-          limit: "500",
-          is_active: "true",
+          limit:"500",
+          is_active:"true",
         });
         const slRes = await api.get(`/admin/storage-locations?${params}`, { auth: true });
         const list = Array.isArray(slRes?.items) ? slRes.items : Array.isArray(slRes) ? slRes : [];
@@ -274,12 +274,12 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     // Scoped to active warehouse via API warehouse_id filter.
     const map = new Map();
     (storageLocations || []).forEach((sl) => {
-      const code = String(sl.storage_location_code || sl.code || "").trim().toUpperCase();
+      const code = String(sl.storage_location_code || sl.code ||"").trim().toUpperCase();
       if (!code) return;
       map.set(code, {
         value: code,
-        label: `${code}${sl.storage_location_name || sl.name ? ` (${sl.storage_location_name || sl.name})` : ""}`,
-        searchText: `${code} ${sl.storage_location_name || sl.name || ""}`,
+        label: `${code}${sl.storage_location_name || sl.name ? ` (${sl.storage_location_name || sl.name})` :""}`,
+        searchText: `${code} ${sl.storage_location_name || sl.name ||""}`,
         id: sl.id,
       });
     });
@@ -287,14 +287,14 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   }, [storageLocations]);
 
   const selectedStorageLocationId = useMemo(() => {
-    if (!storageLocationCode) return "";
+    if (!storageLocationCode) return"";
     const match = storageLocations.find(
       (sl) =>
-        String(sl.storage_location_code || sl.code || "")
+        String(sl.storage_location_code || sl.code ||"")
           .trim()
           .toUpperCase() === storageLocationCode,
     );
-    return match?.id ? String(match.id) : "";
+    return match?.id ? String(match.id) :"";
   }, [storageLocationCode, storageLocations]);
 
   useEffect(() => {
@@ -308,8 +308,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       setBinsLoading(true);
       try {
         const params = new URLSearchParams({
-          only_positive: "true",
-          limit: "2000",
+          only_positive:"true",
+          limit:"2000",
         });
         if (warehouseCode) params.set("warehouse_code", warehouseCode);
         if (selectedStorageLocationId) {
@@ -324,11 +324,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
         const byBin = new Map();
         quants.forEach((q) => {
-          const sloc = String(q.storage_location_code || "")
+          const sloc = String(q.storage_location_code ||"")
             .trim()
             .toUpperCase();
           if (sloc && sloc !== storageLocationCode) return;
-          const code = String(q.bin_code || "").trim().toUpperCase();
+          const code = String(q.bin_code ||"").trim().toUpperCase();
           if (!code) return;
           const existing = byBin.get(code);
           const qty = Number(q.available_qty || q.quantity || 0);
@@ -364,18 +364,18 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     () =>
       (bins || [])
         .map((bin) => {
-          const code = String(bin.bin_code || "").trim().toUpperCase();
+          const code = String(bin.bin_code ||"").trim().toUpperCase();
           if (!code) return null;
           const positions = Number(bin.stock_positions || 0);
           const qty = Number(bin.available_qty || 0);
-          const qtyLabel = Number.isFinite(qty) ? qty.toFixed(qty % 1 ? 3 : 0) : "";
+          const qtyLabel = Number.isFinite(qty) ? qty.toFixed(qty % 1 ? 3 : 0) :"";
           return {
             value: code,
             label:
               positions > 0
                 ? `${code} (${positions} mat · qty ${qtyLabel})`
                 : code,
-            searchText: `${code} ${bin.bin_name || ""}`,
+            searchText: `${code} ${bin.bin_name ||""}`,
           };
         })
         .filter(Boolean)
@@ -400,11 +400,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       toast.error("Select an active warehouse first.");
       return;
     }
-    if (working === "start") return;
+    if (working ==="start") return;
     setWorking("start");
     try {
-      const created = await api.post(
-        "/warehouse/physical-scan/sessions",
+      const created = await api.post("/warehouse/physical-scan/sessions",
         { warehouse_code: warehouseCode },
         { auth: true },
       );
@@ -416,7 +415,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       toast.success(`${created.session_no} saved as Draft`);
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err, "Failed to start count"));
+      toast.error(renderError(err,"Failed to start count"));
     } finally {
       setWorking(null);
     }
@@ -439,7 +438,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       void hydrateSystemQtyFromLines(detail);
       toast.success(`Continued ${detail.session_no}`);
     } catch (err) {
-      toast.error(renderError(err, "Failed to open draft"));
+      toast.error(renderError(err,"Failed to open draft"));
     } finally {
       setWorking(null);
     }
@@ -466,14 +465,14 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     setPendingSerials([]);
   }
 
-  function ensureSystemQty(bin, material, qty, uom = "EA") {
-    const key = `${String(bin || "").toUpperCase()}|${String(material || "").toUpperCase()}`;
-    if (!key || key === "|") return;
+  function ensureSystemQty(bin, material, qty, uom ="EA") {
+    const key = `${String(bin ||"").toUpperCase()}|${String(material ||"").toUpperCase()}`;
+    if (!key || key ==="|") return;
     setSystemQtyMap((prev) => {
       if (prev[key]) return prev;
       return {
         ...prev,
-        [key]: { qty: Number(qty) || 0, uom: uom || "EA" },
+        [key]: { qty: Number(qty) || 0, uom: uom ||"EA" },
       };
     });
   }
@@ -483,7 +482,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     const bins = [
       ...new Set(
         lines
-          .map((l) => String(l.bin_code || "").trim().toUpperCase())
+          .map((l) => String(l.bin_code ||"").trim().toUpperCase())
           .filter(Boolean),
       ),
     ];
@@ -494,7 +493,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         try {
           const params = new URLSearchParams({
             bin_code: bin,
-            limit: "500",
+            limit:"500",
           });
           if (warehouseCode) params.set("warehouse_code", warehouseCode);
           const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, {
@@ -507,14 +506,14 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               : [];
           const byMat = new Map();
           quants.forEach((q) => {
-            const mat = String(q.material_code || "").trim().toUpperCase();
+            const mat = String(q.material_code ||"").trim().toUpperCase();
             if (!mat) return;
             const qtyNum = Number(q.available_qty || 0);
             const existing = byMat.get(mat);
             if (existing) {
               existing.qty += qtyNum;
             } else {
-              byMat.set(mat, { qty: qtyNum, uom: q.uom || "EA" });
+              byMat.set(mat, { qty: qtyNum, uom: q.uom ||"EA" });
             }
           });
           byMat.forEach((val, mat) => {
@@ -526,11 +525,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }),
     );
     lines.forEach((l) => {
-      const bin = String(l.bin_code || "").trim().toUpperCase();
-      const mat = String(l.material_code || "").trim().toUpperCase();
+      const bin = String(l.bin_code ||"").trim().toUpperCase();
+      const mat = String(l.material_code ||"").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
-      if (!next[key]) next[key] = { qty: 0, uom: l.uom || "EA" };
+      if (!next[key]) next[key] = { qty: 0, uom: l.uom ||"EA" };
     });
     setSystemQtyMap((prev) => ({ ...prev, ...next }));
   }
@@ -545,7 +544,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       toast.error("Select a storage location first.");
       return;
     }
-    const clean = parseScannedQrText(raw || binCode, "BIN");
+    const clean = parseScannedQrText(raw || binCode,"BIN");
     if (!clean) {
       toast.error("Scan or enter a bin code.");
       return;
@@ -554,8 +553,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     try {
       const params = new URLSearchParams({
         bin_code: clean,
-        only_positive: "true",
-        limit: "200",
+        only_positive:"true",
+        limit:"200",
       });
       if (warehouseCode) params.set("warehouse_code", warehouseCode);
       const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, { auth: true });
@@ -566,7 +565,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           : [];
 
       const binSloc = String(
-        quants[0]?.storage_location_code || "",
+        quants[0]?.storage_location_code ||"",
       )
         .trim()
         .toUpperCase();
@@ -577,7 +576,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
       const materialsMap = new Map();
       quants.forEach((q) => {
-        const code = String(q.material_code || "").trim().toUpperCase();
+        const code = String(q.material_code ||"").trim().toUpperCase();
         if (!code) return;
         const existing = materialsMap.get(code);
         const qtyNum = Number(q.available_qty || 0);
@@ -588,7 +587,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         materialsMap.set(code, {
           material_code: code,
           material_name: q.material_name || code,
-          uom: q.uom || "EA",
+          uom: q.uom ||"EA",
           is_serial_managed: Boolean(q.is_serial_managed),
           available_qty: qtyNum,
         });
@@ -602,7 +601,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         materials.forEach((m) => {
           next[`${clean}|${m.material_code}`] = {
             qty: Number(m.available_qty || 0),
-            uom: m.uom || "EA",
+            uom: m.uom ||"EA",
           };
         });
         return next;
@@ -617,20 +616,20 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           : `Bin ${clean} ready · no system stock (you can still scan materials)`,
       );
     } catch (err) {
-      toast.error(renderError(err, "Failed to load bin"));
+      toast.error(renderError(err,"Failed to load bin"));
     } finally {
       setWorking(null);
     }
   }
 
   function findBatchLine(bin, material) {
-    const binU = String(bin || "").trim().toUpperCase();
-    const matU = String(material || "").trim().toUpperCase();
+    const binU = String(bin ||"").trim().toUpperCase();
+    const matU = String(material ||"").trim().toUpperCase();
     return (operation?.lines || []).find(
       (line) =>
-        String(line.bin_code || "").toUpperCase() === binU &&
-        String(line.material_code || "").toUpperCase() === matU &&
-        !String(line.serial_number || "").trim(),
+        String(line.bin_code ||"").toUpperCase() === binU &&
+        String(line.material_code ||"").toUpperCase() === matU &&
+        !String(line.serial_number ||"").trim(),
     );
   }
 
@@ -655,7 +654,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       activeBinCode,
       material.material_code,
       Number(material.available_qty || 0),
-      material.uom || "EA",
+      material.uom ||"EA",
     );
     setWorking("add");
     try {
@@ -665,7 +664,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           bin_code: activeBinCode,
           material_code: material.material_code,
           material_name: material.material_name,
-          uom: material.uom || "EA",
+          uom: material.uom ||"EA",
           quantity: amount,
         },
         { auth: true },
@@ -673,19 +672,19 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       const detail = await refreshOperation(operation.id);
       const line = (detail?.lines || []).find(
         (row) =>
-          String(row.bin_code || "").toUpperCase() === String(activeBinCode).toUpperCase() &&
-          String(row.material_code || "").toUpperCase() ===
+          String(row.bin_code ||"").toUpperCase() === String(activeBinCode).toUpperCase() &&
+          String(row.material_code ||"").toUpperCase() ===
             String(material.material_code).toUpperCase() &&
-          !String(row.serial_number || "").trim(),
+          !String(row.serial_number ||"").trim(),
       );
       const nextQty = Number(line?.quantity || amount);
       setSelectedMaterial(material);
       setQty(String(nextQty));
       setMaterialInput("");
-      toast.success(`${material.material_code} counted → ${nextQty} ${material.uom || ""}`);
+      toast.success(`${material.material_code} counted → ${nextQty} ${material.uom ||""}`);
       return detail;
     } catch (err) {
-      toast.error(renderError(err, "Failed to update count"));
+      toast.error(renderError(err,"Failed to update count"));
       return null;
     } finally {
       setWorking(null);
@@ -697,14 +696,14 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       toast.error("Scan a bin first.");
       return;
     }
-    const clean = parseScannedQrText(raw || materialInput, "MATERIAL").toUpperCase();
+    const clean = parseScannedQrText(raw || materialInput,"MATERIAL").toUpperCase();
     if (!clean) {
       toast.error("Scan or enter a material / serial code.");
       return;
     }
 
     if (selectedMaterial?.is_serial_managed) {
-      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
+      const matCode = String(selectedMaterial.material_code ||"").toUpperCase();
       const serialText = acceptAnySerial(raw || materialInput);
       if (serialText && serialText !== matCode) {
         addPendingSerial(serialText);
@@ -714,7 +713,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     }
 
     // Batch material already selected: each scan +1 on counted list (or pending qty before first add).
-    const selectedCode = String(selectedMaterial?.material_code || "").toUpperCase();
+    const selectedCode = String(selectedMaterial?.material_code ||"").toUpperCase();
     if (
       selectedMaterial &&
       !selectedMaterial.is_serial_managed &&
@@ -741,7 +740,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
             : [];
         serialHit =
           list.find((row) => {
-            const sn = String(row.serial_number || row.serial_no || "")
+            const sn = String(row.serial_number || row.serial_no ||"")
               .trim()
               .toUpperCase();
             return sn && sn === clean;
@@ -751,15 +750,15 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }
 
       const serialValue = String(
-        serialHit?.serial_number || serialHit?.serial_no || "",
+        serialHit?.serial_number || serialHit?.serial_no ||"",
       )
         .trim()
         .toUpperCase();
 
-      if (serialHit && serialValue && serialValue !== String(serialHit.material_code || "").toUpperCase()) {
-        const matCode = String(serialHit.material_code || "").toUpperCase();
+      if (serialHit && serialValue && serialValue !== String(serialHit.material_code ||"").toUpperCase()) {
+        const matCode = String(serialHit.material_code ||"").toUpperCase();
         const matName = serialHit.material_name || matCode;
-        const uom = serialHit.uom || "EA";
+        const uom = serialHit.uom ||"EA";
         if (!matCode) {
           toast.error("Serial found but material is missing.");
           return;
@@ -796,13 +795,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           );
           const list = Array.isArray(mats?.items) ? mats.items : Array.isArray(mats) ? mats : [];
           const exact = list.find(
-            (m) => String(m.material_code || "").toUpperCase() === clean,
+            (m) => String(m.material_code ||"").toUpperCase() === clean,
           );
           if (exact) {
             material = {
               material_code: String(exact.material_code).toUpperCase(),
               material_name: exact.material_name || exact.material_code,
-              uom: exact.base_uom || "EA",
+              uom: exact.base_uom ||"EA",
               is_serial_managed: Boolean(exact.is_serial_managed),
               available_qty: fromBin ? Number(fromBin.available_qty || 0) : 0,
             };
@@ -816,7 +815,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         material = {
           material_code: clean,
           material_name: clean,
-          uom: "EA",
+          uom:"EA",
           is_serial_managed: false,
           available_qty: 0,
         };
@@ -828,7 +827,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           );
           const list = Array.isArray(mats?.items) ? mats.items : Array.isArray(mats) ? mats : [];
           const exact = list.find(
-            (m) => String(m.material_code || "").toUpperCase() === clean,
+            (m) => String(m.material_code ||"").toUpperCase() === clean,
           );
           if (exact) {
             material = {
@@ -850,7 +849,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         activeBinCode,
         material.material_code,
         fromBin ? Number(fromBin.available_qty || 0) : 0,
-        material.uom || "EA",
+        material.uom ||"EA",
       );
 
       if (material.is_serial_managed) {
@@ -866,16 +865,16 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       setWorking(null);
       await bumpBatchCountByScan(material, 1);
     } catch (err) {
-      toast.error(renderError(err, "Failed to resolve material"));
+      toast.error(renderError(err,"Failed to resolve material"));
     } finally {
       setWorking(null);
     }
   }
 
   function acceptAnySerial(raw) {
-    const text = String(raw || "").trim();
-    if (!text) return "";
-    const parsed = parseScannedQrText(text, "SERIAL");
+    const text = String(raw ||"").trim();
+    if (!text) return"";
+    const parsed = parseScannedQrText(text,"SERIAL");
     return String(parsed || text).trim().toUpperCase();
   }
 
@@ -907,7 +906,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           line.bin_code,
           line.material_code,
           0,
-          line.uom || "EA",
+          line.uom ||"EA",
         );
         updated = await api.post(
           `/warehouse/physical-scan/sessions/${operation.id}/lines`,
@@ -934,7 +933,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       void loadHistory();
       return updated;
     } catch (err) {
-      toast.error(renderError(err, "Failed to add scan line"));
+      toast.error(renderError(err,"Failed to add scan line"));
       return null;
     } finally {
       setWorking(null);
@@ -970,7 +969,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       toast.success(`Removed ${line.material_code} — recount if needed`);
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err, "Failed to remove counted line"));
+      toast.error(renderError(err,"Failed to remove counted line"));
     } finally {
       setWorking(null);
     }
@@ -988,7 +987,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           bin_code: activeBinCode,
           material_code: selectedMaterial.material_code,
           material_name: selectedMaterial.material_name,
-          uom: selectedMaterial.uom || "EA",
+          uom: selectedMaterial.uom ||"EA",
           quantity: 1,
           serial_number: sn,
         })),
@@ -1016,7 +1015,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         setQty("1");
         return detail;
       } catch (err) {
-        toast.error(renderError(err, "Failed to update counted qty"));
+        toast.error(renderError(err,"Failed to update counted qty"));
         return null;
       } finally {
         setWorking(null);
@@ -1027,7 +1026,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         bin_code: activeBinCode,
         material_code: selectedMaterial.material_code,
         material_name: selectedMaterial.material_name,
-        uom: selectedMaterial.uom || "EA",
+        uom: selectedMaterial.uom ||"EA",
         quantity: parsedQty,
       },
     ]);
@@ -1035,7 +1034,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
   async function completeSession() {
     if (!operation?.id) return;
-    if (working === "complete" || working === "add") return;
+    if (working ==="complete" || working ==="add") return;
 
     setWorking("complete");
     try {
@@ -1061,8 +1060,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }
 
       if (!(current.lines || []).length) {
-        toast.error(
-          "Counted list is empty. Click Add to counted list first (after scanning SR / qty).",
+        toast.error("Counted list is empty. Click Add to counted list first (after scanning SR / qty).",
         );
         return;
       }
@@ -1080,7 +1078,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       void loadHistory();
       setTab("operations");
     } catch (err) {
-      toast.error(renderError(err, "Failed to complete count"));
+      toast.error(renderError(err,"Failed to complete count"));
     } finally {
       setWorking(null);
     }
@@ -1110,11 +1108,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }
       toast.success(
         `${result?.session_no || row.session_no} removed` +
-          (result?.lines_removed != null ? ` · ${result.lines_removed} line(s)` : ""),
+          (result?.lines_removed != null ? ` · ${result.lines_removed} line(s)` :""),
       );
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err, "Failed to remove"));
+      toast.error(renderError(err,"Failed to remove"));
     } finally {
       setWorking(null);
     }
@@ -1125,21 +1123,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     setReportPdfBlob(null);
   }
 
-  async function openReport(sessionId, sessionNo = "") {
+  async function openReport(sessionId, sessionNo ="") {
     if (!sessionId) return;
     setWorking("report");
     try {
       const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
         auth: true,
       });
-      const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+      const pdfBlob = blob.type ==="application/pdf" ? blob : new Blob([blob], { type:"application/pdf" });
       setReportPdfBlob(pdfBlob);
       setReportSessionId(sessionId);
-      setReportPdfTitle(sessionNo || "PI report");
+      setReportPdfTitle(sessionNo ||"PI report");
       setReportViewOpen(true);
       setTab("reports");
     } catch (err) {
-      toast.error(renderError(err, "Failed to load PDF preview"));
+      toast.error(renderError(err,"Failed to load PDF preview"));
     } finally {
       setWorking(null);
     }
@@ -1151,31 +1149,19 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       const detail = await api.get(`/warehouse/physical-scan/sessions/${sessionId}/report`, {
         auth: true,
       });
-      const header = [
-        "Sr No",
-        "Session No",
-        "Warehouse",
-        "Plant",
-        "Status",
-        "Bin",
-        "Material",
-        "Material Name",
-        "Serial Number",
-        "Quantity",
-        "UOM",
-        "Verified At",
+      const header = ["Sr No","Session No","Warehouse","Plant","Status","Bin","Material","Material Name","Serial Number","Quantity","UOM","Verified At",
       ];
       const rows = (detail.lines || []).map((line, index) =>
         [
           index + 1,
           detail.session_no,
           detail.warehouse_code,
-          detail.plant_code || "",
+          detail.plant_code ||"",
           detail.status,
           line.bin_code,
           line.material_code,
-          line.material_name || "",
-          line.serial_number || "",
+          line.material_name ||"",
+          line.serial_number ||"",
           line.quantity,
           line.uom,
           formatReportDateTime(line.scanned_at),
@@ -1185,7 +1171,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       );
       downloadTextFile(`${detail.session_no}-report.csv`, [header.join(","), ...rows].join("\n"));
     } catch (err) {
-      toast.error(renderError(err, "Failed to download report"));
+      toast.error(renderError(err,"Failed to download report"));
     }
   }
 
@@ -1193,7 +1179,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     const choice = downloadChoice;
     setDownloadChoice(null);
     if (!choice?.sessionId) return;
-    if (format === "csv") await downloadReportCsv(choice.sessionId);
+    if (format ==="csv") await downloadReportCsv(choice.sessionId);
     else await downloadReportPdf(choice.sessionId);
   }
 
@@ -1203,21 +1189,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
         auth: true,
       });
-      downloadBlob(blob, "physical-inventory-report.pdf");
+      downloadBlob(blob,"physical-inventory-report.pdf");
     } catch (err) {
-      toast.error(renderError(err, "Failed to download PDF"));
+      toast.error(renderError(err,"Failed to download PDF"));
     }
   }
 
   function handleCameraScan(text) {
     const target = cameraTarget;
     setCameraTarget(null);
-    if (target === "bin") void resolveBin(text);
-    else if (target === "material") void resolveMaterial(text);
-    else if (target === "serial") addPendingSerial(text);
+    if (target ==="bin") void resolveBin(text);
+    else if (target ==="material") void resolveMaterial(text);
+    else if (target ==="serial") addPendingSerial(text);
   }
 
-  const isCounting = Boolean(operation && isDraftStatus(operation.status) && view === "count");
+  const isCounting = Boolean(operation && isDraftStatus(operation.status) && view ==="count");
   const draftOperations = useMemo(
     () => (history || []).filter((row) => isDraftStatus(row.status)),
     [history],
@@ -1226,8 +1212,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   const countedGroups = useMemo(() => {
     const groups = new Map();
     (operation?.lines || []).forEach((line) => {
-      const bin = String(line.bin_code || "").trim().toUpperCase();
-      const mat = String(line.material_code || "").trim().toUpperCase();
+      const bin = String(line.bin_code ||"").trim().toUpperCase();
+      const mat = String(line.material_code ||"").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
       const current = groups.get(key);
@@ -1239,8 +1225,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           line_ids: line.id ? [line.id] : [],
           bin_code: line.bin_code,
           material_code: line.material_code,
-          material_name: line.material_name || "",
-          uom: line.uom || "",
+          material_name: line.material_name ||"",
+          uom: line.uom ||"",
           quantity: Number(line.quantity || 0),
           scanned_at: scannedAt,
         });
@@ -1267,13 +1253,12 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               type="button"
               onClick={() => {
                 setTab(item.key);
-                if (item.key === "operations") setView("list");
+                if (item.key ==="operations") setView("list");
               }}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
+              className={cn("rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
                 tab === item.key
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
+                  ?"bg-background text-foreground shadow-xs"
+                  :"text-muted-foreground hover:text-foreground",
               )}
             >
               {item.label}
@@ -1282,7 +1267,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         </div>
         <div className="flex items-center gap-2">
           {warehouseCode ? (
-            <span className="rounded-md bg-primary/10 px-2 py-1 font-mono text-xs font-semibold text-primary">
+            <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
               WH: {warehouseCode}
             </span>
           ) : null}
@@ -1294,26 +1279,26 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
             onClick={() => void loadHistory()}
             disabled={historyLoading}
           >
-            <RefreshCw className={cn("size-3.5", historyLoading && "animate-spin")} />
+            <RefreshCw className={cn("size-3.5", historyLoading &&"animate-spin")} />
             Refresh
           </Button>
-          {tab === "operations" && view === "list" ? (
+          {tab ==="operations" && view ==="list" ? (
             <Button
               type="button"
               size="sm"
               className="gap-1.5"
-              disabled={working === "start" || !warehouseCode}
+              disabled={working ==="start" || !warehouseCode}
               onClick={() => void startNewOperation()}
             >
               <Plus className="size-3.5" />
-              {working === "start" ? "Starting…" : "Start New Count"}
+              {working ==="start" ?"Starting…" :"Start New Count"}
             </Button>
           ) : null}
         </div>
       </div>
       ) : null}
 
-      {tab === "operations" && view === "list" ? (
+      {tab ==="operations" && view ==="list" ? (
         <AdminDataTable
           title="Physical Inventory Operations"
           description="Start saves a Draft. Leave anytime — click Continue on a Draft to count again. Stock is never changed here."
@@ -1332,7 +1317,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                 <AdminTableHeadCell>Started</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell className="text-right">Lines</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
                 <AdminTableHeadCell className="w-64">Actions</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -1340,20 +1325,19 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               {history.length ? (
                 history.map((row) => (
                   <AdminTableBodyRow key={row.id}>
-                    <AdminTableCell className="font-mono text-sm font-semibold">{row.session_no}</AdminTableCell>
-                    <AdminTableCell className="font-mono text-xs">{row.warehouse_code}</AdminTableCell>
+                    <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
+                    <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                     <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
                     <AdminTableCell>
                       <span
-                        className={cn(
-                          "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
                           scanStatusClass(row.status),
                         )}
                       >
                         {formatScanStatus(row.status)}
                       </span>
                     </AdminTableCell>
-                    <AdminTableCell className="text-right tabular-nums">{row.line_count ?? 0}</AdminTableCell>
+                    <AdminTableCell className="text-left tabular-nums">{row.line_count ?? 0}</AdminTableCell>
                     <AdminTableCell>
                       <div className="flex flex-wrap gap-1">
                         {isDraftStatus(row.status) ? (
@@ -1398,8 +1382,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               ) : (
                 <AdminTableEmptyRow colSpan={6}>
                   {historyLoading
-                    ? "Loading…"
-                    : "No operations yet. Click Start New Count to create a Draft."}
+                    ?"Loading…"
+                    :"No operations yet. Click Start New Count to create a Draft."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>
@@ -1407,7 +1391,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         </AdminDataTable>
       ) : null}
 
-      {tab === "operations" && isCounting ? (
+      {tab ==="operations" && isCounting ? (
         <div className="flex flex-col gap-4">
           <AdminPanel
             title={operation.session_no}
@@ -1415,8 +1399,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
             onBack={backToList}
             headerActions={
               <span
-                className={cn(
-                  "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
                   scanStatusClass(operation.status),
                 )}
               >
@@ -1447,7 +1430,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         placeholder="Select storage location"
                         searchPlaceholder="Search SLoc…"
                         onChange={(next) => {
-                          setStorageLocationCode(next || "");
+                          setStorageLocationCode(next ||"");
                           resetScanInputs();
                         }}
                         options={storageLocationOptions}
@@ -1460,10 +1443,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         disabled={!storageLocationCode || binsLoading}
                           placeholder={
                           !storageLocationCode
-                            ? "Select SLoc first"
+                            ?"Select SLoc first"
                             : binsLoading
-                              ? "Loading stocked bins…"
-                              : "Select bin with stock"
+                              ?"Loading stocked bins…"
+                              :"Select bin with stock"
                         }
                         searchPlaceholder="Search stocked bin…"
                         mono
@@ -1489,13 +1472,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           disabled={!storageLocationCode}
                           onChange={(e) => setBinCode(e.target.value.toUpperCase())}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") {
+                            if (e.key ==="Enter") {
                               e.preventDefault();
                               void resolveBin(binCode);
                             }
                           }}
                           placeholder=""
-                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                          className={cn(masterInputClass,"min-w-0 flex-1 font-mono uppercase")}
                         />
                         <ScanPillButton
                           onClick={() => setCameraTarget("bin")}
@@ -1505,10 +1488,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           type="button"
                           size="sm"
                           className="h-9 shrink-0 px-4"
-                          disabled={!storageLocationCode || working === "bin"}
+                          disabled={!storageLocationCode || working ==="bin"}
                           onClick={() => void resolveBin(binCode)}
                         >
-                          {working === "bin" ? "Validating…" : "Validate"}
+                          {working ==="bin" ?"Validating…" :"Validate"}
                         </Button>
                       </div>
                     </MasterField>
@@ -1534,13 +1517,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           disabled={!activeBinCode}
                           onChange={(e) => setMaterialInput(e.target.value.toUpperCase())}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") {
+                            if (e.key ==="Enter") {
                               e.preventDefault();
                               void resolveMaterial(materialInput);
                             }
                           }}
                           placeholder=""
-                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
+                          className={cn(masterInputClass,"min-w-0 flex-1 font-mono uppercase")}
                         />
                         <ScanPillButton
                           onClick={() => setCameraTarget("material")}
@@ -1550,16 +1533,16 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           type="button"
                           size="sm"
                           className="h-9 shrink-0 px-4"
-                          disabled={!activeBinCode || working === "material" || working === "add"}
+                          disabled={!activeBinCode || working ==="material" || working ==="add"}
                           onClick={() => void resolveMaterial(materialInput)}
                         >
-                          {working === "material" ? "Validating…" : "Validate"}
+                          {working ==="material" ?"Validating…" :"Validate"}
                         </Button>
                       </div>
                     </MasterField>
                   </MasterFormGrid>
 
-                  <div className={cn(!activeBinCode && "opacity-50 pointer-events-none")}>
+                  <div className={cn(!activeBinCode &&"opacity-50 pointer-events-none")}>
                   {activeBinCode ? (
                     <div className="overflow-hidden rounded-md border border-border/60">
                       <Table>
@@ -1567,7 +1550,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           <AdminTableHeaderRow>
                             <AdminTableHeadCell>Material</AdminTableHeadCell>
                             <AdminTableHeadCell>Name</AdminTableHeadCell>
-                            <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
+                            <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
                             <AdminTableHeadCell className="w-24">Select</AdminTableHeadCell>
                           </AdminTableHeaderRow>
                         </TableHeader>
@@ -1575,13 +1558,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                           {binMaterials.length ? (
                             binMaterials.map((mat) => (
                               <AdminTableBodyRow key={mat.material_code}>
-                                <AdminTableCell className="font-mono text-xs font-semibold">
+                                <AdminTableCell className="text-xs font-semibold">
                                   {mat.material_code}
                                 </AdminTableCell>
                                 <AdminTableCell className="text-xs text-muted-foreground">
                                   {mat.material_name}
                                 </AdminTableCell>
-                                <AdminTableCell className="text-right font-mono text-xs">
+                                <AdminTableCell className="text-left text-xs">
                                   {formatQtyDisplay(mat.available_qty)} {mat.uom}
                                 </AdminTableCell>
                                 <AdminTableCell>
@@ -1590,8 +1573,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                                     size="xs"
                                     variant={
                                       selectedMaterial?.material_code === mat.material_code
-                                        ? "default"
-                                        : "outline"
+                                        ?"default"
+                                        :"outline"
                                     }
                                     onClick={() => {
                                       void (async () => {
@@ -1608,7 +1591,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                                               : [];
                                           const exact = list.find(
                                             (m) =>
-                                              String(m.material_code || "").toUpperCase() ===
+                                              String(m.material_code ||"").toUpperCase() ===
                                               mat.material_code,
                                           );
                                           if (exact?.is_serial_managed) serialManaged = true;
@@ -1655,7 +1638,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
                   {selectedMaterial ? (
                     <div className="mt-3 space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-                      <p className="font-mono text-sm font-bold">{selectedMaterial.material_code}</p>
+                      <p className="text-sm font-bold">{selectedMaterial.material_code}</p>
                       <p className="text-xs text-muted-foreground">{selectedMaterial.material_name}</p>
                       {selectedMaterial.is_serial_managed ? (
                         <>
@@ -1665,13 +1648,13 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                               value={serialInput}
                               onChange={(e) => setSerialInput(e.target.value.toUpperCase())}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") {
+                                if (e.key ==="Enter") {
                                   e.preventDefault();
                                   addPendingSerial(serialInput);
                                 }
                               }}
                               placeholder="Scan or type any SR No…"
-                              className={cn(masterInputClass, "font-mono uppercase")}
+                              className={cn(masterInputClass,"font-mono uppercase")}
                             />
                             <ScanPillButton onClick={() => setCameraTarget("serial")} />
                             <Button type="button" size="sm" onClick={() => addPendingSerial(serialInput)}>
@@ -1707,10 +1690,10 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                               min={1}
                               step={1}
                               value={qty}
-                              onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ""))}
+                              onChange={(e) => setQty(e.target.value.replace(/[^\d]/g,""))}
                               className="h-9 w-28 font-mono text-sm"
                             />
-                            <span className="text-xs text-muted-foreground">{selectedMaterial.uom || "EA"}</span>
+                            <span className="text-xs text-muted-foreground">{selectedMaterial.uom ||"EA"}</span>
                           </div>
                           <p className="text-[11px] text-muted-foreground">
                             Scan Material again = +1. Or type full qty here and Add (sets total). Remove to reset.
@@ -1721,7 +1704,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         type="button"
                         size="sm"
                         className="gap-1"
-                        disabled={working === "add"}
+                        disabled={working ==="add"}
                         onClick={() => void confirmMaterialCount()}
                       >
                         <CheckCircle2 className="size-3.5" />
@@ -1749,11 +1732,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         <Button
                           type="button"
                           className="h-9 gap-1"
-                          disabled={working === "complete" || working === "add"}
+                          disabled={working ==="complete" || working ==="add"}
                           onClick={() => void completeSession()}
                         >
                           <CheckCircle2 className="size-3.5" />
-                          {working === "complete" ? "Completing…" : "Complete count"}
+                          {working ==="complete" ?"Completing…" :"Complete count"}
                         </Button>
                       </div>
                     </div>
@@ -1773,11 +1756,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>#</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">System</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Counted</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Diff</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Counted</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Diff</AdminTableHeadCell>
                   <AdminTableHeadCell>Time</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-20">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1794,32 +1777,30 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                       <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
                         {countedGroups.length - idx}
                       </AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{line.bin_code}</AdminTableCell>
+                      <AdminTableCell className="text-xs">{line.bin_code}</AdminTableCell>
                       <AdminTableCell>
-                        <div className="font-mono text-xs font-semibold">{line.material_code}</div>
+                        <div className="text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right font-mono text-xs">
-                        {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
+                      <AdminTableCell className="text-left text-xs">
+                        {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom ||""}` :"—"}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(
-                          "text-right font-mono text-xs font-semibold",
-                          hasVariance && "text-rose-600",
+                        className={cn("text-left text-xs font-semibold",
+                          hasVariance &&"text-rose-600",
                         )}
                       >
                         {formatQtyDisplay(countedQty)} {line.uom}
                       </AdminTableCell>
                       <AdminTableCell
-                        className={cn(
-                          "text-right font-mono text-xs font-bold",
-                          hasVariance ? "text-rose-600" : "text-muted-foreground",
+                        className={cn("text-left text-xs font-bold",
+                          hasVariance ?"text-rose-600" :"text-muted-foreground",
                         )}
                       >
-                        {hasSystem ? formatDiffDisplay(diff) : "—"}
+                        {hasSystem ? formatDiffDisplay(diff) :"—"}
                       </AdminTableCell>
                       <AdminTableCell className="text-xs text-muted-foreground">
-                        {line.scanned_at ? formatDateTime(line.scanned_at) : "—"}
+                        {line.scanned_at ? formatDateTime(line.scanned_at) :"—"}
                       </AdminTableCell>
                       <AdminTableCell>
                         <Button
@@ -1846,7 +1827,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         </div>
       ) : null}
 
-      {tab === "reports" ? (
+      {tab ==="reports" ? (
         <div className="flex flex-col gap-4">
           <AdminDataTable
             title="PI Reports"
@@ -1859,28 +1840,27 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Started</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">Lines</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-44">Action</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
+                  <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {completedSessions.length ? (
                   completedSessions.map((row) => (
                     <AdminTableBodyRow key={row.id}>
-                      <AdminTableCell className="font-mono text-sm font-semibold">{row.session_no}</AdminTableCell>
-                      <AdminTableCell className="font-mono text-xs">{row.warehouse_code}</AdminTableCell>
+                      <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
+                      <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                       <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
                       <AdminTableCell>
                         <span
-                          className={cn(
-                            "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
                             scanStatusClass(row.status),
                           )}
                         >
                           {formatScanStatus(row.status)}
                         </span>
                       </AdminTableCell>
-                      <AdminTableCell className="text-right tabular-nums">{row.line_count ?? 0}</AdminTableCell>
+                      <AdminTableCell className="text-left tabular-nums">{row.line_count ?? 0}</AdminTableCell>
                       <AdminTableCell>
                         <div className="flex flex-col items-start gap-1">
                           <Button
@@ -1888,7 +1868,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                             size="xs"
                             variant="outline"
                             className="h-7 min-w-24 border-sky-500 text-sky-600 hover:bg-sky-50"
-                            disabled={working === "report"}
+                            disabled={working ==="report"}
                             onClick={() => void openReport(row.id, row.session_no)}
                           >
                             <Eye className="size-3" />
@@ -1901,7 +1881,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                             className="h-7 min-w-24 border-emerald-500 text-emerald-600 hover:bg-emerald-50"
                             onClick={() =>
                               setDownloadChoice({
-                                kind: "session",
+                                kind:"session",
                                 sessionId: row.id,
                                 sessionNo: row.session_no,
                               })
@@ -1925,7 +1905,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
       <PdfPreviewDialog
         open={reportViewOpen}
-        title={reportPdfTitle || "PI report"}
+        title={reportPdfTitle ||"PI report"}
         blob={reportPdfBlob}
         onClose={closeReportPreview}
       />
@@ -1936,8 +1916,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
             <DialogTitle>Download</DialogTitle>
             <DialogDescription>
               {pdfOnly
-                ? `Download PDF for ${downloadChoice?.sessionNo || "this PI report"}.`
-                : `Choose CSV or PDF for ${downloadChoice?.sessionNo || "this PI report"}.`}
+                ? `Download PDF for ${downloadChoice?.sessionNo ||"this PI report"}.`
+                : `Choose CSV or PDF for ${downloadChoice?.sessionNo ||"this PI report"}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
@@ -1959,11 +1939,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         <CameraQrModal
           key={cameraTarget}
           title={
-            cameraTarget === "bin"
-              ? "Scan Bin QR"
-              : cameraTarget === "serial"
-                ? "Scan Serial Number"
-                : "Scan Material / Serial"
+            cameraTarget ==="bin"
+              ?"Scan Bin QR"
+              : cameraTarget ==="serial"
+                ?"Scan Serial Number"
+                :"Scan Material / Serial"
           }
           onClose={() => setCameraTarget(null)}
           onResult={handleCameraScan}

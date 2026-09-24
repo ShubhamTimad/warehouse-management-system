@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 from typing import TYPE_CHECKING
@@ -45,6 +45,20 @@ from modules.warehouse.service import (
 
 if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
+
+
+def _apply_batch_dates(
+    batch: MaterialBatch,
+    *,
+    manufacturing_date: date | None,
+    material: Material | None,
+) -> None:
+    if manufacturing_date is not None:
+        batch.manufacturing_date = manufacturing_date
+    mfg = batch.manufacturing_date
+    if mfg is None or material is None or material.shelf_life_days is None:
+        return
+    batch.expiry_date = mfg + timedelta(days=int(material.shelf_life_days))
 
 
 def _template_sample_rows(service: WarehouseOpsService) -> list[list[object]]:
@@ -194,17 +208,9 @@ def _replace_goods_receipt_items(
                 f"base_uom {row.base_uom} does not match existing material base_uom {material.base_uom} for {material.material_code}"
             )
 
-        if material.is_batch_managed and not (row.batch_code and str(row.batch_code).strip()):
-            raise InvalidWarehouseOperationError(
-                f"Batch code is required for batch-managed material {material.material_code}."
-            )
         if row.batch_code and len(str(row.batch_code).strip()) <= 4:
             raise InvalidWarehouseOperationError(
                 f"Batch code must be more than 4 characters for {material.material_code}."
-            )
-        if (material.is_batch_managed or material.is_serial_managed) and row.manufacturing_date is None:
-            raise InvalidWarehouseOperationError(
-                f"Manufacture date is required for {material.material_code}."
             )
         if row.manufacturing_date is not None and row.manufacturing_date > date.today():
             raise InvalidWarehouseOperationError(
@@ -240,10 +246,19 @@ def _replace_goods_receipt_items(
                     manufacturing_date=row.manufacturing_date or _utcnow().date(),
                     is_active=True,
                 )
+                _apply_batch_dates(
+                    batch,
+                    manufacturing_date=batch.manufacturing_date,
+                    material=material,
+                )
                 service._db.add(batch)
                 service._db.flush()
             elif row.manufacturing_date is not None:
-                batch.manufacturing_date = row.manufacturing_date
+                _apply_batch_dates(
+                    batch,
+                    manufacturing_date=row.manufacturing_date,
+                    material=material,
+                )
 
         storage_unit = None
         if row.su_no is not None:
@@ -348,15 +363,19 @@ def create_goods_receipt(
     if payload.posting_date > today:
         raise InvalidWarehouseOperationError("Posting date cannot be later than the current date.")
     if payload.document_date and payload.document_date > today:
-        raise InvalidWarehouseOperationError("Document date cannot be later than the current date.")
-    if payload.document_date and payload.document_date > payload.posting_date:
-        raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
-    document_date = payload.document_date or payload.posting_date
+        raise InvalidWarehouseOperationError("PO date cannot be later than the current date.")
+    if payload.document_date is None:
+        raise InvalidWarehouseOperationError("PO date is required.")
+    if payload.document_date > payload.posting_date:
+        raise InvalidWarehouseOperationError("PO date cannot be later than the posting date.")
+    document_date = payload.document_date
 
     po_no = payload.po_no
     # Legacy import alias: po_reference_no means PO only — never copy reference_no into po_no.
     if not po_no and payload.po_reference_no and payload.po_reference_no != (payload.reference_no or None):
         po_no = payload.po_reference_no
+    if not po_no:
+        po_no = service._generate_number("PO")
     reference_no = payload.reference_no
     external_ref = po_no or reference_no
 
@@ -472,14 +491,21 @@ def update_goods_receipt(
     if payload.posting_date > today:
         raise InvalidWarehouseOperationError("Posting date cannot be later than the current date.")
     if payload.document_date and payload.document_date > today:
-        raise InvalidWarehouseOperationError("Document date cannot be later than the current date.")
-    if payload.document_date and payload.document_date > payload.posting_date:
-        raise InvalidWarehouseOperationError("Document date cannot be later than the posting date.")
-    document_date = payload.document_date or payload.posting_date
+        raise InvalidWarehouseOperationError("PO date cannot be later than the current date.")
+    if payload.document_date is None:
+        raise InvalidWarehouseOperationError("PO date is required.")
+    if payload.document_date > payload.posting_date:
+        raise InvalidWarehouseOperationError("PO date cannot be later than the posting date.")
+    document_date = payload.document_date
 
     po_no = payload.po_no
     if not po_no and payload.po_reference_no and payload.po_reference_no != (payload.reference_no or None):
         po_no = payload.po_reference_no
+    if not po_no:
+        existing_po = None
+        if isinstance(document.meta_json, dict):
+            existing_po = document.meta_json.get("po_no")
+        po_no = existing_po or document.external_reference_no or service._generate_number("PO")
     reference_no = payload.reference_no
     external_ref = po_no or reference_no
 
@@ -691,18 +717,10 @@ def import_goods_receipts(
                     raise ValueError(
                         f"base_uom {base_uom_input} does not match existing material base_uom {material.base_uom} for {material.material_code}"
                     )
-                if material.is_batch_managed and batch_code is None:
-                    raise ValueError(
-                        f"batch_code is required for batch-managed material {material.material_code}"
-                    )
                 if batch_code is not None and len(batch_code) <= 4:
                     raise ValueError("batch_code must be more than 4 characters")
                 if manufacturing_date is not None and manufacturing_date > today:
                     raise ValueError("manufacturing_date cannot be later than the current date.")
-                if (material.is_batch_managed or material.is_serial_managed) and manufacturing_date is None:
-                    raise ValueError(
-                        f"manufacturing_date is required for material {material.material_code}"
-                    )
                 movement_type = service._get_movement_type_by_code(movement_code)
                 if movement_type.direction != "IN" or movement_type.reference_type not in (
                     None,
@@ -738,9 +756,18 @@ def import_goods_receipts(
                                 manufacturing_date=manufacturing_date,
                                 is_active=True,
                             )
+                            _apply_batch_dates(
+                                batch,
+                                manufacturing_date=manufacturing_date,
+                                material=material,
+                            )
                             service._db.add(batch)
                         elif manufacturing_date is not None:
-                            batch.manufacturing_date = manufacturing_date
+                            _apply_batch_dates(
+                                batch,
+                                manufacturing_date=manufacturing_date,
+                                material=material,
+                            )
                         batch_cache_updates.append((batch_key, batch))
 
                 storage_unit = None
@@ -839,6 +866,24 @@ def import_goods_receipts(
                     },
                 )
                 service._db.add(item)
+                service._db.flush()
+                service._db.add(
+                    QualityInspection(
+                        inspection_no=service._generate_number("QI"),
+                        document_id=document.id,
+                        document_item_id=item.id,
+                        plant_id=document.plant_id,
+                        warehouse_id=document.warehouse_id,
+                        supplier_id=document.supplier_id,
+                        material_id=material.id,
+                        batch_id=batch.id if batch is not None else None,
+                        received_qty=quantity,
+                        accepted_qty=Decimal("0"),
+                        rejected_qty=Decimal("0"),
+                        uom=uom,
+                        status="PENDING",
+                    )
+                )
                 service._ensure_putaway_task(
                     document=document,
                     item=item,

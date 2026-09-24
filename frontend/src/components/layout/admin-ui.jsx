@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { TableCell, TableHead } from "@/components/ui/table";
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 /** Shared panel surface for tables, forms, and detail blocks. */
@@ -94,15 +94,19 @@ export function AdminPanel({
 }
 
 export function AdminTableHeaderRow({ children, className }) {
-  return <tr className={cn("hover:bg-transparent", className)}>{children}</tr>;
+  return (
+    <TableRow className={cn("border-b border-slate-200/80 bg-slate-50/90 hover:bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800", className)}>
+      {children}
+    </TableRow>
+  );
 }
 
 export function AdminTableHeadCell({ children, className }) {
   return (
     <TableHead
       className={cn(
-        "h-auto px-5 py-3 text-[13px] font-bold tracking-[0.08em] uppercase",
-        "text-black dark:text-white whitespace-nowrap",
+        "h-auto px-5 py-3.5 text-xs font-bold tracking-wider uppercase",
+        "text-slate-900 dark:text-slate-100 whitespace-nowrap",
         className,
       )}
     >
@@ -115,7 +119,7 @@ export function AdminTableCell({ children, className }) {
   return (
     <TableCell
       className={cn(
-        "h-auto min-h-[var(--app-table-row-height)] px-5 py-3.5 align-middle text-sm leading-snug",
+        "h-auto px-5 py-3.5 align-middle text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug",
         className,
       )}
     >
@@ -278,10 +282,10 @@ export function AdminDangerButton({ className, ...props }) {
 /** Centered empty row for data tables */
 export function AdminTableEmptyRow({ colSpan, children }) {
   return (
-    <tr>
+    <TableRow className="hover:bg-transparent">
       <td colSpan={colSpan} className="app-empty-state">
         {children}
       </td>
-    </tr>
+    </TableRow>
   );
 }

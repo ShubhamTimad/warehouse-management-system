@@ -1,31 +1,31 @@
-import { useState, useEffect } from "react";
-import { toast } from "sonner";
-import { useAuth } from "@/context/auth-context";
-import { PageLoader } from "@/components/ui/page-loader";
-import { ReturnAgainstMasterSection } from "@/features/return/return-against-master-section";
+import { useState, useEffect } from"react";
+import { toast } from"sonner";
+import { useAuth } from"@/context/auth-context";
+import { PageLoader } from"@/components/ui/page-loader";
+import { ReturnAgainstMasterSection } from"@/features/return/return-against-master-section";
 import {
   AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { AdminDataTable } from "@/components/layout/list-page-ui";
-import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
-import { StatusBadge } from "./workspace-shared";
+} from"@/components/layout/admin-ui";
+import { AdminDataTable } from"@/components/layout/list-page-ui";
+import { Table, TableBody, TableHeader, TableRow } from"@/components/ui/table";
+import { StatusBadge } from"./workspace-shared";
 import {
   issueReturnService,
   orderService,
   inventoryService,
-} from "@/services";
-import { renderError } from "./workspace-helpers";
-import { displayLineNo } from "@/lib/utils";
+} from"@/services";
+import { renderError } from"./workspace-helpers";
+import { displayLineNo } from"@/lib/utils";
 
 export function WorkspaceReturnSection({
   activePage,
   onViewChange,
   navResetKey,
-  warehouseCode = "",
+  warehouseCode ="",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -66,7 +66,7 @@ export function WorkspaceReturnSection({
       setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : []);
       setSupplierReturns(Array.isArray(supplierRes) ? supplierRes : []);
     } catch (err) {
-      toast.error(renderError(err, "Failed to load return data"));
+      toast.error(renderError(err,"Failed to load return data"));
     }
   }
 
@@ -131,7 +131,7 @@ export function WorkspaceReturnSection({
       const refreshed = await orderService.getWarehouseOrderById(selectedOrder.id);
       setSelectedOrder(refreshed);
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to confirm order return."));
+      toast.error(renderError(caught,"Unable to confirm order return."));
     } finally {
       setWorking(null);
     }
@@ -163,7 +163,7 @@ export function WorkspaceReturnSection({
       const refreshed = await orderService.getWarehouseReservationById(selectedReservation.id);
       setSelectedReservation(refreshed);
     } catch (caught) {
-      toast.error(renderError(caught, "Unable to confirm reservation return."));
+      toast.error(renderError(caught,"Unable to confirm reservation return."));
     } finally {
       setWorking(null);
     }
@@ -173,7 +173,7 @@ export function WorkspaceReturnSection({
     return <PageLoader />;
   }
 
-  if (activePage === "return-order") {
+  if (activePage ==="return-order") {
     return (
       <ReturnAgainstMasterSection
         sourceType="order"
@@ -196,7 +196,7 @@ export function WorkspaceReturnSection({
     );
   }
 
-  if (activePage === "return-reservation") {
+  if (activePage ==="return-reservation") {
     return (
       <ReturnAgainstMasterSection
         sourceType="reservation"

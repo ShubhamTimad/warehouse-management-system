@@ -12,6 +12,7 @@ from modules.warehouse.routers.physical_scan_router import router as physical_sc
 from modules.warehouse.orders.router import router as orders_router
 from modules.warehouse.reservations.router import router as reservations_router
 from modules.warehouse.routers.putaway_router import router as putaway_router
+from modules.warehouse.routers.quality_inspections_router import router as quality_inspections_router
 from modules.warehouse.routers.returns_router import router as returns_router
 from modules.warehouse.routers.storage_units_router import router as storage_units_router
 from modules.warehouse.routers.supplier_returns_router import router as supplier_returns_router
@@ -29,6 +30,7 @@ router.include_router(materials_router)
 router.include_router(suppliers_router)
 router.include_router(storage_units_router)
 router.include_router(goods_receipts_router)
+router.include_router(quality_inspections_router)
 router.include_router(sap_router)
 router.include_router(putaway_router)
 router.include_router(drafts_router)

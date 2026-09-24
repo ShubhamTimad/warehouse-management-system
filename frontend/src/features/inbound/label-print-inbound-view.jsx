@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight } from"lucide-react";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
-} from "@/features/inbound/inbound-list-toolbar";
+} from"@/features/inbound/inbound-list-toolbar";
 import {
   buildLabelPrintReceiptSummaries,
   buildLabelPrintTarget,
@@ -12,28 +12,28 @@ import {
   managementTypeLabel,
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
-} from "@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+} from"@/features/inbound/inbound-shared";
+import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   formatDateTime,
   formatQuantityWithUom,
   formatUomDisplay,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 
 function matchesReceiptSummarySearch(summary, query) {
   const normalized = query.trim().toLowerCase();
@@ -52,11 +52,11 @@ export function LabelPrintInboundView({
   printCopies,
   printTarget,
   printerName,
-  labelSize = "large",
-  codeType = "qr",
+  labelSize ="large",
+  codeType ="qr",
   canPrintLabels,
   working,
-  activeWarehouseCode = "",
+  activeWarehouseCode ="",
   allowedWarehouseCodes = null,
   onOpenDocument,
   onSelectItem,
@@ -87,17 +87,17 @@ export function LabelPrintInboundView({
   }, [selectedGoodsReceipt]);
 
   const scopedPendingPrintItems = useMemo(() => {
-    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const active = String(activeWarehouseCode ||"").trim().toUpperCase();
     const allowed = Array.isArray(allowedWarehouseCodes)
       ? new Set(
           allowedWarehouseCodes
-            .map((code) => String(code || "").trim().toUpperCase())
+            .map((code) => String(code ||"").trim().toUpperCase())
             .filter(Boolean),
         )
       : null;
 
     return (pendingPrintItems || []).filter((item) => {
-      const code = String(item.warehouse_code || "").trim().toUpperCase();
+      const code = String(item.warehouse_code ||"").trim().toUpperCase();
       if (active) return code === active;
       if (allowed && allowed.size > 0) return allowed.has(code);
       return true;
@@ -150,7 +150,7 @@ export function LabelPrintInboundView({
       .filter(
         (label) =>
           label.document_item_id === activeLineItem.id &&
-          label.status === "ACTIVE",
+          label.status ==="ACTIVE",
       )
       .reduce((total, label) => total + label.print_count, 0);
   }, [activeLineItem, labels]);
@@ -166,7 +166,7 @@ export function LabelPrintInboundView({
   }, [selectedGoodsReceipt, openingDocument]);
 
   useEffect(() => {
-    if (stage !== "detail" || !activeDocument) {
+    if (stage !=="detail" || !activeDocument) {
       return;
     }
 
@@ -226,9 +226,8 @@ export function LabelPrintInboundView({
   }
 
   function exportList() {
-    downloadCsv(
-      "label-print-gr-list.csv",
-      ["GR No", "GR Date", "Supplier", "Pending items", "Pending qty"],
+    downloadCsv("label-print-gr-list.csv",
+      ["GR No","GR Date","Supplier","Pending items","Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
         formatDateTime(summary.createdAt || summary.postingDate),
@@ -239,7 +238,7 @@ export function LabelPrintInboundView({
     );
   }
 
-  if (stage === "detail" && activeDocument) {
+  if (stage ==="detail" && activeDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
@@ -266,7 +265,7 @@ export function LabelPrintInboundView({
                     Type
                   </AdminTableHeadCell>
 
-                  <AdminTableHeadCell className="!text-[13px] text-right">
+                  <AdminTableHeadCell className="!text-[13px] !text-left">
                     Quantity
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -279,7 +278,7 @@ export function LabelPrintInboundView({
                       onClick={() => onSelectItem(item)}
                       className={
                         activeLineItem?.id === item.id
-                          ? "bg-muted/40"
+                          ?"bg-muted/40"
                           : undefined
                       }
                     >
@@ -287,25 +286,24 @@ export function LabelPrintInboundView({
                         {displayLineNo(item.line_no)}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <div className="font-mono text-sm font-normal">
+                        <div className="text-sm font-normal">
                           {item.material_code}
                         </div>
 
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <div className="font-mono text-sm font-normal">
+                        <div className="text-sm font-normal">
                           {item.material_name}
                         </div>
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
-                        <AdminPillBadge tone={managementTypeLabel(item, { materialsMap }) === "Serial" ? "info" : "neutral"}>
+                        <AdminPillBadge tone={managementTypeLabel(item, { materialsMap }) ==="Serial" ?"info" :"neutral"}>
                           {managementTypeLabel(item, { materialsMap })}
                         </AdminPillBadge>
                       </AdminTableCell>
                       <AdminTableCell
                         className={cn(
-                          inboundCompactCellClass,
-                          "text-right tabular-nums",
+                          inboundCompactCellClass,"!text-left tabular-nums",
                         )}
                       >
                         {formatItemQuantity(item)}
@@ -329,16 +327,16 @@ export function LabelPrintInboundView({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <p className="text-xs font-bold text-black dark:text-white">GR No.</p>
-                    <p className="font-mono text-xs font-normal text-black dark:text-white">
+                    <p className="text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.documentNo}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs font-bold text-black dark:text-white">Material</p>
-                    {/* <p className="font-mono text-xs font-normal text-black dark:text-white">
+                    {/* <p className="text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialCode}
                     </p> */}
-                    <p className="font-mono text-xs font-normal text-black dark:text-white">
+                    <p className="text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialName}
                     </p>
                   </div>
@@ -372,14 +370,14 @@ export function LabelPrintInboundView({
                       type="number"
                       min={1}
                       max={100}
-                      value={printCopies === "" ? "" : printCopies}
+                      value={printCopies ==="" ?"" : printCopies}
                       onChange={(event) => {
                         const raw = event.target.value;
-                        if (raw === "") {
+                        if (raw ==="") {
                           onSelectPrintCopies("");
                         } else {
                           const num = parseInt(raw, 10);
-                          onSelectPrintCopies(isNaN(num) ? "" : num);
+                          onSelectPrintCopies(isNaN(num) ?"" : num);
                         }
                       }}
                       onBlur={() => {
@@ -425,8 +423,8 @@ export function LabelPrintInboundView({
                       value={codeType}
                       onChange={(event) => onSelectCodeType?.(event.target.value)}
                     >
-                      <option value="qr">QR Code (2D)</option>
-                      <option value="barcode">Barcode (1D / Code 128)</option>
+                      <option value="qr">QR Code</option>
+                      <option value="barcode">Barcode</option>
                     </select>
                   </label>
                 </div>
@@ -434,7 +432,7 @@ export function LabelPrintInboundView({
                 {/* <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold tracking-wide text-blue-700 uppercase dark:text-blue-400">
-                      Label Summary ({activePrintTarget.isSerialManaged ? "Serial Managed" : "Standard"})
+                      Label Summary ({activePrintTarget.isSerialManaged ?"Serial Managed" :"Standard"})
                     </p>
                     {activePrintTarget.isSerialManaged ? (
                       <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -442,7 +440,7 @@ export function LabelPrintInboundView({
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-2 font-mono text-sm font-semibold text-foreground">
+                  <p className="mt-2 text-sm font-semibold text-foreground">
                     {activePrintTarget.materialCode}
                   </p>
                   <p className="text-xs font-normal text-muted-foreground">
@@ -459,7 +457,7 @@ export function LabelPrintInboundView({
                         <span className="font-semibold text-foreground">Total Labels to Print:</span>
                         <span className="font-bold text-foreground">{activePrintTarget.totalUnits ?? Math.round(activePrintTarget.quantity)} Individual QR Labels</span>
                       </div>
-                      <div className="flex items-center justify-between text-xs font-mono text-[11px] text-muted-foreground">
+                      <div className="flex items-center justify-between text-xs text-[11px] text-muted-foreground">
                         <span>Serial Pattern:</span>
                         <span>SN-000001...</span>
                       </div>
@@ -483,16 +481,16 @@ export function LabelPrintInboundView({
                     className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm"
                     onClick={handleOpenPreview}
                     disabled={
-                      working === "print-labels" ||
+                      working ==="print-labels" ||
                       !canPrintLabels ||
                       !canPrintActiveLine
                     }
                   >
-                    {working === "print-labels"
-                      ? "Printing..."
+                    {working ==="print-labels"
+                      ?"Printing..."
                       : activePrintTarget?.serialLabels?.length > 1
                         ? `Print All ${activePrintTarget.serialLabels.length} Serial Label`
-                        : "Print All Label"}
+                        :"Print All Label"}
                   </Button>
 
                   {lineItems.length > 1 && onPrintAllDocumentLabels ? (
@@ -501,7 +499,7 @@ export function LabelPrintInboundView({
                       variant="outline"
                       className="w-full font-medium border-border/80 text-foreground hover:bg-muted/50"
                       onClick={onPrintAllDocumentLabels}
-                      disabled={working === "print-labels" || !canPrintLabels}
+                      disabled={working ==="print-labels" || !canPrintLabels}
                     >
                       Print All Document Line ({lineItems.length})
                     </Button>
@@ -549,17 +547,15 @@ export function LabelPrintInboundView({
                 Supplier
               </AdminTableHeadCell>
 
-              <AdminTableHeadCell className="!text-[13px] text-right">
+              <AdminTableHeadCell className="!text-[13px] !text-left">
                 Pending Items
               </AdminTableHeadCell>
 
-              {/* <AdminTableHeadCell className="!text-[13px] text-right">
+              {/* <AdminTableHeadCell className="!text-[13px] !text-left">
                 Pending Qty
               </AdminTableHeadCell> */}
 
-              <AdminTableHeadCell className="!text-[13px] w-10">
-                <span className="sr-only">Open</span>
-              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -567,58 +563,45 @@ export function LabelPrintInboundView({
               filteredReceipts.map((summary) => (
                 <AdminTableBodyRow
                   key={summary.documentId}
-                  onClick={() => void openDocument(summary)}
+                  interactive={false}
                 >
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "font-mono text-sm font-normal",
-                    )}
-                  >
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-normal",
-                    )}
-                  >
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {formatDateTime(summary.createdAt || summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.supplierLabel}
                   </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
+                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.pendingItemCount}
                   </AdminTableCell>
-                  {/* <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass,
-                      "text-right tabular-nums",
-                    )}
-                  >
-                    {summary.pendingQuantityDisplay}
-                  </AdminTableCell> */}
                   <AdminTableCell
                     className={cn(
-                      inboundCompactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      inboundCompactCellClass,"w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openDocument(summary);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               ))
             ) : (
               <AdminTableEmptyRow colSpan={6}>
                 {receiptSummaries.length
-                  ? "No matching goods receipts."
-                  : "No GRs are waiting for label print."}
+                  ?"No matching goods receipts."
+                  :"No GRs are waiting for label print."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

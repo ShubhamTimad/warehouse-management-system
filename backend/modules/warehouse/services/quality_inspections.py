@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from modules.errors import NotFoundError
@@ -19,6 +19,7 @@ from modules.warehouse.model import (
     Supplier,
     WarehouseDocument,
     WarehouseDocumentItem,
+    WarehouseLabel,
 )
 from modules.warehouse.schema import (
     QualityInspectionRecordPublic,
@@ -53,20 +54,37 @@ def _get_or_create_qa_bin(service: WarehouseOpsService, warehouse_id: uuid.UUID,
         select(StorageLocation).where(StorageLocation.warehouse_id == warehouse_id)
     )
     if storage_loc is None:
-        # If no storage location, fallback to any bin in this warehouse
-        any_bin = service._db.scalar(
-            select(Bin)
-            .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
-            .where(StorageLocation.warehouse_id == warehouse_id)
+        # Auto-create default Quarantine / Quality Assurance SLoc for this warehouse
+        storage_loc = StorageLocation(
+            warehouse_id=warehouse_id,
+            storage_location_code="SL-QA",
+            storage_location_name="Quality Assurance SLoc",
+            description="Auto-generated storage location for quality assurance",
+            is_active=True,
         )
-        if any_bin is not None:
-            return any_bin
+        service._db.add(storage_loc)
+        service._db.flush()
 
-        raise NotFoundError(f"No storage location found for warehouse {warehouse_id} to create QA-REJECT bin.")
+    # Check if a bin with code 'QA-REJECT' already exists globally
+    existing_global = service._db.scalar(
+        select(Bin).where(Bin.bin_code == "QA-REJECT")
+    )
+    wh = service._db.get(Warehouse, warehouse_id)
+    wh_code = wh.warehouse_code if wh else ""
+    target_bin_code = "QA-REJECT" if existing_global is None else f"QA-REJECT-{wh_code}".upper()
+
+    existing_loc_bin = service._db.scalar(
+        select(Bin).where(
+            Bin.storage_location_id == storage_loc.id,
+            Bin.bin_code == target_bin_code,
+        )
+    )
+    if existing_loc_bin is not None:
+        return existing_loc_bin
 
     qa_bin = Bin(
         storage_location_id=storage_loc.id,
-        bin_code="QA-REJECT",
+        bin_code=target_bin_code,
         bin_name="Quarantine / Quality Reject Bin",
         description="Auto-generated bin for QA rejections",
         is_active=True,
@@ -146,39 +164,55 @@ def serialize_quality_inspection(
 
 
 def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
-    """Ensures all GOODS_RECEIPT items have a corresponding QualityInspection record."""
+    """Ensures all GOODS_RECEIPT items for QI-enabled warehouses have a corresponding QualityInspection record."""
     try:
-        missing_items = (
-            service._db.query(WarehouseDocumentItem)
-            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
-            .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
-            .filter(
-                WarehouseDocument.document_type == "GOODS_RECEIPT",
-                QualityInspection.id.is_(None),
+        printed_item_ids = (
+            select(WarehouseLabel.document_item_id)
+            .where(
+                WarehouseLabel.document_item_id.is_not(None),
+                WarehouseLabel.status == "ACTIVE",
             )
-            .all()
+            .distinct()
+        )
+        missing_items = list(
+            service._db.scalars(
+                select(WarehouseDocumentItem)
+                .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+                .join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
+                .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
+                .options(selectinload(WarehouseDocumentItem.document))
+                .where(
+                    WarehouseDocument.document_type == "GOODS_RECEIPT",
+                    Warehouse.is_quality_inspection_enabled.is_(True),
+                    QualityInspection.id.is_(None),
+                    WarehouseDocumentItem.id.not_in(printed_item_ids),
+                )
+            ).all()
         )
         if not missing_items:
             return
 
         for item in missing_items:
-            insp = QualityInspection(
-                inspection_no=service._generate_number("QI"),
-                document_id=item.document_id,
-                document_item_id=item.id,
-                plant_id=item.document.plant_id,
-                warehouse_id=item.document.warehouse_id,
-                supplier_id=item.document.supplier_id,
-                material_id=item.material_id,
-                batch_id=item.batch_id,
-                received_qty=item.quantity,
-                accepted_qty=Decimal("0"),
-                rejected_qty=Decimal("0"),
-                uom=item.uom,
-                status="PENDING",
+            document = item.document
+            if document is None or item.material_id is None:
+                continue
+            service._db.add(
+                QualityInspection(
+                    inspection_no=service._generate_number("QI"),
+                    document_id=item.document_id,
+                    document_item_id=item.id,
+                    plant_id=document.plant_id,
+                    warehouse_id=document.warehouse_id,
+                    supplier_id=document.supplier_id,
+                    material_id=item.material_id,
+                    batch_id=item.batch_id,
+                    received_qty=item.quantity,
+                    accepted_qty=Decimal("0"),
+                    rejected_qty=Decimal("0"),
+                    uom=item.uom or "EA",
+                    status="PENDING",
+                )
             )
-            service._db.add(insp)
-            service._db.flush()
         service._db.commit()
     except Exception:
         service._db.rollback()
@@ -190,14 +224,25 @@ def list_quality_inspections(
     status_filter: str | None = None,
     plant_id: int | None = None,
     warehouse_id: uuid.UUID | None = None,
+    warehouse_code: str | None = None,
     document_no: str | None = None,
     material_code: str | None = None,
     limit: int = 200,
 ) -> list[QualityInspectionRecordPublic]:
     _sync_missing_quality_inspections(service)
 
+    printed_item_ids = (
+        select(WarehouseLabel.document_item_id)
+        .where(
+            WarehouseLabel.document_item_id.is_not(None),
+            WarehouseLabel.status == "ACTIVE",
+        )
+        .distinct()
+    )
+
     stmt = (
         select(QualityInspection)
+        .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
         .options(
             selectinload(QualityInspection.document),
             selectinload(QualityInspection.document_item),
@@ -209,6 +254,10 @@ def list_quality_inspections(
             selectinload(QualityInspection.rejection_bin),
             selectinload(QualityInspection.supplier_return_document),
             selectinload(QualityInspection.inspected_by),
+        )
+        .where(
+            Warehouse.is_quality_inspection_enabled.is_(True),
+            QualityInspection.document_item_id.not_in(printed_item_ids),
         )
         .order_by(QualityInspection.created_at.desc())
         .limit(limit)
@@ -227,6 +276,9 @@ def list_quality_inspections(
         stmt = stmt.where(QualityInspection.plant_id == plant_id)
     if warehouse_id:
         stmt = stmt.where(QualityInspection.warehouse_id == warehouse_id)
+    if warehouse_code and warehouse_code.strip():
+        clean_wh = warehouse_code.strip().upper()
+        stmt = stmt.where(func.upper(Warehouse.warehouse_code) == clean_wh)
 
     records = list(service._db.scalars(stmt).all())
 
@@ -341,8 +393,12 @@ def submit_quality_inspection(
     # Handle Rejection & Supplier Return
     rej_bin = None
     if rejected_qty > 0:
-        if payload.rejection_bin_code:
-            rej_bin = service._get_bin_by_code(payload.rejection_bin_code)
+        requested_code = (payload.rejection_bin_code or "").strip().upper()
+        if requested_code and requested_code not in ("QA-REJECT", "QUARANTINE", "REJECT", "BLOCKED"):
+            try:
+                rej_bin = service._get_bin_by_code(payload.rejection_bin_code)
+            except Exception:
+                rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
         else:
             rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
 

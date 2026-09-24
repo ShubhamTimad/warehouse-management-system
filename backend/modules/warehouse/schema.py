@@ -14,6 +14,18 @@ def _required_text(value: str, field_name: str) -> str:
     return normalized
 
 
+def _ensure_batch_serial_exclusive(model: BaseModel) -> BaseModel:
+    """Batch and serial tracking cannot both be enabled; both off is allowed (qty-only)."""
+    if getattr(model, "is_batch_managed", False) and getattr(
+        model, "is_serial_managed", False
+    ):
+        raise ValueError(
+            "Material cannot be both batch managed and serial managed. "
+            "Choose one, or leave both off for quantity-only tracking."
+        )
+    return model
+
+
 class MaterialPublic(BaseModel):
     id: uuid.UUID
     material_code: str
@@ -137,6 +149,10 @@ class MaterialCreateRequest(BaseModel):
         normalized = value.strip()
         return normalized or None
 
+    @model_validator(mode="after")
+    def validate_batch_serial_exclusive(self) -> MaterialCreateRequest:
+        return _ensure_batch_serial_exclusive(self)
+
 
 class MaterialUpdateRequest(BaseModel):
     material_name: str = Field(min_length=1, max_length=255)
@@ -174,6 +190,10 @@ class MaterialUpdateRequest(BaseModel):
         normalized = value.strip()
         return normalized or None
 
+    @model_validator(mode="after")
+    def validate_batch_serial_exclusive(self) -> MaterialUpdateRequest:
+        return _ensure_batch_serial_exclusive(self)
+
 
 class InventoryQuantPublic(BaseModel):
     id: uuid.UUID
@@ -210,6 +230,8 @@ class InventoryQuantPublic(BaseModel):
     blocked_qty: Decimal
     uom: str
     last_inventory_date: date | None = None
+    manufacturing_date: date | None = None
+    expiry_date: date | None = None
     updated_at: datetime
 
 
@@ -511,6 +533,8 @@ class GoodsReceiptFormWarehousePublic(BaseModel):
     warehouse_name: str
     plant_id: int
     plant_code: str | None = None
+    is_quality_inspection_enabled: bool = False
+    is_rfid_enabled: bool = False
 
 
 class GoodsReceiptFormSupplierPublic(BaseModel):
@@ -1395,6 +1419,8 @@ class WarehouseTaskPublic(BaseModel):
     is_serial_managed: bool = False
     batch_id: uuid.UUID | None = None
     batch_code: str | None = None
+    manufacturing_date: date | None = None
+    expiry_date: date | None = None
     storage_unit_id: uuid.UUID | None = None
     su_no: str | None = None
     material_qr_payload: str | None = None
@@ -1871,24 +1897,76 @@ class PhysicalScanDateComparePublic(BaseModel):
 
 class GoodsReceiptReportRowPublic(BaseModel):
     po_no: str | None = None
+    po_date: date | None = None
     gr_no: str
     gr_date: date | None = None
     line_no: int
     material_code: str
+    material_name: str | None = None
     material_description: str
+    batch_no: str | None = None
     quantity: Decimal
     uom: str
+    manufacturing_date: date | None = None
+    shelf_life_days: int | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    reference_no: str | None = None
+    plant: str | None = None
+    warehouse: str | None = None
+    storage_location: str | None = None
+    bin_code: str | None = None
+    status: str | None = None
+    created_by: str | None = None
+    remarks: str | None = None
 
 
 class IssuedReservationReportRowPublic(BaseModel):
     reservation_no: str
+    reservation_date: date | None = None
+    issue_no: str | None = None
+    issue_date: date | None = None
+    movement_code: str | None = None
     line_no: int
     material_code: str
+    material_name: str | None = None
     material_description: str
+    batch_no: str | None = None
     issued_qty: Decimal
-    issued_date: date | None = None
-    issued_by: str | None = None
     remaining: Decimal
     uom: str
+    issued_by: str | None = None
+    department: str | None = None
+    cost_center: str | None = None
+    recipient: str | None = None
+    plant: str | None = None
+    warehouse: str | None = None
+    from_bin: str | None = None
+    to_bin: str | None = None
+    status: str | None = None
+    remarks: str | None = None
+
+
+class PhysicalInventoryReportRowPublic(BaseModel):
+    pi_no: str
+    count_date: date | None = None
+    document_date: date | None = None
+    line_no: int = 1
+    material_code: str
+    material_name: str | None = None
+    batch_no: str | None = None
+    book_qty: Decimal
+    counted_qty: Decimal | None = None
+    difference_qty: Decimal | None = None
+    uom: str
+    bin_code: str | None = None
+    storage_location: str | None = None
+    plant: str | None = None
+    warehouse: str | None = None
+    status: str | None = None
+    counted_by: str | None = None
+    verified_by: str | None = None
+    remarks: str | None = None
+
 
 

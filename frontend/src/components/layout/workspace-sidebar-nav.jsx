@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 const ICONS = {
   overview: LayoutDashboard,
   "goods-receipts": PackageCheck,
+  "quality-inspection": ClipboardCheck,
   "label-print": Printer,
   reprint: RotateCcw,
   putaway: ArrowDownToLine,
@@ -73,7 +74,7 @@ export function workspaceLucideIcon(pageKey) {
 
 function navButtonClass(isActive) {
   return cn(
-    "h-9 w-full justify-start gap-2.5 rounded-lg border border-transparent px-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-900 transition-colors",
+    "h-10 w-full justify-start gap-2.5 rounded-lg border border-transparent px-2.5 text-left text-[15px] font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-900 transition-colors",
     isActive &&
     "border-blue-100 bg-blue-50/85 text-blue-600 font-semibold shadow-2xs hover:bg-blue-100/70",
   );
@@ -96,8 +97,8 @@ function renderNavItems(items, activePage, onNavigate) {
             >
               <Icon
                 className={cn(
-                  "size-4 shrink-0",
-                  isActive ? "text-blue-600 font-medium" : "text-slate-500",
+                  "size-[18px] shrink-0",
+                  "text-black",
                 )}
                 aria-hidden
               />
@@ -123,7 +124,7 @@ export function WorkspaceSidebarNav({
   return (
     <nav className="space-y-4 p-3">
       <div className="space-y-1">
-        <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+        <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
           Overview
         </p>
         <ul className="flex flex-col gap-0.5">
@@ -137,10 +138,8 @@ export function WorkspaceSidebarNav({
             >
               <LayoutDashboard
                 className={cn(
-                  "size-4 shrink-0",
-                  activePage === "overview"
-                    ? "text-blue-600 font-medium"
-                    : "text-slate-500",
+                  "size-[18px] shrink-0",
+                  "text-black",
                 )}
                 aria-hidden
               />
@@ -155,7 +154,7 @@ export function WorkspaceSidebarNav({
 
       {operationItems.length > 0 ? (
         <div className="space-y-1">
-          <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
             Operations
           </p>
           {renderNavItems(operationItems, activePage, onNavigate)}
@@ -164,7 +163,7 @@ export function WorkspaceSidebarNav({
 
       {groups.map((group) => (
         <div key={group.key} className="space-y-1">
-          <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
             {group.label}
           </p>
           {renderNavItems(group.items, activePage, onNavigate)}
@@ -173,7 +172,7 @@ export function WorkspaceSidebarNav({
 
       {adminNavItems.length > 0 ? (
         <div className="space-y-1">
-          <p className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
             Administration
           </p>
           {renderNavItems(

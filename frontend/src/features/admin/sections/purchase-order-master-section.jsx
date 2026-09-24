@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo } from"react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -7,40 +7,41 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
   adminTextareaClass,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
+} from"@/components/layout/admin-ui";
+import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { Button } from"@/components/ui/button";
 import {
   Table,
   TableBody,
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from"@/components/ui/table";
 
-import { createPurchaseOrderItemFormState } from "../types";
+import { createPurchaseOrderItemFormState } from"../types";
 import {
   MasterField,
   MasterFormActions,
   MasterFormGrid,
   masterInputClass,
   masterSelectClass,
-} from "../components/master-setup-ui";
+} from"../components/master-setup-ui";
 
 function statusTone(status) {
   const normalized = status.trim().toLowerCase();
   if (normalized.includes("received") || normalized.includes("closed")) {
-    return "success";
+    return"success";
   }
   if (normalized.includes("partial")) {
-    return "warning";
+    return"warning";
   }
   if (normalized.includes("open")) {
-    return "primary";
+    return"primary";
   }
   if (normalized.includes("cancel") || normalized.includes("error")) {
-    return "danger";
+    return"danger";
   }
-  return "neutral";
+  return"neutral";
 }
 
 function normalizeStatus(status) {
@@ -48,10 +49,10 @@ function normalizeStatus(status) {
     .split("_")
     .map((part) =>
       part
-        ? `${part[0]?.toUpperCase() ?? ""}${part.slice(1).toLowerCase()}`
+        ? `${part[0]?.toUpperCase() ??""}${part.slice(1).toLowerCase()}`
         : part,
     )
-    .join(" ");
+    .join("");
 }
 
 export function PurchaseOrderMasterSection({
@@ -96,15 +97,15 @@ export function PurchaseOrderMasterSection({
 
   function updateHeader(key, value) {
     setPurchaseOrderForm((current) => {
-      if (key === "plant_id") {
+      if (key ==="plant_id") {
         return {
           ...current,
           plant_id: String(value),
-          warehouse_id: "",
+          warehouse_id:"",
         };
       }
 
-      if (key === "supplier_code") {
+      if (key ==="supplier_code") {
         const nextCode = String(value).toUpperCase();
         const matched = supplierMap.get(nextCode);
         return {
@@ -114,7 +115,7 @@ export function PurchaseOrderMasterSection({
         };
       }
 
-      if (key === "po_number") {
+      if (key ==="po_number") {
         return {
           ...current,
           po_number: String(value).toUpperCase(),
@@ -141,15 +142,15 @@ export function PurchaseOrderMasterSection({
           [field]: value,
         };
 
-        if (field === "material_code") {
+        if (field ==="material_code") {
           const normalizedCode = String(value).toUpperCase();
           nextItem.material_code = normalizedCode;
           const matched = materialMap.get(normalizedCode);
           if (matched) {
             nextItem.material_name = matched.material_name;
-            nextItem.material_description = matched.material_description ?? "";
+            nextItem.material_description = matched.material_description ??"";
             nextItem.base_uom = matched.base_uom;
-            nextItem.material_group = matched.material_group ?? "";
+            nextItem.material_group = matched.material_group ??"";
             nextItem.is_batch_managed = matched.is_batch_managed;
             nextItem.is_serial_managed = matched.is_serial_managed;
             if (!nextItem.uom) {
@@ -158,15 +159,15 @@ export function PurchaseOrderMasterSection({
           }
         }
 
-        if (typeof value === "string") {
-          if (field === "uom") {
+        if (typeof value ==="string") {
+          if (field ==="uom") {
             nextItem.uom = value.toUpperCase();
-          } else if (field === "base_uom") {
+          } else if (field ==="base_uom") {
             nextItem.base_uom = value.toUpperCase();
             if (!nextItem.uom) {
               nextItem.uom = value.toUpperCase();
             }
-          } else if (field === "material_group") {
+          } else if (field ==="material_group") {
             nextItem.material_group = value.toUpperCase();
           }
         }
@@ -196,6 +197,36 @@ export function PurchaseOrderMasterSection({
           ? current.items.filter((item) => item.rowKey !== rowKey)
           : current.items,
     }));
+  }
+
+  function handleSelectPo(po) {
+    setPurchaseOrderForm({
+      po_number: po.po_number ||"",
+      po_date: po.po_date ||"",
+      plant_id: String(po.plant_id ||""),
+      warehouse_id: String(po.warehouse_id ||""),
+      supplier_code: po.supplier_code ||"",
+      supplier_name: po.supplier_name ||"",
+      remarks: po.remarks ||"",
+      items:
+        Array.isArray(po.items) && po.items.length
+          ? po.items.map((item, idx) => ({
+              rowKey: `po-item-${item.id || idx}-${Date.now()}`,
+              material_code: item.material_code ||"",
+              material_name: item.material_name ||"",
+              material_description: item.material_description ||"",
+              ordered_quantity: String(item.ordered_quantity ?? item.quantity ??""),
+              uom: item.uom || item.base_uom ||"",
+              base_uom: item.base_uom || item.uom ||"",
+              unit_price: String(item.unit_price ??""),
+              currency: item.currency ||"USD",
+              material_group: item.material_group ||"",
+              is_batch_managed: Boolean(item.is_batch_managed),
+              is_serial_managed: Boolean(item.is_serial_managed),
+            }))
+          : [createPurchaseOrderItemFormState("po-line-1")],
+    });
+    window.scrollTo({ top: 0, behavior:"smooth" });
   }
 
   return (
@@ -339,7 +370,7 @@ export function PurchaseOrderMasterSection({
                       <p className="text-xs text-muted-foreground">
                         {matchedMaterial
                           ? `Existing material: ${matchedMaterial.material_name}`
-                          : "Enter a new or existing material code."}
+                          :"Enter a new or existing material code."}
                       </p>
                     </div>
                     <Button
@@ -361,8 +392,7 @@ export function PurchaseOrderMasterSection({
                         value={item.material_code}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "material_code",
+                            item.rowKey,"material_code",
                             event.target.value,
                           )
                         }
@@ -375,8 +405,7 @@ export function PurchaseOrderMasterSection({
                         value={item.material_name}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "material_name",
+                            item.rowKey,"material_name",
                             event.target.value,
                           )
                         }
@@ -392,8 +421,7 @@ export function PurchaseOrderMasterSection({
                         value={item.quantity}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "quantity",
+                            item.rowKey,"quantity",
                             event.target.value,
                           )
                         }
@@ -405,7 +433,7 @@ export function PurchaseOrderMasterSection({
                         className={masterInputClass}
                         value={item.uom}
                         onChange={(event) =>
-                          updateLine(item.rowKey, "uom", event.target.value)
+                          updateLine(item.rowKey,"uom", event.target.value)
                         }
                         placeholder="EA"
                       />
@@ -416,8 +444,7 @@ export function PurchaseOrderMasterSection({
                         value={item.base_uom}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "base_uom",
+                            item.rowKey,"base_uom",
                             event.target.value,
                           )
                         }
@@ -430,8 +457,7 @@ export function PurchaseOrderMasterSection({
                         value={item.material_group}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "material_group",
+                            item.rowKey,"material_group",
                             event.target.value,
                           )
                         }
@@ -444,8 +470,7 @@ export function PurchaseOrderMasterSection({
                         checked={item.is_batch_managed}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "is_batch_managed",
+                            item.rowKey,"is_batch_managed",
                             event.target.checked,
                           )
                         }
@@ -459,8 +484,7 @@ export function PurchaseOrderMasterSection({
                         checked={item.is_serial_managed}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "is_serial_managed",
+                            item.rowKey,"is_serial_managed",
                             event.target.checked,
                           )
                         }
@@ -478,8 +502,7 @@ export function PurchaseOrderMasterSection({
                         value={item.material_description}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "material_description",
+                            item.rowKey,"material_description",
                             event.target.value,
                           )
                         }
@@ -493,8 +516,7 @@ export function PurchaseOrderMasterSection({
                         value={item.item_text}
                         onChange={(event) =>
                           updateLine(
-                            item.rowKey,
-                            "item_text",
+                            item.rowKey,"item_text",
                             event.target.value,
                           )
                         }
@@ -512,11 +534,11 @@ export function PurchaseOrderMasterSection({
           <Button
             type="button"
             onClick={onCreatePurchaseOrder}
-            disabled={working === "create-purchase-order"}
+            disabled={working ==="create-purchase-order"}
           >
-            {working === "create-purchase-order"
-              ? "Creating..."
-              : "Create purchase order"}
+            {working ==="create-purchase-order"
+              ?"Creating..."
+              :"Create purchase order"}
           </Button>
           <Button
             type="button"
@@ -542,19 +564,25 @@ export function PurchaseOrderMasterSection({
               <AdminTableHeadCell>Supplier</AdminTableHeadCell>
               <AdminTableHeadCell>Open items</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
+              <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {purchaseOrders.length ? (
               purchaseOrders.map((purchaseOrder) => (
-                <TableRow key={purchaseOrder.id}>
-                  <AdminTableCell>{purchaseOrder.po_number}</AdminTableCell>
+                <AdminTableBodyRow
+                  key={purchaseOrder.id}
+                  interactive={false}
+                >
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {purchaseOrder.po_number}
+                  </AdminTableCell>
                   <AdminTableCell>{purchaseOrder.po_date}</AdminTableCell>
                   <AdminTableCell>
-                    {purchaseOrder.plant_code ?? "-"}
+                    {purchaseOrder.plant_code ??"-"}
                   </AdminTableCell>
                   <AdminTableCell>
-                    {purchaseOrder.warehouse_code ?? "-"}
+                    {purchaseOrder.warehouse_code ??"-"}
                   </AdminTableCell>
                   <AdminTableCell>{purchaseOrder.supplier_name}</AdminTableCell>
                   <AdminTableCell>
@@ -565,10 +593,24 @@ export function PurchaseOrderMasterSection({
                       {normalizeStatus(purchaseOrder.status)}
                     </AdminPillBadge>
                   </AdminTableCell>
-                </TableRow>
+                  <AdminTableCell className="w-16 text-right">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSelectPo(purchaseOrder);
+                      }}
+                    >
+                      Details
+                    </Button>
+                  </AdminTableCell>
+                </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 No purchase orders created yet.
               </AdminTableEmptyRow>
             )}

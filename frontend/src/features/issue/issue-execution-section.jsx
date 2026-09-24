@@ -1,39 +1,39 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from"react";
+import { ChevronRight, Search } from"lucide-react";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import { normalizeStatus } from "@/pages/workspace/workspace-shared";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
+import { normalizeStatus } from"@/pages/workspace/workspace-shared";
 
-import { IssuePickConfirmPanel } from "./issue-pick-confirm-panel";
+import { IssuePickConfirmPanel } from"./issue-pick-confirm-panel";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function matchesTaskSearch(task, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
   return [
     task.task_no,
-    task.document_no ?? "",
-    task.material_code ?? "",
-    task.material_name ?? "",
-    task.from_bin_code ?? "",
+    task.document_no ??"",
+    task.material_code ??"",
+    task.material_name ??"",
+    task.from_bin_code ??"",
     task.status,
-    task.warehouse_code ?? "",
+    task.warehouse_code ??"",
   ]
-    .join(" ")
+    .join("")
     .toLowerCase()
     .includes(normalized);
 }
@@ -54,9 +54,9 @@ export function IssueExecutionSection({
     () => {
       const safeTasks = Array.isArray(tasks) ? tasks : [];
       return [...safeTasks]
-        .filter((task) => task?.task_type === "PICK")
+        .filter((task) => task?.task_type ==="PICK")
         .filter((task) => matchesTaskSearch(task, search))
-        .sort((left, right) => (left?.task_no ?? "").localeCompare(right?.task_no ?? ""));
+        .sort((left, right) => (left?.task_no ??"").localeCompare(right?.task_no ??""));
     },
     [search, tasks],
   );
@@ -64,7 +64,7 @@ export function IssueExecutionSection({
   useEffect(() => {
     onViewChange?.(
       view,
-      view === "detail" ? (selectedTask?.task_no ?? null) : null,
+      view ==="detail" ? (selectedTask?.task_no ?? null) : null,
     );
   }, [onViewChange, selectedTask?.task_no, view]);
 
@@ -78,7 +78,7 @@ export function IssueExecutionSection({
     setView("detail");
   }
 
-  if (view === "detail" && selectedTask) {
+  if (view ==="detail" && selectedTask) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <IssuePickConfirmPanel
@@ -124,39 +124,32 @@ export function IssueExecutionSection({
             <AdminTableHeadCell>Source bin</AdminTableHeadCell>
             <AdminTableHeadCell>Qty</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
           {pickTasks.length ? (
             pickTasks.map((task) => (
-              <AdminTableBodyRow key={task.id} onClick={() => openTask(task)}>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-sm font-semibold",
-                  )}
-                >
+              <AdminTableBodyRow key={task.id} interactive={false}>
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.task_no}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  {task.document_no ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {task.document_no ??"—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
-                  <div className="font-mono text-sm">
-                    {task.material_code ?? "—"}
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {task.material_code ??"—"}
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {task.material_name ?? ""}
+                  <div className="truncate text-xs text-slate-400">
+                    {task.material_name ??""}
                   </div>
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  {task.from_bin_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {task.from_bin_code ??"—"}
                 </AdminTableCell>
                 <AdminTableCell
-                  className={cn(compactCellClass, "tabular-nums")}
+                  className={cn(compactCellClass,"tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                 >
                   {task.planned_qty} {task.uom}
                 </AdminTableCell>
@@ -167,19 +160,29 @@ export function IssueExecutionSection({
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,
-                    "w-10 text-muted-foreground/50",
+                    compactCellClass,"w-16",
                   )}
                 >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openTask(task);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))
           ) : (
             <AdminTableEmptyRow colSpan={7}>
               {tasks.length
-                ? "No matching pick tasks."
-                : "No issue pick tasks yet. Create an issue document from an order or reservation, then generate pick tasks."}
+                ?"No matching pick tasks."
+                :"No issue pick tasks yet. Create an issue document from an order or reservation, then generate pick tasks."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

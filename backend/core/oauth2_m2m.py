@@ -30,12 +30,21 @@ CLIENT_STORE: dict[str, dict[str, Any]] = {
     "sap_client_s4h": {
         "client_secret": os.environ.get("SAP_CLIENT_SECRET", "sap_secret_998877"),
         "client_name": "SAP S/4HANA Enterprise Integration",
-        "scopes": ["warehouse.goods_receipt.create", "warehouse.inventory.read"],
+        "scopes": [
+            "warehouse.goods_receipt.create",
+            "warehouse.inventory.read",
+            "warehouse.orders.create",
+            "warehouse.orders.read",
+        ],
     },
     "sap_cpi_middleware": {
         "client_secret": os.environ.get("SAP_CPI_CLIENT_SECRET", "sap_cpi_secret_12345"),
         "client_name": "SAP Integration Suite (Cloud Integration)",
-        "scopes": ["warehouse.goods_receipt.create", "warehouse.orders.read"],
+        "scopes": [
+            "warehouse.goods_receipt.create",
+            "warehouse.orders.create",
+            "warehouse.orders.read",
+        ],
     },
 }
 

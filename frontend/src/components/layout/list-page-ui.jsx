@@ -1,19 +1,20 @@
-import * as React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import * as React from"react";
+import { ChevronLeft, ChevronRight } from"lucide-react";
 
-import { AdminPanel, AdminTableEmptyRow } from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
+import { AdminPanel, AdminTableEmptyRow } from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { TableRow } from"@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from"@/components/ui/tabs";
+import { cn } from"@/lib/utils";
 
 export { AdminTableEmptyRow };
+export { CommonListView, ListActionButton, ListContainer } from"@/components/common/common-list-view";
 
 /** Page title block for list screens (layout header shows nav title). */
 export function ListPageHeader({ title, description, actions, className }) {
   return (
     <div
-      className={cn(
-        "app-list-page-header flex flex-wrap items-start justify-between gap-4",
+      className={cn("app-list-page-header flex flex-wrap items-start justify-between gap-4",
         className,
       )}
     >
@@ -38,8 +39,7 @@ export function WorkspaceTabsList({ className, children }) {
     <div className="app-tabs-bar">
       <TabsList
         variant="line"
-        className={cn(
-          "h-auto w-full max-w-none gap-0 bg-transparent p-0",
+        className={cn("h-auto w-full max-w-none gap-0 bg-transparent p-0",
           className,
         )}
       >
@@ -52,9 +52,7 @@ export function WorkspaceTabsList({ className, children }) {
 export function WorkspaceTabsTrigger({ className, children, ...props }) {
   return (
     <TabsTrigger
-      className={cn(
-        "h-10 rounded-none px-4 text-sm font-semibold text-black dark:text-white",
-        "data-active:text-black dark:data-active:text-white",
+      className={cn("h-10 rounded-none px-4 text-sm font-semibold text-black dark:text-white","data-active:text-black dark:data-active:text-white",
         className,
       )}
       {...props}
@@ -87,12 +85,10 @@ export function AdminDataTable({
       description={description}
       headerActions={headerActions}
       onBack={onBack}
-      className={cn(
-        "app-data-table-card flex min-h-0 flex-col overflow-hidden",
+      className={cn("app-data-table-card flex min-h-0 flex-col overflow-hidden",
         className,
       )}
-      contentClassName={cn(
-        "flex min-h-0 flex-1 flex-col overflow-hidden p-0",
+      contentClassName={cn("flex min-h-0 flex-1 flex-col overflow-hidden p-0",
         contentClassName,
       )}
     >
@@ -110,17 +106,17 @@ export function AdminTableBodyRow({
   ...props
 }) {
   return (
-    <tr
+    <TableRow
       className={cn(
-        interactive && "app-table-row-interactive",
-        onClick && "cursor-pointer",
+        interactive &&"app-table-row-interactive",
+        onClick &&"cursor-pointer",
         className,
       )}
       onClick={onClick}
       {...props}
     >
       {children}
-    </tr>
+    </TableRow>
   );
 }
 
@@ -130,7 +126,7 @@ export function AdminTablePagination({
   total,
   pageSize,
   onPageChange,
-  itemLabel = "items",
+  itemLabel ="items",
   loading = false,
 }) {
   if (totalPages <= 1 && total <= pageSize) return null;
@@ -142,7 +138,7 @@ export function AdminTablePagination({
     <div className="app-list-pagination">
       <span>
         {loading
-          ? "Loading…"
+          ?"Loading…"
           : total === 0
             ? `No ${itemLabel}`
             : `Showing ${from}–${to} of ${total} ${itemLabel}`}
