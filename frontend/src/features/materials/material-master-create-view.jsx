@@ -1,42 +1,42 @@
-import { Image as ImageIcon, Upload, X, ZoomIn } from "lucide-react";
-import { DetailBackButton } from "@/components/layout/admin-ui";
-import { useRef, useState } from "react";
+import { Image as ImageIcon, Upload, X, ZoomIn } from"lucide-react";
+import { DetailBackButton } from"@/components/layout/admin-ui";
+import { useRef, useState } from"react";
 import {
   MasterField,
   MasterFieldSelect,
   MasterFormGrid,
   MasterStepCard,
   masterInputClass,
-} from "@/features/admin/components/master-setup-ui";
+} from"@/features/admin/components/master-setup-ui";
 
-import { adminTextareaClass } from "@/components/layout/admin-ui";
-import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+import { adminTextareaClass } from"@/components/layout/admin-ui";
+import { ImageLightboxModal } from"@/components/ui/image-lightbox-modal";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Switch } from"@/components/ui/switch";
+import { cn } from"@/lib/utils";
 
 const UOM_OPTIONS = [
-  { value: "UNIT", label: "Unit" },
-  { value: "NOS", label: "NOS" },
-  { value: "KG", label: "Kilogram" },
-  { value: "G", label: "Gram" },
-  { value: "L", label: "Liter" },
-  { value: "ML", label: "Milliliter" },
-  { value: "M", label: "Meter" },
-  { value: "BOX", label: "Box" },
-  { value: "PAL", label: "Pallet" },
-  { value: "ROLL", label: "Roll" },
+  { value:"UNIT", label:"Unit" },
+  { value:"NOS", label:"NOS" },
+  { value:"KG", label:"Kilogram" },
+  { value:"G", label:"Gram" },
+  { value:"L", label:"Liter" },
+  { value:"ML", label:"Milliliter" },
+  { value:"M", label:"Meter" },
+  { value:"BOX", label:"Box" },
+  { value:"PAL", label:"Pallet" },
+  { value:"ROLL", label:"Roll" },
 ];
 
 const GROUP_OPTIONS = [
-  { value: "", label: "Not classified" },
-  { value: "RAW", label: "Raw material" },
-  { value: "FG", label: "Finished goods" },
-  { value: "PKG", label: "Packaging" },
-  { value: "SEM", label: "Semi-finished" },
-  { value: "CON", label: "Consumable" },
-  { value: "SPARE", label: "Spare parts" },
+  { value:"", label:"Not classified" },
+  { value:"RAW", label:"Raw material" },
+  { value:"FG", label:"Finished goods" },
+  { value:"PKG", label:"Packaging" },
+  { value:"SEM", label:"Semi-finished" },
+  { value:"CON", label:"Consumable" },
+  { value:"SPARE", label:"Spare parts" },
 ];
 
 function ToggleRow({ label, description, checked, onCheckedChange }) {
@@ -51,7 +51,7 @@ function ToggleRow({ label, description, checked, onCheckedChange }) {
 }
 
 export function MaterialMasterCreateView({
-  mode = "create",
+  mode ="create",
   working,
   materialForm,
   setMaterialForm,
@@ -60,14 +60,14 @@ export function MaterialMasterCreateView({
 }) {
   const [isImageOpen, setIsImageOpen] = useState(false);
   const fileInputRef = useRef(null);
-  const isEdit = mode === "edit";
-  const title = isEdit ? "Edit Material" : "New Material";
-  const description = isEdit ? "" : "";
+  const isEdit = mode ==="edit";
+  const title = isEdit ?"Edit Material" :"New Material";
+  const description = isEdit ?"" :"";
   const saveLabel = working
-    ? "Saving…"
+    ?"Saving…"
     : isEdit
-      ? "Save Changes"
-      : "Save Material";
+      ?"Save Changes"
+      :"Save Material";
 
   function handleImageFileChange(e) {
     const file = e.target.files?.[0];
@@ -91,10 +91,10 @@ export function MaterialMasterCreateView({
   function handleRemoveImage() {
     setMaterialForm((current) => ({
       ...current,
-      image_url: "",
+      image_url:"",
     }));
     if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+      fileInputRef.current.value ="";
     }
   }
 
@@ -146,7 +146,7 @@ export function MaterialMasterCreateView({
 
               <MasterField label="Description" className="md:col-span-2">
                 <textarea
-                  className={cn(adminTextareaClass, "min-h-[88px]")}
+                  className={cn(adminTextareaClass,"min-h-[88px]")}
                   value={materialForm.material_description}
                   placeholder="Optional technical or commercial description"
                   onChange={(event) =>
@@ -268,7 +268,7 @@ export function MaterialMasterCreateView({
                   min={0}
                   step={1}
                   className={masterInputClass}
-                  value={materialForm.shelf_life_days ?? ""}
+                  value={materialForm.shelf_life_days ??""}
                   placeholder="e.g. 365 (Days)"
                   onChange={(event) =>
                     setMaterialForm((current) => ({
@@ -285,7 +285,7 @@ export function MaterialMasterCreateView({
                   min={0}
                   step="0.001"
                   className={masterInputClass}
-                  value={materialForm.reorder_level ?? ""}
+                  value={materialForm.reorder_level ??""}
                   placeholder="e.g. 50"
                   onChange={(event) =>
                     setMaterialForm((current) => ({
@@ -308,6 +308,8 @@ export function MaterialMasterCreateView({
                   setMaterialForm((current) => ({
                     ...current,
                     is_batch_managed: checked,
+                    // Batch and serial are mutually exclusive; both off = qty-only.
+                    ...(checked ? { is_serial_managed: false } : {}),
                   }))
                 }
               />
@@ -320,6 +322,8 @@ export function MaterialMasterCreateView({
                   setMaterialForm((current) => ({
                     ...current,
                     is_serial_managed: checked,
+                    // Batch and serial are mutually exclusive; both off = qty-only.
+                    ...(checked ? { is_batch_managed: false } : {}),
                   }))
                 }
               />
@@ -350,7 +354,7 @@ export function MaterialMasterCreateView({
         isOpen={isImageOpen}
         onClose={() => setIsImageOpen(false)}
         src={materialForm.image_url}
-        title={materialForm.material_code || "Material Image Preview"}
+        title={materialForm.material_code ||"Material Image Preview"}
         subtitle={materialForm.material_name}
       />
     </div>

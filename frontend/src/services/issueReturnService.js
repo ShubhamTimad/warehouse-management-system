@@ -43,4 +43,27 @@ export const issueReturnService = {
   confirmReservationReturn: async (reservationId, documentId, payload) => {
     return api.post(`/warehouse/reservations/${reservationId}/returns/${documentId}/confirm`, payload, { auth: true });
   },
+  downloadSupplierReturnPdf: async (documentId, documentNo = "supplier-return") => {
+    const blob = await api.download(`/warehouse/supplier-returns/export-pdf?document_id=${encodeURIComponent(documentId)}`, { auth: true });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${documentNo}-return-order.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  },
+  downloadSupplierReturnPdfByNo: async (documentNo) => {
+    const blob = await api.download(`/warehouse/supplier-returns/export-pdf?document_no=${encodeURIComponent(documentNo)}`, { auth: true });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${documentNo}-return-order.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  },
 };
+

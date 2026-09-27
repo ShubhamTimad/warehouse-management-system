@@ -8,6 +8,7 @@ import { PageLoader } from "@/components/ui/page-loader";
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
+import { QualityInspectionSection } from "@/features/quality/quality-inspection-section";
 import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import { LabelPreviewModal } from "@/components/labels/label-preview-modal";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
@@ -41,6 +42,7 @@ export function WorkspaceInboundSection({
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
   activeWarehouseCode = "",
+  isQiEnabled = false,
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -126,6 +128,26 @@ export function WorkspaceInboundSection({
       isWarehouseInUserScope(doc.warehouse_code),
     );
   }, [activeWarehouseCode, allowedWarehouseCodes, goodsReceipts]);
+
+  const scopedQualityInspections = useMemo(() => {
+    const active = String(activeWarehouseCode || "").trim().toUpperCase();
+    const allowed = Array.isArray(allowedWarehouseCodes)
+      ? new Set(allowedWarehouseCodes)
+      : null;
+    let list = qualityInspections || [];
+    if (active || (allowed && allowed.size > 0)) {
+      list = list.filter((item) => isWarehouseInUserScope(item.warehouse_code));
+    }
+    const printedItemIds = new Set(
+      (labels || [])
+        .filter((l) => (l.status === "ACTIVE" || l.print_count > 0) && l.document_item_id)
+        .map((l) => String(l.document_item_id))
+    );
+    if (printedItemIds.size > 0) {
+      list = list.filter((item) => !printedItemIds.has(String(item.document_item_id)));
+    }
+    return list;
+  }, [activeWarehouseCode, allowedWarehouseCodes, qualityInspections, labels]);
 
   const [printCopies, setPrintCopies] = useState(1);
   const [printerName, setPrinterName] = useState("");
@@ -389,7 +411,13 @@ export function WorkspaceInboundSection({
 
   async function loadQualityInspectionData() {
     try {
-      const res = await api.get("/warehouse/quality-inspections?limit=100", {
+      const warehouseCode =
+        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+      const query = new URLSearchParams({ limit: "100" });
+      if (warehouseCode) {
+        query.set("warehouse_code", warehouseCode);
+      }
+      const res = await api.get(`/warehouse/quality-inspections?${query.toString()}`, {
         auth: true,
       });
       setQualityInspections(Array.isArray(res) ? res : []);
@@ -1185,6 +1213,17 @@ export function WorkspaceInboundSection({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+
+      {canViewTasks && isQiEnabled && activePage === "quality-inspection" ? (
+        <QualityInspectionSection
+          inspections={scopedQualityInspections}
+          bins={emptyBins}
+          working={working}
+          canInspect={canConfirmTasks}
+          onSubmitInspection={handleSubmitQualityInspection}
+          onNavigateToPage={onViewChange}
+        />
+      ) : null}
 
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, Uuid, func, true
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, Uuid, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db.base import Base
@@ -29,6 +29,18 @@ class Warehouse(Base):
         Boolean,
         nullable=False,
         server_default=true(),
+    )
+    is_quality_inspection_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=false(),
+        default=False,
+    )
+    is_rfid_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=false(),
+        default=False,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

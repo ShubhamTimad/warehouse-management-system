@@ -1,14 +1,16 @@
 import { api } from "../../lib/api";
 
 export function materialToFormState(material) {
+  const isSerial = Boolean(material.is_serial_managed);
+  const isBatch = Boolean(material.is_batch_managed) && !isSerial;
   return {
     material_code: material.material_code,
     material_name: material.material_name,
     material_description: material.material_description ?? "",
     base_uom: material.base_uom,
     material_group: material.material_group ?? "",
-    is_batch_managed: material.is_batch_managed,
-    is_serial_managed: material.is_serial_managed,
+    is_batch_managed: isBatch,
+    is_serial_managed: isSerial,
     shelf_life_days: material.shelf_life_days != null ? String(material.shelf_life_days) : "",
     reorder_level: material.reorder_level != null ? String(material.reorder_level) : "",
     image_url: material.image_url ?? "",

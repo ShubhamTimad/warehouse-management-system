@@ -12,7 +12,7 @@ export function AuthFormShell({
   return (
     <div
       className={cn(
-        "w-full max-w-[420px] rounded-[24px] bg-white p-8 sm:p-10 shadow-2xl border border-slate-100/90 text-left space-y-6",
+        "w-full max-w-[380px] rounded-[24px] bg-white p-6 sm:p-8 shadow-2xl border border-slate-100/90 text-left space-y-6",
         className
       )}
     >

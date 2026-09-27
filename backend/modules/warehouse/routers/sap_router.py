@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser
 from core.oauth2_m2m import (
@@ -16,7 +17,14 @@ from core.oauth2_m2m import (
     create_m2m_token,
     require_oauth_scope,
 )
+from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
+from modules.warehouse.orders.schema import (
+    WarehouseOrderCreate,
+    WarehouseOrderItemCreate,
+    WarehouseOrderPublic,
+)
+from modules.warehouse.orders.service import WarehouseOrderService
 from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
     GoodsReceiptCreateRequest,
@@ -26,6 +34,10 @@ from modules.warehouse.schema import (
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 router = APIRouter(tags=["sap-integration"])
+
+
+def get_warehouse_order_service(db: Session = Depends(get_db)) -> WarehouseOrderService:
+    return WarehouseOrderService(db)
 
 
 class OAuthTokenRequestPayload(BaseModel):
@@ -139,7 +151,7 @@ async def issue_oauth_token(
 
 
 # ==========================================
-# SAP Payload Schemas
+# SAP Payload Schemas - Goods Receipt
 # ==========================================
 
 class SAPGoodsReceiptItem(BaseModel):
@@ -148,9 +160,13 @@ class SAPGoodsReceiptItem(BaseModel):
     MATKL: str | None = Field(default=None, max_length=64, example="PACKAGING")
     ERFMG: Decimal = Field(gt=0, example=100.0)
     ERFME: str = Field(min_length=1, max_length=32, example="PC")
+    MEINS: str | None = Field(default=None, max_length=32, example="PC")
     CHARG: str | None = Field(default=None, max_length=64, example="BATCH-202607")
+    HSDAT: date | None = Field(default=None, example="2026-07-27")
     LENUM: str | None = Field(default=None, max_length=64, example="SU-9001")
+    LGPLA: str | None = Field(default=None, max_length=64, example="BIN-REC-01")
     BWART: str | None = Field(default="101", min_length=1, max_length=16, example="101")
+    EBELP: str | None = Field(default=None, max_length=10, example="00010")
     BKTXT: str | None = Field(default=None, max_length=2000, example="SAP Inbound Item Note")
 
 
@@ -162,8 +178,34 @@ class SAPGoodsReceiptPayload(BaseModel):
     WERKS: str = Field(min_length=1, max_length=64, example="PLANT-NY")
     LGNUM: str = Field(min_length=1, max_length=64, example="WH-COLD")
     EBELN: str | None = Field(default=None, max_length=64, example="4500009876")
+    XBLNR: str | None = Field(default=None, max_length=64, example="DN-9008812")
     BKTXT: str | None = Field(default=None, max_length=2000, example="Goods receipt created via SAP Integration")
     ITEMS: list[SAPGoodsReceiptItem] = Field(min_length=1)
+
+
+# ==========================================
+# SAP Payload Schemas - Material / Warehouse Order
+# ==========================================
+
+class SAPWarehouseOrderItem(BaseModel):
+    MATNR: str = Field(min_length=1, max_length=64, example="MAT-CB-10")
+    MAKTX: str | None = Field(default=None, max_length=255, example="Corrugated Box 10x10x10")
+    MATKL: str | None = Field(default=None, max_length=64, example="PACKAGING")
+    MEINS: str = Field(min_length=1, max_length=32, example="PC")
+    MENGE: Decimal = Field(gt=0, example=50.0)
+    POSNR: str | None = Field(default=None, max_length=10, example="00010")
+    POSTX: str | None = Field(default=None, max_length=2000, example="Item requirement note")
+
+
+class SAPWarehouseOrderPayload(BaseModel):
+    AUFNR: str | None = Field(default=None, max_length=64, example="ORD-SAP-100234")
+    ERDAT: date | None = Field(default=None, example="2026-07-27")
+    WERKS: str = Field(min_length=1, max_length=64, example="PLANT-NY")
+    LGNUM: str | None = Field(default=None, max_length=64, example="WH-COLD")
+    RSNUM: str | None = Field(default=None, max_length=128, example="RES-9008812")
+    PROCESS_TYPE: Literal["ISSUE", "RETURN"] = Field(default="ISSUE", example="ISSUE")
+    KTEXT: str | None = Field(default=None, max_length=2000, example="Material Order from SAP S/4HANA")
+    ITEMS: list[SAPWarehouseOrderItem] = Field(min_length=1)
 
 
 # ==========================================
@@ -202,10 +244,13 @@ def receive_sap_goods_receipt(
                 material_name=item.MAKTX,
                 material_description=item.MAKTX,
                 material_group=item.MATKL,
+                base_uom=item.MEINS or item.ERFME,
                 quantity=item.ERFMG,
                 uom=item.ERFME,
                 batch_code=item.CHARG,
+                manufacturing_date=item.HSDAT,
                 su_no=item.LENUM,
+                from_bin_code=item.LGPLA,
                 movement_code=movement_code,
                 item_text=item.BKTXT,
             )
@@ -218,7 +263,9 @@ def receive_sap_goods_receipt(
         plant_code=payload.WERKS,
         warehouse_code=payload.LGNUM,
         supplier_code=payload.LIFNR,
+        po_no=payload.EBELN,
         po_reference_no=payload.EBELN,
+        reference_no=payload.XBLNR,
         remarks=payload.BKTXT,
         items=items,
     )
@@ -229,3 +276,73 @@ def receive_sap_goods_receipt(
         return svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
+
+
+# ==========================================
+# Protected SAP Material / Warehouse Order Endpoint
+# ==========================================
+
+@router.post(
+    "/integration/sap/order",
+    response_model=WarehouseOrderPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Material / Warehouse Order from SAP Integration",
+    description="Protects API using OAuth 2.0 Bearer token requiring scope 'warehouse.orders.create'.",
+)
+@router.post(
+    "/integration/sap/material-order",
+    response_model=WarehouseOrderPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Material / Warehouse Order from SAP Integration",
+    include_in_schema=False,
+)
+def receive_sap_material_order(
+    payload: SAPWarehouseOrderPayload,
+    order_svc: Annotated[WarehouseOrderService, Depends(get_warehouse_order_service)],
+    token_payload: Annotated[
+        OAuthTokenPayload,
+        Depends(require_oauth_scope("warehouse.orders.create")),
+    ],
+) -> WarehouseOrderPublic:
+    """
+    Receives SAP Material Order (Production Order, Outbound Delivery, or Reservation)
+    and creates corresponding WMS Warehouse Order.
+    Requires valid OAuth 2.0 Bearer token with 'warehouse.orders.create' scope.
+    """
+    items = []
+    for item in payload.ITEMS:
+        items.append(
+            WarehouseOrderItemCreate(
+                material_code=item.MATNR,
+                material_name=item.MAKTX,
+                material_description=item.MAKTX,
+                material_group=item.MATKL,
+                base_uom=item.MEINS,
+                quantity=item.MENGE,
+                uom=item.MEINS,
+                item_text=item.POSTX,
+            )
+        )
+
+    wms_order_payload = WarehouseOrderCreate(
+        order_number=payload.AUFNR,
+        order_date=payload.ERDAT or date.today(),
+        plant_code=payload.WERKS,
+        warehouse_code=payload.LGNUM,
+        external_reference_no=payload.RSNUM,
+        process_type=payload.PROCESS_TYPE,
+        remarks=payload.KTEXT,
+        items=items,
+    )
+
+    try:
+        return order_svc.create_warehouse_order(wms_order_payload)
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        if isinstance(exc, NotFoundError):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        if isinstance(exc, ConflictError):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+

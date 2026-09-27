@@ -1,9 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {CommonActions} from '@react-navigation/native';
 
 import AuthService from '../api/authService';
-import {clearCachedAccessToken} from '../api/config';
+import {forceLogout} from '../session/sessionManager';
 
 export type UserProfile = {
   full_name: string;
@@ -50,37 +49,6 @@ function profileFromMe(me: Awaited<ReturnType<typeof AuthService.getMe>>): UserP
         : null,
     warehouse_code: warehouse,
   };
-}
-
-function goToLogin(navigation: LogoutNavigation) {
-  const loginRoute = {name: 'Login'};
-
-  if (typeof navigation.dispatch === 'function') {
-    navigation.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [loginRoute],
-      }),
-    );
-    return;
-  }
-
-  if (typeof navigation.reset === 'function') {
-    navigation.reset({
-      index: 0,
-      routes: [loginRoute],
-    });
-    return;
-  }
-
-  if (typeof navigation.replace === 'function') {
-    navigation.replace('Login');
-    return;
-  }
-
-  if (typeof navigation.navigate === 'function') {
-    navigation.navigate('Login');
-  }
 }
 
 export function useUserProfile() {
@@ -131,20 +99,8 @@ export function useUserProfile() {
     };
   }, []);
 
-  const logout = useCallback(async (navigation: LogoutNavigation) => {
-    try {
-      await clearCachedAccessToken();
-    } catch {
-      // Still leave the session UI even if storage clear fails.
-    }
-
-    try {
-      await AsyncStorage.removeItem('user_profile');
-    } catch {
-      // ignore
-    }
-
-    goToLogin(navigation);
+  const logout = useCallback(async (_navigation: LogoutNavigation) => {
+    await forceLogout('manual');
   }, []);
 
   return {profile, logout};

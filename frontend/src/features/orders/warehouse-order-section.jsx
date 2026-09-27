@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from"react";
 import {
   BookmarkCheck,
   ChevronRight,
@@ -7,12 +7,12 @@ import {
   Plus,
   RotateCcw,
   Search,
-} from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
+} from"lucide-react";
+import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -20,32 +20,32 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn, displayLineNo } from "@/lib/utils";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { SearchableSelect } from"@/components/ui/searchable-select";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
   normalizeStatus,
   StatusBadge,
-} from "@/pages/workspace/workspace-shared";
+} from"@/pages/workspace/workspace-shared";
 import {
   applyMasterMaterialSelection,
   formatMasterLineUom,
   formatWarehouseProcessType,
   MasterMaterialSelect,
   MasterProcessTypeSelect,
-} from "@/features/warehouse/master-form-fields";
-import { OrderReservationModal } from "./order-reservation-modal";
+} from"@/features/warehouse/master-form-fields";
+import { OrderReservationModal } from"./order-reservation-modal";
 
 import {
   createEmptyWarehouseOrderForm,
   createWarehouseOrderLine,
-} from "./order-types";
+} from"./order-types";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function returnableQuantity(item) {
   return Math.max(
@@ -58,19 +58,19 @@ function matchesOrderSearch(order, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
   const itemCodes = Array.isArray(order?.items)
-    ? order.items.map((item) => item.material_code ?? "")
+    ? order.items.map((item) => item.material_code ??"")
     : [];
   return [
     order.order_number,
-    order.external_reference_no ?? "",
+    order.external_reference_no ??"",
     order.process_type,
-    order.plant_code ?? "",
-    order.warehouse_code ?? "",
+    order.plant_code ??"",
+    order.warehouse_code ??"",
     order.status,
-    order.remarks ?? "",
+    order.remarks ??"",
     ...itemCodes,
   ]
-    .join(" ")
+    .join("")
     .toLowerCase()
     .includes(normalized);
 }
@@ -134,7 +134,7 @@ function downloadCsv(filename, headers, rows) {
   const csv = [headers, ...rows]
     .map((row) => row.map(escape).join(","))
     .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -188,8 +188,8 @@ export function WarehouseOrderSection({
         .filter((order) => matchesOrderSearch(order, search))
         .sort(
           (left, right) =>
-            (right?.order_date ?? "").localeCompare(left?.order_date ?? "") ||
-            (left?.order_number ?? "").localeCompare(right?.order_number ?? ""),
+            (right?.order_date ??"").localeCompare(left?.order_date ??"") ||
+            (left?.order_number ??"").localeCompare(right?.order_number ??""),
         );
     },
     [safeOrders, search],
@@ -243,10 +243,10 @@ export function WarehouseOrderSection({
   useEffect(() => {
     onViewChange?.(
       view,
-      view === "detail"
+      view ==="detail"
         ? (selectedOrder?.order_number ?? null)
-        : view === "create"
-          ? "Create Order"
+        : view ==="create"
+          ?"Create Order"
           : null,
     );
   }, [onViewChange, selectedOrder?.order_number, view]);
@@ -267,24 +267,15 @@ export function WarehouseOrderSection({
   }
 
   function exportOrders() {
-    downloadCsv(
-      "warehouse-orders.csv",
-      [
-        "Order",
-        "Date",
-        "Plant",
-        "Warehouse",
-        "Reference",
-        "Status",
-        "Lines",
-        "Open Line",
+    downloadCsv("warehouse-orders.csv",
+      ["Order","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
       ],
       filteredOrders.map((order) => [
         order.order_number,
         order.order_date,
-        order.plant_code ?? "",
-        order.warehouse_code ?? "",
-        order.external_reference_no ?? "",
+        order.plant_code ??"",
+        order.warehouse_code ??"",
+        order.external_reference_no ??"",
         order.status,
         order.item_count,
         order.open_item_count,
@@ -301,7 +292,7 @@ export function WarehouseOrderSection({
     }));
   }
 
-  if (view === "create") {
+  if (view ==="create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -352,7 +343,7 @@ export function WarehouseOrderSection({
                     setForm((c) => ({
                       ...c,
                       plant_code: next,
-                      warehouse_code: "",
+                      warehouse_code:"",
                     }))
                   }
                   options={(formOptions?.plants ?? []).map((plant) => ({
@@ -376,7 +367,7 @@ export function WarehouseOrderSection({
                   options={warehousesForPlant.map((warehouse) => ({
                     value: warehouse.warehouse_code,
                     label: warehouse.warehouse_code,
-                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name || ""}`,
+                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name ||""}`,
                   }))}
                 />
               </label>
@@ -494,15 +485,15 @@ export function WarehouseOrderSection({
                       <div className="flex items-center gap-2 pt-0.5">
                         {isOutOfStock ? (
                           <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                            <span>⚠️ Stock for {code} is not available (Current Stock: 0 {line.uom || "EA"})</span>
+                            <span>⚠️ Stock for {code} is not available (Current Stock: 0 {line.uom ||"EA"})</span>
                           </div>
                         ) : isInsufficient ? (
                           <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                            <span>⚠️ Insufficient stock for {code}: only {availableStock} {line.uom || "EA"} available in bins ({orderedQty} ordered)</span>
+                            <span>⚠️ Insufficient stock for {code}: only {availableStock} {line.uom ||"EA"} available in bins ({orderedQty} ordered)</span>
                           </div>
                         ) : isSufficient ? (
                           <div className="flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            <span>✓ Available in bins: {availableStock} {line.uom || "EA"}</span>
+                            <span>✓ Available in bins: {availableStock} {line.uom ||"EA"}</span>
                           </div>
                         ) : null}
                       </div>
@@ -525,11 +516,11 @@ export function WarehouseOrderSection({
                 type="button"
                 size="sm"
                 onClick={() => void onSaveCreate()}
-                disabled={working === "create-warehouse-order" || !canCreate}
+                disabled={working ==="create-warehouse-order" || !canCreate}
               >
-                {working === "create-warehouse-order"
-                  ? "Creating..."
-                  : "Create Order"}
+                {working ==="create-warehouse-order"
+                  ?"Creating..."
+                  :"Create Order"}
               </Button>
             </div>
           </div>
@@ -538,12 +529,12 @@ export function WarehouseOrderSection({
     );
   }
 
-  if (view === "detail" && selectedOrder) {
+  if (view ==="detail" && selectedOrder) {
     const returnableItemCount = selectedOrder.items.filter(
       (item) => returnableQuantity(item) > 0,
     ).length;
     const openLinkedReturns = linkedReturnDocuments.filter((document) =>
-      ["OPEN", "IN_PROGRESS"].includes(document.status.toUpperCase()),
+      ["OPEN","IN_PROGRESS"].includes(document.status.toUpperCase()),
     );
 
     return (
@@ -562,11 +553,10 @@ export function WarehouseOrderSection({
                   {[
                     ["Order number", selectedOrder.order_number],
                     ["Order date", formatDate(selectedOrder.order_date)],
-                    ["Plant", selectedOrder.plant_code ?? "—"],
-                    ["Warehouse", selectedOrder.warehouse_code ?? "—"],
-                    ["Reference", selectedOrder.external_reference_no ?? "—"],
-                    [
-                      "Process",
+                    ["Plant", selectedOrder.plant_code ??"—"],
+                    ["Warehouse", selectedOrder.warehouse_code ??"—"],
+                    ["Reference", selectedOrder.external_reference_no ??"—"],
+                    ["Process",
                       formatWarehouseProcessType(selectedOrder.process_type),
                     ],
                     ["Status", normalizeStatus(selectedOrder.status)],
@@ -590,8 +580,8 @@ export function WarehouseOrderSection({
                   <StatusBadge status={selectedOrder.status} />
                 </div>
 
-                {selectedOrder.process_type === "ISSUE" &&
-                selectedOrder.status !== "CLOSED" ? (
+                {selectedOrder.process_type ==="ISSUE" &&
+                selectedOrder.status !=="CLOSED" ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
@@ -609,19 +599,19 @@ export function WarehouseOrderSection({
                 ) : null}
 
                 {canIssue &&
-                  selectedOrder.process_type === "ISSUE" &&
+                  selectedOrder.process_type ==="ISSUE" &&
                   selectedOrder.open_item_count > 0 ? (
                   <div className="border-t border-border/50 px-4 py-3">
                     <Button
                       type="button"
                       className="w-full"
                       onClick={() => void onIssueFromOrder?.()}
-                      disabled={working === "create-issue-from-order"}
+                      disabled={working ==="create-issue-from-order"}
                     >
                       <PackageMinus className="size-4" aria-hidden />
-                      {working === "create-issue-from-order"
-                        ? "Creating issue..."
-                        : "Create issue document"}
+                      {working ==="create-issue-from-order"
+                        ?"Creating issue..."
+                        :"Create issue document"}
                     </Button>
                     <p className="mt-2 text-xs text-muted-foreground">
                       Creates an ISSUE_ORDER document from open order lines for
@@ -630,7 +620,7 @@ export function WarehouseOrderSection({
                   </div>
                 ) : null}
                 {canReturn &&
-                  selectedOrder.process_type === "RETURN" &&
+                  selectedOrder.process_type ==="RETURN" &&
                   returnableItemCount > 0 &&
                   openLinkedReturns.length === 0 ? (
                   <div className="space-y-3 border-t border-border/50 px-4 py-3">
@@ -654,14 +644,14 @@ export function WarehouseOrderSection({
                         void onCreateReturnFromOrder?.(returnBinCode.trim())
                       }
                       disabled={
-                        working === "create-return-from-order" ||
+                        working ==="create-return-from-order" ||
                         !returnBinCode.trim()
                       }
                     >
                       <RotateCcw className="size-4" aria-hidden />
-                      {working === "create-return-from-order"
-                        ? "Creating return..."
-                        : "Create return document"}
+                      {working ==="create-return-from-order"
+                        ?"Creating return..."
+                        :"Create return document"}
                     </Button>
                     <p className="text-xs text-muted-foreground">
                       Creates a RETURN_ORDER document for issued quantities not
@@ -680,7 +670,7 @@ export function WarehouseOrderSection({
                         className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
                       >
                         <div>
-                          <div className="font-mono text-sm font-semibold">
+                          <div className="text-sm font-semibold">
                             {document.document_no}
                           </div>
                           <div className="text-xs text-muted-foreground">
@@ -688,7 +678,7 @@ export function WarehouseOrderSection({
                           </div>
                         </div>
                         {canReturn &&
-                          ["OPEN", "IN_PROGRESS"].includes(
+                          ["OPEN","IN_PROGRESS"].includes(
                             document.status.toUpperCase(),
                           ) ? (
                           <Button
@@ -703,8 +693,8 @@ export function WarehouseOrderSection({
                             }
                           >
                             {working === `confirm-return-${document.id}`
-                              ? "Confirming..."
-                              : "Confirm"}
+                              ?"Confirming..."
+                              :"Confirm"}
                           </Button>
                         ) : null}
                       </div>
@@ -718,29 +708,29 @@ export function WarehouseOrderSection({
           <AdminDataTable
             title="Order lines"
             description="Materials requested on this order."
-            className="min-h-[18rem]"
           >
-            <Table>
-              <TableHeader>
+            <Table containerClassName="max-h-[265px] overflow-y-auto border-0 rounded-none">
+              <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell>Description</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">
                     Ordered
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Reserved
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Gross Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Returned
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Net Issued
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
+                  <AdminTableHeadCell className="!text-left">
                     Open
                   </AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -759,29 +749,25 @@ export function WarehouseOrderSection({
                     const reserved = Number(item.reserved_quantity || 0);
                     return (
                       <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className={compactCellClass}>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                           {displayLineNo(item.line_no)}
                         </AdminTableCell>
-                        <AdminTableCell className={compactCellClass}>
-                          <div className="font-mono text-sm font-semibold">
-                            {item.material_code}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {item.material_name}
-                          </div>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_code ||"—"}
+                        </AdminTableCell>
+                        <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                          {item.material_name || item.material_description ||"—"}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {reserved > 0 ? (
@@ -794,32 +780,28 @@ export function WarehouseOrderSection({
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.issued_quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums text-muted-foreground",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.returned_quantity}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {netIssued}
                         </AdminTableCell>
                         <AdminTableCell
                           className={cn(
-                            compactCellClass,
-                            "text-right tabular-nums font-semibold",
+                            compactCellClass,"!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums",
                           )}
                         >
                           {item.open_quantity}
@@ -828,7 +810,7 @@ export function WarehouseOrderSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     No lines on this order.
                   </AdminTableEmptyRow>
                 )}
@@ -864,15 +846,13 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Reserved
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="text-right">
+            <AdminTableHeadCell className="!text-left">
               Open Line
             </AdminTableHeadCell>
-            <AdminTableHeadCell className="w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -882,30 +862,29 @@ export function WarehouseOrderSection({
               return (
                 <AdminTableBodyRow
                   key={order.id}
-                  onClick={() => void openOrder(order)}
+                  interactive={false}
                 >
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "font-mono text-sm font-semibold",
+                      compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
                     )}
                   >
                     {order.order_number}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-muted-foreground")}
+                    className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
-                    {order.plant_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {order.plant_code ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
-                    {order.warehouse_code ?? "—"}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {order.warehouse_code ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <AdminPillBadge
-                      tone={order.process_type === "RETURN" ? "warning" : "info"}
+                      tone={order.process_type ==="RETURN" ?"warning" :"info"}
                     >
                       {formatWarehouseProcessType(order.process_type)}
                     </AdminPillBadge>
@@ -916,28 +895,38 @@ export function WarehouseOrderSection({
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-right tabular-nums")}
+                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {totalReserved > 0 ? (
                       <AdminPillBadge tone="info">
                         {order.total_reserved_quantity}
                       </AdminPillBadge>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-slate-400">—</span>
                     )}
                   </AdminTableCell>
                   <AdminTableCell
-                    className={cn(compactCellClass, "text-right tabular-nums")}
+                    className={cn(compactCellClass,"!text-left tabular-nums text-sm font-medium text-slate-900 dark:text-slate-100")}
                   >
                     {order.open_item_count}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,
-                      "w-10 text-muted-foreground/50",
+                      compactCellClass,"w-16",
                     )}
                   >
-                    <ChevronRight className="ml-auto size-4" aria-hidden />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openOrder(order);
+                      }}
+                    >
+                      Details
+                    </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
               );
@@ -945,8 +934,8 @@ export function WarehouseOrderSection({
           ) : (
             <AdminTableEmptyRow colSpan={9}>
               {safeOrders.length
-                ? "No matching orders."
-                : "No warehouse orders yet."}
+                ?"No matching orders."
+                :"No warehouse orders yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from "lucide-react";
+import { useEffect, useMemo, useState } from"react";
+import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from"lucide-react";
+import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
 import {
   AdminPillBadge,
   AdminStatusBadge,
@@ -10,19 +11,19 @@ import {
   AdminTablePrimaryCell,
   adminSelectClass,
   adminSwitchRowClass,
-} from "@/components/layout/admin-ui";
-import { AdminDataTable, ListPageHeader } from "@/components/layout/list-page-ui";
+} from"@/components/layout/admin-ui";
+import { AdminDataTable, AdminTableBodyRow, ListPageHeader } from"@/components/layout/list-page-ui";
 import {
   MasterField,
   MasterFormActions,
   MasterFormGrid,
-} from "@/features/admin/components/master-setup-ui";
-import { Button } from "@/components/ui/button";
-import { PageLoader } from "@/components/ui/page-loader";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { api } from "@/lib/api";
+} from"@/features/admin/components/master-setup-ui";
+import { Button } from"@/components/ui/button";
+import { PageLoader } from"@/components/ui/page-loader";
+import { Input } from"@/components/ui/input";
+import { Switch } from"@/components/ui/switch";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { api } from"@/lib/api";
 
 function matchesUserSearch(user, query) {
   const norm = query.trim().toLowerCase();
@@ -39,8 +40,8 @@ function matchesUserSearch(user, query) {
 }
 
 function getInitials(name) {
-  if (!name) return "U";
-  const parts = name.trim().split(" ");
+  if (!name) return"U";
+  const parts = name.trim().split("");
   if (parts.length >= 2) {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
@@ -49,21 +50,21 @@ function getInitials(name) {
 
 function getRoleName(roleId, user, roles) {
   if (user?.role?.name) return user.role.name;
-  if (!roleId) return "No Role";
+  if (!roleId) return"No Role";
   const matched = roles?.find((r) => String(r.id) === String(roleId));
-  return matched ? matched.name : "User";
+  return matched ? matched.name :"User";
 }
 
 function getPlantName(plantId, user, plants) {
   if (user?.org_unit?.name) return user.org_unit.name;
-  if (!plantId) return "No Plant Assigned";
+  if (!plantId) return"No Plant Assigned";
   const matched = plants?.find((p) => String(p.id) === String(plantId));
-  return matched ? matched.name : "Plant";
+  return matched ? matched.name :"Plant";
 }
 
 function getWarehouseName(warehouseCodeOrId, user, warehouses) {
   if (user?.warehouse_code) return `${user.warehouse_name || user.warehouse_code} (${user.warehouse_code})`;
-  if (!warehouseCodeOrId) return "No Warehouse Assigned";
+  if (!warehouseCodeOrId) return"No Warehouse Assigned";
   const matched = warehouses?.find(
     (w) => String(w.id) === String(warehouseCodeOrId) || w.warehouse_code === warehouseCodeOrId || w.code === warehouseCodeOrId
   );
@@ -100,7 +101,7 @@ export function UsersSection({
   }, [users, search]);
 
   useEffect(() => {
-    if (viewMode === "profile" && userForm.id !== null) {
+    if (viewMode ==="profile" && userForm.id !== null) {
       setLoadingAudit(true);
       api
         .get(`/admin/users/${userForm.id}/audit-logs`, { auth: true })
@@ -143,7 +144,7 @@ export function UsersSection({
   }
 
   // 1. Render User Profile View
-  if (viewMode === "profile" && userForm.id !== null) {
+  if (viewMode ==="profile" && userForm.id !== null) {
     const roleName = getRoleName(userForm.role_id, userForm, roles);
     const plantName = getPlantName(userForm.org_unit_id, userForm, plants);
     const createdBy = auditSummary?.created_by;
@@ -180,11 +181,11 @@ export function UsersSection({
               variant="outline"
               size="sm"
               onClick={onResendWelcome}
-              disabled={working === "resend-welcome"}
+              disabled={working ==="resend-welcome"}
               className="h-9 gap-1.5"
             >
               <Mail className="size-4" aria-hidden />
-              {working === "resend-welcome" ? "Sending..." : "Resend Email"}
+              {working ==="resend-welcome" ?"Sending..." :"Resend Email"}
             </Button>
             <Button
               type="button"
@@ -213,7 +214,7 @@ export function UsersSection({
                   </h2>
                   <AdminStatusBadge active={userForm.is_active} />
                 </div>
-                <p className="text-sm font-mono text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   @{userForm.username}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -234,7 +235,7 @@ export function UsersSection({
                 Full Name
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.full_name || "—"}
+                {userForm.full_name ||"—"}
               </p>
             </div>
 
@@ -243,8 +244,8 @@ export function UsersSection({
                 <User className="size-4 text-primary" aria-hidden />
                 Username
               </div>
-              <p className="text-base font-mono text-foreground">
-                {userForm.username || "—"}
+              <p className="text-base text-foreground">
+                {userForm.username ||"—"}
               </p>
             </div>
 
@@ -254,7 +255,7 @@ export function UsersSection({
                 Email Address
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.email || "—"}
+                {userForm.email ||"—"}
               </p>
             </div>
 
@@ -264,7 +265,7 @@ export function UsersSection({
                 Phone Number
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.phone || "—"}
+                {userForm.phone ||"—"}
               </p>
             </div>
 
@@ -310,8 +311,8 @@ export function UsersSection({
             {createdBy ? (
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">
-                  {createdBy.actor_name}{" "}
-                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                  {createdBy.actor_name}{""}
+                  <span className="text-xs font-normal text-muted-foreground">
                     (@{createdBy.actor_username})
                   </span>
                 </p>
@@ -322,7 +323,7 @@ export function UsersSection({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {loadingAudit ? "Loading creation details..." : "Created by System Administrator."}
+                {loadingAudit ?"Loading creation details..." :"Created by System Administrator."}
               </p>
             )}
           </div>
@@ -335,8 +336,8 @@ export function UsersSection({
             {updatedBy ? (
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">
-                  {updatedBy.actor_name}{" "}
-                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                  {updatedBy.actor_name}{""}
+                  <span className="text-xs font-normal text-muted-foreground">
                     (@{updatedBy.actor_username})
                   </span>
                 </p>
@@ -347,7 +348,7 @@ export function UsersSection({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {loadingAudit ? "Loading modification details..." : "No edits recorded yet."}
+                {loadingAudit ?"Loading modification details..." :"No edits recorded yet."}
               </p>
             )}
           </div>
@@ -363,45 +364,16 @@ export function UsersSection({
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {historyList.length} {historyList.length === 1 ? "record" : "records"}
+              {historyList.length} {historyList.length === 1 ?"record" :"records"}
             </span>
           </div>
 
           {loadingAudit ? (
             <PageLoader className="min-h-32" />
-          ) : historyList.length ? (
-            <div className="relative space-y-4">
-              {historyList.map((log) => (
-                <div
-                  key={log.id}
-                  className="flex items-start gap-4 rounded-lg border border-border/50 bg-muted/20 p-4 transition-colors hover:bg-muted/30"
-                >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <UserCheck className="size-4" aria-hidden />
-                  </div>
-                  <div className="flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-foreground">
-                        {log.title}{" "}
-                        <span className="font-normal text-xs text-muted-foreground">
-                          by <strong className="font-semibold text-foreground">{log.actor_name}</strong>
-                        </span>
-                      </p>
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {log.display_time}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {log.description}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              No audit logs captured for this user account yet.
-            </p>
+            <div className="pt-2">
+              <AuditLogTimeline items={historyList} emptyText="No audit logs captured for this user account yet." />
+            </div>
           )}
         </div>
       </div>
@@ -409,7 +381,7 @@ export function UsersSection({
   }
 
   // 2. Render Full Page Form View for Create & Edit User
-  if (viewMode === "create" || (viewMode === "edit" && userForm.id !== null)) {
+  if (viewMode ==="create" || (viewMode ==="edit" && userForm.id !== null)) {
     return (
       <div className="space-y-6">
         {/* Header with Back button */}
@@ -427,14 +399,14 @@ export function UsersSection({
             </Button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
-                {viewMode === "edit"
+                {viewMode ==="edit"
                   ? `Edit User (${userForm.username || userForm.full_name})`
-                  : "Create New User"}
+                  :"Create New User"}
               </h1>
               {/* <p className="text-xs text-muted-foreground">
-                {viewMode === "edit"
+                {viewMode ==="edit"
                   ? `Updating details and access permissions for ${userForm.full_name}.`
-                  : "Add a new web user with role and plant access."}
+                  :"Add a new web user with role and plant access."}
               </p> */}
             </div>
           </div>
@@ -475,8 +447,8 @@ export function UsersSection({
                 placeholder="e.g. 9876543210"
                 maxLength={10}
                 onChange={(event) => {
-                  const digits = event.target.value.replace(/\D/g, "");
-                  if (digits === "" || (/^[6-9]/.test(digits) && digits.length <= 10)) {
+                  const digits = event.target.value.replace(/\D/g,"");
+                  if (digits ==="" || (/^[6-9]/.test(digits) && digits.length <= 10)) {
                     setUserForm((current) => ({
                       ...current,
                       phone: digits,
@@ -529,8 +501,8 @@ export function UsersSection({
                   setUserForm((current) => ({
                     ...current,
                     org_unit_id: newPlantId,
-                    warehouse_id: "",
-                    warehouse_code: "",
+                    warehouse_id:"",
+                    warehouse_code:"",
                   }));
                 }}
               >
@@ -546,7 +518,7 @@ export function UsersSection({
             <MasterField label="Warehouse (Inside Plant)" description="Select the specific warehouse inside this plant where this user operates.">
               <select
                 className={adminSelectClass}
-                value={userForm.warehouse_code || userForm.warehouse_id || ""}
+                value={userForm.warehouse_code || userForm.warehouse_id ||""}
                 onChange={(event) => {
                   const val = event.target.value;
                   const selectedWh = availableWarehousesForPlant.find(
@@ -562,9 +534,9 @@ export function UsersSection({
                 <option value="">
                   {userForm.org_unit_id
                     ? availableWarehousesForPlant.length > 0
-                      ? "Select a warehouse"
-                      : "No warehouses in this plant"
-                    : "Select a plant first"}
+                      ?"Select a warehouse"
+                      :"No warehouses in this plant"
+                    :"Select a plant first"}
                 </option>
                 {availableWarehousesForPlant.map((wh) => (
                   <option key={wh.id || wh.warehouse_code} value={wh.warehouse_code || wh.code}>
@@ -597,19 +569,19 @@ export function UsersSection({
               <Button
                 type="button"
                 onClick={handleSave}
-                disabled={working === "save-user"}
+                disabled={working ==="save-user"}
                 size="default"
               >
-                {viewMode === "edit" ? (
+                {viewMode ==="edit" ? (
                   <UserPlus className="size-4" aria-hidden />
                 ) : (
                   <Plus className="size-4" aria-hidden />
                 )}
-                {working === "save-user"
-                  ? "Saving..."
-                  : viewMode === "edit"
-                    ? "Save"
-                    : "Create User"}
+                {working ==="save-user"
+                  ?"Saving..."
+                  : viewMode ==="edit"
+                    ?"Save"
+                    :"Create User"}
               </Button>
               <Button
                 type="button"
@@ -620,19 +592,19 @@ export function UsersSection({
               </Button>
             </div>
 
-            {viewMode === "edit" ? (
+            {viewMode ==="edit" ? (
               <Button
                 type="button"
                 variant="ghost"
                 onClick={onResendWelcome}
-                disabled={working === "resend-welcome"}
+                disabled={working ==="resend-welcome"}
               >
-                {working === "resend-welcome" ? (
+                {working ==="resend-welcome" ? (
                   <Send className="size-4" aria-hidden />
                 ) : (
                   <Mail className="size-4" aria-hidden />
                 )}
-                {working === "resend-welcome" ? "Sending..." : "Resend Email"}
+                {working ==="resend-welcome" ?"Sending..." :"Resend Email"}
               </Button>
             ) : null}
           </MasterFormActions>
@@ -650,7 +622,7 @@ export function UsersSection({
         actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              {users.length} {users.length === 1 ? "user" : "users"}
+              {users.length} {users.length === 1 ?"user" :"users"}
             </span>
             <Button
               type="button"
@@ -694,11 +666,12 @@ export function UsersSection({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
+              <AdminTableHeadCell>Email</AdminTableHeadCell>
               <AdminTableHeadCell>Username</AdminTableHeadCell>
               <AdminTableHeadCell>Role</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant & Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="w-28 text-right">
                 Actions
               </AdminTableHeadCell>
             </AdminTableHeaderRow>
@@ -706,18 +679,17 @@ export function UsersSection({
           <TableBody>
             {filteredUsers.length ? (
               filteredUsers.map((user) => (
-                <tr
+                <AdminTableBodyRow
                   key={user.id}
-                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40"
-                  onClick={() => handleOpenProfile(user)}
+                  interactive={false}
                 >
-                  <AdminTableCell>
-                    <AdminTablePrimaryCell
-                      primary={user.full_name}
-                      secondary={user.email ?? user.phone ?? undefined}
-                    />
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {user.full_name}
                   </AdminTableCell>
-                  <AdminTableCell className="text-muted-foreground font-mono text-xs">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {user.email ||"—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.username}
                   </AdminTableCell>
                   <AdminTableCell>
@@ -729,27 +701,13 @@ export function UsersSection({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell>
-                    <div className="flex flex-col gap-0.5">
-                      {user.org_unit?.name ? (
-                        <span className="font-medium text-xs text-foreground">
-                          {user.org_unit.name}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
-                      {user.warehouse_code ? (
-                        <span className="flex items-center gap-1 font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                          <Warehouse className="size-3" />
-                          {user.warehouse_code}
-                        </span>
-                      ) : null}
-                    </div>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {user.org_unit?.name ||"—"}
                   </AdminTableCell>
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="w-28 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <Button
                         type="button"
@@ -779,11 +737,11 @@ export function UsersSection({
                       </Button>
                     </div>
                   </AdminTableCell>
-                </tr>
+                </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
-                {users.length ? "No matching users found." : "No users created yet."}
+              <AdminTableEmptyRow colSpan={7}>
+                {users.length ?"No matching users found." :"No users created yet."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

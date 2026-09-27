@@ -1,5 +1,5 @@
-import { ArrowLeft, CheckCircle2, CheckSquare, Pencil, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, CheckSquare, Pencil, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from"lucide-react";
+import { useMemo, useState } from"react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -9,25 +9,25 @@ import {
   AdminTableHeaderRow,
   AdminTablePrimaryCell,
   adminTextareaClass,
-} from "@/components/layout/admin-ui";
+} from"@/components/layout/admin-ui";
+import { AdminDataTable, AdminTableBodyRow, ListPageHeader } from"@/components/layout/list-page-ui";
 import {
   MasterField,
   MasterFormActions,
-} from "@/features/admin/components/master-setup-ui";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+} from"@/features/admin/components/master-setup-ui";
+import { Button } from"@/components/ui/button";
+import { Checkbox } from"@/components/ui/checkbox";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
 
 function CheckPill({ checked, label, onChange }) {
   return (
     <label
-      className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+      className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
         checked
-          ? "border-primary/40 bg-primary/5 text-foreground font-medium"
-          : "border-border/70 bg-background text-muted-foreground hover:border-border hover:bg-muted/40",
+          ?"border-primary/40 bg-primary/5 text-foreground font-medium"
+          :"border-border/70 bg-background text-muted-foreground hover:border-border hover:bg-muted/40",
       )}
     >
       <Checkbox
@@ -188,7 +188,7 @@ export function RolesSection({
   }
 
   // 1. Render Full-Page Create / Edit Role Form View
-  if (viewMode === "form") {
+  if (viewMode ==="form") {
     return (
       <div className="space-y-6">
         {/* Navigation & Action Bar */}
@@ -206,12 +206,12 @@ export function RolesSection({
             </Button>
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                {isEditing ? "Edit role" : "Create role"}
+                {isEditing ?"Edit role" :"Create role"}
               </h2>
               {/* <p className="text-xs text-muted-foreground">
                 {isEditing
-                  ? "Update the role's name, description, plant scope, and permission bundle."
-                  : "Define a new role, description, plant scope, and assign permissions."}
+                  ?"Update the role's name, description, plant scope, and permission bundle."
+                  :"Define a new role, description, plant scope, and assign permissions."}
               </p> */}
             </div>
           </div>
@@ -228,7 +228,7 @@ export function RolesSection({
           <div className="grid gap-4 md:grid-cols-2">
             <MasterField label="Role Name">
               <Input
-                value={roleForm.name || ""}
+                value={roleForm.name ||""}
                 placeholder="e.g. Warehouse Supervisor, Inventory Clerk"
                 onChange={(event) =>
                   setRoleForm((current) => ({
@@ -243,7 +243,7 @@ export function RolesSection({
               <textarea
                 className={adminTextareaClass}
                 rows={3}
-                value={roleForm.description || ""}
+                value={roleForm.description ||""}
                 placeholder="Describe what this role can do (e.g. Manage inbound putaways, issue materials against reservations)."
                 onChange={(event) =>
                   setRoleForm((current) => ({
@@ -263,7 +263,7 @@ export function RolesSection({
               <span className="text-xs text-muted-foreground">
                 {roleForm.org_unit_ids.length
                   ? `${roleForm.org_unit_ids.length} plant(s) selected`
-                  : "All plants (unrestricted)"}
+                  :"All plants (unrestricted)"}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
@@ -286,7 +286,7 @@ export function RolesSection({
               <span className="text-xs text-muted-foreground">
                 {(roleForm.warehouse_ids || []).length
                   ? `${roleForm.warehouse_ids.length} warehouse(s) selected`
-                  : "All warehouses (unrestricted)"}
+                  :"All warehouses (unrestricted)"}
               </span>
             </div>
             {scopedWarehouses.length ? (
@@ -308,8 +308,8 @@ export function RolesSection({
             ) : (
               <p className="text-sm text-muted-foreground">
                 {roleForm.org_unit_ids.length
-                  ? "No warehouses for the selected plant(s)."
-                  : "No warehouses available."}
+                  ?"No warehouses for the selected plant(s)."
+                  :"No warehouses available."}
               </p>
             )}
           </div>
@@ -419,18 +419,18 @@ export function RolesSection({
             <Button
               type="button"
               onClick={handleSave}
-              disabled={working === "save-role"}
+              disabled={working ==="save-role"}
             >
               {isEditing ? (
                 <Save className="size-4" aria-hidden />
               ) : (
                 <Plus className="size-4" aria-hidden />
               )}
-              {working === "save-role"
-                ? "Saving..."
+              {working ==="save-role"
+                ?"Saving..."
                 : isEditing
-                  ? "Save role"
-                  : "Create role"}
+                  ?"Save role"
+                  :"Create role"}
             </Button>
             <Button
               type="button"
@@ -448,14 +448,13 @@ export function RolesSection({
 
   // 2. Render Full-Page Role Library List View
   return (
-    <div className="space-y-4">
-      <AdminPanel
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <ListPageHeader
         title="Role library"
-        description="Select a role to edit its scope and permissions, or click 'New role' to create one."
-        headerActions={
+        actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              {roles.length} {roles.length === 1 ? "role" : "roles"}
+              {roles.length} {roles.length === 1 ?"role" :"roles"}
             </span>
             <Button
               type="button"
@@ -468,72 +467,78 @@ export function RolesSection({
             </Button>
           </div>
         }
+      />
+
+      <AdminDataTable
+        className="min-h-[20rem] flex-1"
+        contentClassName="flex min-h-0 flex-1 flex-col"
       >
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Description</AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 Plant Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right">
+              <AdminTableHeadCell className="!text-left">
                 WH Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="text-right w-24">Actions</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-24 text-right">Actions</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {roles.length ? (
               roles.map((role) => (
-                <tr
+                <AdminTableBodyRow
                   key={role.id}
-                  data-state={roleForm.id === role.id ? "selected" : undefined}
-                  className="cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
-                  onClick={() => handleOpenEdit(role.id)}
+                  data-state={roleForm.id === role.id ?"selected" : undefined}
+                  interactive={false}
                 >
-                  <AdminTableCell>
-                    <AdminTablePrimaryCell primary={role.name} />
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {role.name}
                   </AdminTableCell>
-                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-muted-foreground">
-                    {role.description ?? "—"}
+                  <AdminTableCell className="max-w-[22rem] whitespace-normal text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {role.description ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
-                    {role.org_unit_ids.length ? (
+                  <AdminTableCell className="text-left">
+                    {role.org_unit_ids?.length ? (
                       <AdminPillBadge tone="neutral">
-                        {role.org_unit_ids.length}{" "}
-                        {role.org_unit_ids.length === 1 ? "plant" : "plants"}
+                        {role.org_unit_ids.length}{""}
+                        {role.org_unit_ids.length === 1 ?"plant" :"plants"}
                       </AdminPillBadge>
                     ) : (
                       <AdminPillBadge tone="success">All plants</AdminPillBadge>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
+                  <AdminTableCell className="text-left">
                     {(role.warehouse_ids || []).length ? (
                       <AdminPillBadge tone="neutral">
-                        {role.warehouse_ids.length}{" "}
-                        {role.warehouse_ids.length === 1 ? "WH" : "WHs"}
+                        {role.warehouse_ids.length}{""}
+                        {role.warehouse_ids.length === 1 ?"WH" :"WHs"}
                       </AdminPillBadge>
                     ) : (
                       <AdminPillBadge tone="success">All WHs</AdminPillBadge>
                     )}
                   </AdminTableCell>
-                  <AdminTableCell className="text-right">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 px-2.5 text-xs font-medium"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEdit(role.id);
-                      }}
-                    >
-                      <Pencil className="size-3.5" aria-hidden />
-                      Edit
-                    </Button>
+                  <AdminTableCell className="w-24 text-right">
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenEdit(role.id);
+                        }}
+                      >
+                        <Pencil className="size-3.5" aria-hidden />
+                        Edit
+                      </Button>
+                    </div>
                   </AdminTableCell>
-                </tr>
+                </AdminTableBodyRow>
               ))
             ) : (
               <AdminTableEmptyRow colSpan={5}>
@@ -542,7 +547,7 @@ export function RolesSection({
             )}
           </TableBody>
         </Table>
-      </AdminPanel>
+      </AdminDataTable>
     </div>
   );
 }

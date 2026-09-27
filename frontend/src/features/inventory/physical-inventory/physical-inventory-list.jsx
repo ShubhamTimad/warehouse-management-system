@@ -268,8 +268,7 @@ export function PhysicalInventoryList({
                   return (
                     <tr
                       key={doc.id}
-                      onClick={() => onSelectDocument?.(doc)}
-                      className="cursor-pointer hover:bg-blue-50/50 transition-colors group"
+                      className="hover:bg-slate-50/50 transition-colors group"
                     >
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
@@ -283,10 +282,10 @@ export function PhysicalInventoryList({
                         <div className="font-medium text-slate-800">{doc.warehouse_name || doc.warehouse_code}</div>
                         <div className="text-xs text-slate-400">Plant: {doc.plant_code}</div>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-500 font-mono">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 ">
                         {formatDate(doc.created_at)}
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono font-semibold text-slate-800">
+                      <td className="px-4 py-3.5 text-center font-semibold text-slate-800">
                         {doc.counted_item_count} / {doc.item_count}
                       </td>
                       <td className="px-4 py-3.5 text-center">
@@ -308,8 +307,17 @@ export function PhysicalInventoryList({
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <Button variant="ghost" size="sm" className="gap-1 text-xs text-blue-600 font-medium">
-                          Open Details <ChevronRight className="size-3.5" />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectDocument?.(doc);
+                          }}
+                        >
+                          Details
                         </Button>
                       </td>
                     </tr>

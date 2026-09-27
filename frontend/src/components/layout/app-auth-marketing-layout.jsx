@@ -34,23 +34,24 @@ export function AppAuthMarketingLayout({ children }) {
 
           {/* Center Hero Heading & Features */}
           <div className="relative z-10 my-auto py-10">
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl leading-tight">
-              Warehouse{" "}
-              <span className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 bg-clip-text text-transparent">
-                Management
-              </span>{" "}
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-[42px] xl:text-[46px] leading-[1.15]">
+              <span className="whitespace-nowrap">
+                Warehouse{" "}
+                <span className="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 bg-clip-text text-transparent">
+                  Management
+                </span>
+              </span>
+              <br />
               System
             </h1>
 
-            <p className="mt-4 max-w-md text-sm text-slate-600 font-medium leading-relaxed">
-              Sign in to access your warehouse dashboard and manage operations.
-            </p>
+            
 
             {/* Horizontal Accent Divider */}
-            <div className="my-8 h-px w-full max-w-md bg-gradient-to-r from-blue-400/40 via-blue-300/20 to-transparent" />
+            <div className="my-8 h-px w-full max-w-sm bg-gradient-to-r from-blue-400/40 via-blue-300/20 to-transparent" />
 
             {/* 3 Feature Pillars */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-xl">
+            {/* <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-xl">
               <div className="space-y-1.5">
                 <div className="flex size-10 items-center justify-center rounded-xl bg-white text-blue-600 border border-blue-200/80 shadow-2xs">
                   <Boxes className="size-5" />
@@ -80,7 +81,7 @@ export function AppAuthMarketingLayout({ children }) {
                   Get insights with detailed reports
                 </p>
               </div>
-            </div>
+            </div> */}
           </div>
 
           {/* Footer Copyright */}
@@ -93,7 +94,7 @@ export function AppAuthMarketingLayout({ children }) {
 
         {/* Right Side: Sign-In Card Container - Fully Centered & Responsive */}
         <main className="relative flex flex-1 flex-col items-center justify-center p-4 sm:p-6 lg:p-12 xl:p-16 min-h-svh w-full">
-          <div className="w-full max-w-[420px]">{children}</div>
+          <div className="w-full max-w-[380px]">{children}</div>
         </main>
       </div>
     </div>

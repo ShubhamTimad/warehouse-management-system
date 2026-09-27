@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { Download, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -8,12 +9,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 if (typeof window !== "undefined") {
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
 }
 
-export function PdfPreviewDialog({ open, title = "Report", blob, onClose }) {
+export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClose, onDownload }) {
   const [pages, setPages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -64,9 +66,22 @@ export function PdfPreviewDialog({ open, title = "Report", blob, onClose }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose?.()}>
       <DialogContent className="flex h-[96vh] w-[96vw] max-w-[96vw] flex-col gap-2 overflow-hidden bg-slate-100 p-3 sm:max-w-[96vw]">
-        <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">Report preview</DialogDescription>
+        <DialogHeader className="shrink-0 flex flex-row items-center justify-between pr-8 border-b pb-2">
+          <div>
+            <DialogTitle className="text-base font-bold text-foreground">{title}</DialogTitle>
+            <DialogDescription className="sr-only">Report preview</DialogDescription>
+          </div>
+          {blob && onDownload ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={onDownload}
+              className="gap-1.5 h-8 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs mr-4"
+            >
+              <Download className="size-3.5" />
+              Download PDF
+            </Button>
+          ) : null}
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border/70 bg-slate-200/70 p-2">
           {loading ? (
@@ -88,3 +103,4 @@ export function PdfPreviewDialog({ open, title = "Report", blob, onClose }) {
     </Dialog>
   );
 }
+

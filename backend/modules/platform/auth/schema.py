@@ -118,6 +118,8 @@ class ScopedWarehouse(BaseModel):
     warehouse_name: str
     plant_id: int
     plant_code: str | None = None
+    is_quality_inspection_enabled: bool = False
+    is_rfid_enabled: bool = False
 
 
 class UserMe(BaseModel):

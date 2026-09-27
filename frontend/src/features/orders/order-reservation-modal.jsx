@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
 import {
   Dialog,
   DialogContent,
@@ -325,12 +326,12 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               <TableHead className="py-2">Warehouse / SLoc</TableHead>
                               <TableHead className="py-2">Bin Location</TableHead>
                               <TableHead className="py-2">Batch / SU</TableHead>
-                              <TableHead className="py-2 text-right">Physical</TableHead>
-                              <TableHead className="py-2 text-right">Reserved</TableHead>
-                              <TableHead className="py-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                              <TableHead className="py-2 !text-left">Physical</TableHead>
+                              <TableHead className="py-2 !text-left">Reserved</TableHead>
+                              <TableHead className="py-2 !text-left font-semibold text-emerald-600 dark:text-emerald-400">
                                 Available
                               </TableHead>
-                              <TableHead className="py-2 text-right w-36">Reserve Qty</TableHead>
+                              <TableHead className="py-2 !text-left w-36">Reserve Qty</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -350,16 +351,16 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                                   <TableCell className="py-2 font-mono text-muted-foreground">
                                     {sc.batch_code || sc.su_no || "—"}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums text-muted-foreground">
+                                  <TableCell className="py-2 !text-left tabular-nums text-muted-foreground">
                                     {sc.physical_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums text-amber-600 dark:text-amber-400">
+                                  <TableCell className="py-2 !text-left tabular-nums text-amber-600 dark:text-amber-400">
                                     {sc.allocated_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                                  <TableCell className="py-2 !text-left tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                                     {sc.available_stock}
                                   </TableCell>
-                                  <TableCell className="py-2 text-right">
+                                  <TableCell className="py-2 !text-left">
                                     <Input
                                       type="number"
                                       step="0.001"
@@ -412,11 +413,11 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                       <TableHead className="py-2.5">Reservation No</TableHead>
                       <TableHead className="py-2.5">Line / Material</TableHead>
                       <TableHead className="py-2.5">Bin / Batch</TableHead>
-                      <TableHead className="py-2.5 text-right">Reserved</TableHead>
-                      <TableHead className="py-2.5 text-right">Issued</TableHead>
-                      <TableHead className="py-2.5 text-right font-semibold">Open</TableHead>
+                      <TableHead className="py-2.5 !text-left">Reserved</TableHead>
+                      <TableHead className="py-2.5 !text-left">Issued</TableHead>
+                      <TableHead className="py-2.5 !text-left font-semibold">Open</TableHead>
                       <TableHead className="py-2.5">Status</TableHead>
-                      <TableHead className="py-2.5 text-right">Action</TableHead>
+                      <TableHead className="py-2.5 !text-left">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -444,13 +445,13 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums">
+                          <TableCell className="py-2.5 !text-left tabular-nums">
                             {res.reserved_quantity} {res.uom}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums text-muted-foreground">
+                          <TableCell className="py-2.5 !text-left tabular-nums text-muted-foreground">
                             {res.issued_quantity} {res.uom}
                           </TableCell>
-                          <TableCell className="py-2.5 text-right tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                          <TableCell className="py-2.5 !text-left tabular-nums font-semibold text-blue-600 dark:text-blue-400">
                             {res.open_quantity} {res.uom}
                           </TableCell>
                           <TableCell className="py-2.5">
@@ -468,7 +469,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                               {res.status}
                             </AdminPillBadge>
                           </TableCell>
-                          <TableCell className="py-2.5 text-right">
+                          <TableCell className="py-2.5 !text-left">
                             {canRelease && (
                               <Button
                                 type="button"
@@ -496,59 +497,24 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
           </TabsContent>
 
           {/* TAB 3: AUDIT TRAIL */}
-          <TabsContent value="audit" className="space-y-4 pt-3">
-            {audits.length === 0 ? (
-              <div className="py-12 text-center text-sm text-muted-foreground">
-                No reservation audit logs recorded yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border/80">
-                <Table className="text-xs">
-                  <TableHeader>
-                    <TableRow className="bg-muted/20">
-                      <TableHead className="py-2.5">Timestamp</TableHead>
-                      <TableHead className="py-2.5">Material</TableHead>
-                      <TableHead className="py-2.5">Action</TableHead>
-                      <TableHead className="py-2.5 text-right">Qty Change</TableHead>
-                      <TableHead className="py-2.5 text-right">New Balance</TableHead>
-                      <TableHead className="py-2.5">Status</TableHead>
-                      <TableHead className="py-2.5">User</TableHead>
-                      <TableHead className="py-2.5">Remarks</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {audits.map((a) => (
-                      <TableRow key={a.id}>
-                        <TableCell className="py-2 text-muted-foreground whitespace-nowrap">
-                          {formatDateTime(a.created_at)}
-                        </TableCell>
-                        <TableCell className="py-2 font-mono font-semibold">
-                          {a.material_code}
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <span className="font-semibold">{a.action}</span>
-                        </TableCell>
-                        <TableCell className="py-2 text-right tabular-nums font-mono font-bold text-foreground">
-                          {Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity}
-                        </TableCell>
-                        <TableCell className="py-2 text-right tabular-nums text-muted-foreground">
-                          {a.new_quantity}
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <AdminPillBadge tone="info">{a.new_status}</AdminPillBadge>
-                        </TableCell>
-                        <TableCell className="py-2 text-muted-foreground">
-                          {a.user_name || "System"}
-                        </TableCell>
-                        <TableCell className="py-2 text-muted-foreground">
-                          {a.remarks || "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+          <TabsContent value="audit" className="space-y-4 pt-3 max-h-[380px] overflow-y-auto pr-1">
+            <AuditLogTimeline
+              items={audits.map((a) => ({
+                id: a.id,
+                title: `${a.action || "Reservation Event"} · ${a.material_code || "Material"}`,
+                display_time: formatDateTime(a.created_at),
+                actor_name: a.user_name || "System",
+                details: a.remarks,
+                fields: [
+                  {
+                    label: "Quantity Change",
+                    value: `${Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity} (New Balance: ${a.new_quantity})`,
+                  },
+                  { label: "Status", value: a.new_status },
+                ],
+              }))}
+              emptyText="No reservation audit logs recorded yet."
+            />
           </TabsContent>
         </Tabs>
       </DialogContent>

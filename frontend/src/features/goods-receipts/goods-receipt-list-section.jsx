@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from"react";
 import {
   ChevronRight,
   Download,
@@ -6,35 +6,35 @@ import {
   Plus,
   Search,
   Sheet,
-} from "lucide-react";
+} from"lucide-react";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from "@/components/layout/list-page-ui";
+} from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import { formatDate } from "@/pages/workspace/workspace-shared";
+} from"@/components/layout/admin-ui";
+import { Button } from"@/components/ui/button";
+import { Input } from"@/components/ui/input";
+import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { cn } from"@/lib/utils";
+import { formatDate } from"@/pages/workspace/workspace-shared";
 
-import { parseTimestamp } from "@/features/inbound/inbound-shared";
-import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
-import { GoodsReceiptFormView } from "./goods-receipt-form-view";
+import { parseTimestamp } from"@/features/inbound/inbound-shared";
+import { GoodsReceiptDetailView } from"./goods-receipt-detail-view";
+import { GoodsReceiptFormView } from"./goods-receipt-form-view";
 
-const compactCellClass = "py-2.5";
+const compactCellClass ="py-2.5";
 
 function formatFilterDate(value) {
-  return value ? String(value).slice(0, 10) : "";
+  return value ? String(value).slice(0, 10) :"";
 }
 
 function escapeCsv(value) {
-  const text = value == null ? "" : String(value);
+  const text = value == null ?"" : String(value);
   if (/[",\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
@@ -47,11 +47,11 @@ function matchesGoodsReceiptSearch(document, query) {
 
   return (
     document.document_no.toLowerCase().includes(normalized) ||
-    (document.plant_code ?? "").toLowerCase().includes(normalized) ||
-    (document.warehouse_code ?? "").toLowerCase().includes(normalized) ||
-    (document.supplier_code ?? "").toLowerCase().includes(normalized) ||
-    (document.supplier_name ?? "").toLowerCase().includes(normalized) ||
-    (document.external_reference_no ?? "").toLowerCase().includes(normalized) ||
+    (document.plant_code ??"").toLowerCase().includes(normalized) ||
+    (document.warehouse_code ??"").toLowerCase().includes(normalized) ||
+    (document.supplier_code ??"").toLowerCase().includes(normalized) ||
+    (document.supplier_name ??"").toLowerCase().includes(normalized) ||
+    (document.external_reference_no ??"").toLowerCase().includes(normalized) ||
     document.material_codes.some((code) =>
       code.toLowerCase().includes(normalized),
     )
@@ -103,7 +103,7 @@ function GoodsReceiptToolbar({
           size="sm"
           className="h-9"
           onClick={onDownloadTemplate}
-          disabled={working === "goods-receipt-template"}
+          disabled={working ==="goods-receipt-template"}
         >
           <Sheet className="size-4" aria-hidden />
           Template
@@ -116,7 +116,7 @@ function GoodsReceiptToolbar({
           onClick={() => importInputRef.current?.click()}
         >
           <FileUp className="size-4" aria-hidden />
-          {importFile ? importFile.name.slice(0, 18) : "Import"}
+          {importFile ? importFile.name.slice(0, 18) :"Import"}
         </Button>
         <input
           key={importInputKey}
@@ -135,9 +135,9 @@ function GoodsReceiptToolbar({
             size="sm"
             className="h-9"
             onClick={onImport}
-            disabled={!canCreate || working === "goods-receipt-import"}
+            disabled={!canCreate || working ==="goods-receipt-import"}
           >
-            {working === "goods-receipt-import" ? "Importing…" : "Run import"}
+            {working ==="goods-receipt-import" ?"Importing…" :"Run import"}
           </Button>
         ) : null}
         <Button
@@ -157,12 +157,12 @@ function GoodsReceiptToolbar({
             className="h-9"
             onClick={onCreate}
             disabled={
-              working === "goods-receipt-form-options" ||
-              working === "goods-receipt-create"
+              working ==="goods-receipt-form-options" ||
+              working ==="goods-receipt-create"
             }
           >
             <Plus className="size-4" aria-hidden />
-            {working === "goods-receipt-form-options" ? "Loading…" : "Create"}
+            {working ==="goods-receipt-form-options" ?"Loading…" :"Create"}
           </Button>
         ) : null}
       </div>
@@ -211,8 +211,8 @@ export function GoodsReceiptListSection({
   const activeView = formMode
     ? formMode
     : selectedGoodsReceipt
-      ? "detail"
-      : "list";
+      ?"detail"
+      :"list";
 
   useEffect(() => {
     onViewChange?.(activeView);
@@ -264,10 +264,10 @@ export function GoodsReceiptListSection({
           const createdDiff = createdTimeRight - createdTimeLeft;
           if (createdDiff !== 0) return createdDiff;
 
-          return (right?.document_no ?? "").localeCompare(
-            left?.document_no ?? "",
+          return (right?.document_no ??"").localeCompare(
+            left?.document_no ??"",
             undefined,
-            { numeric: true, sensitivity: "base" },
+            { numeric: true, sensitivity:"base" },
           );
         });
     },
@@ -275,36 +275,26 @@ export function GoodsReceiptListSection({
   );
 
   function exportGoodsReceipts() {
-    const headers = [
-      "GR No",
-      "Posting Date",
-      "PO Date",
-      "Plant",
-      "Warehouse",
-      "Supplier",
-      "PO No",
-      "Total Items",
-      "Open Items",
-      "Material Summary",
+    const headers = ["GR No","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
       document.document_no,
       formatFilterDate(document.posting_date),
       formatFilterDate(document.document_date),
-      document.plant_code ?? "",
-      document.warehouse_code ?? "",
-      document.supplier_code ?? document.supplier_name ?? "",
-      document.external_reference_no ?? "",
+      document.plant_code ??"",
+      document.warehouse_code ??"",
+      document.supplier_code ?? document.supplier_name ??"",
+      document.external_reference_no ??"",
       document.item_count,
       document.open_item_count,
-      document.material_codes.join(" | "),
+      document.material_codes.join(" |"),
     ]);
 
     const csv = [headers, ...rows]
       .map((row) => row.map((cell) => escapeCsv(cell)).join(","))
       .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -318,8 +308,8 @@ export function GoodsReceiptListSection({
       <GoodsReceiptFormView
         mode={formMode}
         working={
-          working === "goods-receipt-create" ||
-          working === "goods-receipt-update"
+          working ==="goods-receipt-create" ||
+          working ==="goods-receipt-update"
         }
         loadingOptions={formLoadingOptions}
         form={form}
@@ -374,12 +364,12 @@ export function GoodsReceiptListSection({
 
       {importResult ? (
         <div className="border-b border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-          Import result: {importResult.summary.success_count} succeeded,{" "}
-          {importResult.summary.failed_count} failed out of{" "}
+          Import result: {importResult.summary.success_count} succeeded,{""}
+          {importResult.summary.failed_count} failed out of{""}
           {importResult.summary.total_rows} rows.
           {importResult.summary.failed_count
-            ? " The error file has those columns in red on the errors sheet."
-            : ""}
+            ?" The error file has those columns in red on the errors sheet."
+            :""}
         </div>
       ) : null}
 
@@ -410,13 +400,11 @@ export function GoodsReceiptListSection({
               Reference
             </AdminTableHeadCell> */}
 
-            <AdminTableHeadCell className="!text-[13px] text-right">
+            <AdminTableHeadCell className="!text-[13px] !text-left">
               Line items
             </AdminTableHeadCell>
 
-            <AdminTableHeadCell className="!text-[13px] w-10">
-              <span className="sr-only">Open</span>
-            </AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
@@ -424,64 +412,47 @@ export function GoodsReceiptListSection({
             filteredGoodsReceipts.map((document) => (
               <AdminTableBodyRow
                 key={document.id}
-                onClick={() => void onOpenDocument(document)}
+                interactive={false}
               >
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-sm font-normal",
-                  )}
-                >
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
-                  {document.plant_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {document.plant_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "font-medium text-foreground")}
-                >
-                  {document.warehouse_code ?? "—"}
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {document.warehouse_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(compactCellClass, "max-w-[12rem] truncate font-medium text-foreground")}
-                >
-                  {document.supplier_name || document.supplier_code || "—"}
+                <AdminTableCell className={cn(compactCellClass,"max-w-[12rem] truncate text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {document.supplier_name || document.supplier_code ||"—"}
                 </AdminTableCell>
-                {/* <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "font-mono text-xs text-foreground/90 font-medium",
-                  )}
-                >
-                  {document.external_reference_no ?? "—"}
-                </AdminTableCell> */}
-                <AdminTableCell
-                  className={cn(compactCellClass, "text-right tabular-nums")}
-                >
+                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                   {document.item_count}
                 </AdminTableCell>
-                <AdminTableCell
-                  className={cn(
-                    compactCellClass,
-                    "w-10 text-muted-foreground/50",
-                  )}
-                >
-                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                <AdminTableCell className={cn(compactCellClass,"w-16")}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenDocument?.(document);
+                    }}
+                  >
+                    Details
+                  </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
             ))
           ) : (
             <AdminTableEmptyRow colSpan={8}>
               {goodsReceipts.length
-                ? "No matching goods receipts."
-                : "No goods receipts yet."}
+                ?"No matching goods receipts."
+                :"No goods receipts yet."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

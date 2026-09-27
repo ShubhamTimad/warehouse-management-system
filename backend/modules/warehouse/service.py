@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -1305,8 +1305,20 @@ class WarehouseOpsService:
             blocked_qty=quant.blocked_qty,
             uom=quant.uom,
             last_inventory_date=quant.last_inventory_date,
+            manufacturing_date=quant.batch.manufacturing_date if quant.batch else None,
+            expiry_date=self._resolve_batch_expiry(quant.batch, quant.material),
             updated_at=quant.updated_at,
         )
+
+    @staticmethod
+    def _resolve_batch_expiry(batch: MaterialBatch | None, material: Material | None) -> date | None:
+        if batch is None:
+            return None
+        if batch.expiry_date is not None:
+            return batch.expiry_date
+        if batch.manufacturing_date is None or material is None or material.shelf_life_days is None:
+            return None
+        return batch.manufacturing_date + timedelta(days=int(material.shelf_life_days))
 
     def _serialize_storage_unit(self, su: StorageUnit) -> StorageUnitPublic:
         return StorageUnitPublic(
@@ -1523,6 +1535,8 @@ class WarehouseOpsService:
             is_serial_managed=is_serial_managed,
             batch_id=task.batch_id or (item.batch_id if item else None),
             batch_code=batch.batch_code if batch else None,
+            manufacturing_date=batch.manufacturing_date if batch else None,
+            expiry_date=self._resolve_batch_expiry(batch, material),
             storage_unit_id=task.storage_unit_id or (item.storage_unit_id if item else None),
             su_no=storage_unit.su_no if storage_unit else None,
             material_qr_payload=material_qr_payload,
@@ -1793,6 +1807,8 @@ class WarehouseOpsService:
             warehouse_name=warehouse.warehouse_name,
             plant_id=warehouse.plant_id,
             plant_code=warehouse.plant.code if warehouse.plant else None,
+            is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
+            is_rfid_enabled=bool(warehouse.is_rfid_enabled),
         )
 
     def _serialize_goods_receipt_form_supplier(
@@ -2652,6 +2668,7 @@ class WarehouseOpsService:
         status_filter: str | None = None,
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
+        warehouse_code: str | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
         limit: int = 200,
@@ -2661,6 +2678,7 @@ class WarehouseOpsService:
             status_filter=status_filter,
             plant_id=plant_id,
             warehouse_id=warehouse_id,
+            warehouse_code=warehouse_code,
             document_no=document_no,
             material_code=material_code,
             limit=limit,
@@ -3007,6 +3025,21 @@ class WarehouseOpsService:
             )
             .distinct()
         )
+        unready_qi_item_ids = (
+            select(WarehouseDocumentItem.id)
+            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+            .join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
+            .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
+            .where(
+                WarehouseDocument.document_type == "GOODS_RECEIPT",
+                Warehouse.is_quality_inspection_enabled.is_(True),
+                (
+                    QualityInspection.id.is_(None)
+                    | QualityInspection.status.in_(("PENDING", "REJECTED"))
+                    | (QualityInspection.accepted_qty <= 0)
+                ),
+            )
+        )
         stmt = (
             select(
                 WarehouseDocumentItem,
@@ -3026,6 +3059,7 @@ class WarehouseOpsService:
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
+                WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
             )
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
             .limit(limit)
@@ -3051,7 +3085,12 @@ class WarehouseOpsService:
                 storage_unit_id=storage_unit.id if storage_unit else None,
                 su_no=storage_unit.su_no if storage_unit else None,
                 is_serial_managed=bool(material.is_serial_managed if material else False),
-                quantity=item.quantity,
+                # Prefer open_quantity so label print list shows QI accepted qty after partial reject.
+                quantity=(
+                    item.open_quantity
+                    if item.open_quantity is not None
+                    else item.quantity
+                ),
                 open_quantity=item.open_quantity,
                 uom=item.uom,
                 printed_labels=0,

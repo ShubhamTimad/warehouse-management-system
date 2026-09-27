@@ -150,7 +150,10 @@ export function transferStatusBucket(status) {
   return "open";
 }
 
-/** Document-level open / in progress / completed for dashboard Task Progress. */
+/**
+ * Document-level open / completed for dashboard Task Progress.
+ * Transfers are posted or not: OPEN, DRAFT, PARTIAL, and IN_PROGRESS all count as open.
+ */
 export function isWarehouseTransferDocument(doc) {
   if (!doc) return false;
   const op = String(doc.meta_json?.operation || "").toLowerCase();
@@ -172,15 +175,13 @@ export function transferMatchesActiveWarehouse(doc, warehouseCode) {
 
 export function countBinTransferDocumentsByStatus(documents = []) {
   let open = 0;
-  let inProgress = 0;
   let done = 0;
   (documents || []).forEach((doc) => {
     const bucket = transferStatusBucket(doc?.status);
     if (bucket === "completed") done += 1;
-    else if (bucket === "in_progress") inProgress += 1;
     else open += 1;
   });
-  return { open, inProgress, done };
+  return { open, inProgress: 0, done };
 }
 
 export const transferCompactCellClass = "py-2.5";

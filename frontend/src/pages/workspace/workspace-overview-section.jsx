@@ -41,7 +41,7 @@ import {
   GoodsReceiptTrendChart,
   StockStatusOverviewChart,
   TopMaterialsStockChart,
-  OperationsTaskBacklogChart,
+  MovementCountChart,
   MaterialsRequiringAttentionTable,
 } from "@/components/dashboard/dashboard-charts";
 
@@ -97,7 +97,40 @@ function sortRecentGoodsReceipts(rows) {
     .slice(0, 5);
 }
 
+function DashboardOverviewSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 pb-2" aria-busy="true" aria-label="Loading dashboard">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
+              <div className="size-5 animate-pulse rounded-md bg-slate-200" />
+            </div>
+            <div className="mt-1 h-4 w-10 animate-pulse rounded bg-slate-200" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[14rem] xl:[&>*]:h-[16rem] 2xl:[&>*]:h-[22rem]">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+              <div className="size-6 animate-pulse rounded-lg bg-slate-200" />
+              <div className="h-3 w-28 animate-pulse rounded bg-slate-200" />
+            </div>
+            <div className="mt-3 flex flex-1 items-center justify-center">
+              <div className="size-24 animate-pulse rounded-full border-[10px] border-slate-100 bg-slate-50" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function WorkspaceOverviewSection({
+  loading = false,
   canViewInventory = true,
   dashboardSummary,
   emptyBins = [],
@@ -107,10 +140,14 @@ export function WorkspaceOverviewSection({
   inventoryQuants = [],
   pendingPrintItemsCount = 0,
   putawayTasksCount = 0,
+  putawayTasks = [],
   putawayProgress = null,
   transferProgress = null,
+  binTransfers = [],
   slTransferProgress = null,
   whTransferProgress = null,
+  whTransfers = [],
+  plantTransfers = [],
   materials = [],
   tasks = [],
   warehouseOrders = [],
@@ -119,6 +156,8 @@ export function WorkspaceOverviewSection({
   issueReservations = [],
   returnReservations = [],
   activeWarehouseCode = "",
+  onNavigateToPage,
+  onOpenGoodsReceipt,
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
@@ -181,89 +220,91 @@ export function WorkspaceOverviewSection({
   const occupancyPercentage = totalBinsCount > 0 ? Math.round((occupiedBinTotal / totalBinsCount) * 100) : 0;
   const availabilityPercentage = 100 - occupancyPercentage;
 
-  return (
-    <div className="flex flex-col gap-6 pb-6">
+  if (loading) return <DashboardOverviewSkeleton />;
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  return (
+    <div className="flex flex-col gap-2 pb-2">
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black">
               Empty Bin
             </span>
 
-            <div className="flex size-7 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600">
-              <Warehouse className="size-4" />
+            <div className="flex size-6 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600">
+              <Warehouse className="size-3.5" />
             </div>
           </div>
 
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+          <div className="mt-0.5 flex items-baseline gap-1">
+            <span className="text-base font-bold tracking-tight text-black">
               {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
             </span>
           </div>
         </div>
 
         {/* KPI 2: Bins in Use */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black">
               Bin in Use
             </span>
 
-            <div className="flex size-7 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600">
-              <Boxes className="size-4" />
+            <div className="flex size-6 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600">
+              <Boxes className="size-3.5" />
             </div>
           </div>
 
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+          <div className="mt-0.5 flex items-baseline gap-1">
+            <span className="text-base font-bold tracking-tight text-black">
               {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
             </span>
           </div>
         </div>
 
         {/* KPI 3: Pending Print */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
-              Pending Print
+            <span className="text-sm font-bold uppercase tracking-wider text-black">
+              Pending Label Print
             </span>
 
-            <div className="flex size-7 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600">
-              <Printer className="size-4" />
+            <div className="flex size-6 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600">
+              <Printer className="size-3.5" />
             </div>
           </div>
 
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+          <div className="mt-0.5 flex items-baseline gap-1">
+            <span className="text-base font-bold tracking-tight text-black">
               {formatMetricValue(pendingPrintTotal)}
             </span>
           </div>
         </div>
 
         {/* KPI 4: Pending Putaway */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-3 transition-all hover:shadow-md">
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black">
               Pending Putaway
             </span>
 
-            <div className="flex size-7 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600">
-              <ClipboardList className="size-4" />
+            <div className="flex size-6 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600">
+              <ClipboardList className="size-3.5" />
             </div>
           </div>
 
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+          <div className="mt-0.5 flex items-baseline gap-1">
+            <span className="text-base font-bold tracking-tight text-black">
               {formatMetricValue(pendingPutawayTotal)}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Interactive Telemetry & Monitoring Graph Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Charts — large cards, contained so they don’t overlap the list */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         <IssuedAndReservationChart
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
@@ -277,18 +318,15 @@ export function WorkspaceOverviewSection({
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
         />
-        <OperationsTaskBacklogChart
-          putawayTasksCount={pendingPutawayTotal}
-          putawayProgress={putawayProgress}
-          transferProgress={transferProgress}
-          slTransferProgress={slTransferProgress}
-          whTransferProgress={whTransferProgress}
-          pendingPrintItemsCount={pendingPrintItemsCount}
-          tasks={tasks}
+        <MovementCountChart
+          putawayTasks={putawayTasks}
+          binTransfers={binTransfers}
+          whTransfers={whTransfers}
+          plantTransfers={plantTransfers}
         />
       </div>
 
-      {/* Materials Requiring Attention (Matching UI Design) */}
+      {/* Materials Requiring Attention — paginated list, no inner scroller */}
       <MaterialsRequiringAttentionTable
         inventoryQuants={inventoryQuants}
         occupiedBinSummaries={occupiedBinSummaries}
@@ -337,34 +375,51 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell className="w-[50%]">BIN</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[50%]">WAREHOUSE</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[45%]">BIN</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[40%]">WAREHOUSE</AdminTableHeadCell>
+                  <AdminTableHeadCell>ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredEmptyBins.length > 0 ? (
                   filteredEmptyBins.map((bin) => (
-                    <TableRow key={bin.bin_id || bin.bin_code} className="hover:bg-slate-50/80">
+                    <TableRow
+                      key={bin.bin_id || bin.bin_code}
+                    >
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-bold text-slate-900">
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
                         </div>
                         {bin.bin_name ? (
-                          <div className="text-xs text-slate-500 font-medium">
+                          <div className="text-xs text-slate-400">
                             {bin.bin_name}
                           </div>
                         ) : null}
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-normal text-slate-700">
                           <Building2 className="size-3 text-slate-400" />
                           {bin.warehouse_code || "WH-MAIN"}
                         </span>
                       </AdminTableCell>
+                      <AdminTableCell>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("empty-bins");
+                          }}
+                        >
+                          Details
+                        </Button>
+                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={2}>
+                  <AdminTableEmptyRow colSpan={3}>
                     No matching empty bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -413,34 +468,51 @@ export function WorkspaceOverviewSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[40%]">MATERIAL(S)</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[30%]">MATERIAL(S)</AdminTableHeadCell>
+                  <AdminTableHeadCell>ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
                 {filteredOccupiedBins.length > 0 ? (
                   filteredOccupiedBins.map((bin) => (
-                    <TableRow key={bin.binId || bin.binCode} className="hover:bg-slate-50/80">
+                    <TableRow
+                      key={bin.binId || bin.binCode}
+                    >
                       <AdminTableCell>
-                        <div className="font-mono text-sm font-bold text-slate-900">
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
                         </div>
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-normal text-slate-700">
                           <Building2 className="size-3 text-slate-400" />
                           {bin.warehouseCode || "WH-MAIN"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-normal text-blue-700">
                           <Package className="size-3 text-blue-500" />
                           {bin.materialCodeDisplay ?? "—"}
                         </span>
                       </AdminTableCell>
+                      <AdminTableCell>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-7 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("stock-view");
+                          }}
+                        >
+                          Details
+                        </Button>
+                      </AdminTableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={3}>
+                  <AdminTableEmptyRow colSpan={4}>
                     No matching stocked bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -466,22 +538,25 @@ export function WorkspaceOverviewSection({
               <AdminTableHeadCell>RECEIPT DATE</AdminTableHeadCell>
               <AdminTableHeadCell>ITEMS (SU)</AdminTableHeadCell>
               <AdminTableHeadCell>STATUS</AdminTableHeadCell>
+              <AdminTableHeadCell>ACTION</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {recentGoodsReceiptRows.length > 0 ? (
               recentGoodsReceiptRows.map((document) => (
-                <TableRow key={document.id} className="hover:bg-slate-50/80">
-                  <AdminTableCell className="font-mono text-sm font-bold text-slate-900">
+                <TableRow
+                  key={document.id}
+                >
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
-                  <AdminTableCell className="font-medium text-slate-700">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.supplier_name ?? document.supplier_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-slate-600 text-xs font-medium">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {formatDate(document.posting_date)}
                   </AdminTableCell>
-                  <AdminTableCell className="font-mono text-xs font-bold text-slate-900">
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                     {formatMetricValue(document.total_quantity || String(document.item_count))} SU
                   </AdminTableCell>
                   <AdminTableCell>
@@ -490,10 +565,28 @@ export function WorkspaceOverviewSection({
                       Received
                     </AdminPillBadge>
                   </AdminTableCell>
+                  <AdminTableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (onOpenGoodsReceipt) {
+                          onOpenGoodsReceipt(document);
+                        } else {
+                          onNavigateToPage?.("goods-receipts");
+                        }
+                      }}
+                    >
+                      Details
+                    </Button>
+                  </AdminTableCell>
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No recent goods receipt records loaded yet.
               </AdminTableEmptyRow>
             )}

@@ -4,10 +4,13 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
+from sqlalchemy import select
 
 from core.auth import CurrentUser, get_current_user
 from core.permissions import require_permission
 from modules.errors import ConflictError, NotFoundError
+from modules.warehouse.model import WarehouseDocument
 from modules.warehouse.routers.common import (
     SUPPLIER_RETURN_DOCUMENT_TYPES,
     get_actor_user_id,
@@ -16,6 +19,7 @@ from modules.warehouse.routers.common import (
 )
 from modules.warehouse.schema import SupplierReturnCreateRequest, SupplierReturnDispatchRequest, WarehouseDocumentItemPublic, WarehouseDocumentPublic
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
+from modules.warehouse.services.supplier_return_pdf import build_supplier_return_pdf
 
 router = APIRouter(tags=["supplier-returns"])
 
@@ -42,6 +46,78 @@ def list_supplier_returns(
         material_code=material_code,
         limit=limit,
     )
+
+
+@router.get("/supplier-returns/export-pdf")
+def export_supplier_return_pdf(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+    document_no: str | None = Query(default=None),
+    document_id: uuid.UUID | None = Query(default=None),
+) -> Response:
+    try:
+        doc = None
+        if document_id is not None:
+            doc = svc._get_document_by_types(document_id, SUPPLIER_RETURN_DOCUMENT_TYPES)
+        elif document_no is not None:
+            doc = svc._db.scalar(
+                select(WarehouseDocument).where(
+                    WarehouseDocument.document_no == document_no.strip(),
+                    WarehouseDocument.document_type.in_(SUPPLIER_RETURN_DOCUMENT_TYPES),
+                )
+            )
+        if doc is None:
+            raise NotFoundError("Supplier return document not found.")
+        filename, content = build_supplier_return_pdf(svc, doc.id)
+        return Response(
+            content=content,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/supplier-returns/by-number/{document_no}/pdf")
+def download_supplier_return_pdf_by_no(
+    document_no: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> Response:
+    try:
+        doc = svc._db.scalar(
+            select(WarehouseDocument).where(
+                WarehouseDocument.document_no == document_no.strip(),
+                WarehouseDocument.document_type.in_(SUPPLIER_RETURN_DOCUMENT_TYPES),
+            )
+        )
+        if doc is None:
+            raise NotFoundError(f"Supplier return document {document_no} not found.")
+        filename, content = build_supplier_return_pdf(svc, doc.id)
+        return Response(
+            content=content,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/supplier-returns/{document_id}/pdf")
+def download_supplier_return_pdf_by_id(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> Response:
+    try:
+        filename, content = build_supplier_return_pdf(svc, document_id)
+        return Response(
+            content=content,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        )
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
 
 
 @router.get("/supplier-returns/{document_id}", response_model=WarehouseDocumentPublic)
@@ -100,4 +176,6 @@ def dispatch_supplier_return(
         )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
+
+
 

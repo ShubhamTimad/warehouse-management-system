@@ -82,6 +82,8 @@ class WarehouseService:
             description=data.description,
             plant_id=data.plant_id,
             is_active=True,
+            is_quality_inspection_enabled=bool(data.is_quality_inspection_enabled),
+            is_rfid_enabled=bool(data.is_rfid_enabled),
         )
         self._db.add(warehouse)
         try:
@@ -121,6 +123,12 @@ class WarehouseService:
             warehouse.description = updates["description"]
         if "plant_id" in updates and updates["plant_id"] is not None:
             warehouse.plant_id = updates["plant_id"]
+        if "is_active" in updates and updates["is_active"] is not None:
+            warehouse.is_active = bool(updates["is_active"])
+        if "is_quality_inspection_enabled" in updates and updates["is_quality_inspection_enabled"] is not None:
+            warehouse.is_quality_inspection_enabled = bool(updates["is_quality_inspection_enabled"])
+        if "is_rfid_enabled" in updates and updates["is_rfid_enabled"] is not None:
+            warehouse.is_rfid_enabled = bool(updates["is_rfid_enabled"])
 
         try:
             self._db.commit()

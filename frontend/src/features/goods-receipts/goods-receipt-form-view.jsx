@@ -17,6 +17,11 @@ import {
 } from "@/pages/workspace/workspace-shared";
 import { getTodayDateString } from "./goods-receipt-types";
 
+const dateInputClass = cn(
+  masterInputClass,
+  "w-[10rem] max-w-[10rem] min-w-[10rem] px-2",
+);
+
 const UOM_OPTIONS = [
   { value: "UNIT", label: "Unit" },
   { value: "NOS", label: "NOS" },
@@ -62,16 +67,24 @@ export function GoodsReceiptFormView({
 
   const plantOptions = (plants || []).map((plant) => ({
     value: plant.code,
-    label: `${plant.code} — ${plant.name}`,
+    label: plant.name && plant.name !== plant.code ? plant.name : plant.code,
   }));
-  const warehouseOptions = (warehouses || []).map((warehouse) => ({
-    value: warehouse.warehouse_code,
-    label: `${warehouse.warehouse_code} — ${warehouse.warehouse_name}`,
-  }));
-  const supplierOptions = (suppliers || []).map((supplier) => ({
-    value: supplier.supplier_code,
-    label: `${supplier.supplier_code} — ${supplier.supplier_name}`,
-  }));
+  const warehouseOptions = (warehouses || []).map((warehouse) => {
+    const code = warehouse.warehouse_code || "";
+    const name = warehouse.warehouse_name || "";
+    return {
+      value: code,
+      label: name && name !== code ? name : code,
+    };
+  });
+  const supplierOptions = (suppliers || []).map((supplier) => {
+    const code = supplier.supplier_code || "";
+    const name = supplier.supplier_name || "";
+    return {
+      value: code,
+      label: name && name !== code ? name : code,
+    };
+  });
 
   const materialOptions = useMemo(
     () =>
@@ -118,54 +131,71 @@ export function GoodsReceiptFormView({
       <div className="flex flex-col gap-6 p-4">
         <div className="space-y-6">
           <MasterStepCard step={1} title="Header Details">
-            <MasterFormGrid>
-              <MasterField label="GR NO.">
-                <Input
-                  className={masterInputClass}
-                  value={form.document_no}
-                  placeholder="Auto-generated if blank"
-                  disabled={isEdit}
-                  onChange={(event) =>
-                    onUpdateForm("document_no", event.target.value.toUpperCase())
-                  }
-                />
-              </MasterField>
+            <div className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.2fr)_10rem]">
+                <MasterField label="GR NO.">
+                  <Input
+                    className={masterInputClass}
+                    value={form.document_no}
+                    placeholder="Auto-generated if blank"
+                    disabled={isEdit}
+                    onChange={(event) =>
+                      onUpdateForm("document_no", event.target.value.toUpperCase())
+                    }
+                  />
+                </MasterField>
 
-              <MasterField label="PO Number">
-                <Input
-                  className={masterInputClass}
-                  value={form.po_no}
-                  placeholder="e.g. PO-2026-001"
-                  onChange={(event) =>
-                    onUpdateForm("po_no", event.target.value.toUpperCase())
+                <MasterField
+                  label={
+                    <span className="flex items-center gap-1">
+                      GR DATE <span className="text-rose-500 font-bold">*</span>
+                    </span>
                   }
-                />
-              </MasterField>
+                  className="w-fit"
+                >
+                  <Input
+                    type="date"
+                    max={today}
+                    className={dateInputClass}
+                    value={form.posting_date}
+                    onChange={(event) =>
+                      onUpdateForm("posting_date", event.target.value)
+                    }
+                  />
+                </MasterField>
 
-              <MasterField label="PO Date">
-                <Input
-                  type="date"
-                  max={today}
-                  className={masterInputClass}
-                  value={form.document_date}
-                  onChange={(event) =>
-                    onUpdateForm("document_date", event.target.value)
+                <MasterField label="PO NO.">
+                  <Input
+                    className={masterInputClass}
+                    value={form.po_no}
+                    placeholder="Auto-generated if blank"
+                    onChange={(event) =>
+                      onUpdateForm("po_no", event.target.value.toUpperCase())
+                    }
+                  />
+                </MasterField>
+
+                <MasterField
+                  label={
+                    <span className="flex items-center gap-1">
+                      PO DATE <span className="text-rose-500 font-bold">*</span>
+                    </span>
                   }
-                />
-              </MasterField>
+                  className="w-fit"
+                >
+                  <Input
+                    type="date"
+                    max={today}
+                    className={dateInputClass}
+                    value={form.document_date}
+                    onChange={(event) =>
+                      onUpdateForm("document_date", event.target.value)
+                    }
+                  />
+                </MasterField>
+              </div>
 
-              <MasterField label={<span className="flex items-center gap-1">Posting Date <span className="text-rose-500 font-bold">*</span></span>}>
-                <Input
-                  type="date"
-                  max={today}
-                  className={masterInputClass}
-                  value={form.posting_date}
-                  onChange={(event) =>
-                    onUpdateForm("posting_date", event.target.value)
-                  }
-                />
-              </MasterField>
-
+              <MasterFormGrid>
               <MasterField label={<span className="flex items-center gap-1">Plant <span className="text-rose-500 font-bold">*</span></span>}>
                 <MasterFieldSelect
                   value={form.plant_code}
@@ -201,7 +231,7 @@ export function GoodsReceiptFormView({
                 <Input
                   className={masterInputClass}
                   value={form.reference_no}
-                  placeholder="Reference / Challan / Invoice No."
+                  placeholder="Delivery / Challan / Invoice No."
                   onChange={(event) =>
                     onUpdateForm("reference_no", event.target.value)
                   }
@@ -218,7 +248,8 @@ export function GoodsReceiptFormView({
                   }
                 />
               </MasterField>
-            </MasterFormGrid>
+              </MasterFormGrid>
+            </div>
           </MasterStepCard>
 
           <MasterStepCard step={2} title="Line Items">
@@ -282,58 +313,79 @@ export function GoodsReceiptFormView({
                       </div>
                     </div>
 
-                    <MasterFormGrid>
-                      <MasterField label={<span className="flex items-center gap-1">Material Code <span className="text-rose-500 font-bold">*</span></span>}>
-                        <MasterFieldSelect
-                          value={item.material_code}
-                          onValueChange={(material_code) =>
-                            handleMaterialSelect(item.rowKey, material_code)
-                          }
-                          options={materialOptions}
-                          placeholder="Select material code"
-                          showValueOnly
-                          disabled={materialOptions.length === 0}
-                        />
-                      </MasterField>
-
-                      <MasterField
-                        label={
-                          <div className="flex items-center justify-between w-full">
-                            <span>Material Name</span>
-                            {matchedMaterial ? (
-                              <span className="text-[11px] text-muted-foreground font-normal">
-                                (Auto-filled from master)
-                              </span>
-                            ) : null}
-                          </div>
-                        }
+                    <div className="space-y-4">
+                      <div
+                        className={cn(
+                          "grid gap-4",
+                          isBatchManaged || isSerialManaged
+                            ? "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.65fr)_10rem]"
+                            : "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.45fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]",
+                        )}
                       >
-                        {matchedMaterial ? (
-                          <Input
-                            className={cn(masterInputClass, "bg-muted/50 text-muted-foreground cursor-not-allowed font-medium")}
-                            value={item.material_name}
-                            disabled
-                            readOnly
-                          />
-                        ) : (
+                        <MasterField
+                          label={
+                            <span className="flex items-center gap-1">
+                              Material Code{" "}
+                              <span className="text-rose-500 font-bold">*</span>
+                            </span>
+                          }
+                        >
                           <MasterFieldSelect
                             value={item.material_code}
                             onValueChange={(material_code) =>
                               handleMaterialSelect(item.rowKey, material_code)
                             }
-                            options={materialNameOptions}
-                            placeholder="Select material name"
-                            showLabelOnly
-                            disabled={materialNameOptions.length === 0}
+                            options={materialOptions}
+                            placeholder="Select material code"
+                            showValueOnly
+                            disabled={materialOptions.length === 0}
                           />
-                        )}
-                      </MasterField>
+                        </MasterField>
 
-                      <div className={cn(
-                        "grid gap-4 md:col-span-2",
-                        isBatchManaged ? "md:grid-cols-4" : isSerialManaged ? "md:grid-cols-3" : "md:grid-cols-2",
-                      )}>
-                        <MasterField label={<span className="flex items-center gap-1">Quantity <span className="text-rose-500 font-bold">*</span></span>}>
+                        <MasterField
+                          label={
+                            <div className="flex w-full items-center justify-between">
+                              <span>Material Name</span>
+                              {matchedMaterial ? (
+                                <span className="text-[11px] font-normal text-muted-foreground">
+                                  (Auto-filled from master)
+                                </span>
+                              ) : null}
+                            </div>
+                          }
+                        >
+                          {matchedMaterial ? (
+                            <Input
+                              className={cn(
+                                masterInputClass,
+                                "cursor-not-allowed bg-muted/50 font-medium text-muted-foreground",
+                              )}
+                              value={item.material_name}
+                              disabled
+                              readOnly
+                            />
+                          ) : (
+                            <MasterFieldSelect
+                              value={item.material_code}
+                              onValueChange={(material_code) =>
+                                handleMaterialSelect(item.rowKey, material_code)
+                              }
+                              options={materialNameOptions}
+                              placeholder="Select material name"
+                              showLabelOnly
+                              disabled={materialNameOptions.length === 0}
+                            />
+                          )}
+                        </MasterField>
+
+                        <MasterField
+                          label={
+                            <span className="flex items-center gap-1">
+                              Quantity{" "}
+                              <span className="text-rose-500 font-bold">*</span>
+                            </span>
+                          }
+                        >
                           <Input
                             type="number"
                             min={0}
@@ -364,30 +416,15 @@ export function GoodsReceiptFormView({
                           />
                         </MasterField>
 
-                        {isBatchManaged ? (
-                          <MasterField label={<span className="flex items-center gap-1">Batch Code <span className="text-rose-500 font-bold">*</span></span>}>
-                            <Input
-                              className={masterInputClass}
-                              value={item.batch_code}
-                              minLength={5}
-                              placeholder="More than 4 characters"
-                              onChange={(event) =>
-                                onUpdateLine(
-                                  item.rowKey,
-                                  "batch_code",
-                                  event.target.value.toUpperCase(),
-                                )
-                              }
-                            />
-                          </MasterField>
-                        ) : null}
-
                         {isBatchManaged || isSerialManaged ? (
-                          <MasterField label={<span className="flex items-center gap-1">Manufacture Date <span className="text-rose-500 font-bold">*</span></span>}>
+                          <MasterField
+                            label="Manufacture Date"
+                            className="w-fit"
+                          >
                             <Input
                               type="date"
                               max={today}
-                              className={masterInputClass}
+                              className={dateInputClass}
                               value={item.manufacturing_date || ""}
                               onChange={(event) =>
                                 onUpdateLine(
@@ -401,7 +438,28 @@ export function GoodsReceiptFormView({
                         ) : null}
                       </div>
 
-                      <MasterField label="Description" className="md:col-span-2">
+                      {isBatchManaged ? (
+                        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                          <MasterField
+                            label="Batch Code"
+                          >
+                            <Input
+                              className={masterInputClass}
+                              value={item.batch_code}
+                              placeholder="Enter batch code (optional)"
+                              onChange={(event) =>
+                                onUpdateLine(
+                                  item.rowKey,
+                                  "batch_code",
+                                  event.target.value.toUpperCase(),
+                                )
+                              }
+                            />
+                          </MasterField>
+                        </div>
+                      ) : null}
+
+                      <MasterField label="Description">
                         <textarea
                           className={cn(adminTextareaClass, "min-h-[72px]")}
                           placeholder="Enter item description..."
@@ -415,7 +473,7 @@ export function GoodsReceiptFormView({
                           }
                         />
                       </MasterField>
-                    </MasterFormGrid>
+                    </div>
                   </div>
                 );
               })}
