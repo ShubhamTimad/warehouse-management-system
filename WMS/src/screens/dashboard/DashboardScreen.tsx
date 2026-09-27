@@ -36,6 +36,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           onLogout={() => {
             void logout(navigation);
           }}
+          showSessionTimer
         />
 
         <View style={styles.content}>

@@ -27,6 +27,12 @@ export const api = axios.create({
   },
 });
 
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
+}
+
 api.interceptors.request.use(
   async config => {
     if (cachedAccessToken === undefined) {
@@ -40,4 +46,19 @@ api.interceptors.request.use(
     return config;
   },
   error => Promise.reject(error),
+);
+
+api.interceptors.response.use(
+  response => response,
+  error => {
+    const status = error?.response?.status;
+    const url = String(error?.config?.url || '');
+    const isLoginRequest = url.includes('/login');
+
+    if (status === 401 && !isLoginRequest && cachedAccessToken) {
+      onUnauthorized?.();
+    }
+
+    return Promise.reject(error);
+  },
 );
