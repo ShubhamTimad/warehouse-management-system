@@ -10,8 +10,8 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 
 import SearchBar from '../../components/common/SearchBar';
-
 import LabelService from '../../api/labelService';
+import { Colors, Radius, Spacing } from '../../constants';
 import {
   formatLabelDate,
   matchesLabelSearch,
@@ -94,76 +94,84 @@ export default function ReprintScreen({ navigation }: any) {
     [data, search],
   );
 
-  const renderItem = ({ item }: { item: WarehouseLabelItem }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() =>
-        navigation.navigate('ReprintDetail', {
-          label: item,
-        })
-      }>
-      <View style={styles.row}>
-        <Text style={styles.labelNo}>{item.label_no}</Text>
-        <Text style={styles.printCount}>{item.print_count} printed</Text>
-      </View>
+  const renderItem = ({ item }: { item: WarehouseLabelItem }) => {
+    const serialManaged = Boolean(
+      item.serial_number || item.serial_no || item.is_serial_managed,
+    );
+    const trackingValue = serialManaged
+      ? item.serial_number || item.serial_no || 'Serial'
+      : item.batch_code || item.su_no || 'Standard';
+    const printedLabel = `${item.print_count ?? 0} printed`;
+    const lastPrinted = formatLabelDate(item.last_printed_at);
 
-      <Text style={styles.meta}>
-        GR: <Text style={styles.metaValue}>{item.document_no ?? '-'}</Text>
-      </Text>
-
-      <Text style={styles.materialCode}>{item.material_code}</Text>
-      <Text style={styles.materialName}>{item.material_name}</Text>
-
-      {(item.serial_number || item.serial_no || item.is_serial_managed) ? (
-        <Text style={styles.meta}>
-          Serial No:{' '}
-          <Text style={styles.metaValue}>
-            {item.serial_number || item.serial_no || '-'}
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() =>
+          navigation.navigate('ReprintDetail', {
+            label: item,
+          })
+        }>
+        <View style={styles.cardTop}>
+          <Text style={styles.labelNo} numberOfLines={1}>
+            {item.label_no || item.document_no || '—'}
           </Text>
-        </Text>
-      ) : (
-        <Text style={styles.meta}>
-          Batch:{' '}
-          <Text style={styles.metaValue}>
-            {item.batch_code ?? item.su_no ?? '-'}
-          </Text>
-        </Text>
-      )}
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>{item.status || 'Printed'}</Text>
+          </View>
+        </View>
 
-      <View style={styles.footerRow}>
-        <Text style={styles.status}>{item.status}</Text>
-        <Text style={styles.lastPrinted}>
-          Last: {formatLabelDate(item.last_printed_at)}
+        <Text style={styles.materialCode} numberOfLines={1}>
+          {item.material_code || '—'}
         </Text>
-      </View>
-    </TouchableOpacity>
-  );
+        {item.material_name ? (
+          <Text style={styles.materialName} numberOfLines={1}>
+            {item.material_name}
+          </Text>
+        ) : null}
+
+        <View style={styles.metaRow}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
+              {trackingValue}
+            </Text>
+          </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.document_no ? `${item.document_no} · ` : ''}
+            {printedLabel}
+            {lastPrinted && lastPrinted !== '-' ? ` · ${lastPrinted}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
       <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Label Reprint</Text>
-
       <SearchBar
-        placeholder="Search label No., GR No., material, or batch"
+        placeholder="Search label, GR, material, or batch"
         value={search}
         onChangeText={setSearch}
         showIcon={false}
         autoCapitalize="none"
+        containerStyle={styles.searchBar}
       />
 
       <FlatList
         data={filteredData}
         keyExtractor={item => item.id}
         renderItem={renderItem}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             {data.length
@@ -179,81 +187,100 @@ export default function ReprintScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: Colors.background,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 15,
-  },
-
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 15,
+  searchBar: {
     marginBottom: 12,
-    elevation: 2,
+    height: 42,
   },
-  row: {
+  listContent: {
+    paddingBottom: 16,
+  },
+  card: {
+    backgroundColor: Colors.white,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    gap: 8,
   },
   labelNo: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#1976D2',
-  },
-  printCount: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#2E7D32',
-  },
-  meta: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 4,
-  },
-  metaValue: {
-    color: '#222',
-    fontWeight: '600',
-  },
-  materialCode: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#222',
-    marginTop: 4,
+    color: Colors.text,
+    flex: 1,
+    letterSpacing: 0,
+  },
+  statusBadge: {
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: '#F1F5F9',
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  materialCode: {
+    marginTop: 6,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
   materialName: {
-    fontSize: 13,
-    color: '#555',
-    marginBottom: 6,
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
-  footerRow: {
+  metaRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
     marginTop: 8,
   },
-  status: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1976D2',
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
   },
-  lastPrinted: {
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
     fontSize: 12,
-    color: '#777',
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   emptyText: {
     textAlign: 'center',
     marginTop: 40,
-    color: '#777',
-    fontSize: 16,
+    color: Colors.textSecondary,
+    fontSize: 14,
   },
 });

@@ -19,7 +19,7 @@ import type {
   WarehouseReservation,
 } from '../../types/warehouse-masters';
 import { lineOpenQuantity } from '../../utils/issue-return-shared';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius, Spacing } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -39,6 +39,42 @@ function getDisplayDate(
   return sourceType === 'order'
     ? (item as WarehouseOrder).order_date
     : (item as WarehouseReservation).reservation_date;
+}
+
+function formatIssueStatus(status?: string | null) {
+  const raw = String(status || '').trim();
+  if (!raw) {
+    return 'Open';
+  }
+  const upper = raw.toUpperCase();
+  if (upper === 'IN_PROGRESS') {
+    return 'In progress';
+  }
+  if (upper === 'OPEN') {
+    return 'Open';
+  }
+  return raw
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^\w/, char => char.toUpperCase());
+}
+
+function formatListDate(value?: string | null) {
+  if (!value) {
+    return '';
+  }
+
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const [year, month, day] = trimmed.slice(0, 10).split('-');
+    return `${day}/${month}/${year}`;
+  }
+
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  return date.toLocaleDateString();
 }
 
 export default function IssueMasterListScreen({ navigation, route }: any) {
@@ -147,6 +183,15 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
     const openLines = item.items.filter(
       line => lineOpenQuantity(line) > 0,
     );
+    const onlyLine = openLines.length === 1 ? openLines[0] : undefined;
+    const lineLabel = `${openLines.length} ${
+      openLines.length === 1 ? 'open line' : 'open lines'
+    }`;
+    const dateLabel = formatListDate(getDisplayDate(sourceType, item));
+    const qtyLabel =
+      onlyLine != null
+        ? `${lineOpenQuantity(onlyLine)} ${onlyLine.uom}`.trim()
+        : '';
 
     return (
       <TouchableOpacity
@@ -159,33 +204,39 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
             displayNumber: number,
           })
         }>
-        <View style={styles.cardHeaderRow}>
+        <View style={styles.cardTop}>
           <Text style={styles.documentNumber} numberOfLines={1}>
-            {sourceType === 'order' ? 'Order' : 'Reservation'} #{number}
+            {number || '—'}
           </Text>
-          <Text style={styles.dateText}>
-            {getDisplayDate(sourceType, item)}
-          </Text>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>
+              {formatIssueStatus(item.status)}
+            </Text>
+          </View>
         </View>
 
+        {onlyLine?.material_code ? (
+          <Text style={styles.materialCode} numberOfLines={1}>
+            {onlyLine.material_code}
+          </Text>
+        ) : null}
+        {onlyLine?.material_name ? (
+          <Text style={styles.materialName} numberOfLines={1}>
+            {onlyLine.material_name}
+          </Text>
+        ) : null}
+
         <View style={styles.metaRow}>
-          <View style={styles.chip}>
-            <Text style={styles.chipText}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
               {item.warehouse_code || '—'}
             </Text>
           </View>
-          <Text style={styles.metaText}>
-            {item.status} · {item.open_item_count} {item.open_item_count === 1 ? 'open line' : 'open lines'}
+          <Text style={styles.meta} numberOfLines={1}>
+            {lineLabel}
+            {qtyLabel ? ` · ${qtyLabel}` : ''}
+            {dateLabel ? ` · ${dateLabel}` : ''}
           </Text>
-        </View>
-
-        <View style={styles.linesContainer}>
-          {openLines.slice(0, 3).map(line => (
-            <Text key={line.id} style={styles.lineText} numberOfLines={1}>
-              Line {line.line_no}: {line.material_code} · Open{' '}
-              {lineOpenQuantity(line)} {line.uom}
-            </Text>
-          ))}
         </View>
       </TouchableOpacity>
     );
@@ -207,6 +258,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         onChangeText={setSearchText}
         showIcon={false}
         autoCapitalize="none"
+        containerStyle={styles.searchBar}
       />
 
       <FlatList
@@ -238,7 +290,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 16,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
@@ -246,72 +298,90 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-
+  searchBar: {
+    marginBottom: 12,
+    height: 42,
+  },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: Colors.white,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.card,
   },
-  cardHeaderRow: {
+  cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   documentNumber: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
-    flex: 1,
+    letterSpacing: 0,
   },
-  dateText: {
-    fontSize: 13,
+  statusBadge: {
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: '#F1F5F9',
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
     color: Colors.textSecondary,
-    marginLeft: 8,
-    fontWeight: '500',
+    letterSpacing: 0,
+  },
+  materialCode: {
+    marginTop: 6,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  materialName: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   metaRow: {
-    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  chip: {
-    backgroundColor: Colors.divider,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  chipText: {
-    color: Colors.text,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  metaText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  linesContainer: {
     marginTop: 8,
   },
-  lineText: {
-    marginTop: 4,
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.primary,
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
+  },
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   emptyText: {
-    marginTop: 40,
     textAlign: 'center',
+    marginTop: 40,
     color: Colors.textSecondary,
-    fontSize: 15,
+    fontSize: 14,
   },
 });

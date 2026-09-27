@@ -15,7 +15,7 @@ import PhysicalScanService, {
 } from '../../api/physicalScanService';
 import SearchBar from '../../components/common/SearchBar';
 import { useUserProfile } from '../../hooks/useUserProfile';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius, Spacing } from '../../constants';
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -40,12 +40,12 @@ function formatDateTime(value?: string | null) {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString();
+  return date.toLocaleDateString();
 }
 
 export default function PhysicalInventoryScreen({ navigation }: any) {
   const { profile } = useUserProfile();
-  const warehouseCode = (profile.warehouse_code || '').trim().toUpperCase();
+  const profileWarehouse = (profile.warehouse_code || '').trim().toUpperCase();
 
   const [sessions, setSessions] = useState<PhysicalScanSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,11 +55,11 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
 
   const loadSessions = useCallback(async () => {
     const rows = await PhysicalScanService.listSessions({
-      warehouse_code: warehouseCode || undefined,
+      warehouse_code: profileWarehouse || undefined,
       limit: 200,
     });
     setSessions(rows);
-  }, [warehouseCode]);
+  }, [profileWarehouse]);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,6 +108,14 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
     });
   }, [sessions, searchText]);
 
+  const warehouseCode = useMemo(() => {
+    if (profileWarehouse) {
+      return profileWarehouse;
+    }
+    const fromSession = sessions.find(session => session.warehouse_code)?.warehouse_code;
+    return String(fromSession || '').trim().toUpperCase();
+  }, [profileWarehouse, sessions]);
+
   const startNewCount = async () => {
     if (!warehouseCode) {
       Alert.alert(
@@ -120,13 +128,13 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
       setWorking('start');
       const created = await PhysicalScanService.createSession({
         warehouse_code: warehouseCode,
-        plant_code: profile.plant,
       });
       navigation.navigate('PhysicalScanCount', { sessionId: created.id });
     } catch (error: any) {
+      const detail = error?.response?.data?.detail;
       Alert.alert(
         'Start failed',
-        error?.response?.data?.detail || 'Unable to start new count.',
+        typeof detail === 'string' ? detail : 'Unable to start new count.',
       );
     } finally {
       setWorking(null);
@@ -161,13 +169,15 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
           </View>
         </View>
 
-        <Text style={styles.meta}>
-          Warehouse {item.warehouse_code || '—'} · Started{' '}
-          {formatDateTime(item.started_at)}
-        </Text>
-        <Text style={styles.linesMeta}>
-          {item.line_count ?? 0} {item.line_count === 1 ? 'line counted' : 'lines counted'}
-        </Text>
+        <View style={styles.metaRow}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText}>{item.warehouse_code || '—'}</Text>
+          </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.line_count ?? 0} {item.line_count === 1 ? 'line' : 'lines'} ·{' '}
+            {formatDateTime(item.started_at)}
+          </Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -182,12 +192,28 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <SearchBar
-        placeholder="Search by PI number, warehouse or status"
-        value={searchText}
-        onChangeText={setSearchText}
-        showIcon={false}
-      />
+      <View style={styles.toolbar}>
+        <SearchBar
+          placeholder="Search PI, warehouse, or status"
+          value={searchText}
+          onChangeText={setSearchText}
+          showIcon={false}
+          containerStyle={styles.searchBar}
+        />
+        <TouchableOpacity
+          style={[styles.newCountBtn, working === 'start' && styles.btnDisabled]}
+          activeOpacity={0.85}
+          disabled={working === 'start'}
+          onPress={() => void startNewCount()}
+          accessibilityRole="button"
+          accessibilityLabel="New count">
+          {working === 'start' ? (
+            <ActivityIndicator size="small" color={Colors.white} />
+          ) : (
+            <Text style={styles.newCountBtnText}>+ New</Text>
+          )}
+        </TouchableOpacity>
+      </View>
 
       {errorText ? (
         <View style={styles.errorBox}>
@@ -203,30 +229,12 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
           <Text style={styles.emptyText}>
             {searchText.trim()
               ? 'No matching sessions found.'
-              : 'No operations yet. Tap New Count to create a Draft.'}
+              : 'No operations yet. Tap New to create a draft.'}
           </Text>
         }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       />
-
-      <View style={styles.floatingNewCountContainer}>
-        <TouchableOpacity
-          style={[
-            styles.floatingNewCountBtn,
-            (!warehouseCode || working === 'start') && styles.btnDisabled,
-          ]}
-          activeOpacity={0.8}
-          disabled={!warehouseCode || working === 'start'}
-          onPress={() => void startNewCount()}>
-          {working === 'start' ? (
-            <ActivityIndicator size="small" color={Colors.white} />
-          ) : (
-            <Text style={styles.floatingNewCountIcon}>+</Text>
-          )}
-        </TouchableOpacity>
-        <Text style={styles.floatingNewCountLabel}>New Count</Text>
-      </View>
     </View>
   );
 }
@@ -244,43 +252,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-  floatingNewCountContainer: {
-    position: 'absolute',
-    right: 16,
-    bottom: 20,
+  toolbar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    zIndex: 99,
+    gap: 8,
+    marginBottom: 12,
   },
-  floatingNewCountBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  searchBar: {
+    flex: 1,
+    marginBottom: 0,
+    height: 42,
+  },
+  newCountBtn: {
+    height: 42,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
     backgroundColor: Colors.primary,
-    justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.card,
-    elevation: 5,
+    justifyContent: 'center',
   },
-  floatingNewCountIcon: {
+  newCountBtnText: {
     color: Colors.white,
-    fontSize: 28,
-    fontWeight: '400',
-    lineHeight: 30,
-    textAlign: 'center',
-  },
-  floatingNewCountLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
-    color: Colors.primary,
-    marginTop: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    overflow: 'hidden',
+    letterSpacing: 0,
   },
   btnDisabled: {
-    opacity: 0.5,
+    opacity: 0.7,
   },
   errorBox: {
     backgroundColor: '#FFEBEE',
@@ -294,17 +292,16 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   listContent: {
-    paddingBottom: 100,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: Colors.white,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.card,
   },
   cardTop: {
     flexDirection: 'row',
@@ -313,43 +310,58 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   piNo: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
     flex: 1,
+    letterSpacing: 0,
   },
   statusBadge: {
-    borderRadius: 8,
+    borderRadius: Radius.round,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   statusDraft: {
-    backgroundColor: Colors.divider,
+    backgroundColor: '#F1F5F9',
   },
   statusCompleted: {
     backgroundColor: '#DCFCE7',
   },
   statusText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
+    letterSpacing: 0,
   },
   statusDraftText: {
-    color: Colors.text,
+    color: Colors.textSecondary,
   },
   statusCompletedText: {
     color: '#15803D',
   },
-  meta: {
-    marginTop: 6,
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500',
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
   },
-  linesMeta: {
-    marginTop: 4,
-    color: Colors.primary,
-    fontWeight: '600',
-    fontSize: 13,
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   emptyText: {
     textAlign: 'center',

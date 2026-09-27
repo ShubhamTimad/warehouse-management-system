@@ -21,13 +21,6 @@ import { Colors, Spacing } from '../../constants';
 /** Four transfer entry points for the mobile hub. */
 const TRANSFER_OPTIONS = [
   {
-    id: 'storage-transfer',
-    title: 'Storage Transfer',
-    screen: 'Storage Transfer',
-    icon: TransferIcon,
-    accentColor: '#6A1B9A',
-  },
-  {
     id: 'bin-transfer',
     title: 'Bin Transfer',
     screen: 'Bin Transfer',
@@ -35,11 +28,11 @@ const TRANSFER_OPTIONS = [
     accentColor: '#00838F',
   },
   {
-    id: 'warehouse-transfer',
-    title: 'Warehouse Transfer',
-    screen: 'Warehouse Transfer',
+    id: 'storage-transfer',
+    title: 'Storage Transfer',
+    screen: 'Storage Transfer',
     icon: TransferIcon,
-    accentColor: '#2563EB',
+    accentColor: '#6A1B9A',
   },
   {
     id: 'plant-transfer',
@@ -47,6 +40,13 @@ const TRANSFER_OPTIONS = [
     screen: 'Plant Transfer',
     icon: ClipboardIcon,
     accentColor: '#C62828',
+  },
+  {
+    id: 'warehouse-transfer',
+    title: 'Warehouse Transfer',
+    screen: 'Warehouse Transfer',
+    icon: TransferIcon,
+    accentColor: '#2563EB',
   },
 ];
 
@@ -77,7 +77,7 @@ export default function TransferScreen({ navigation }: { navigation: any }) {
         <View style={styles.content}>
           <Text style={styles.heading}>Transfer</Text>
           <Text style={styles.subheading}>
-            Move stock between bins, locations, warehouses, or plants
+            Move stock between bins, locations, plants, or warehouses
           </Text>
 
           <ScrollView

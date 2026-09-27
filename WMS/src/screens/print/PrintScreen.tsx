@@ -11,8 +11,9 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 
 import SearchBar from '../../components/common/SearchBar';
-
 import LabelService from '../../api/labelService';
+import { formatLabelQuantity } from '../../utils/label-print';
+import { Colors, Radius, Spacing } from '../../constants';
 
 function getItemTimestamp(item: any): number | null {
   const dateStr =
@@ -100,60 +101,55 @@ export default function PrintScreen({ navigation }: any) {
         .includes(search.toLowerCase()),
   );
 
-  const renderItem = ({ item }: any) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => navigation.navigate('PrintDetail', { item })}>
-      <Text style={styles.grNo}>
-        GR: {item.document_no}
-      </Text>
+  const renderItem = ({ item }: any) => {
+    const serialManaged = Boolean(
+      item.serial_number || item.serial_no || item.is_serial_managed,
+    );
+    const trackingValue = serialManaged
+      ? item.serial_number || item.serial_no || 'Serial'
+      : item.batch_code || 'Standard';
+    const qtyLabel = formatLabelQuantity(
+      item.open_quantity ?? item.quantity,
+      item.uom || '',
+    );
 
-      <Text style={styles.label}>
-        Material:
-        <Text style={styles.value}> {item.material_code}</Text>
-      </Text>
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('PrintDetail', { item })}>
+        <View style={styles.cardTop}>
+          <Text style={styles.piNo} numberOfLines={1}>
+            {item.document_no || '—'}
+          </Text>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>{item.status || 'Pending'}</Text>
+          </View>
+        </View>
 
-      <Text style={styles.label}>
-        Description:
-        <Text style={styles.value}> {item.material_name}</Text>
-      </Text>
-
-      <Text style={styles.label}>
-        SU No:
-        <Text style={styles.value}> {item.su_no || '-'}</Text>
-      </Text>
-
-      {(item.serial_number || item.serial_no || item.is_serial_managed) ? (
-        <Text style={styles.label}>
-          Serial No:
-          <Text style={styles.value}> {item.serial_number || item.serial_no || 'Auto'}</Text>
+        <Text style={styles.materialCode} numberOfLines={1}>
+          {item.material_code || '—'}
         </Text>
-      ) : (
-        <Text style={styles.label}>
-          Batch:
-          <Text style={styles.value}> {item.batch_code || '-'}</Text>
-        </Text>
-      )}
+        {item.material_name ? (
+          <Text style={styles.materialName} numberOfLines={1}>
+            {item.material_name}
+          </Text>
+        ) : null}
 
-      <Text style={styles.label}>
-        Quantity:
-        <Text style={styles.value}>
-          {' '}
-          {item.quantity} {item.uom}
-        </Text>
-      </Text>
-
-      <Text style={styles.label}>
-        Printed Labels:
-        <Text style={styles.value}> {item.printed_labels}</Text>
-      </Text>
-
-      <Text style={styles.label}>
-        Status:
-        <Text style={styles.value}> {item.status}</Text>
-      </Text>
-    </TouchableOpacity>
-  );
+        <View style={styles.metaRow}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
+              {trackingValue}
+            </Text>
+          </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            Line {item.line_no ?? '—'} · {qtyLabel}
+            {item.su_no ? ` · ${item.su_no}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
@@ -165,24 +161,22 @@ export default function PrintScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Label Print</Text>
-
       <SearchBar
-        placeholder="Search Document / Material / SU"
+        placeholder="Search GR, material, or SU"
         value={search}
         onChangeText={setSearch}
         showIcon={false}
+        containerStyle={styles.searchBar}
       />
 
       <FlatList
         data={filteredData}
-        keyExtractor={item => item.item_id}
+        keyExtractor={item => String(item.item_id || item.id || item.document_no)}
         renderItem={renderItem}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            No pending labels found.
-          </Text>
+          <Text style={styles.emptyText}>No pending labels found.</Text>
         }
       />
     </View>
@@ -192,46 +186,100 @@ export default function PrintScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: Colors.background,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 15,
-  },
-
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 15,
+  searchBar: {
     marginBottom: 12,
-    elevation: 2,
+    height: 42,
   },
-  grNo: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1976D2',
-    marginBottom: 10,
+  listContent: {
+    paddingBottom: 16,
   },
-  label: {
+  card: {
+    backgroundColor: Colors.white,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  piNo: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    flex: 1,
+    letterSpacing: 0,
+  },
+  statusBadge: {
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: '#F1F5F9',
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  materialCode: {
+    marginTop: 6,
     fontSize: 14,
-    marginBottom: 4,
-    color: '#555',
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
-  value: {
-    fontWeight: '600',
-    color: '#222',
+  materialName: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
+  },
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   emptyText: {
     textAlign: 'center',
     marginTop: 40,
-    color: '#777',
-    fontSize: 16,
+    color: Colors.textSecondary,
+    fontSize: 14,
   },
 });

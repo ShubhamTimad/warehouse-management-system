@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import BinTransferService, {
   type EmptyBin,
@@ -26,7 +27,7 @@ import {
   parseScannedSerial,
 } from '../../utils/putaway-shared';
 import { matchMaterialScanToQuant } from '../../utils/bin-transfer-shared';
-import { Colors, Radius, Spacing } from '../../constants';
+import { Colors, Radius } from '../../constants';
 
 type ScannerTarget =
   | 'serial_continuous'
@@ -76,6 +77,7 @@ export default function BinTransferScreen({ navigation }: any) {
 
   // Re-scan & Verification State
   const [rescanInput, setRescanInput] = useState('');
+  const lastVerifyRef = useRef({ key: '', at: 0 });
 
   // Transfer Execution State
   const [transferring, setTransferring] = useState(false);
@@ -84,11 +86,8 @@ export default function BinTransferScreen({ navigation }: any) {
   // Scanner State
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
 
-  // Set navigation header title
-  useEffect(() => {
-    navigation.setOptions({
-      title: 'Bin Transfer',
-    });
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
   // Progression & Validation flags
@@ -247,7 +246,7 @@ export default function BinTransferScreen({ navigation }: any) {
     setSerialScanInput('');
 
     if (!isContinuous) {
-      setScannerTarget(null);
+      setScannerTarget('serial_continuous');
     }
     return true;
   };
@@ -324,6 +323,12 @@ export default function BinTransferScreen({ navigation }: any) {
 
     const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
     if (materialMatch) {
+      if (materialMatch.quant.is_serial_managed) {
+        setSerialScanInput('');
+        setScannerTarget('serial_continuous');
+        return true;
+      }
+
       const ok = handleAddQuant(materialMatch.quant, {
         qty: materialMatch.quantity,
         silent: isContinuous,
@@ -362,53 +367,85 @@ export default function BinTransferScreen({ navigation }: any) {
 
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
+
+    if (transferItems.length > 0 && !isAllVerified) {
+      setScannerTarget('rescan_continuous');
+    }
   };
 
   // -------------------------------------------------------------
   // RE-SCAN & VERIFY AT DESTINATION
   // -------------------------------------------------------------
+  const matchesVerifyScan = (
+    item: TransferItem,
+    cleanSn: string,
+    cleanMat: string,
+  ) => {
+    if (item.serial_number && cleanSn) {
+      return item.serial_number.toUpperCase() === cleanSn.toUpperCase();
+    }
+    if (!item.serial_number && cleanMat) {
+      return item.material_code.toUpperCase() === cleanMat.toUpperCase();
+    }
+    return false;
+  };
+
   const handleVerifyItem = async (scannedRaw: string, isContinuous = false): Promise<boolean> => {
     const cleanSn = parseScannedSerial(scannedRaw);
     const cleanMat = parseScannedBatchOrMaterial(scannedRaw);
+    const dedupeKey = (cleanSn || cleanMat || scannedRaw).trim().toUpperCase();
+    const now = Date.now();
 
-    let matchFound = false;
-
-    setTransferItems(prev => {
-      return prev.map(item => {
-        if (item.is_verified) return item;
-
-        if (item.serial_number && cleanSn && item.serial_number.toUpperCase() === cleanSn.toUpperCase()) {
-          matchFound = true;
-          return { ...item, is_verified: true };
-        }
-
-        if (!item.serial_number && cleanMat && item.material_code.toUpperCase() === cleanMat.toUpperCase()) {
-          matchFound = true;
-          return { ...item, is_verified: true };
-        }
-
-        return item;
-      });
-    });
-
-    setRescanInput('');
-
-    if (matchFound) {
-      if (!isContinuous) {
-        setScannerTarget(null);
-        Alert.alert('✓ Verified', 'Item verified successfully at destination.');
-      }
-    } else {
-      if (!isContinuous) {
-        setScannerTarget(null);
-        Alert.alert(
-          'Verification Mismatch',
-          'Scanned code does not match any unverified item in this transfer list.',
-        );
-      }
+    if (
+      dedupeKey &&
+      lastVerifyRef.current.key === dedupeKey &&
+      now - lastVerifyRef.current.at < 1200
+    ) {
+      setRescanInput('');
+      return true;
     }
 
-    return matchFound;
+    const unverifiedMatches = transferItems.filter(
+      item => !item.is_verified && matchesVerifyScan(item, cleanSn, cleanMat),
+    );
+    const alreadyVerified = transferItems.some(
+      item => item.is_verified && matchesVerifyScan(item, cleanSn, cleanMat),
+    );
+
+    if (unverifiedMatches.length > 0) {
+      const ids = new Set(unverifiedMatches.map(item => item.id));
+      setTransferItems(prev =>
+        prev.map(item =>
+          ids.has(item.id) ? { ...item, is_verified: true } : item,
+        ),
+      );
+      lastVerifyRef.current = { key: dedupeKey, at: now };
+      setRescanInput('');
+      if (!isContinuous) {
+        setScannerTarget(null);
+      }
+      return true;
+    }
+
+    if (alreadyVerified) {
+      lastVerifyRef.current = { key: dedupeKey, at: now };
+      setRescanInput('');
+      if (!isContinuous) {
+        setScannerTarget(null);
+      }
+      return true;
+    }
+
+    setRescanInput('');
+    if (!isContinuous) {
+      setScannerTarget(null);
+      Alert.alert(
+        'Verification Mismatch',
+        'Scanned code does not match any item in this transfer list.',
+      );
+    }
+
+    return false;
   };
 
   // Scanner wedge helper: detects scanner newline and submits immediately.
@@ -443,7 +480,6 @@ export default function BinTransferScreen({ navigation }: any) {
       return handleScanItem(scannedValue, true);
     }
     if (target === 'serial_single') {
-      setScannerTarget(null);
       return handleScanItem(scannedValue, false);
     }
     if (target === 'rescan_continuous') {
@@ -510,21 +546,67 @@ export default function BinTransferScreen({ navigation }: any) {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.contentContainer}
-        showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back">
+          <Text style={styles.backArrow}>←</Text>
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Bin transfer</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {validatedSourceBin
+              ? `${validatedSourceBin}${validatedDestinationBin ? ` → ${validatedDestinationBin}` : ''}`
+              : 'Scan origin bin'}
+          </Text>
+        </View>
+      </View>
 
-        {/* 1. ORIGIN BIN */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Origin Bin</Text>
-          <Text style={styles.sectionDesc}>
-            Scan the source bin to load available inventory.
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.sheet}>
+          <View style={styles.metaRow}>
+            <View style={styles.metaChip}>
+              <Text style={styles.metaChipLabel}>From</Text>
+              <Text style={styles.metaChipValue} numberOfLines={1}>
+                {validatedSourceBin || '—'}
+              </Text>
+            </View>
+            <View style={[styles.metaChip, styles.metaChipAccent]}>
+              <Text style={styles.metaChipLabel}>To</Text>
+              <Text style={[styles.metaChipValue, styles.primaryHighlight]} numberOfLines={1}>
+                {validatedDestinationBin || '—'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.helperText}>
+            {transferItems.length} {transferItems.length === 1 ? 'item' : 'items'}
+            {` · ${verifiedCount} / ${totalRequiredCount || 0} verified`}
           </Text>
 
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Origin bin</Text>
+              {isBinValidated ? (
+                <Text style={styles.verifiedBadge}>Verified</Text>
+              ) : null}
+            </View>
+
           <RfidTextField
+            style={styles.noMarginField}
+            showLabel={false}
+            neutral
+            compact
             value={sourceBinInput}
-            placeholder="RFID Origin bin tag"
+            placeholder="Scan origin bin"
             validated={isBinValidated}
             onChangeText={text => {
               setSourceBinInput(text);
@@ -536,33 +618,28 @@ export default function BinTransferScreen({ navigation }: any) {
             onScan={handleLoadSourceBin}
           />
 
-          {isBinValidated ? (
+          {loadingSource ? (
+            <View style={styles.inlineLoadingRow}>
+              <ActivityIndicator size="small" color={Colors.primary} />
+              <Text style={styles.inlineLoadingText}>Loading stock...</Text>
+            </View>
+          ) : isBinValidated ? (
             <View style={styles.inlineSuccessRow}>
               <Text style={styles.inlineSuccessCheck}>✓</Text>
               <Text style={styles.inlineSuccessCode}>{validatedSourceBin}</Text>
-              <Text style={styles.inlineSuccessDot}>·</Text>
-              <Text style={styles.inlineSuccessDetail}>
-                {sourceQuants.length} stock position{sourceQuants.length === 1 ? '' : 's'}
-              </Text>
             </View>
           ) : null}
-        </View>
+          </View>
 
-        <View style={styles.divider} />
-
-        {/* 2. ITEMS TO TRANSFER */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Items to Transfer</Text>
-
-          <Text style={styles.sectionDesc}>
-            Scan inventory or select stock from the origin bin.
-          </Text>
-
-          {!isBinValidated && (
-            <Text style={styles.disabledHelperText}>
-              Complete Origin Bin first
-            </Text>
-          )}
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Scan items</Text>
+              {isItemsPicked ? (
+                <Text style={styles.verifiedBadge}>
+                  {transferItems.length} scanned
+                </Text>
+              ) : null}
+            </View>
 
           <View style={styles.inputWithScannerRow}>
             <TextInput
@@ -579,7 +656,7 @@ export default function BinTransferScreen({ navigation }: any) {
                   handleScanItem,
                 );
               }}
-              placeholder="Scan / enter material or serial..."
+              placeholder="Scan material or serial"
               placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
               autoCapitalize="characters"
               onSubmitEditing={() => {
@@ -590,174 +667,92 @@ export default function BinTransferScreen({ navigation }: any) {
             />
             <CameraScanButton
               disabled={!isBinValidated}
-              onPress={() => setScannerTarget('serial_single')}
+              onPress={() => setScannerTarget('serial_continuous')}
+              label=""
+              compact
             />
           </View>
 
-          <TouchableOpacity
-            style={[
-              styles.secondaryTextControl,
-              !isBinValidated && styles.secondaryTextControlDisabled,
-            ]}
-            disabled={!isBinValidated}
-            onPress={() => setScannerTarget('serial_continuous')}>
-            <Text
-              style={[
-                styles.secondaryTextControlText,
-                !isBinValidated && styles.secondaryTextControlTextDisabled,
-              ]}>
-              Continuous scan
-            </Text>
-          </TouchableOpacity>
-
-              {/* 3. AVAILABLE STOCK (Subsection) */}
-              {sourceQuants.length > 0 ? (
-                <View style={styles.subSection}>
-                  <Text style={styles.subSectionTitle}>Available Stock</Text>
-                  <View style={styles.quantsList}>
-                    {sourceQuants.map(quant => {
-                      const draftQty =
-                        quantDraftQty[quant.id] ?? String(quant.available_qty);
-                      return (
-                        <View key={quant.id} style={styles.quantRow}>
-                          <View style={styles.quantHeaderRow}>
-                            <Text style={styles.quantMatCode}>
-                              {quant.material_code}
-                            </Text>
-                            <Text style={styles.quantAvailText}>
-                              {quant.available_qty} {quant.uom}
-                            </Text>
-                          </View>
-                          {quant.material_name ? (
-                            <Text style={styles.quantMatName} numberOfLines={1}>
-                              {quant.material_name}
-                            </Text>
-                          ) : null}
-                          {quant.batch_code ? (
-                            <Text style={styles.batchLine}>
-                              Batch: <Text style={styles.batchLineBold}>{quant.batch_code}</Text>
-                            </Text>
-                          ) : null}
-
-                          {!quant.is_serial_managed ? (
-                            <View style={styles.qtyAddRow}>
-                              <View style={styles.qtyInputGroup}>
-                                <Text style={styles.qtyInputLabel}>Quantity</Text>
-                                <TextInput
-                                  style={styles.qtyInput}
-                                  keyboardType="numeric"
-                                  value={draftQty}
-                                  onChangeText={text =>
-                                    setQuantDraftQty(prev => ({
-                                      ...prev,
-                                      [quant.id]: text,
-                                    }))
-                                  }
-                                  onSubmitEditing={() => handleAddQuant(quant)}
-                                />
-                              </View>
-                              <TouchableOpacity
-                                style={styles.subtleAddBtn}
-                                onPress={() => handleAddQuant(quant)}>
-                                <Text style={styles.subtleAddBtnText}>Add</Text>
-                              </TouchableOpacity>
-                            </View>
-                          ) : (
-                            <Text style={styles.serialHintText}>
-                              Serial-managed · Scan serial above
-                            </Text>
-                          )}
-                        </View>
-                      );
-                    })}
+          {transferItems.length > 0 ? (
+            <View style={styles.subSection}>
+              <View style={styles.selectedHeaderRow}>
+                <View style={styles.titleWithCount}>
+                  <Text style={styles.subSectionTitle}>Scanned items</Text>
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countBadgeText}>
+                      {transferItems.length}
+                    </Text>
                   </View>
                 </View>
-              ) : null}
+                <TouchableOpacity
+                  onPress={() => setTransferItems([])}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.clearAllText}>Clear all</Text>
+                </TouchableOpacity>
+              </View>
 
-              {/* 4. SELECTED ITEMS (Subsection) */}
-              {transferItems.length > 0 ? (
-                <View style={styles.subSection}>
-                  <View style={styles.selectedHeaderRow}>
-                    <View style={styles.titleWithCount}>
-                      <Text style={styles.subSectionTitle}>Selected Items</Text>
-                      <View style={styles.countBadge}>
-                        <Text style={styles.countBadgeText}>
-                          {transferItems.length} item{transferItems.length === 1 ? '' : 's'}
+              <View style={styles.selectedItemsList}>
+                {transferItems.map(item => (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.selectedItemRow,
+                      item.is_verified && styles.selectedItemRowVerified,
+                    ]}>
+                    <View style={styles.selectedItemContent}>
+                      <Text style={styles.selectedItemMatCode}>
+                        {item.material_code}
+                      </Text>
+                      {item.material_name ? (
+                        <Text style={styles.selectedItemMatName} numberOfLines={1}>
+                          {item.material_name}
                         </Text>
-                      </View>
+                      ) : null}
+                      <Text style={styles.selectedItemMeta}>
+                        {item.serial_number
+                          ? `SN: ${item.serial_number}`
+                          : `Qty: ${item.transfer_qty} ${item.uom}`}
+                      </Text>
                     </View>
-                    <TouchableOpacity
-                      onPress={() => setTransferItems([])}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.clearAllText}>Clear all</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.selectedItemsList}>
-                    {transferItems.map(item => (
-                      <View
-                        key={item.id}
+                    <View style={styles.selectedItemRight}>
+                      <Text
                         style={[
-                          styles.selectedItemRow,
-                          item.is_verified && styles.selectedItemRowVerified,
+                          styles.itemVerificationStatus,
+                          item.is_verified
+                            ? styles.statusTextVerified
+                            : styles.statusTextPending,
                         ]}>
-                        <View style={styles.selectedItemContent}>
-                          <Text style={styles.selectedItemMatCode}>
-                            {item.material_code}
-                          </Text>
-                          {item.material_name ? (
-                            <Text style={styles.selectedItemMatName} numberOfLines={1}>
-                              {item.material_name}
-                            </Text>
-                          ) : null}
-                          <Text style={styles.selectedItemMeta}>
-                            {item.serial_number
-                              ? `SN: ${item.serial_number}`
-                              : `Qty: ${item.transfer_qty} ${item.uom}`}
-                          </Text>
-                        </View>
-                        <View style={styles.selectedItemRight}>
-                          <Text
-                            style={[
-                              styles.itemVerificationStatus,
-                              item.is_verified
-                                ? styles.statusTextVerified
-                                : styles.statusTextPending,
-                            ]}>
-                            {item.is_verified ? '✓ Verified' : 'Pending'}
-                          </Text>
-                          <TouchableOpacity
-                            style={styles.removeItemBtn}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            onPress={() => handleRemoveTransferItem(item.id)}>
-                            <Text style={styles.removeItemBtnText}>×</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))}
+                        {item.is_verified ? '✓ Verified' : 'Pending'}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.removeItemBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={() => handleRemoveTransferItem(item.id)}>
+                        <Text style={styles.removeItemBtnText}>×</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+          </View>
+
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Destination bin</Text>
+              {isDestValid ? (
+                <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* 5. DESTINATION */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Destination Bin</Text>
-          <Text style={styles.sectionDesc}>
-            Choose the destination location.
-          </Text>
-
-          {!isItemsPicked && (
-            <Text style={styles.disabledHelperText}>
-              Select items to transfer first
-            </Text>
-          )}
+            </View>
 
           <RfidTextField
+            style={styles.noMarginField}
+            showLabel={false}
+            neutral
+            compact
             value={destinationBinInput}
-            placeholder="RFID destination bin tag"
+            placeholder="Scan destination bin"
             editable={isBinValidated && isItemsPicked}
             validated={isDestValid}
             onChangeText={setDestinationBinInput}
@@ -801,38 +796,21 @@ export default function BinTransferScreen({ navigation }: any) {
               </View>
             </View>
           ) : null}
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* 6. VERIFY */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Verify Items</Text>
-            {isItemsPicked && isDestValid ? (
-              <Text
-                style={[
-                  styles.verifyCountBadgeText,
-                  isAllVerified && styles.verifyCountComplete,
-                ]}>
-                {verifiedCount} / {totalRequiredCount} verified
-              </Text>
-            ) : null}
           </View>
 
-          <Text style={styles.sectionDesc}>
-            Re-scan items at destination to verify transfer.
-          </Text>
-
-          {!isItemsPicked ? (
-            <Text style={styles.disabledHelperText}>
-              Select items first
-            </Text>
-          ) : !isDestValid ? (
-            <Text style={styles.disabledHelperText}>
-              Select destination first
-            </Text>
-          ) : null}
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Verify items</Text>
+              {transferItems.length > 0 ? (
+                <Text
+                  style={[
+                    styles.verifyCountBadgeText,
+                    isAllVerified && styles.verifyCountComplete,
+                  ]}>
+                  {verifiedCount} / {totalRequiredCount}
+                </Text>
+              ) : null}
+            </View>
 
           <View style={styles.inputWithScannerRow}>
             <TextInput
@@ -849,7 +827,7 @@ export default function BinTransferScreen({ navigation }: any) {
                   handleVerifyItem,
                 );
               }}
-              placeholder="Re-scan material / serial..."
+              placeholder="Re-scan material or serial"
               placeholderTextColor={isVerifyEnabled ? Colors.placeholder : '#9CA3AF'}
               autoCapitalize="characters"
               onSubmitEditing={() => {
@@ -860,25 +838,11 @@ export default function BinTransferScreen({ navigation }: any) {
             />
             <CameraScanButton
               disabled={!isVerifyEnabled}
-              onPress={() => setScannerTarget('rescan_single')}
+              onPress={() => setScannerTarget('rescan_continuous')}
+              label=""
+              compact
             />
           </View>
-
-          <TouchableOpacity
-            style={[
-              styles.secondaryTextControl,
-              !isVerifyEnabled && styles.secondaryTextControlDisabled,
-            ]}
-            disabled={!isVerifyEnabled}
-            onPress={() => setScannerTarget('rescan_continuous')}>
-            <Text
-              style={[
-                styles.secondaryTextControlText,
-                !isVerifyEnabled && styles.secondaryTextControlTextDisabled,
-              ]}>
-              Continuous verification scan
-            </Text>
-          </TouchableOpacity>
 
           {/* Verification Checklist */}
           {transferItems.length > 0 ? (
@@ -911,72 +875,8 @@ export default function BinTransferScreen({ navigation }: any) {
               ))}
             </View>
           ) : null}
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* 7. TRANSFER SUMMARY */}
-        <View style={styles.section}>
-          <Text style={styles.summaryTitle}>TRANSFER SUMMARY</Text>
-
-          <View style={styles.summaryGrid}>
-            <View style={styles.summaryCol}>
-              <Text style={styles.summaryLabel}>From</Text>
-              <Text style={styles.summaryValue}>{validatedSourceBin || '—'}</Text>
-            </View>
-            <View style={styles.summaryCol}>
-              <Text style={styles.summaryLabel}>To</Text>
-              <Text style={styles.summaryValue}>{validatedDestinationBin || '—'}</Text>
-            </View>
-            <View style={styles.summaryCol}>
-              <Text style={styles.summaryLabel}>Items</Text>
-              <Text style={styles.summaryValue}>{transferItems.length}</Text>
-            </View>
-            <View style={styles.summaryCol}>
-              <Text style={styles.summaryLabel}>Verified</Text>
-              <Text style={styles.summaryValue}>
-                {verifiedCount} / {totalRequiredCount}
-              </Text>
-            </View>
           </View>
 
-          {/* Status checklist if not ready */}
-          {!canConfirm && (
-            <View style={styles.statusHelperContainer}>
-              <Text
-                style={[
-                  styles.statusLine,
-                  isBinValidated ? styles.statusLineOk : styles.statusLineWarn,
-                ]}>
-                {isBinValidated ? '✓ Origin bin loaded' : '⚠ Load origin bin'}
-              </Text>
-              <Text
-                style={[
-                  styles.statusLine,
-                  isItemsPicked ? styles.statusLineOk : styles.statusLineWarn,
-                ]}>
-                {isItemsPicked
-                  ? `✓ ${transferItems.length} item(s) selected`
-                  : '⚠ Select items to transfer'}
-              </Text>
-              <Text
-                style={[
-                  styles.statusLine,
-                  isDestValid ? styles.statusLineOk : styles.statusLineWarn,
-                ]}>
-                {isDestValid ? '✓ Destination selected' : '⚠ Select destination bin'}
-              </Text>
-              {isItemsPicked && isDestValid && !isAllVerified ? (
-                <Text style={[styles.statusLine, styles.statusLineWarn]}>
-                  ⚠ Verify {totalRequiredCount - verifiedCount} remaining item(s)
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </View>
-
-        {/* 8. FINAL ACTION */}
-        <View style={styles.bottomActionContainer}>
           <TouchableOpacity
             style={[
               styles.confirmBtn,
@@ -988,8 +888,12 @@ export default function BinTransferScreen({ navigation }: any) {
             {transferring ? (
               <ActivityIndicator color={Colors.white} size="small" />
             ) : (
-              <Text style={styles.confirmBtnText}>
-                CONFIRM & EXECUTE BIN TRANSFER
+              <Text
+                style={[
+                  styles.confirmBtnText,
+                  (!canConfirm || transferring) && styles.confirmBtnTextDisabled,
+                ]}>
+                Confirm transfer
               </Text>
             )}
           </TouchableOpacity>
@@ -1070,77 +974,167 @@ export default function BinTransferScreen({ navigation }: any) {
           </View>
         </Modal>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: Colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  backButton: {
+    width: 32,
+    height: 32,
+    marginRight: 8,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backArrow: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  headerCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    includeFontPadding: false,
+  },
+  headerSubtitle: {
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    includeFontPadding: false,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
   },
   contentContainer: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl + 20,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
-
-
-  // Divider
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: Spacing.sm + 2,
+  sheet: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
-
-  // Section Layout
-  section: {
-    paddingHorizontal: 2,
+  field: {
+    marginTop: 10,
   },
-  sectionHeaderRow: {
+  fieldHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
+    marginBottom: 6,
+    gap: 8,
   },
-  sectionTitle: {
-    fontSize: 14,
+  fieldLabel: {
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.text,
-    marginBottom: 2,
+    includeFontPadding: false,
   },
-  sectionDesc: {
+  verifiedBadge: {
     fontSize: 12,
+    fontWeight: '700',
+    color: Colors.success,
+    includeFontPadding: false,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  metaChip: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  metaChipAccent: {
+    backgroundColor: '#E3F2FD',
+    borderColor: '#BBDEFB',
+  },
+  metaChipLabel: {
+    fontSize: 11,
+    fontWeight: '600',
     color: Colors.textSecondary,
-    marginBottom: 8,
+    marginBottom: 3,
+    includeFontPadding: false,
+  },
+  metaChipValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+    includeFontPadding: false,
+  },
+  primaryHighlight: {
+    color: Colors.primary,
+  },
+  helperText: {
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    includeFontPadding: false,
+  },
+  noMarginField: {
+    marginBottom: 0,
   },
   subSection: {
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
+    marginTop: 8,
   },
   subSectionTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  mutedHelperLine: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    fontStyle: 'italic',
-    marginVertical: 4,
+    marginBottom: 4,
+    includeFontPadding: false,
   },
 
-  // Inline Success Tag (Origin & Destination)
+  // Inline Success & Loading Tags (Origin & Destination)
+  inlineLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  inlineLoadingText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    includeFontPadding: false,
+  },
   inlineSuccessRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 4,
+    marginTop: 3,
   },
   inlineSuccessCheck: {
     fontSize: 13,
@@ -1148,7 +1142,7 @@ const styles = StyleSheet.create({
     color: Colors.success,
   },
   inlineSuccessCode: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
     color: '#14532D',
   },
@@ -1171,137 +1165,24 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     minWidth: 0,
-    height: 38,
+    height: 42,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Radius.sm,
     backgroundColor: Colors.white,
     paddingHorizontal: 10,
+    paddingVertical: 0,
     fontSize: 13,
     color: Colors.text,
+    includeFontPadding: false,
   },
   textInputDisabled: {
     backgroundColor: '#F3F4F6',
     borderColor: '#E5E7EB',
     color: '#9CA3AF',
   },
-  disabledHelperText: {
-    fontSize: 11,
-    color: '#9CA3AF',
-    fontStyle: 'italic',
-    marginBottom: 6,
-  },
-  secondaryTextControl: {
-    paddingVertical: 5,
-    alignItems: 'flex-start',
-    marginTop: 2,
-  },
-  secondaryTextControlDisabled: {
-    opacity: 0.4,
-  },
-  secondaryTextControlText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  secondaryTextControlTextDisabled: {
-    color: '#9CA3AF',
-  },
   btnDisabled: {
-    backgroundColor: '#9CA3AF',
-    opacity: 0.7,
-  },
-
-  // Quants List (Available Stock)
-  quantsList: {
-    gap: 6,
-  },
-  quantRow: {
-    backgroundColor: '#FAFBFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    padding: 8,
-  },
-  quantHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  quantMatCode: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  quantAvailText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  quantMatName: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  batchLine: {
-    fontSize: 11,
-    color: '#D97706',
-    marginTop: 2,
-  },
-  batchLineBold: {
-    fontWeight: '700',
-  },
-  qtyAddRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopColor: Colors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  qtyInputGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  qtyInputLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  qtyInput: {
-    width: 50,
-    height: 30,
-    backgroundColor: Colors.white,
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 4,
-    fontSize: 12,
-    textAlign: 'center',
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  subtleAddBtn: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    height: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  subtleAddBtnText: {
-    color: Colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  serialHintText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 4,
+    backgroundColor: '#E5E7EB',
   },
 
   // Selected Items
@@ -1309,7 +1190,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   titleWithCount: {
     flexDirection: 'row',
@@ -1319,7 +1200,7 @@ const styles = StyleSheet.create({
   countBadge: {
     backgroundColor: '#F1F5F9',
     borderRadius: Radius.round,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
   countBadgeText: {
@@ -1333,7 +1214,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   selectedItemsList: {
-    gap: 4,
+    gap: 3,
   },
   selectedItemRow: {
     flexDirection: 'row',
@@ -1344,7 +1225,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: Radius.sm,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   selectedItemRowVerified: {
     backgroundColor: '#F0FDF4',
@@ -1352,7 +1233,7 @@ const styles = StyleSheet.create({
   },
   selectedItemContent: {
     flex: 1,
-    marginRight: 8,
+    marginRight: 6,
   },
   selectedItemMatCode: {
     fontSize: 12,
@@ -1360,23 +1241,21 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   selectedItemMatName: {
-    fontSize: 11,
+    fontSize: 10,
     color: Colors.textSecondary,
-    marginTop: 1,
   },
   selectedItemMeta: {
     fontSize: 11,
     color: Colors.textSecondary,
     fontWeight: '600',
-    marginTop: 1,
   },
   selectedItemRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   itemVerificationStatus: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   statusTextVerified: {
@@ -1386,7 +1265,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   removeItemBtn: {
-    padding: 4,
+    padding: 2,
   },
   removeItemBtnText: {
     color: Colors.danger,
@@ -1397,28 +1276,27 @@ const styles = StyleSheet.create({
 
   // Empty Bins Suggestions
   emptyBinsSection: {
-    marginTop: 6,
+    marginTop: 4,
   },
   emptyBinsTitle: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: Colors.textSecondary,
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    marginBottom: 3,
+    includeFontPadding: false,
   },
   emptyBinsChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 4,
   },
   emptyBinChip: {
     backgroundColor: Colors.background,
     borderColor: Colors.border,
     borderWidth: 1,
     borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     alignItems: 'center',
   },
   emptyBinChipSelected: {
@@ -1444,8 +1322,8 @@ const styles = StyleSheet.create({
     color: Colors.success,
   },
   checklistWrap: {
-    marginTop: 6,
-    gap: 4,
+    marginTop: 4,
+    gap: 3,
   },
   checklistItemRow: {
     flexDirection: 'row',
@@ -1455,8 +1333,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: Radius.sm,
     paddingHorizontal: 8,
-    paddingVertical: 6,
-    gap: 8,
+    paddingVertical: 5,
+    gap: 6,
   },
   checklistItemRowVerified: {
     backgroundColor: '#F0FDF4',
@@ -1476,7 +1354,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: Colors.text,
-    minWidth: 80,
+    minWidth: 70,
   },
   checklistItemDetail: {
     fontSize: 11,
@@ -1484,70 +1362,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Transfer Summary
-  summaryTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  summaryGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#FAFBFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    padding: 8,
-  },
-  summaryCol: {
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-  },
-  summaryValue: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.text,
-    marginTop: 2,
-  },
-  statusHelperContainer: {
-    marginTop: 8,
-    gap: 2,
-  },
-  statusLine: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusLineOk: {
-    color: Colors.success,
-  },
-  statusLineWarn: {
-    color: '#D97706',
-  },
-
-  // Bottom Action
-  bottomActionContainer: {
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.lg,
-  },
   confirmBtn: {
+    marginTop: 10,
     backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    height: 46,
+    borderRadius: Radius.sm,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmBtnText: {
     color: Colors.white,
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 14,
+    fontWeight: '700',
+    includeFontPadding: false,
+  },
+  confirmBtnTextDisabled: {
+    color: '#9CA3AF',
   },
 
   // Modal

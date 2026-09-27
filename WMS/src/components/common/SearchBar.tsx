@@ -4,7 +4,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  type StyleProp,
   type TextInputProps,
+  type ViewStyle,
   View,
 } from 'react-native';
 
@@ -17,12 +19,14 @@ import {
 
 interface Props extends TextInputProps {
   showIcon?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
 }
 
 const SearchBar: React.FC<Props> = ({
   showIcon = true,
   placeholder = 'Search...',
   style,
+  containerStyle,
   value,
   onChangeText,
   ...props
@@ -34,7 +38,7 @@ const SearchBar: React.FC<Props> = ({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, containerStyle]}>
       {showIcon && <Text style={styles.searchIcon}>🔍</Text>}
 
       <TextInput

@@ -1,19 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
-import { LabelReprintPreviewModal } from '../../components/label/LabelReprintPreviewModal';
+import LabelService from '../../api/labelService';
+import { Colors, Radius } from '../../constants';
 import {
   buildLabelQrPayloadFromLabel,
   formatLabelDate,
@@ -28,6 +31,21 @@ import {
   type WarehouseLabelItem,
 } from '../../utils/label-print';
 
+function formatReprintStatus(status?: string | null) {
+  const raw = String(status || '').trim();
+  if (!raw) {
+    return 'Printed';
+  }
+  const upper = raw.toUpperCase();
+  if (upper === 'PRINTED' || upper === 'ACTIVE') {
+    return 'Printed';
+  }
+  return raw
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^\w/, char => char.toUpperCase());
+}
+
 export default function ReprintDetailScreen({ navigation, route }: any) {
   const initialLabel = route.params.label as WarehouseLabelItem;
 
@@ -38,7 +56,13 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [reprintCopies, setReprintCopies] = useState('1');
   const [printerName, setPrinterName] = useState('');
+  const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [reprinting, setReprinting] = useState(false);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
 
   useEffect(() => {
     Promise.all([
@@ -71,24 +95,34 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
+  const serialManaged = Boolean(
+    label.serial_number || label.serial_no || label.is_serial_managed,
+  );
+  const trackingLabel = serialManaged
+    ? 'Serial'
+    : label.batch_code
+      ? 'Batch'
+      : 'Standard';
+  const trackingValue = serialManaged
+    ? label.serial_number || label.serial_no || '—'
+    : label.batch_code || label.su_no || '—';
 
-  const openReprintPreview = () => {
+  const validateReason = () => {
     if (!reprintReason) {
       Alert.alert(
         'Validation',
         'Please select a reason before reprinting the label.',
       );
-      return;
+      return false;
     }
     if (reprintReason === 'Other' && !otherReason.trim()) {
       Alert.alert(
         'Validation',
         'Please enter details for the Other reason.',
       );
-      return;
+      return false;
     }
-
-    setPreviewOpen(true);
+    return true;
   };
 
   const handleReprinted = async (copies: number) => {
@@ -112,152 +146,208 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     ]);
   };
 
+  const handleReprint = async () => {
+    if (reprinting || !validateReason()) {
+      return;
+    }
+
+    try {
+      setReprinting(true);
+      await LabelService.reprint({
+        label_no: label.label_no,
+        reason: effectiveReason,
+        copies: copyCount,
+      });
+      await handleReprinted(copyCount);
+    } catch (error: any) {
+      const message =
+        typeof error?.response?.data?.detail === 'string'
+          ? error.response.data.detail
+          : 'Unable to reprint the label.';
+      Alert.alert('Reprint failed', message);
+    } finally {
+      setReprinting(false);
+    }
+  };
+
   return (
-    <>
-      <ScrollView style={styles.container}>
-        <Text style={styles.header}>Label Reprint</Text>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Label details</Text>
-          <Text style={styles.hint}>
-            Review the printed label before submitting reprint.
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back">
+          <Text style={styles.backArrow}>←</Text>
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Reprint</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {label.label_no || label.document_no || '—'}
           </Text>
-
-          <DetailRow label="Label No." value={label.label_no} />
-          <DetailRow label="GR no." value={label.document_no ?? '-'} />
-          <DetailRow label="Material" value={label.material_code} />
-          <DetailRow label="Description" value={label.material_name} />
-          <DetailRow label="Quantity" value={quantityLabel} />
-          {(label.serial_number || label.serial_no || label.is_serial_managed) ? (
-            <DetailRow
-              label="Serial No."
-              value={label.serial_number || label.serial_no || '-'}
-            />
-          ) : (
-            <DetailRow
-              label="Batch"
-              value={label.batch_code || label.su_no || '-'}
-            />
-          )}
-          <DetailRow
-            label="Printed count"
-            value={String(label.print_count)}
-          />
-          <DetailRow
-            label="Last printed"
-            value={formatLabelDate(label.last_printed_at)}
-          />
-          <DetailRow label="Status" value={label.status} />
         </View>
+      </View>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Reprint request</Text>
-          <Text style={styles.hint}>
-            Use reprint only when the original label is missing, damaged,
-            unreadable, or otherwise unusable.
-          </Text>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.sheet}>
+          <View style={styles.summaryTopRow}>
+            <View style={styles.docBadge}>
+              <Text style={styles.docBadgeLabel}>Label</Text>
+              <Text style={styles.docBadgeValue} numberOfLines={1}>
+                {label.label_no || '—'}
+              </Text>
+            </View>
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusText}>
+                {formatReprintStatus(label.status)}
+              </Text>
+            </View>
+          </View>
 
-          <Text style={styles.fieldLabel}>
-            Reason <Text style={styles.required}>*</Text>
+          <Text style={styles.materialCode} numberOfLines={1}>
+            {label.material_code || '—'}
           </Text>
-          <TouchableOpacity
-            style={styles.selectButton}
-            onPress={() => setReasonPickerOpen(true)}
-            activeOpacity={0.85}>
-            <Text
-              style={[
-                styles.selectButtonText,
-                !reprintReason && styles.selectPlaceholder,
-              ]}>
-              {reprintReason || 'Select Reason *'}
+          {label.material_name ? (
+            <Text style={styles.materialDesc} numberOfLines={2}>
+              {label.material_name}
             </Text>
-            <Text style={styles.selectChevron}>▾</Text>
-          </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.metaRow}>
+            <View style={styles.metaChip}>
+              <Text style={styles.metaChipLabel}>{trackingLabel}</Text>
+              <Text style={styles.metaChipValue} numberOfLines={1}>
+                {trackingValue}
+              </Text>
+            </View>
+            <View style={[styles.metaChip, styles.metaChipAccent]}>
+              <Text style={styles.metaChipLabel}>Quantity</Text>
+              <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
+                {quantityLabel}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.helperText}>
+            {label.document_no ? `${label.document_no} · ` : ''}
+            {label.print_count ?? 0} printed
+            {` · ${formatLabelDate(label.last_printed_at)}`}
+          </Text>
+
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>
+                Reason <Text style={styles.required}>*</Text>
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.selectButton}
+              onPress={() => setReasonPickerOpen(true)}
+              activeOpacity={0.85}>
+              <Text
+                style={[
+                  styles.selectButtonText,
+                  !reprintReason && styles.selectPlaceholder,
+                ]}
+                numberOfLines={1}>
+                {reprintReason || 'Select reason'}
+              </Text>
+              <Text style={styles.selectChevron}>▾</Text>
+            </TouchableOpacity>
+          </View>
 
           {reprintReason === 'Other' ? (
-            <>
-              <Text style={styles.fieldLabel}>Other details</Text>
+            <View style={styles.field}>
+              <View style={styles.fieldHeader}>
+                <Text style={styles.fieldLabel}>Other details</Text>
+              </View>
               <TextInput
-                style={[styles.input, styles.textArea]}
+                style={[styles.textInput, styles.textArea]}
                 value={otherReason}
                 onChangeText={setOtherReason}
                 placeholder="Describe why the label needs to be reprinted"
+                placeholderTextColor={Colors.placeholder}
                 multiline
               />
-            </>
+            </View>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Copies</Text>
-          <TextInput
-            style={styles.input}
-            keyboardType="numeric"
-            value={reprintCopies}
-            onChangeText={setReprintCopies}
-            placeholder="Number of labels"
-            maxLength={2}
-          />
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Copies</Text>
+            </View>
+            <TextInput
+              style={styles.textInput}
+              keyboardType="numeric"
+              value={reprintCopies}
+              onChangeText={setReprintCopies}
+              placeholder="Number of labels"
+              placeholderTextColor={Colors.placeholder}
+              maxLength={2}
+            />
+          </View>
 
-          <Text style={styles.fieldLabel}>Printer name</Text>
-          <TextInput
-            style={styles.input}
-            value={printerName}
-            onChangeText={setPrinterName}
-            placeholder="Optional printer mapping"
-            autoCapitalize="none"
-          />
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Printer name</Text>
+            </View>
+            <TextInput
+              style={styles.textInput}
+              value={printerName}
+              onChangeText={setPrinterName}
+              placeholder="Optional printer mapping"
+              placeholderTextColor={Colors.placeholder}
+              autoCapitalize="none"
+            />
+          </View>
 
-          <Text style={styles.fieldLabel}>Label Size</Text>
-          <View style={styles.sizeRow}>
-            {LABEL_SIZE_OPTIONS.map(option => (
-              <TouchableOpacity
-                key={option.key}
-                style={[
-                  styles.sizeChip,
-                  labelSize === option.key && styles.sizeChipSelected,
-                ]}
-                onPress={() => selectLabelSize(option.key)}>
-                <Text
-                  style={[
-                    styles.sizeChipText,
-                    labelSize === option.key && styles.sizeChipTextSelected,
-                  ]}>
-                  {option.label}
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Label size</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.selectButton}
+              onPress={() => setSizePickerOpen(true)}
+              activeOpacity={0.85}>
+              <Text style={styles.selectButtonText} numberOfLines={1}>
+                {formatLabelSizeLabel(labelSize)}
+              </Text>
+              <Text style={styles.selectChevron}>▾</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.buttonRow}>
+            <TouchableOpacity
+              style={styles.previewBtn}
+              activeOpacity={0.8}
+              onPress={() => setPreviewOpen(true)}>
+              <Text style={styles.previewBtnText}>Preview</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.confirmBtn,
+                (!canSubmit || reprinting) && styles.btnDisabled,
+              ]}
+              activeOpacity={0.8}
+              disabled={!canSubmit || reprinting}
+              onPress={handleReprint}>
+              {reprinting ? (
+                <ActivityIndicator color={Colors.white} size="small" />
+              ) : (
+                <Text style={styles.confirmBtnText}>
+                  {copyCount > 1
+                    ? `Reprint ${copyCount} labels`
+                    : 'Reprint label'}
                 </Text>
-              </TouchableOpacity>
-            ))}
+              )}
+            </TouchableOpacity>
           </View>
         </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Label preview</Text>
-          <Text style={styles.hint}>
-            Size: {formatLabelSizeLabel(labelSize)}
-          </Text>
-          <WarehouseLabelCard
-            materialCode={label.material_code}
-            materialName={label.material_name}
-            documentNo={label.document_no}
-            quantity={label.quantity}
-            uom={label.uom}
-            serialNumber={label.serial_number || label.serial_no}
-            batchCode={label.batch_code}
-            suNo={label.su_no}
-            qrPayload={qrPayload}
-            isSerialManaged={isItemSerialManaged(label)}
-            labelSize={labelSize}
-          />
-        </View>
-
-        <TouchableOpacity
-          style={[styles.reprintButton, !canSubmit && styles.disabledButton]}
-          onPress={openReprintPreview}
-          disabled={!canSubmit}>
-          <Text style={styles.buttonText}>
-            {copyCount > 1
-              ? `Review & Reprint ${copyCount} Labels`
-              : 'Review & Reprint Label'}
-          </Text>
-        </TouchableOpacity>
       </ScrollView>
 
       <Modal
@@ -268,8 +358,8 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setReasonPickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select Reason</Text>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <Text style={styles.pickerTitle}>Select reason</Text>
             {REPRINT_REASON_OPTIONS.map(option => {
               const selected = reprintReason === option;
               return (
@@ -300,141 +390,349 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         </Pressable>
       </Modal>
 
-      <LabelReprintPreviewModal
-        visible={previewOpen}
-        label={label}
-        reason={effectiveReason}
-        labelSize={labelSize}
-        initialCopies={copyCount}
-        initialPrinterName={printerName}
-        onClose={() => setPreviewOpen(false)}
-        onReprinted={handleReprinted}
-      />
-    </>
-  );
-}
+      <Modal
+        visible={sizePickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSizePickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setSizePickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <Text style={styles.pickerTitle}>Select size</Text>
+            {LABEL_SIZE_OPTIONS.map(option => {
+              const selected = labelSize === option.key;
+              return (
+                <TouchableOpacity
+                  key={option.key}
+                  style={[
+                    styles.pickerOption,
+                    selected && styles.pickerOptionSelected,
+                  ]}
+                  onPress={() => {
+                    void selectLabelSize(option.key);
+                    setSizePickerOpen(false);
+                  }}>
+                  <Text
+                    style={[
+                      styles.pickerOptionText,
+                      selected && styles.pickerOptionTextSelected,
+                    ]}>
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
 
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
-    </View>
+      <Modal
+        visible={previewOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewOpen(false)}>
+        <View style={styles.previewOverlay}>
+          <View style={styles.previewSheet}>
+            <View style={styles.previewHeader}>
+              <Text style={styles.previewTitle}>Label preview</Text>
+              <TouchableOpacity
+                onPress={() => setPreviewOpen(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Text style={styles.previewClose}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.previewContent}>
+              <WarehouseLabelCard
+                materialCode={label.material_code}
+                materialName={label.material_name}
+                documentNo={label.document_no}
+                quantity={label.quantity}
+                uom={label.uom}
+                serialNumber={label.serial_number || label.serial_no}
+                batchCode={label.batch_code}
+                suNo={label.su_no}
+                qrPayload={qrPayload}
+                isSerialManaged={isItemSerialManaged(label)}
+                labelSize={labelSize}
+              />
+              <Text style={styles.previewMeta}>
+                {formatLabelSizeLabel(labelSize)}
+                {` · ${copyCount} ${copyCount === 1 ? 'copy' : 'copies'}`}
+                {effectiveReason ? ` · ${effectiveReason}` : ''}
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: '#F5F6FA',
-    padding: 15,
+    backgroundColor: Colors.background,
   },
   header: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: Colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
   },
-  card: {
-    backgroundColor: '#FFF',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 15,
-    elevation: 2,
+  backButton: {
+    width: 32,
+    height: 32,
+    marginRight: 8,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  sectionTitle: {
+  backArrow: {
     fontSize: 16,
     fontWeight: '700',
-    marginBottom: 6,
+    color: Colors.text,
   },
-  hint: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 12,
-    lineHeight: 18,
+  headerCopy: {
+    flex: 1,
+    minWidth: 0,
   },
-  detailRow: {
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  headerSubtitle: {
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  contentContainer: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 16,
+  },
+  sheet: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  field: {
+    marginTop: 10,
+  },
+  summaryTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#ECECEC',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
-  detailLabel: {
+  docBadge: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  docBadgeLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+    backgroundColor: '#E3F2FD',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    letterSpacing: 0,
+  },
+  docBadgeValue: {
     flex: 1,
     fontSize: 13,
-    color: '#666',
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
-  detailValue: {
+  statusBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.round,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  materialCode: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  materialDesc: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+    lineHeight: 16,
+    letterSpacing: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  metaChip: {
     flex: 1,
-    fontSize: 14,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  metaChipAccent: {
+    backgroundColor: '#E3F2FD',
+    borderColor: '#BBDEFB',
+  },
+  metaChipLabel: {
+    fontSize: 11,
     fontWeight: '600',
-    color: '#222',
-    textAlign: 'right',
+    color: Colors.textSecondary,
+    marginBottom: 3,
+    letterSpacing: 0,
+  },
+  metaChipValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  primaryHighlight: {
+    color: Colors.primary,
+  },
+  helperText: {
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  fieldHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
   },
   fieldLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#4B5563',
-    marginBottom: 6,
-    marginTop: 10,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
   required: {
-    color: '#DC2626',
+    color: Colors.danger,
     fontWeight: '700',
+  },
+  textInput: {
+    height: 42,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 13,
+    color: Colors.text,
+    backgroundColor: Colors.white,
+    letterSpacing: 0,
+  },
+  textArea: {
+    height: 72,
+    paddingVertical: 8,
+    textAlignVertical: 'top',
   },
   selectButton: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    backgroundColor: '#FFF',
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    height: 42,
+    paddingHorizontal: 10,
+    backgroundColor: Colors.white,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   selectButtonText: {
     flex: 1,
-    fontSize: 16,
-    color: '#111827',
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+    letterSpacing: 0,
   },
   selectPlaceholder: {
-    color: '#9CA3AF',
+    color: Colors.placeholder,
+    fontWeight: '500',
   },
   selectChevron: {
-    fontSize: 16,
-    color: '#6B7280',
+    fontSize: 14,
+    color: Colors.textSecondary,
     marginLeft: 8,
   },
-  input: {
+  buttonRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  previewBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: '#FFF',
-  },
-  textArea: {
-    minHeight: 90,
-    textAlignVertical: 'top',
-  },
-  reprintButton: {
-    backgroundColor: '#2E7D32',
-    padding: 16,
-    borderRadius: 10,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.white,
     alignItems: 'center',
-    marginBottom: 30,
+    justifyContent: 'center',
   },
-  disabledButton: {
+  previewBtnText: {
+    color: Colors.primary,
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0,
+  },
+  confirmBtn: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnDisabled: {
     opacity: 0.55,
   },
-  buttonText: {
-    color: '#FFF',
-    fontWeight: 'bold',
-    fontSize: 16,
+  confirmBtnText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0,
   },
   pickerOverlay: {
     flex: 1,
@@ -442,60 +740,80 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   pickerSheet: {
-    backgroundColor: '#FFF',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Radius.md,
+    borderTopRightRadius: Radius.md,
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 28,
   },
   pickerTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
-    marginBottom: 10,
+    color: Colors.text,
+    marginBottom: 8,
+    letterSpacing: 0,
   },
   pickerOption: {
-    paddingVertical: 14,
+    height: 42,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
+    justifyContent: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: Colors.border,
   },
   pickerOptionSelected: {
-    backgroundColor: '#E8F5E9',
+    backgroundColor: '#E3F2FD',
   },
   pickerOptionText: {
-    fontSize: 16,
-    color: '#111827',
+    fontSize: 14,
+    color: Colors.text,
+    letterSpacing: 0,
   },
   pickerOptionTextSelected: {
     fontWeight: '700',
-    color: '#2E7D32',
+    color: Colors.primary,
   },
-  sizeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
   },
-  sizeChip: {
-    borderWidth: 1,
-    borderColor: '#1976D2',
-    borderRadius: 8,
-    paddingVertical: 10,
+  previewSheet: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    maxHeight: '86%',
     paddingHorizontal: 14,
-    minWidth: '45%',
+    paddingTop: 12,
+    paddingBottom: 14,
+  },
+  previewHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  sizeChipSelected: {
-    backgroundColor: '#1976D2',
+  previewTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
-  sizeChipText: {
-    color: '#1976D2',
-    fontWeight: '600',
+  previewClose: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+    letterSpacing: 0,
   },
-  sizeChipTextSelected: {
-    color: '#FFF',
+  previewContent: {
+    paddingBottom: 4,
+  },
+  previewMeta: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
 });

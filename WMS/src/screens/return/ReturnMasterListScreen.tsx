@@ -20,11 +20,10 @@ import type {
 } from '../../types/warehouse-masters';
 import {
   masterLines,
-  parseQuantity,
   returnableQuantity,
   returnSourceStatus,
 } from '../../utils/issue-return-shared';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius, Spacing } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -48,6 +47,48 @@ function getDisplayDate(
 
 function hasReturnableLines(item: SourceMaster): boolean {
   return masterLines(item).some(line => returnableQuantity(line) > 0);
+}
+
+function formatReturnStatus(status?: string | null) {
+  const raw = String(status || '').trim();
+  if (!raw) {
+    return 'Open';
+  }
+  const upper = raw.toUpperCase();
+  if (upper === 'IN_PROGRESS') {
+    return 'In progress';
+  }
+  if (upper === 'OPEN') {
+    return 'Open';
+  }
+  if (upper === 'RETURN') {
+    return 'Return';
+  }
+  if (upper === 'RETURNED') {
+    return 'Returned';
+  }
+  return raw
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^\w/, char => char.toUpperCase());
+}
+
+function formatListDate(value?: string | null) {
+  if (!value) {
+    return '';
+  }
+
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const [year, month, day] = trimmed.slice(0, 10).split('-');
+    return `${day}/${month}/${year}`;
+  }
+
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  return date.toLocaleDateString();
 }
 
 export default function ReturnMasterListScreen({ navigation, route }: any) {
@@ -158,8 +199,19 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
 
   const renderItem = ({ item }: { item: SourceMaster }) => {
     const number = getDisplayNumber(sourceType, item);
-    const lines = masterLines(item);
-    const returnableLines = lines.filter(line => returnableQuantity(line) > 0);
+    const returnableLines = masterLines(item).filter(
+      line => returnableQuantity(line) > 0,
+    );
+    const onlyLine =
+      returnableLines.length === 1 ? returnableLines[0] : undefined;
+    const lineLabel = `${returnableLines.length} ${
+      returnableLines.length === 1 ? 'returnable line' : 'returnable lines'
+    }`;
+    const dateLabel = formatListDate(getDisplayDate(sourceType, item));
+    const qtyLabel =
+      onlyLine != null
+        ? `${returnableQuantity(onlyLine)} ${onlyLine.uom}`.trim()
+        : '';
 
     return (
       <TouchableOpacity
@@ -172,43 +224,39 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
             displayNumber: number,
           })
         }>
-        <View style={styles.cardHeaderRow}>
+        <View style={styles.cardTop}>
           <Text style={styles.documentNumber} numberOfLines={1}>
-            {sourceType === 'order' ? 'Order' : 'Reservation'} #{number}
+            {number || '—'}
           </Text>
-          <Text style={styles.dateText}>
-            {getDisplayDate(sourceType, item)}
-          </Text>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>
+              {formatReturnStatus(returnSourceStatus(item))}
+            </Text>
+          </View>
         </View>
 
+        {onlyLine?.material_code ? (
+          <Text style={styles.materialCode} numberOfLines={1}>
+            {onlyLine.material_code}
+          </Text>
+        ) : null}
+        {onlyLine?.material_name ? (
+          <Text style={styles.materialName} numberOfLines={1}>
+            {onlyLine.material_name}
+          </Text>
+        ) : null}
+
         <View style={styles.metaRow}>
-          <View style={styles.chip}>
-            <Text style={styles.chipText}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
               {item.warehouse_code || '—'}
             </Text>
           </View>
-          <Text style={styles.metaText}>
-            {returnSourceStatus(item)} · {returnableLines.length}{' '}
-            {returnableLines.length === 1
-              ? 'returnable line'
-              : 'returnable lines'}
+          <Text style={styles.meta} numberOfLines={1}>
+            {lineLabel}
+            {qtyLabel ? ` · ${qtyLabel}` : ''}
+            {dateLabel ? ` · ${dateLabel}` : ''}
           </Text>
-        </View>
-
-        <View style={styles.linesContainer}>
-          {returnableLines.map(line => (
-            <View key={line.id} style={styles.lineItem}>
-              <Text style={styles.lineText} numberOfLines={1}>
-                Line {line.line_no}: {line.material_code}
-                {line.material_name ? ` · ${line.material_name}` : ''}
-              </Text>
-              <Text style={styles.lineSubText} numberOfLines={1}>
-                Returnable {returnableQuantity(line)} {line.uom} · Issued{' '}
-                {parseQuantity(line.issued_quantity)} · Ret{' '}
-                {parseQuantity(line.returned_quantity)}
-              </Text>
-            </View>
-          ))}
         </View>
       </TouchableOpacity>
     );
@@ -230,9 +278,14 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
         onChangeText={setSearchText}
         showIcon={false}
         autoCapitalize="none"
+        containerStyle={styles.searchBar}
       />
 
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+      {errorText ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{errorText}</Text>
+        </View>
+      ) : null}
 
       <FlatList
         data={filteredData}
@@ -263,7 +316,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 16,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
@@ -271,87 +324,102 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-
+  searchBar: {
+    marginBottom: 12,
+    height: 42,
+  },
+  errorBox: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.md,
+    padding: 10,
+    marginBottom: 10,
+  },
   errorText: {
     color: Colors.danger,
-    marginBottom: 10,
     fontSize: 13,
     fontWeight: '500',
   },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: Colors.white,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.card,
   },
-  cardHeaderRow: {
+  cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   documentNumber: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
-    flex: 1,
+    letterSpacing: 0,
   },
-  dateText: {
-    fontSize: 13,
+  statusBadge: {
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: '#F1F5F9',
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
     color: Colors.textSecondary,
-    marginLeft: 8,
-    fontWeight: '500',
+    letterSpacing: 0,
+  },
+  materialCode: {
+    marginTop: 6,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  materialName: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   metaRow: {
-    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  chip: {
-    backgroundColor: Colors.divider,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  chipText: {
-    color: Colors.text,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  metaText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  linesContainer: {
     marginTop: 8,
   },
-  lineItem: {
-    marginTop: 4,
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
   },
-  lineText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.primary,
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
-  lineSubText: {
-    marginTop: 2,
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   emptyText: {
-    marginTop: 40,
     textAlign: 'center',
+    marginTop: 40,
     color: Colors.textSecondary,
-    fontSize: 15,
+    fontSize: 14,
   },
 });
 
