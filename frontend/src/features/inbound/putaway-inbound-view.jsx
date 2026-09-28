@@ -536,9 +536,9 @@ export function PutawayInboundView({
                 if (nextTask) onSelectTask(nextTask);
               }}
             >
-              {selectedDocumentTasks.map((task) => (
+              {selectedDocumentTasks.map((task, idx) => (
                 <option key={task.id} value={task.id}>
-                  Line {task.line_no != null ? displayLineNo(task.line_no) :"—"} · {task.material_code ??"—"} · {task.material_name ? `${task.material_name} · ` :""}{formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
+                  Line {idx + 1} · {task.material_code ??"—"} · {task.material_name ? `${task.material_name} · ` :""}{formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
                 </option>
               ))}
             </select>

@@ -273,7 +273,7 @@ export function LabelPrintInboundView({
               </TableHeader>
               <TableBody>
                 {lineItems.length ? (
-                  lineItems.map((item) => (
+                  lineItems.map((item, index) => (
                     <AdminTableBodyRow
                       key={item.id}
                       onClick={() => onSelectItem(item)}
@@ -284,7 +284,7 @@ export function LabelPrintInboundView({
                       }
                     >
                       <AdminTableCell className={inboundCompactCellClass}>
-                        {displayLineNo(item.line_no)}
+                        {index + 1}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="text-sm font-normal">
