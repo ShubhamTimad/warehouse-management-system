@@ -149,8 +149,38 @@ export function WorkspaceInboundSection({
     return list;
   }, [activeWarehouseCode, allowedWarehouseCodes, qualityInspections, labels]);
 
-  const [printCopies, setPrintCopies] = useState(1);
-  const [printerName, setPrinterName] = useState("");
+  const [lineItemPrinters, setLineItemPrinters] = useState({});
+  const [lineItemCopies, setLineItemCopies] = useState({});
+  const [reprintPrinterName, setReprintPrinterName] = useState("");
+
+  const activeLineItemId = selectedGoodsReceiptItem?.id ?? printTarget?.itemId ?? null;
+
+  const currentPrinterName = activeLineItemId
+    ? (lineItemPrinters[activeLineItemId] ?? "")
+    : "";
+
+  const currentPrintCopies = activeLineItemId
+    ? (lineItemCopies[activeLineItemId] ?? 1)
+    : 1;
+
+  function handleSelectPrinterName(name) {
+    if (activeLineItemId) {
+      setLineItemPrinters((prev) => ({
+        ...prev,
+        [activeLineItemId]: name,
+      }));
+    }
+  }
+
+  function handleSelectPrintCopies(copies) {
+    if (activeLineItemId) {
+      setLineItemCopies((prev) => ({
+        ...prev,
+        [activeLineItemId]: copies,
+      }));
+    }
+  }
+
   const [labelSize, setLabelSize] = useState(() => {
     return localStorage.getItem("wms_label_size") || "large";
   });
@@ -722,12 +752,16 @@ export function WorkspaceInboundSection({
 
     setWorking("print-labels");
     try {
-      await labelService.printLabels({
-        document_id: documentId,
-        item_ids: itemIds,
-        copies: Number(printCopies) || 1,
-        printer_name: printerName.trim() || null,
-      });
+      for (const id of itemIds) {
+        const itemPrinter = (lineItemPrinters[id] ?? currentPrinterName ?? "").trim() || null;
+        const itemCopies = Number(lineItemCopies[id] ?? currentPrintCopies) || 1;
+        await labelService.printLabels({
+          document_id: documentId,
+          item_ids: [id],
+          copies: itemCopies,
+          printer_name: itemPrinter,
+        });
+      }
       toast.success("Labels printed successfully. Line(s) updated in print queue.");
       await Promise.all([
         loadLabelData({ includePending: true, includeReceipts: true }),
@@ -1234,9 +1268,10 @@ export function WorkspaceInboundSection({
           materials={materials}
           selectedGoodsReceipt={selectedGoodsReceipt}
           selectedGoodsReceiptItem={selectedGoodsReceiptItem}
-          printCopies={printCopies}
+          printCopies={currentPrintCopies}
           printTarget={printTarget}
-          printerName={printerName}
+          printerName={currentPrinterName}
+          lineItemPrinters={lineItemPrinters}
           labelSize={labelSize}
           codeType={codeType}
           canPrintLabels={canPrintLabels}
@@ -1245,8 +1280,8 @@ export function WorkspaceInboundSection({
           allowedWarehouseCodes={allowedWarehouseCodes}
           onOpenDocument={openLabelPrintForDocument}
           onSelectItem={handleSelectGoodsReceiptItem}
-          onSelectPrintCopies={setPrintCopies}
-          onSelectPrinterName={setPrinterName}
+          onSelectPrintCopies={handleSelectPrintCopies}
+          onSelectPrinterName={handleSelectPrinterName}
           onSelectLabelSize={handleLabelSizeChange}
           onSelectCodeType={handleCodeTypeChange}
           onPrintAllDocumentLabels={() => void handlePrintAllDocumentLabels()}
@@ -1270,7 +1305,7 @@ export function WorkspaceInboundSection({
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}
           reprintReason={reprintReason}
-          printerName={printerName}
+          printerName={reprintPrinterName}
           labelSize={labelSize}
           codeType={codeType}
           canReprintLabels={canReprintLabels}
@@ -1278,7 +1313,7 @@ export function WorkspaceInboundSection({
           onSelectLabel={setSelectedLabel}
           onReprintCopiesChange={setReprintCopies}
           onReprintReasonChange={setReprintReason}
-          onSelectPrinterName={setPrinterName}
+          onSelectPrinterName={setReprintPrinterName}
           onSelectLabelSize={handleLabelSizeChange}
           onSelectCodeType={handleCodeTypeChange}
           onOpenReprintPreview={() => {
