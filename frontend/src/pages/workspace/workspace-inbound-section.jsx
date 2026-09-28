@@ -153,7 +153,7 @@ export function WorkspaceInboundSection({
   const [lineItemCopies, setLineItemCopies] = useState({});
   const [reprintPrinterName, setReprintPrinterName] = useState("");
 
-  const activeLineItemId = selectedGoodsReceiptItem?.id ?? printTarget?.itemId ?? null;
+  const activeLineItemId = selectedGoodsReceiptItem?.id ?? pendingPrintItems?.[0]?.id ?? null;
 
   const currentPrinterName = activeLineItemId
     ? (lineItemPrinters[activeLineItemId] ?? "")
@@ -206,6 +206,12 @@ export function WorkspaceInboundSection({
 
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
+
+  const activePutawayTask = useMemo(() => {
+    if (selectedTask?.task_type === "PUTAWAY") return selectedTask;
+    return null;
+  }, [selectedTask]);
+
   const [backendDrafts, setBackendDrafts] = useState([]);
   const lastRestoredTaskIdRef = useRef(null);
   const [putawayTaskFormState, setPutawayTaskFormState] = useState({});
@@ -667,11 +673,6 @@ export function WorkspaceInboundSection({
   useEffect(() => {
     setSelectedTask(null);
   }, [navResetKey]);
-
-  const activePutawayTask = useMemo(() => {
-    if (selectedTask?.task_type === "PUTAWAY") return selectedTask;
-    return null;
-  }, [selectedTask]);
 
   // Restore draft state and backend task scan state whenever active task changes or on page load/relogin
   useEffect(() => {
