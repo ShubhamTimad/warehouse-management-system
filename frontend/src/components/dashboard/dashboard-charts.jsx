@@ -146,46 +146,46 @@ export function IssuedAndReservationChart({
         <div className="flex w-full max-w-md flex-col gap-1.5">
           <div
             className={cn(
-              "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-all cursor-pointer",
+              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
               hoveredSegment === "issue"
                 ? "border-amber-400 bg-amber-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/60 hover:bg-amber-50/50 hover:border-amber-200",
+                : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
             )}
             onMouseEnter={() => setHoveredSegment("issue")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-orange-500 shadow-2xs" />
+              <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
               <div>
                 <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
                   Issue Against Reservation
                 </p>
               </div>
             </div>
-            <span className="text-sm font-extrabold text-orange-600 tabular-nums xl:text-base">
+            <span className="text-[11px] font-bold text-orange-600 tabular-nums xl:text-xs">
               {issueReservationCount.toLocaleString()}
             </span>
           </div>
 
           <div
             className={cn(
-              "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-all cursor-pointer",
+              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
               hoveredSegment === "return"
                 ? "border-blue-400 bg-blue-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/60 hover:bg-blue-50/50 hover:border-blue-200",
+                : "border-slate-100 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200",
             )}
             onMouseEnter={() => setHoveredSegment("return")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-blue-500 shadow-2xs" />
+              <span className="size-3 rounded-full bg-blue-500 shadow-2xs shrink-0" />
               <div>
                 <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
                   Return Against Reservation
                 </p>
               </div>
             </div>
-            <span className="text-sm font-extrabold text-blue-700 tabular-nums xl:text-base">
+            <span className="text-[11px] font-bold text-blue-700 tabular-nums xl:text-xs">
               {returnReservationCount.toLocaleString()}
             </span>
           </div>
@@ -820,42 +820,54 @@ export function StockStatusOverviewChart({
           </div>
         </div>
 
-        {/* Right: Legend Breakdown List */}
-        <div className="flex w-full max-w-md flex-col justify-center space-y-1.5">
+        {/* Legend & Breakdown Cards */}
+        <div className="flex w-full max-w-md flex-col gap-1.5">
           {/* Low Stock */}
           <div
             className={cn(
-              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm transition-colors",
-              hoveredSegment === "low" && "bg-orange-50",
+              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
+              hoveredSegment === "low"
+                ? "border-amber-400 bg-amber-50/90 shadow-2xs"
+                : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
             )}
             onMouseEnter={() => setHoveredSegment("low")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-orange-500 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Low Stock</span>
+              <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
+              <div>
+                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
+                  Low Stock
+                </p>
+              </div>
             </div>
-            <div className="font-mono text-sm font-bold text-slate-900">
+            <span className="text-[11px] font-bold text-orange-600 tabular-nums xl:text-xs">
               {stats.low.count.toLocaleString()}
-            </div>
+            </span>
           </div>
 
           {/* Out of Stock */}
           <div
             className={cn(
-              "flex cursor-pointer items-center justify-between rounded-md px-1 py-0.5 text-sm transition-colors",
-              hoveredSegment === "out" && "bg-rose-50",
+              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
+              hoveredSegment === "out"
+                ? "border-rose-400 bg-rose-50/90 shadow-2xs"
+                : "border-slate-100 bg-slate-50/70 hover:bg-rose-50/50 hover:border-rose-200",
             )}
             onMouseEnter={() => setHoveredSegment("out")}
             onMouseLeave={() => setHoveredSegment(null)}
           >
             <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-rose-500 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-900 xl:text-xs">Out of Stock</span>
+              <span className="size-3 rounded-full bg-rose-500 shadow-2xs shrink-0" />
+              <div>
+                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
+                  Out of Stock
+                </p>
+              </div>
             </div>
-            <div className="font-mono text-sm font-bold text-slate-900">
+            <span className="text-[11px] font-bold text-rose-600 tabular-nums xl:text-xs">
               {stats.outOfStock.count.toLocaleString()}
-            </div>
+            </span>
           </div>
         </div>
       </div>
@@ -1099,8 +1111,7 @@ function countInDateRange(rows, fromDate, toDate) {
 }
 
 function defaultFromDate() {
-  const now = new Date();
-  return isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
+  return isoDay(new Date());
 }
 
 function defaultToDate() {

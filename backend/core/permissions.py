@@ -5,9 +5,10 @@ from dataclasses import dataclass
 import threading
 import time
 
+import uuid
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from core.auth import CurrentUser, get_current_user, get_current_user_for_image
 from db.session import get_db
@@ -263,3 +264,89 @@ def require_superuser() -> Callable[..., CurrentUser]:
         return current_user
 
     return superuser_checker
+
+
+def get_user_permitted_warehouse_ids(db: Session, user_id: int) -> set[uuid.UUID] | None:
+    """
+    Return warehouse UUIDs the user is permitted to access based on assigned roles.
+
+    - None: Unrestricted (superuser, or a role with global plant/warehouse scope).
+    - set[uuid.UUID]: Specific permitted warehouse UUIDs. Empty set means no warehouse access.
+    """
+    user = db.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .options(
+            selectinload(User.roles).selectinload(Role.warehouses),
+            selectinload(User.roles).selectinload(Role.org_units),
+        )
+    )
+    if user is None:
+        return set()
+    if user.is_superuser:
+        return None
+
+    roles = list(user.roles or [])
+    if not roles:
+        return set()
+
+    from modules.platform.warehouse.model import Warehouse
+
+    warehouse_scope_all = False
+    plant_scope_all = False
+    warehouse_ids: set[uuid.UUID] = set()
+    plant_ids: set[int] = set()
+
+    for role in roles:
+        role_warehouses = list(role.warehouses or [])
+        if not role_warehouses:
+            warehouse_scope_all = True
+        else:
+            warehouse_ids.update(w.id for w in role_warehouses)
+
+        role_plants = list(role.org_units or [])
+        if not role_plants:
+            plant_scope_all = True
+        else:
+            plant_ids.update(p.id for p in role_plants)
+
+    if warehouse_scope_all and plant_scope_all:
+        return None
+
+    if not warehouse_scope_all:
+        scoped = set(warehouse_ids)
+        if not plant_scope_all and plant_ids:
+            scoped = {
+                wid
+                for wid in scoped
+                if (wh := db.get(Warehouse, wid)) is not None and wh.plant_id in plant_ids
+            }
+        return scoped
+
+    if not plant_scope_all:
+        rows = db.scalars(
+            select(Warehouse.id).where(Warehouse.plant_id.in_(sorted(plant_ids)))
+        ).all()
+        return set(rows)
+
+    return None
+
+
+def validate_user_warehouse_access(
+    db: Session,
+    user_id: int,
+    warehouse_id: uuid.UUID | None,
+    detail: str = "You do not have access to this warehouse",
+) -> None:
+    """
+    Validate that the user is permitted to access the given warehouse_id.
+    Raises HTTPException(status_code=403, detail=detail) if unauthorized.
+    """
+    permitted = get_user_permitted_warehouse_ids(db, user_id)
+    if permitted is None:
+        return
+    if warehouse_id is None or warehouse_id not in permitted:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=detail,
+        )

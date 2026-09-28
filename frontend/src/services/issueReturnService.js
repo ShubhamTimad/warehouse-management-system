@@ -9,6 +9,9 @@ export const issueReturnService = {
     const res = await api.get(`/warehouse/issues/reservations?limit=${limit}`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];
   },
+  getIssueById: async (documentId) => {
+    return api.get(`/warehouse/issues/${documentId}`, { auth: true });
+  },
   listIssueCandidates: async (documentId) => {
     const res = await api.get(`/warehouse/issues/${documentId}/candidates`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];

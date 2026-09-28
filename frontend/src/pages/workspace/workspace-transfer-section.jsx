@@ -1847,7 +1847,7 @@ export function WorkspaceTransferSection({
           allStorageLocations={allStorageLocations}
           emptyBins={emptyBins}
           allowedPlantCodes={allowedPlantCodes}
-          allowedWarehouseCodes={roleWarehouseCodes}
+          allowedWarehouseCodes={allowedWarehouseCodes}
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
@@ -1878,7 +1878,7 @@ export function WorkspaceTransferSection({
           allStorageLocations={allStorageLocations}
           emptyBins={emptyBins}
           allowedPlantCodes={allowedPlantCodes}
-          allowedWarehouseCodes={roleWarehouseCodes}
+          allowedWarehouseCodes={allowedWarehouseCodes}
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}

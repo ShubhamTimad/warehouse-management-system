@@ -70,6 +70,31 @@ class StockReservationService:
             raise NotFoundError("WarehouseOrder", str(order_id))
         return order
 
+    def get_order(self, order_id: uuid.UUID) -> WarehouseOrder:
+        return self._get_order(order_id)
+
+    def get_reservation(self, reservation_id: uuid.UUID) -> StockReservation:
+        res = self._db.scalar(
+            select(StockReservation)
+            .options(
+                joinedload(StockReservation.plant),
+                joinedload(StockReservation.warehouse),
+                joinedload(StockReservation.bin),
+                joinedload(StockReservation.material),
+                joinedload(StockReservation.batch),
+                joinedload(StockReservation.storage_unit),
+                joinedload(StockReservation.warehouse_order_item),
+                joinedload(StockReservation.warehouse_order),
+                joinedload(StockReservation.created_by),
+                selectinload(StockReservation.audits).joinedload(StockReservationAudit.user),
+            )
+            .where(StockReservation.id == reservation_id)
+        )
+        if res is None:
+            raise NotFoundError("StockReservation", str(reservation_id))
+        return res
+
+
     def _serialize_audit(self, audit: StockReservationAudit) -> StockReservationAuditPublic:
         user_name = None
         if audit.user is not None:

@@ -1717,7 +1717,7 @@ export function WarehouseWorkspacePage() {
         hint: "Goods received documents",
         pageKey: "goods-receipts",
         visible: canViewLabels,
-        badge: Array.isArray(goodsReceipts) ? goodsReceipts.length : 0,
+        badge: Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0,
       },
       {
         key: "material-master",
@@ -1735,7 +1735,7 @@ export function WarehouseWorkspacePage() {
         visible: canViewReports,
       },
     ].filter(i => i.visible);
-  }, [canViewLabels, canViewMaterials, canViewReports, Array.isArray(goodsReceipts) ? goodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
     return [
@@ -1968,7 +1968,7 @@ export function WarehouseWorkspacePage() {
           <GoodsReceiptListSection
             embedded
             working={working}
-            goodsReceipts={goodsReceipts}
+            goodsReceipts={scopedGoodsReceipts}
             goodsReceiptItems={goodsReceiptItems}
             selectedGoodsReceipt={selectedGoodsReceipt}
             detailLoading={goodsReceiptDetailLoading}
@@ -2054,7 +2054,7 @@ export function WarehouseWorkspacePage() {
           <WarehouseOrderSection
             embedded
             navResetKey={navResetKey}
-            orders={warehouseOrders}
+            orders={scopedWarehouseOrders}
             formOptions={warehouseOrderFormOptions}
             form={warehouseOrderForm}
             selectedOrder={selectedWarehouseOrder}

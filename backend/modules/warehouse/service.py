@@ -760,8 +760,15 @@ class WarehouseOpsService:
     def build_goods_receipt_import_template(self) -> bytes:
         return goods_receipts.build_goods_receipt_import_template(self)
 
-    def build_goods_receipt_export(self) -> bytes:
-        return goods_receipts.build_goods_receipt_export(self)
+    def build_goods_receipt_export(
+        self,
+        *,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> bytes:
+        return goods_receipts.build_goods_receipt_export(
+            self,
+            permitted_warehouse_ids=permitted_warehouse_ids,
+        )
 
     def _get_task(self, task_id: uuid.UUID, *, load_scans: bool = True) -> WarehouseTask:
         options = [
@@ -1252,11 +1259,13 @@ class WarehouseOpsService:
         *,
         assigned_to_user_id: int | None = None,
         limit: int = 500,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseTaskPublic]:
         return tasks.sync_putaway_tasks(
             self,
             assigned_to_user_id=assigned_to_user_id,
             limit=limit,
+            permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
     @staticmethod
@@ -2407,7 +2416,14 @@ class WarehouseOpsService:
         external_reference_no: str | None = None,
         material_code: str | None = None,
         limit: int = 200,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseDocumentPublic]:
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                return []
+            if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+                return []
+
         stmt = (
             select(WarehouseDocument)
             .options(
@@ -2427,6 +2443,28 @@ class WarehouseOpsService:
             stmt = stmt.where(WarehouseDocument.plant_id == plant_id)
         if warehouse_id is not None:
             stmt = stmt.where(WarehouseDocument.warehouse_id == warehouse_id)
+        elif permitted_warehouse_ids is not None:
+            if "PLANT_TRANSFER" in document_types:
+                permitted_wh_codes = {
+                    wh.warehouse_code
+                    for wh in self._db.scalars(
+                        select(Warehouse).where(Warehouse.id.in_(permitted_warehouse_ids))
+                    ).all()
+                    if wh and wh.warehouse_code
+                }
+                stmt = stmt.where(
+                    (WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+                    | (
+                        (WarehouseDocument.document_type == "PLANT_TRANSFER")
+                        & (
+                            WarehouseDocument.meta_json[
+                                "destination_warehouse_code"
+                            ].as_string().in_(permitted_wh_codes)
+                        )
+                    )
+                )
+            else:
+                stmt = stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
         if document_no is not None:
             stmt = stmt.where(WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%"))
         if external_reference_no is not None:
@@ -2445,19 +2483,28 @@ class WarehouseOpsService:
         documents = self._db.scalars(stmt).all()
         return [self._serialize_document(document) for document in documents]
 
-    def build_goods_receipt_form_options(self) -> GoodsReceiptFormOptionsPublic:
-        return goods_receipts.build_goods_receipt_form_options(self)
+    def build_goods_receipt_form_options(
+        self,
+        *,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> GoodsReceiptFormOptionsPublic:
+        return goods_receipts.build_goods_receipt_form_options(
+            self,
+            permitted_warehouse_ids=permitted_warehouse_ids,
+        )
 
     def create_goods_receipt(
         self,
         payload: GoodsReceiptCreateRequest,
         *,
         actor_user_id: int,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> WarehouseDocumentPublic:
         return goods_receipts.create_goods_receipt(
             self,
             payload,
             actor_user_id=actor_user_id,
+            permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
     def update_goods_receipt(
@@ -2466,12 +2513,14 @@ class WarehouseOpsService:
         payload: GoodsReceiptCreateRequest,
         *,
         actor_user_id: int,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> WarehouseDocumentPublic:
         return goods_receipts.update_goods_receipt(
             self,
             document_id,
             payload,
             actor_user_id=actor_user_id,
+            permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
     def import_goods_receipts(
@@ -2479,11 +2528,13 @@ class WarehouseOpsService:
         rows: list[dict[str, object]],
         *,
         actor_user_id: int,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> ImportResult:
         return goods_receipts.import_goods_receipts(
             self,
             rows,
             actor_user_id=actor_user_id,
+            permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
     def get_document_public(
@@ -2710,7 +2761,14 @@ class WarehouseOpsService:
         warehouse_id: uuid.UUID | None = None,
         material_code: str | None = None,
         limit: int = 200,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseDocumentItemPublic]:
+        if permitted_warehouse_ids is not None:
+            if len(permitted_warehouse_ids) == 0:
+                return []
+            if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+                return []
+
         stmt = (
             select(WarehouseDocumentItem)
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
@@ -2732,6 +2790,8 @@ class WarehouseOpsService:
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
             .limit(limit)
         )
+        if permitted_warehouse_ids is not None:
+            stmt = stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
         if warehouse_id is not None:
             stmt = stmt.where(WarehouseDocument.warehouse_id == warehouse_id)
         if material_code is not None:
@@ -3171,8 +3231,16 @@ class WarehouseOpsService:
         status_filter: str | None = None,
         task_type: str | None = None,
         assigned_to_user_id: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
         limit: int = 200,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseTaskPublic]:
+        if permitted_warehouse_ids is not None:
+            if len(permitted_warehouse_ids) == 0:
+                return []
+            if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+                return []
+
         stmt = (
             select(WarehouseTask)
             .options(
@@ -3191,6 +3259,10 @@ class WarehouseOpsService:
             .order_by(WarehouseTask.created_at.desc())
             .limit(limit)
         )
+        if permitted_warehouse_ids is not None:
+            stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
+        if warehouse_id is not None:
+            stmt = stmt.where(WarehouseTask.warehouse_id == warehouse_id)
         if status_filter is not None:
             stmt = stmt.where(WarehouseTask.status == status_filter.strip().upper())
         if task_type is not None:

@@ -339,13 +339,26 @@ class WarehouseOrderService:
             items=items,
         )
 
-    def create_warehouse_order(self, payload: WarehouseOrderCreate) -> WarehouseOrderPublic:
+    def create_warehouse_order(
+        self,
+        payload: WarehouseOrderCreate,
+        *,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> WarehouseOrderPublic:
         plant = self._get_plant_by_code(payload.plant_code)
         warehouse = None
         if payload.warehouse_code is not None:
             warehouse = self._get_warehouse_by_code(payload.warehouse_code)
             if warehouse.plant_id != plant.id:
                 raise ValueError("Selected warehouse does not belong to the selected plant.")
+
+        if permitted_warehouse_ids is not None:
+            if warehouse is None or warehouse.id not in permitted_warehouse_ids:
+                from fastapi import HTTPException, status
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You do not have access to this warehouse",
+                )
 
         order_number = normalize_code(payload.order_number) if payload.order_number else self._generate_order_number()
         self._ensure_order_number_available(order_number)
@@ -409,12 +422,23 @@ class WarehouseOrderService:
         warehouse_id: uuid.UUID | None = None,
         status: str | None = None,
         search: str | None = None,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> tuple[list[WarehouseOrderPublic], int]:
         filters = []
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                return [], 0
+            if warehouse_id is not None:
+                if warehouse_id not in permitted_warehouse_ids:
+                    return [], 0
+                filters.append(WarehouseOrder.warehouse_id == warehouse_id)
+            else:
+                filters.append(WarehouseOrder.warehouse_id.in_(permitted_warehouse_ids))
+        elif warehouse_id is not None:
+            filters.append(WarehouseOrder.warehouse_id == warehouse_id)
+
         if plant_id is not None:
             filters.append(WarehouseOrder.plant_id == plant_id)
-        if warehouse_id is not None:
-            filters.append(WarehouseOrder.warehouse_id == warehouse_id)
         if status is not None:
             filters.append(WarehouseOrder.status == status.strip().upper())
         if search:
@@ -778,13 +802,28 @@ class WarehouseOrderService:
         self._db.refresh(warehouse_order)
         return self._serialize_order(self.get_warehouse_order(warehouse_order.id))
 
-    def build_form_options(self) -> WarehouseOrderFormOptionsPublic:
+    def build_form_options(
+        self,
+        *,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> WarehouseOrderFormOptionsPublic:
         plants = self._db.scalars(
             select(OrgUnit).where(OrgUnit.type == "PLANT").order_by(OrgUnit.code.asc())
         ).all()
-        warehouses = self._db.scalars(
-            select(Warehouse).options(joinedload(Warehouse.plant)).order_by(Warehouse.warehouse_code.asc())
-        ).all()
+        wh_stmt = select(Warehouse).options(joinedload(Warehouse.plant)).order_by(Warehouse.warehouse_code.asc())
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                warehouses = []
+            else:
+                wh_stmt = wh_stmt.where(Warehouse.id.in_(permitted_warehouse_ids))
+                warehouses = self._db.scalars(wh_stmt).all()
+        else:
+            warehouses = self._db.scalars(wh_stmt).all()
+
+        allowed_plant_ids = {w.plant_id for w in warehouses} if permitted_warehouse_ids is not None else None
+        if allowed_plant_ids is not None:
+            plants = [p for p in plants if p.id in allowed_plant_ids]
+
         materials = self._db.scalars(
             select(Material).where(Material.is_active.is_(True)).order_by(Material.material_code.asc()).limit(400)
         ).all()

@@ -188,7 +188,7 @@ export function saveUser(userForm) {
     phone: userForm.phone.trim(),
     email: userForm.email.trim(),
     role_id: Number(userForm.role_id),
-    org_unit_id: Number(userForm.org_unit_id),
+    ...(userForm.org_unit_id ? { org_unit_id: Number(userForm.org_unit_id) } : {}),
     ...(userForm.id ? { is_active: userForm.is_active } : {}),
   };
 

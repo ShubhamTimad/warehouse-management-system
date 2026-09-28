@@ -26,7 +26,7 @@ class UserCreate(BaseModel):
     phone: str = Field(min_length=10, max_length=32)
     email: EmailStr
     role_id: int = Field(ge=1)
-    org_unit_id: int = Field(ge=1)
+    org_unit_id: int | None = Field(default=None, ge=1)
 
     @field_validator("phone")
     @classmethod
