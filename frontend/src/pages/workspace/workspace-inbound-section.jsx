@@ -208,12 +208,52 @@ export function WorkspaceInboundSection({
   const [selectedTask, setSelectedTask] = useState(null);
   const [backendDrafts, setBackendDrafts] = useState([]);
   const lastRestoredTaskIdRef = useRef(null);
+  const [putawayTaskFormState, setPutawayTaskFormState] = useState({});
   const [putawayConfirmQty, setPutawayConfirmQty] = useState("");
   const [putawayDestinationBinId, setPutawayDestinationBinId] = useState("");
   const [putawayDestinationBinCode, setPutawayDestinationBinCode] = useState("");
   const [putawayDestinationBinInput, setPutawayDestinationBinInput] = useState("");
   const [putawayMaterialScanInput, setPutawayMaterialScanInput] = useState("");
   const [putawayFeedback, setPutawayFeedback] = useState(null);
+
+  function handlePutawayBinInputChange(val) {
+    setPutawayDestinationBinInput(val);
+    if (activePutawayTask) {
+      setPutawayTaskFormState((prev) => ({
+        ...prev,
+        [activePutawayTask.id]: {
+          ...(prev[activePutawayTask.id] || {}),
+          destinationBinInput: val,
+        },
+      }));
+    }
+  }
+
+  function handlePutawayConfirmQtyChange(val) {
+    setPutawayConfirmQty(val);
+    if (activePutawayTask) {
+      setPutawayTaskFormState((prev) => ({
+        ...prev,
+        [activePutawayTask.id]: {
+          ...(prev[activePutawayTask.id] || {}),
+          confirmQty: val,
+        },
+      }));
+    }
+  }
+
+  function handlePutawayMaterialInputChange(val) {
+    setPutawayMaterialScanInput(val);
+    if (activePutawayTask) {
+      setPutawayTaskFormState((prev) => ({
+        ...prev,
+        [activePutawayTask.id]: {
+          ...(prev[activePutawayTask.id] || {}),
+          materialScanInput: val,
+        },
+      }));
+    }
+  }
 
   const [emptyBins, setEmptyBins] = useState([]);
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
@@ -528,6 +568,7 @@ export function WorkspaceInboundSection({
     setPutawayDestinationBinCode("");
     setPutawayDestinationBinId("");
     setPutawayConfirmQty("");
+    setPutawayTaskFormState({});
     onViewChange?.("list", null);
 
     if (activePage === "quality-inspection") {
@@ -643,21 +684,47 @@ export function WorkspaceInboundSection({
     if (lastRestoredTaskIdRef.current === currentTaskIdKey) return;
     lastRestoredTaskIdRef.current = currentTaskIdKey;
 
-    // Check backend draft directly from PostgreSQL database
+    const saved = putawayTaskFormState[activePutawayTask.id];
     const backendMatch = findPutawayBackendDraft(activePutawayTask);
     const backendBin =
       Array.isArray(emptyBins) && backendMatch?.destination_bin_code
         ? emptyBins.find((bin) => bin.bin_code === backendMatch.destination_bin_code)
         : null;
 
-    // All putaway fields start empty (no auto-fill)
-    setPutawayMaterialScanInput("");
-    setPutawayDestinationBinCode("");
-    setPutawayDestinationBinId("");
-    setPutawayDestinationBinInput("");
-    setPutawayConfirmQty("");
-    setPutawayFeedback(null);
-  }, [activePage, activePutawayTask, backendDrafts, draftId, emptyBins]);
+    const restoredBinCode =
+      saved?.destinationBinCode ||
+      activePutawayTask.to_bin_code ||
+      activePutawayTask.last_valid_bin_code ||
+      backendMatch?.destination_bin_code ||
+      "";
+
+    const restoredBinId =
+      saved?.destinationBinId ||
+      activePutawayTask.to_bin_id ||
+      backendBin?.bin_id ||
+      "";
+
+    const restoredBinInput =
+      saved?.destinationBinInput ||
+      restoredBinCode ||
+      "";
+
+    const restoredConfirmQty =
+      saved?.confirmQty ||
+      getSuggestedPutawayConfirmQty(activePutawayTask) ||
+      "";
+
+    const restoredMaterialInput =
+      saved?.materialScanInput ||
+      "";
+
+    setPutawayDestinationBinCode(restoredBinCode);
+    setPutawayDestinationBinId(restoredBinId);
+    setPutawayDestinationBinInput(restoredBinInput);
+    setPutawayConfirmQty(restoredConfirmQty);
+    setPutawayMaterialScanInput(restoredMaterialInput);
+    setPutawayFeedback(saved?.feedback || null);
+  }, [activePage, activePutawayTask, backendDrafts, draftId, emptyBins, putawayTaskFormState]);
 
   const putawayRemainingQty = useMemo(() => {
     return getTaskRemainingQuantity(activePutawayTask);
@@ -890,12 +957,24 @@ export function WorkspaceInboundSection({
         putawayMaterialScanInput: "",
         putawayConfirmQty: suggestedQty || putawayConfirmQty,
       });
-      setPutawayFeedback({
+      const feedbackObj = {
         type: "success",
         text: response.task.is_serial_managed
           ? `${response.message} Serial scans: ${response.task.valid_serial_scan_count}/${response.task.required_scan_count ?? 0}.`
           : response.message,
-      });
+      };
+      setPutawayFeedback(feedbackObj);
+      if (activePutawayTask) {
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            materialScanInput: "",
+            confirmQty: suggestedQty || putawayConfirmQty,
+            feedback: feedbackObj,
+          },
+        }));
+      }
     } catch (caught) {
       setPutawayFeedback({
         type: "error",
@@ -915,14 +994,29 @@ export function WorkspaceInboundSection({
       });
       return;
     }
+    const suggestedQty = getSuggestedPutawayConfirmQty(activePutawayTask);
+    const feedbackObj = {
+      type: "success",
+      text: feedbackText,
+    };
     setPutawayDestinationBinId(bin.bin_id);
     setPutawayDestinationBinCode(bin.bin_code);
     setPutawayDestinationBinInput(bin.bin_code);
-    setPutawayConfirmQty(getSuggestedPutawayConfirmQty(activePutawayTask));
-    setPutawayFeedback({
-      type: "success",
-      text: feedbackText,
-    });
+    setPutawayConfirmQty(suggestedQty);
+    setPutawayFeedback(feedbackObj);
+    if (activePutawayTask) {
+      setPutawayTaskFormState((prev) => ({
+        ...prev,
+        [activePutawayTask.id]: {
+          ...(prev[activePutawayTask.id] || {}),
+          destinationBinId: bin.bin_id,
+          destinationBinCode: bin.bin_code,
+          destinationBinInput: bin.bin_code,
+          confirmQty: suggestedQty,
+          feedback: feedbackObj,
+        },
+      }));
+    }
   }
 
   async function handleValidatePutawayBin(candidateCode) {
@@ -1024,13 +1118,27 @@ export function WorkspaceInboundSection({
           putawayConfirmQty: getSuggestedPutawayConfirmQty(response.task),
         });
       } else {
+        const feedbackObj = {
+          type: "success",
+          text: `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
+        };
         setPutawayDestinationBinId(response.matched_entity.id);
         setPutawayDestinationBinCode(response.matched_entity.code ?? normalizedCode);
         setPutawayDestinationBinInput(response.matched_entity.code ?? normalizedCode);
-        setPutawayFeedback({
-          type: "success",
-          text: `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
-        });
+        setPutawayFeedback(feedbackObj);
+        if (activePutawayTask) {
+          setPutawayTaskFormState((prev) => ({
+            ...prev,
+            [activePutawayTask.id]: {
+              ...(prev[activePutawayTask.id] || {}),
+              destinationBinId: response.matched_entity.id,
+              destinationBinCode: response.matched_entity.code ?? normalizedCode,
+              destinationBinInput: response.matched_entity.code ?? normalizedCode,
+              confirmQty: getSuggestedPutawayConfirmQty(response.task),
+              feedback: feedbackObj,
+            },
+          }));
+        }
         void savePutawayDraft(response.task, {
           currentStep: "Bin scanned",
           putawayDestinationBinId: response.matched_entity.id,
@@ -1176,6 +1284,14 @@ export function WorkspaceInboundSection({
       const remainingOnLine = updatedTask
         ? getPutawayRemainingQuantity(updatedTask)
         : 0;
+
+      if (remainingOnLine <= 0) {
+        setPutawayTaskFormState((prev) => {
+          const next = { ...prev };
+          delete next[activePutawayTask.id];
+          return next;
+        });
+      }
 
       if (updatedTask && remainingOnLine > 0) {
         setSelectedTask(updatedTask);
@@ -1341,9 +1457,9 @@ export function WorkspaceInboundSection({
           canScanTasks={canScanTasks}
           working={working}
           onSelectTask={setSelectedTask}
-          onPutawayBinInputChange={setPutawayDestinationBinInput}
-          onPutawayConfirmQtyChange={setPutawayConfirmQty}
-          onPutawayMaterialInputChange={setPutawayMaterialScanInput}
+          onPutawayBinInputChange={handlePutawayBinInputChange}
+          onPutawayConfirmQtyChange={handlePutawayConfirmQtyChange}
+          onPutawayMaterialInputChange={handlePutawayMaterialInputChange}
           onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
           onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
           onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
