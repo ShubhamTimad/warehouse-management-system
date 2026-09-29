@@ -433,9 +433,11 @@ export function PlantTransferInboundView({
         addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       }
     });
-    // Fallback baseline only if no plants found at all
-    if (map.size === 0) {
+    // Ensure both primary and secondary baseline plants exist so inter-plant transfers always have target plants
+    if (!map.has("PLANT-01") && !map.has("P01") && !map.has("ENP-P01")) {
       addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+    }
+    if (!map.has("PLANT-02") && !map.has("P02") && !map.has("ENP-P02")) {
       addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
     }
 
@@ -479,7 +481,7 @@ export function PlantTransferInboundView({
       ""
     ).trim().toUpperCase();
 
-    return combinedPlants.filter((p) => {
+    const filtered = combinedPlants.filter((p) => {
       const targetCode = String(p.plant_code || p.code || "").trim().toUpperCase();
       if (!targetCode) return false;
       
@@ -505,6 +507,15 @@ export function PlantTransferInboundView({
 
       return true;
     });
+
+    if (filtered.length === 0) {
+      return combinedPlants.filter((p) => {
+        const c = String(p.plant_code || p.code || "").trim().toUpperCase();
+        return c !== originPlant;
+      });
+    }
+
+    return filtered;
   }, [combinedPlants, selectedSourceWarehouse, selectedSourceBinMeta, activeWarehouseCode, allWarehouses, internalWarehouses]);
 
   // Target Warehouse Options strictly filtered to selected destination plant

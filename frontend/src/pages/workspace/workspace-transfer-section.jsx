@@ -201,9 +201,11 @@ export function WorkspaceTransferSection({
       whList.forEach((w) => {
         if (w.plant_code || w.plant?.code) addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       });
-      // Fallback baseline plants (only if list is empty)
-      if (plantsMap.size === 0) {
+      // Ensure baseline plants exist so inter-plant transfer target options are always available
+      if (!plantsMap.has("PLANT-01") && !plantsMap.has("P01") && !plantsMap.has("ENP-P01")) {
         addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+      }
+      if (!plantsMap.has("PLANT-02") && !plantsMap.has("P02") && !plantsMap.has("ENP-P02")) {
         addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
       }
       setAllPlants(Array.from(plantsMap.values()));
