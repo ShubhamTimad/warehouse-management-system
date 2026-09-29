@@ -383,9 +383,14 @@ export function PlantTransferInboundView({
   // Combined list of all organization plants
   const combinedPlants = useMemo(() => {
     const map = new Map();
+    const isTestPlant = (code, name) => {
+      const c = String(code || "").trim().toUpperCase();
+      const n = String(name || "").trim().toLowerCase();
+      return c === "PL_TEST" || c === "TEST" || c === "PLANT_TEST" || n.includes("test plant");
+    };
     const addPlant = (code, name, id) => {
       const c = String(code || "").trim().toUpperCase();
-      if (!c) return;
+      if (!c || isTestPlant(code, name)) return;
       if (!map.has(c)) {
         map.set(c, {
           id: id || c,
@@ -412,7 +417,6 @@ export function PlantTransferInboundView({
     if (map.size === 0) {
       addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
       addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
-      addPlant("PL_TEST", "Test Plant", 13);
     }
 
     return Array.from(map.values());
@@ -504,8 +508,7 @@ export function PlantTransferInboundView({
         (targetPlantId && whPlantId === targetPlantId) ||
         (whPlantCode && whPlantCode === cleanPlantCode) ||
         (cleanPlantCode === "PLANT-02" && whCode.startsWith("WH-P2")) ||
-        (cleanPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW")) ||
-        (cleanPlantCode === "PL_TEST" && whCode.startsWith("WH-TEST"));
+        (cleanPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW"));
 
       if (isMatch && whCode && !map.has(whCode)) {
         map.set(whCode, {
@@ -521,9 +524,6 @@ export function PlantTransferInboundView({
         map.set("WH-P2-02", { warehouse_code: "WH-P2-02", warehouse_name: "P2 Raw Materials Warehouse" });
         map.set("WH-P2-03", { warehouse_code: "WH-P2-03", warehouse_name: "P2 Packaging & Consumables Warehouse" });
         map.set("WH-P2-04", { warehouse_code: "WH-P2-04", warehouse_name: "P2 Cold Storage & Speciality Warehouse" });
-      } else if (cleanPlantCode === "PL_TEST") {
-        map.set("WH-TEST-1", { warehouse_code: "WH-TEST-1", warehouse_name: "Test Warehouse 1" });
-        map.set("WH-TEST-2", { warehouse_code: "WH-TEST-2", warehouse_name: "Test Warehouse 2" });
       } else if (cleanPlantCode === "PLANT-01") {
         map.set("WH-MAIN", { warehouse_code: "WH-MAIN", warehouse_name: "Main Finished Goods & Distribution Warehouse" });
         map.set("WH-RAW", { warehouse_code: "WH-RAW", warehouse_name: "Raw Materials & Components Warehouse" });

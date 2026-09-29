@@ -170,9 +170,14 @@ export function WorkspaceTransferSection({
       setAllWarehouses(whList);
       
       const plantsMap = new Map();
+      const isTestPlant = (code, name) => {
+        const c = String(code || "").trim().toUpperCase();
+        const n = String(name || "").trim().toLowerCase();
+        return c === "PL_TEST" || c === "TEST" || c === "PLANT_TEST" || n.includes("test plant");
+      };
       const addPlant = (code, name, id) => {
         const c = String(code || "").trim().toUpperCase();
-        if (c && !plantsMap.has(c)) {
+        if (c && !isTestPlant(code, name) && !plantsMap.has(c)) {
           plantsMap.set(c, { id: id || c, code: c, plant_code: c, name: name || c, plant_name: name || c });
         }
       };
@@ -184,10 +189,11 @@ export function WorkspaceTransferSection({
       whList.forEach((w) => {
         if (w.plant_code || w.plant?.code) addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       });
-      // Fallback baseline plants
-      addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
-      addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
-      addPlant("PL_TEST", "Test Plant", 13);
+      // Fallback baseline plants (only if list is empty)
+      if (plantsMap.size === 0) {
+        addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+        addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
+      }
       setAllPlants(Array.from(plantsMap.values()));
 
       const slocs = Array.isArray(storageLocsRes?.items) ? storageLocsRes.items : Array.isArray(storageLocsRes) ? storageLocsRes : [];
