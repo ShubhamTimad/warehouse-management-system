@@ -180,19 +180,6 @@ export default function PrintDetailScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.sheet}>
-          <View style={styles.summaryTopRow}>
-            <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>GR</Text>
-              <Text style={styles.docBadgeValue} numberOfLines={1}>
-                {item.document_no || '—'}
-              </Text>
-            </View>
-            <View style={styles.statusBadge}>
-              <Text style={styles.statusText}>
-                {formatPrintStatus(item.status)}
-              </Text>
-            </View>
-          </View>
 
           <Text style={styles.materialCode} numberOfLines={1}>
             {item.material_code || '—'}
@@ -273,7 +260,7 @@ export default function PrintDetailScreen({
               style={styles.previewBtn}
               activeOpacity={0.8}
               onPress={() => setPreviewOpen(true)}>
-              <Text style={styles.previewBtnText}>Preview</Text>
+              <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.confirmBtn, printing && styles.btnDisabled]}
@@ -300,7 +287,7 @@ export default function PrintDetailScreen({
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;
