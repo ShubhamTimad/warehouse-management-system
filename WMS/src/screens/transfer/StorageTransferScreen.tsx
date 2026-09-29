@@ -493,6 +493,33 @@ export default function StorageTransferScreen({ navigation }: any) {
     }
   };
 
+  const handleSelectSuggestedDestinationBin = (suggestedBin: EmptyBin) => {
+    const clean = parseScannedBin(suggestedBin.bin_code);
+    if (!clean) return;
+
+    if (validatedSourceBin && clean === validatedSourceBin.toUpperCase()) {
+      Alert.alert('Invalid Destination', 'Destination bin cannot be the same as Origin bin.');
+      return;
+    }
+
+    const normalizedSourceSLoc = sourceStorageLocationCode.trim().toUpperCase();
+    const destSLoc = (suggestedBin.storage_location_code || '').trim().toUpperCase();
+
+    if (normalizedSourceSLoc && destSLoc && destSLoc === normalizedSourceSLoc) {
+      Alert.alert(
+        'Same Storage Location Rejected',
+        `Destination bin ${clean} belongs to the same storage location (${normalizedSourceSLoc}). Storage Location Transfer is only between different storage locations. For moves within the same storage location, use Bin Transfer.`,
+      );
+      return;
+    }
+
+    if (destSLoc) {
+      setSelectedDestinationSLoc(destSLoc);
+    }
+    setDestinationBinInput(clean);
+    setValidatedDestinationBin(clean);
+  };
+
   // -------------------------------------------------------------
   // RE-SCAN & VERIFY AT DESTINATION
   // -------------------------------------------------------------
@@ -971,7 +998,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                           styles.emptyBinChip,
                           isSelected && styles.emptyBinChipSelected,
                         ]}
-                        onPress={() => handleSelectDestinationBin(b.bin_code)}>
+                        onPress={() => handleSelectSuggestedDestinationBin(b)}>
                         <Text
                           style={[
                             styles.emptyBinChipText,

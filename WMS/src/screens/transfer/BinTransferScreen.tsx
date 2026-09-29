@@ -356,7 +356,10 @@ export default function BinTransferScreen({ navigation }: any) {
   // -------------------------------------------------------------
   // DESTINATION BIN VALIDATION
   // -------------------------------------------------------------
-  const handleSelectDestinationBin = (binCode: string) => {
+  const handleSelectDestinationBin = (
+    binCode: string,
+    options?: { triggerVerification?: boolean },
+  ) => {
     const clean = parseScannedBin(binCode);
     if (!clean) return;
 
@@ -368,7 +371,11 @@ export default function BinTransferScreen({ navigation }: any) {
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
 
-    if (transferItems.length > 0 && !isAllVerified) {
+    if (
+      options?.triggerVerification !== false &&
+      transferItems.length > 0 &&
+      !isAllVerified
+    ) {
       setScannerTarget('rescan_continuous');
     }
   };
@@ -608,6 +615,7 @@ export default function BinTransferScreen({ navigation }: any) {
             value={sourceBinInput}
             placeholder="Scan origin bin"
             validated={isBinValidated}
+            active={!isBinValidated}
             onChangeText={text => {
               setSourceBinInput(text);
               if (validatedSourceBin && text !== validatedSourceBin) {
@@ -755,6 +763,12 @@ export default function BinTransferScreen({ navigation }: any) {
             placeholder="Scan destination bin"
             editable={isBinValidated && isItemsPicked}
             validated={isDestValid}
+            active={isBinValidated && isItemsPicked && !isDestValid}
+            onFocus={() => {
+              if (scannerTarget !== null) {
+                setScannerTarget(null);
+              }
+            }}
             onChangeText={setDestinationBinInput}
             onScan={handleSelectDestinationBin}
           />
@@ -782,7 +796,11 @@ export default function BinTransferScreen({ navigation }: any) {
                         styles.emptyBinChip,
                         isSelected && styles.emptyBinChipSelected,
                       ]}
-                      onPress={() => handleSelectDestinationBin(b.bin_code)}>
+                      onPress={() =>
+                        handleSelectDestinationBin(b.bin_code, {
+                          triggerVerification: false,
+                        })
+                      }>
                       <Text
                         style={[
                           styles.emptyBinChipText,
