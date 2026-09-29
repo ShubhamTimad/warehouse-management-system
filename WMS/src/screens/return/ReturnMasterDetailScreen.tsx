@@ -623,7 +623,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
             <View style={styles.field}>
               <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Line items</Text>
+                <Text style={styles.fieldLabel}>Line Items</Text>
               </View>
               <View style={styles.linesList}>
                 {allLines.length ? (
@@ -684,10 +684,10 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
               </Text>
             </View>
             <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Returnable</Text>
+              <Text style={styles.metaChipLabel}>Returnable Lines</Text>
               <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
                 {returnableLines.length}{' '}
-                {returnableLines.length === 1 ? 'line' : 'lines'}
+                {returnableLines.length === 1 ? 'Line' : 'Lines'}
               </Text>
             </View>
           </View>
@@ -723,7 +723,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Returnable line</Text>
+              <Text style={styles.fieldLabel}>Returnable Line Items</Text>
               {selectedLine ? (
                 <Text style={styles.verifiedBadge}>
                   Line {selectedLine.line_no} selected
@@ -744,7 +744,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Destination bin</Text>
+              <Text style={styles.fieldLabel}>Destination Bin</Text>
               {binScanned ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -936,7 +936,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Quantity</Text>
+              <Text style={styles.fieldLabel}>Return Quantity</Text>
             </View>
 
             {serialManaged ? (
@@ -1004,7 +1004,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   styles.confirmBtnText,
                   (!canConfirmReturn || posting) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm return
+                Confirm Return
               </Text>
             )}
           </TouchableOpacity>

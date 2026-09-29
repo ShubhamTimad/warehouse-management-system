@@ -276,7 +276,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copies</Text>
+              <Text style={styles.fieldLabel}>Copy</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -291,7 +291,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer name</Text>
+              <Text style={styles.fieldLabel}>Printer Name</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -305,7 +305,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label size</Text>
+              <Text style={styles.fieldLabel}>Label Size</Text>
             </View>
             <TouchableOpacity
               style={styles.selectButton}
@@ -323,7 +323,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               style={styles.previewBtn}
               activeOpacity={0.8}
               onPress={() => setPreviewOpen(true)}>
-              <Text style={styles.previewBtnText}>Preview</Text>
+              <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
@@ -339,7 +339,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
                 <Text style={styles.confirmBtnText}>
                   {copyCount > 1
                     ? `Reprint ${copyCount} labels`
-                    : 'Reprint label'}
+                    : 'Reprint Label'}
                 </Text>
               )}
             </TouchableOpacity>

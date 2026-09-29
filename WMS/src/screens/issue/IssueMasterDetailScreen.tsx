@@ -746,7 +746,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               </Text>
             </View>
             <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Open lines</Text>
+              <Text style={styles.metaChipLabel}>Open Lines</Text>
               <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
                 {openLines.length}
               </Text>
@@ -791,7 +791,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           {openLines.length > 0 && (
             <View style={styles.field}>
               <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Issue line</Text>
+                <Text style={styles.fieldLabel}>Issue Line</Text>
                 {selectedLine ? (
                   <Text style={styles.verifiedBadge}>
                     Line {selectedLine.line_no} selected
@@ -827,7 +827,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Source bin</Text>
+              <Text style={styles.fieldLabel}>Source Bin</Text>
               {binScanned ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -1102,7 +1102,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   styles.confirmBtnText,
                   (!canConfirmPick || confirming) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm issue
+                Confirm Issue
               </Text>
             )}
           </TouchableOpacity>

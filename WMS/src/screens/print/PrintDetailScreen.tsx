@@ -210,7 +210,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copies</Text>
+              <Text style={styles.fieldLabel}>Copy</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -225,7 +225,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer name</Text>
+              <Text style={styles.fieldLabel}>Printer Name</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -239,7 +239,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label size</Text>
+              <Text style={styles.fieldLabel}>Label Size</Text>
             </View>
             <TouchableOpacity
               style={styles.selectButton}
@@ -268,7 +268,7 @@ export default function PrintDetailScreen({
                 <ActivityIndicator color={Colors.white} size="small" />
               ) : (
                 <Text style={styles.confirmBtnText}>
-                  {copyCount > 1 ? `Print ${copyCount} labels` : 'Print label'}
+                  {copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
                 </Text>
               )}
             </TouchableOpacity>
