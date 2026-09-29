@@ -67,6 +67,7 @@ export function PlantTransferInboundView({
   allWarehouses = [],
   allStorageLocations = [],
   emptyBins = [],
+  activeWarehouseCode = "",
   allowedPlantCodes = null,
   allowedWarehouseCodes = null,
   canViewInventory,

@@ -42,6 +42,26 @@ import { parseScannedQrText } from"@/utils/qr-scan-parser";
 import { scannerAudio } from"@/utils/audio-feedback";
 import { CameraQrModal } from"@/components/camera/camera-qr-modal";
 
+function normalizePlantCode(raw) {
+  if (!raw) return "";
+  const s = String(raw).trim().toUpperCase();
+  if (s === "P01" || s === "P1" || s === "PLANT01" || s === "PLANT-01" || s === "PLANT-1") return "PLANT-01";
+  if (s === "P02" || s === "P2" || s === "PLANT02" || s === "PLANT-02" || s === "PLANT-2") return "PLANT-02";
+  if (s === "P03" || s === "P3" || s === "PLANT03" || s === "PLANT-03" || s === "PLANT-3") return "PLANT-03";
+  if (s === "PL_TEST" || s === "TEST" || s === "PLANT_TEST") return "PL_TEST";
+  return s;
+}
+
+function inferPlantFromWhCode(whCode) {
+  if (!whCode) return "";
+  const s = String(whCode).trim().toUpperCase();
+  if (s.startsWith("P01-") || s.startsWith("P1-") || s.startsWith("P01_") || s === "WH-MAIN" || s === "WH-RAW") return "PLANT-01";
+  if (s.startsWith("P02-") || s.startsWith("P2-") || s.startsWith("P02_") || s.startsWith("WH-P2-") || s.startsWith("WH-P2")) return "PLANT-02";
+  if (s.startsWith("P03-") || s.startsWith("P3-") || s.startsWith("P03_") || s.startsWith("WH-P3-") || s.startsWith("WH-P3")) return "PLANT-03";
+  if (s.startsWith("WH-TEST-") || s.startsWith("TEST-") || s.startsWith("PL_TEST")) return "PL_TEST";
+  return "";
+}
+
 export function WarehouseTransferInboundView({
   warehouseTransfers = [],
   warehouseTransferSourceCandidates = [],
