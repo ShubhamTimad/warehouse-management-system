@@ -56,7 +56,18 @@ import { toast } from"sonner";
 import { api } from"@/lib/api";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 import { scannerAudio } from"@/utils/audio-feedback";
-import { CameraQrModal } from"@/components/camera/camera-qr-modal";
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export function PlantTransferInboundView({
   plantTransfers = [],
@@ -78,9 +89,18 @@ export function PlantTransferInboundView({
   onSubmitPlantTransfer,
   onConfirmPlantTransferReceipt,
   onViewChange,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'receive' | 'detail'
+
+  useEffect(() => {
+    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
+    if (initialToDate !== undefined) setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate]);
 
   // ==========================================
   // CREATION WIZARD STATE (3 STEPS)
@@ -642,9 +662,20 @@ export function PlantTransferInboundView({
     });
   }, [plantTransfers]);
 
+  const dateFilteredTransfers = useMemo(() => {
+    return sortedTransfers.filter((doc) => {
+      if (!fromDate && !toDate) return true;
+      const day = isoDay(doc.posting_date || doc.document_date || doc.completed_at || doc.created_at);
+      if (!day) return true;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [sortedTransfers, fromDate, toDate]);
+
   const filteredTransfers = useMemo(() => {
-    return sortedTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
-  }, [search, sortedTransfers]);
+    return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
+  }, [search, dateFilteredTransfers]);
 
   useEffect(() => {
     setSearch("");
@@ -1968,11 +1999,19 @@ export function PlantTransferInboundView({
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
-        totalCount={plantTransfers.length}
+        totalCount={dateFilteredTransfers.length}
         onExport={() => downloadCsv(filteredTransfers,"plant-transfers.csv")}
         canCreate={canConfirmTasks}
         createLabel="Plant to Plant Transfer"
         onCreate={startCreate}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onClearDateFilter={() => {
+          setFromDate("");
+          setToDate("");
+        }}
       />
 
         <Table>

@@ -43,6 +43,8 @@ export function WorkspaceInboundSection({
   onNavigateToBinStock: _onNavigateToBinStock,
   activeWarehouseCode = "",
   isQiEnabled = false,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -223,15 +225,37 @@ export function WorkspaceInboundSection({
   const [putawayFeedback, setPutawayFeedback] = useState(null);
 
   function handlePutawayBinInputChange(val) {
-    setPutawayDestinationBinInput(val);
+    const rawVal = val ?? "";
+    setPutawayDestinationBinInput(rawVal);
+    const normalizedInput = rawVal.trim().toUpperCase();
+    const normalizedValidated = (putawayDestinationBinCode || "").trim().toUpperCase();
+
+    // If the input doesn't match the currently validated bin, invalidate the verified state
+    if (normalizedValidated && normalizedInput !== normalizedValidated) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
+    }
+
     if (activePutawayTask) {
-      setPutawayTaskFormState((prev) => ({
-        ...prev,
-        [activePutawayTask.id]: {
-          ...(prev[activePutawayTask.id] || {}),
-          destinationBinInput: val,
-        },
-      }));
+      setPutawayTaskFormState((prev) => {
+        const existing = prev[activePutawayTask.id] || {};
+        const isMismatched =
+          Boolean(existing.destinationBinCode) &&
+          normalizedInput !== (existing.destinationBinCode || "").trim().toUpperCase();
+        return {
+          ...prev,
+          [activePutawayTask.id]: {
+            ...existing,
+            destinationBinInput: rawVal,
+            ...(isMismatched
+              ? {
+                  destinationBinCode: "",
+                  destinationBinId: null,
+                }
+              : {}),
+          },
+        };
+      });
     }
   }
 
@@ -249,13 +273,22 @@ export function WorkspaceInboundSection({
   }
 
   function handlePutawayMaterialInputChange(val) {
-    setPutawayMaterialScanInput(val);
+    const rawVal = val ?? "";
+    setPutawayMaterialScanInput(rawVal);
+    if (activePutawayTask && !activePutawayTask.is_serial_managed) {
+      if (rawVal.trim() !== "" && (activePutawayTask.valid_material_scan_count || 0) > 0) {
+        applyTaskUpdate({
+          ...activePutawayTask,
+          valid_material_scan_count: 0,
+        });
+      }
+    }
     if (activePutawayTask) {
       setPutawayTaskFormState((prev) => ({
         ...prev,
         [activePutawayTask.id]: {
           ...(prev[activePutawayTask.id] || {}),
-          materialScanInput: val,
+          materialScanInput: rawVal,
         },
       }));
     }
@@ -641,14 +674,8 @@ export function WorkspaceInboundSection({
           return {
             ...task,
             status: "IN_PROGRESS",
-            valid_material_scan_count: Math.max(
-              task.valid_material_scan_count || 0,
-              backendMatch?.material_code || task.valid_material_scan_count > 0 ? 1 : 0,
-            ),
-            valid_bin_scan_count: Math.max(
-              task.valid_bin_scan_count || 0,
-              backendMatch?.destination_bin_code || task.valid_bin_scan_count > 0 ? 1 : 0,
-            ),
+            valid_material_scan_count: Number(task.valid_material_scan_count || 0),
+            valid_bin_scan_count: Number(task.valid_bin_scan_count || 0),
           };
         }
         return task;
@@ -715,9 +742,16 @@ export function WorkspaceInboundSection({
       getSuggestedPutawayConfirmQty(activePutawayTask) ||
       "";
 
+    const isMaterialAlreadyVerified =
+      !activePutawayTask.is_serial_managed &&
+      (activePutawayTask.valid_material_scan_count || 0) >= 1;
+
     const restoredMaterialInput =
-      saved?.materialScanInput ||
-      "";
+      saved?.materialScanInput !== undefined
+        ? saved.materialScanInput
+        : isMaterialAlreadyVerified
+          ? activePutawayTask.material_code || ""
+          : "";
 
     setPutawayDestinationBinCode(restoredBinCode);
     setPutawayDestinationBinId(restoredBinId);
@@ -977,6 +1011,12 @@ export function WorkspaceInboundSection({
         }));
       }
     } catch (caught) {
+      if (activePutawayTask && !activePutawayTask.is_serial_managed) {
+        applyTaskUpdate({
+          ...activePutawayTask,
+          valid_material_scan_count: 0,
+        });
+      }
       setPutawayFeedback({
         type: "error",
         text: renderError(caught, "Unable to validate the material QR."),
@@ -1032,6 +1072,8 @@ export function WorkspaceInboundSection({
         .trim()
         .toUpperCase();
     if (taskWh && !isWarehouseInUserScope(taskWh)) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
         text: `This putaway belongs to warehouse ${taskWh}, which is outside your WH scope.`,
@@ -1041,6 +1083,8 @@ export function WorkspaceInboundSection({
 
     const normalizedCode = (candidateCode ?? putawayDestinationBinInput).trim().toUpperCase();
     if (!normalizedCode) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
         text: "Enter or scan a destination bin code first.",
@@ -1051,6 +1095,8 @@ export function WorkspaceInboundSection({
     const safeEmpty = Array.isArray(scopedEmptyBins) ? scopedEmptyBins : [];
     const knownBin = safeEmpty.find((bin) => bin.bin_code === normalizedCode);
     if (knownBin && !isWarehouseInUserScope(knownBin.warehouse_code)) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
         text: `Bin ${knownBin.bin_code} is outside your assigned warehouse scope.`,
@@ -1066,6 +1112,8 @@ export function WorkspaceInboundSection({
         return;
       }
 
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
         text: "This bin is not in the suggested list. Use a listed bin or enable task scan permission.",
@@ -1149,6 +1197,18 @@ export function WorkspaceInboundSection({
         });
       }
     } catch (caught) {
+      setPutawayDestinationBinId(null);
+      setPutawayDestinationBinCode("");
+      if (activePutawayTask) {
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            destinationBinId: null,
+            destinationBinCode: "",
+          },
+        }));
+      }
       setPutawayFeedback({
         type: "error",
         text: renderError(caught, "Unable to validate the destination bin."),
@@ -1445,6 +1505,9 @@ export function WorkspaceInboundSection({
         <PutawayInboundView
           goodsReceipts={scopedGoodsReceipts}
           putawayTasks={putawayTasks}
+          emptyBins={scopedEmptyBins}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
           activePutawayTask={activePutawayTask}
           putawayConfirmQty={putawayConfirmQty}
           putawayDestinationBinCode={putawayDestinationBinCode}
@@ -1465,7 +1528,7 @@ export function WorkspaceInboundSection({
           onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
           onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
           onRemoveScannedSerial={(sn) => void handleRemovePutawaySerialScan(sn)}
-          onValidatePutawayBin={() => void handleValidatePutawayBin()}
+          onValidatePutawayBin={(candidateCode) => void handleValidatePutawayBin(candidateCode)}
           onConfirmPutawayTask={handleConfirmPutawayTask}
           onSavePutawayDraft={handleManualSaveDraft}
           onViewChange={onViewChange}

@@ -52,6 +52,19 @@ function normalizePlantCode(raw) {
   return s;
 }
 
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function inferPlantFromWhCode(whCode) {
   if (!whCode) return "";
   const s = String(whCode).trim().toUpperCase();
@@ -85,10 +98,19 @@ export function WarehouseTransferInboundView({
   listDescription ="Manage inter-facility warehouse transfer orders, dispatch in-transit goods, and receive inbound stock",
   showTransferTypeTabs = false,
   plantTransfers = [],
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
   const [transferTypeTab, setTransferTypeTab] = useState("warehouse"); // 'warehouse' | 'plant'
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'detail'
+
+  useEffect(() => {
+    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
+    if (initialToDate !== undefined) setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate]);
 
   function isPlantTransferDocument(doc) {
     if (!doc) return false;
@@ -570,9 +592,20 @@ export function WarehouseTransferInboundView({
     });
   }, [scopedTransfers]);
 
+  const dateFilteredTransfers = useMemo(() => {
+    return sortedTransfers.filter((doc) => {
+      if (!fromDate && !toDate) return true;
+      const day = isoDay(doc.posting_date || doc.document_date || doc.completed_at || doc.created_at);
+      if (!day) return true;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [sortedTransfers, fromDate, toDate]);
+
   const filteredTransfers = useMemo(() => {
-    return sortedTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
-  }, [search, sortedTransfers]);
+    return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
+  }, [search, dateFilteredTransfers]);
 
   // ----------------------------------------------------
   // Creation Flow Handlers
@@ -1574,11 +1607,19 @@ export function WarehouseTransferInboundView({
         onSearchChange={setSearch}
         placeholder="Search transfer doc #, warehouse, reference..."
         filteredCount={filteredTransfers.length}
-        totalCount={scopedTransfers.length}
+        totalCount={dateFilteredTransfers.length}
         onExport={exportList}
         canCreate={canConfirmTasks && !showTransferTypeTabs}
         onCreate={startCreate}
         createLabel="WH to WH Transfer"
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onClearDateFilter={() => {
+          setFromDate("");
+          setToDate("");
+        }}
       />
       {showTransferTypeTabs ? (
             <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">

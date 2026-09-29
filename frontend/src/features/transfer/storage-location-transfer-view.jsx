@@ -83,6 +83,8 @@ export function StorageLocationTransferView({
   documentsLoading = false,
   onRefreshDocuments,
   resetKey = 0,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [stage, setStage] = useState("list");
   const [selectedDocument, setSelectedDocument] = useState(null);
@@ -143,6 +145,8 @@ export function StorageLocationTransferView({
         exportFileName="sl-to-sl-transfers.csv"
         canCreate={canConfirmTasks}
         createLabel="SL to SL Transfer"
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onCreate={startCreate}
         onOpenDocument={(document) => void openDocument(document)}
       />

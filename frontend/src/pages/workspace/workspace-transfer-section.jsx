@@ -38,6 +38,8 @@ export function WorkspaceTransferSection({
   onDraftsChange,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
 
@@ -1812,6 +1814,8 @@ export function WorkspaceTransferSection({
           documentsLoading={binTransfersLoading || loading}
           onRefreshDocuments={() => void refreshBinTransfers()}
           resetKey={navResetKey}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
         />
       ) : null}
 
@@ -1860,6 +1864,8 @@ export function WorkspaceTransferSection({
           documentsLoading={storageLocationTransfersLoading || loading}
           onRefreshDocuments={() => void refreshStorageLocationTransfers()}
           resetKey={navResetKey}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
         />
       ) : null}
 
@@ -1889,6 +1895,8 @@ export function WorkspaceTransferSection({
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
           onOpenDocument={handleOpenWarehouseTransferDocument}
           onStartNewTransfer={handleStartNewWarehouseTransfer}
           onSubmitWarehouseTransfer={handleDispatchWarehouseTransfer}
@@ -1920,6 +1928,8 @@ export function WorkspaceTransferSection({
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
           onOpenDocument={handleOpenPlantTransferDocument}
           onStartNewTransfer={handleStartNewPlantTransfer}
           onSubmitPlantTransfer={handleDispatchPlantTransfer}

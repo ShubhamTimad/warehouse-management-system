@@ -290,8 +290,18 @@ export function LabelPreviewModal({
           key={key}
           className="label-preview-sheet-print w-[240px] max-w-full mx-auto bg-white text-black border-2 border-black rounded-2xl overflow-hidden font-sans mb-8 p-4 flex flex-col items-center justify-center text-center shadow-sm"
         >
-          <div className="p-2 border border-black/20 rounded-xl bg-white flex items-center justify-center w-full">
-            <LabelQrPreview value={target.qrPayload} size={160} />
+          <div className="p-2 border border-black/20 rounded-xl bg-white flex flex-col items-center justify-center w-full">
+            <LabelQrPreview value={target.qrPayload} size={140} />
+            {target.materialCode ? (
+              <div className="mt-1.5 text-xs font-bold text-black tracking-wide truncate max-w-full font-mono">
+                {target.materialCode}
+              </div>
+            ) : null}
+            {target.serialNumber ? (
+              <div className="text-[10px] font-semibold text-black/80 font-mono truncate max-w-full">
+                SN: {target.serialNumber}
+              </div>
+            ) : null}
           </div>
         </article>
       );

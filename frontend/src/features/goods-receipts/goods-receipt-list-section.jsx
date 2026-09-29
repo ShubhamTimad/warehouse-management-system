@@ -69,6 +69,19 @@ function matchesGoodsReceiptSearch(document, query) {
   );
 }
 
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function GoodsReceiptToolbar({
   search,
   onSearchChange,
@@ -83,6 +96,11 @@ function GoodsReceiptToolbar({
   onDownloadTemplate,
   onImportFileChange,
   onImport,
+  fromDate,
+  toDate,
+  onFromDateChange,
+  onToDateChange,
+  onClearDateFilter,
 }) {
   const importInputRef = useRef(null);
 
@@ -102,6 +120,45 @@ function GoodsReceiptToolbar({
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
+
+      {(onFromDateChange || onToDateChange) && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <label className="flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
+            <input
+              type="date"
+              value={fromDate || ""}
+              max={toDate || undefined}
+              onChange={(e) => onFromDateChange?.(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
+            <input
+              type="date"
+              value={toDate || ""}
+              min={fromDate || undefined}
+              onChange={(e) => onToDateChange?.(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </label>
+          {(fromDate || toDate) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={onClearDateFilter}
+              title="Clear date filter"
+            >
+              <X className="mr-1 size-3.5" />
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
       <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
         {filteredCount === totalCount
           ? `${totalCount} records`
@@ -241,8 +298,17 @@ export function GoodsReceiptListSection({
   onImportFileChange,
   onImport,
   onViewChange,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
+
+  useEffect(() => {
+    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
+    if (initialToDate !== undefined) setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate]);
 
   const activeView = formMode
     ? formMode
@@ -278,10 +344,21 @@ export function GoodsReceiptListSection({
     }
   }
 
+  const dateFilteredGoodsReceipts = useMemo(() => {
+    const safeGoodsReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
+    return safeGoodsReceipts.filter((doc) => {
+      if (!fromDate && !toDate) return true;
+      const day = isoDay(doc.posting_date || doc.document_date || doc.created_at || doc.date);
+      if (!day) return true;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [goodsReceipts, fromDate, toDate]);
+
   const filteredGoodsReceipts = useMemo(
     () => {
-      const safeGoodsReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
-      return [...safeGoodsReceipts]
+      return [...dateFilteredGoodsReceipts]
         .filter((document) => matchesGoodsReceiptSearch(document, search))
         .sort((left, right) => {
           const grTimeLeft =
@@ -307,7 +384,7 @@ export function GoodsReceiptListSection({
           );
         });
     },
-    [goodsReceipts, search],
+    [dateFilteredGoodsReceipts, search],
   );
 
   function exportGoodsReceipts() {
@@ -386,7 +463,7 @@ export function GoodsReceiptListSection({
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredGoodsReceipts.length}
-        totalCount={goodsReceipts.length}
+        totalCount={dateFilteredGoodsReceipts.length}
         canCreate={canCreate}
         working={working}
         importFile={importFile}
@@ -396,6 +473,14 @@ export function GoodsReceiptListSection({
         onDownloadTemplate={onDownloadTemplate}
         onImportFileChange={onImportFileChange}
         onImport={onImport}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onClearDateFilter={() => {
+          setFromDate("");
+          setToDate("");
+        }}
       />
 
       {importResult ? (

@@ -62,22 +62,56 @@ export function ReturnAgainstMasterSection({
   onConfirmReturn,
   onViewChange,
   navResetKey,
-  warehouseCode ="",
+  initialTab = "all",
+  warehouseCode = "",
 }) {
   const auth = useAuth();
   const operatorName =
-    auth?.user?.full_name || auth?.user?.username ||"System Operator";
+    auth?.user?.full_name || auth?.user?.username || "System Operator";
 
   const [search, setSearch] = useState("");
   const [view, setView] = useState("list");
+  const [tabFilter, setTabFilter] = useState(initialTab || "all");
 
   useEffect(() => {
     setView("list");
+    setTabFilter(initialTab || "all");
     onCloseSource?.();
-  }, [navResetKey]);
+  }, [navResetKey, sourceType, initialTab]);
 
   const selectedSource =
-    sourceType ==="order" ? selectedOrder : selectedReservation;
+    sourceType === "order" ? selectedOrder : selectedReservation;
+
+  const tabCounts = useMemo(() => {
+    const list = sourceType === "order" ? orders : reservations;
+    const returnable = (Array.isArray(list) ? list : []).filter((item) => {
+      return Array.isArray(item?.items)
+        ? item.items.some((i) => Number(i.issued_quantity ?? 0) > 0)
+        : true;
+    });
+
+    let closedCount = 0;
+    let returnCount = 0;
+
+    returnable.forEach((item) => {
+      const status = String(returnSourceStatus(item) || "").toUpperCase();
+      const rawStatus = String(item?.status || "").toUpperCase();
+      const isClosed = status === "CLOSED" || rawStatus === "CLOSED" || rawStatus === "COMPLETED";
+      const isReturn =
+        status === "RETURN" ||
+        status === "RETURNED" ||
+        (Array.isArray(item?.items) && item.items.some((i) => Number(i.returned_quantity ?? 0) > 0));
+
+      if (isClosed) closedCount++;
+      if (isReturn) returnCount++;
+    });
+
+    return {
+      all: returnable.length,
+      closed: closedCount,
+      return: returnCount,
+    };
+  }, [orders, reservations, sourceType]);
 
   const returnableOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -87,15 +121,27 @@ export function ReturnAgainstMasterSection({
           ? order.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        const status = String(returnSourceStatus(order) || "").toUpperCase();
+        const rawStatus = String(order?.status || "").toUpperCase();
+        const isClosed = status === "CLOSED" || rawStatus === "CLOSED" || rawStatus === "COMPLETED";
+        const isReturn =
+          status === "RETURN" ||
+          status === "RETURNED" ||
+          (Array.isArray(order?.items) && order.items.some((i) => Number(i.returned_quantity ?? 0) > 0));
+
+        if (tabFilter === "closed" && !isClosed) return false;
+        if (tabFilter === "return" && !isReturn) return false;
+
         if (!normalized) return true;
         return [
           order.order_number,
-          order.external_reference_no ??"",
-          order.plant_code ??"",
-          order.warehouse_code ??"",
+          order.external_reference_no ?? "",
+          order.plant_code ?? "",
+          order.warehouse_code ?? "",
           order.status,
           ...(Array.isArray(order?.items)
-            ? order.items.map((item) => item.material_code ??"")
+            ? order.items.map((item) => item.material_code ?? "")
             : []),
         ]
           .join("")
@@ -105,7 +151,7 @@ export function ReturnAgainstMasterSection({
       .sort((left, right) =>
         left.order_number.localeCompare(right.order_number),
       );
-  }, [orders, search]);
+  }, [orders, search, tabFilter]);
 
   const returnableReservations = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -115,15 +161,27 @@ export function ReturnAgainstMasterSection({
           ? res.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        const status = String(returnSourceStatus(res) || "").toUpperCase();
+        const rawStatus = String(res?.status || "").toUpperCase();
+        const isClosed = status === "CLOSED" || rawStatus === "CLOSED" || rawStatus === "COMPLETED";
+        const isReturn =
+          status === "RETURN" ||
+          status === "RETURNED" ||
+          (Array.isArray(res?.items) && res.items.some((i) => Number(i.returned_quantity ?? 0) > 0));
+
+        if (tabFilter === "closed" && !isClosed) return false;
+        if (tabFilter === "return" && !isReturn) return false;
+
         if (!normalized) return true;
         return [
           res.reservation_number,
-          res.external_reference_no ??"",
-          res.plant_code ??"",
-          res.warehouse_code ??"",
+          res.external_reference_no ?? "",
+          res.plant_code ?? "",
+          res.warehouse_code ?? "",
           res.status,
           ...(Array.isArray(res?.items)
-            ? res.items.map((item) => item.material_code ??"")
+            ? res.items.map((item) => item.material_code ?? "")
             : []),
         ]
           .join("")
@@ -134,11 +192,11 @@ export function ReturnAgainstMasterSection({
         const leftTime = new Date(left?.created_at || left?.reservation_date || 0).getTime();
         const rightTime = new Date(right?.created_at || right?.reservation_date || 0).getTime();
         if (rightTime !== leftTime) return rightTime - leftTime;
-        return String(right?.reservation_number ??"").localeCompare(
-          String(left?.reservation_number ??""),
+        return String(right?.reservation_number ?? "").localeCompare(
+          String(left?.reservation_number ?? ""),
         );
       });
-  }, [reservations, search]);
+  }, [reservations, search, tabFilter]);
 
   useEffect(() => {
     if (view ==="detail") {
@@ -611,15 +669,56 @@ export function ReturnAgainstMasterSection({
   }
 
   const listCount =
-    sourceType ==="order"
+    sourceType === "order"
       ? returnableOrders.length
       : returnableReservations.length;
+
+  const tabs = [
+    { id: "all", label: "All", count: tabCounts.all },
+    { id: "closed", label: "Close", count: tabCounts.closed },
+    { id: "return", label: "Return", count: tabCounts.return },
+  ];
 
   return (
     <AdminDataTable
       className="min-h-[20rem] flex-1"
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
+      <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
+        <div className="flex items-center gap-1">
+          {tabs.map((tab) => {
+            const isActive = tabFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setTabFilter(tab.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  isActive
+                    ? "bg-background text-foreground shadow-xs border border-border/80"
+                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                )}
+              >
+                <span>{tab.label}</span>
+                {tab.count != null ? (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums",
+                      isActive
+                        ? "bg-primary/10 text-primary"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search
@@ -631,9 +730,9 @@ export function ReturnAgainstMasterSection({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
-              sourceType ==="order"
-                ?"Search orders for return..."
-                :"Search reservations for return..."
+              sourceType === "order"
+                ? "Search orders for return..."
+                : "Search reservations for return..."
             }
             className="pl-9"
           />
@@ -647,10 +746,10 @@ export function ReturnAgainstMasterSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell>
-              {sourceType ==="order" ?"Order" :"Reservation"}
+              {sourceType === "order" ? "Order" : "Reservation"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType ==="reservation" ?"Date & Time" :"Date"}
+              {sourceType === "reservation" ? "Date & Time" : "Date"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -659,31 +758,31 @@ export function ReturnAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType ==="order" ? (
+          {sourceType === "order" ? (
             returnableOrders.length ? (
               returnableOrders.map((order) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.order_number}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {formatDate(order.order_date)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {order.plant_code ??"—"}
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {order.plant_code ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {order.warehouse_code ??"—"}
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {order.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <StatusBadge status={returnSourceStatus(order)} />
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      compactCellClass,"w-16",
+                      compactCellClass, "w-16",
                     )}
                   >
                     <Button
@@ -700,7 +799,11 @@ export function ReturnAgainstMasterSection({
               ))
             ) : (
               <AdminTableEmptyRow colSpan={6}>
-                No orders with issued items found for return.
+                {tabFilter === "closed"
+                  ? "No closed orders found."
+                  : tabFilter === "return"
+                    ? "No orders with return status found."
+                    : "No orders with issued items found for return."}
               </AdminTableEmptyRow>
             )
           ) : returnableReservations.length ? (
@@ -709,24 +812,24 @@ export function ReturnAgainstMasterSection({
                 key={res.id}
                 interactive={false}
               >
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {res.reservation_number}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {formatDateTime(res.created_at || res.reservation_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                  {res.plant_code ??"—"}
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {res.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                  {res.warehouse_code ??"—"}
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  {res.warehouse_code ?? "—"}
                 </AdminTableCell>
                 <AdminTableCell className={compactCellClass}>
                   <StatusBadge status={returnSourceStatus(res)} />
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
-                    compactCellClass,"w-16",
+                    compactCellClass, "w-16",
                   )}
                 >
                   <Button
@@ -746,7 +849,11 @@ export function ReturnAgainstMasterSection({
             ))
           ) : (
             <AdminTableEmptyRow colSpan={6}>
-              No reservations with issued items found for return.
+              {tabFilter === "closed"
+                ? "No closed reservations found."
+                : tabFilter === "return"
+                  ? "No reservations with return status found."
+                  : "No reservations with issued items found for return."}
             </AdminTableEmptyRow>
           )}
         </TableBody>

@@ -279,6 +279,21 @@ def scan_task(
     if matched is not None and normalized_type in {"SU", "BIN", "MATERIAL", "DOCUMENT"}:
         message = f"{matched.type.replace('_', ' ').title()} validated"
 
+    if normalized_type == "MATERIAL_QR":
+        service._db.execute(
+            delete(WarehouseTaskScan).where(
+                WarehouseTaskScan.task_id == task.id,
+                WarehouseTaskScan.scan_type == "MATERIAL_QR",
+            )
+        )
+    elif normalized_type == "BIN" and task.task_type == "PUTAWAY":
+        service._db.execute(
+            delete(WarehouseTaskScan).where(
+                WarehouseTaskScan.task_id == task.id,
+                WarehouseTaskScan.scan_type == "BIN",
+            )
+        )
+
     scan = WarehouseTaskScan(
         task_id=task.id,
         scan_type=normalized_type,

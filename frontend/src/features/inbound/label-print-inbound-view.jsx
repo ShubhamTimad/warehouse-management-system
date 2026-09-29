@@ -367,7 +367,7 @@ export function LabelPrintInboundView({
                   </p>
                 ) : null}
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
                       Copies
@@ -376,14 +376,14 @@ export function LabelPrintInboundView({
                       type="number"
                       min={1}
                       max={100}
-                      value={printCopies ==="" ?"" : printCopies}
+                      value={printCopies === "" ? "" : printCopies}
                       onChange={(event) => {
                         const raw = event.target.value;
-                        if (raw ==="") {
+                        if (raw === "") {
                           onSelectPrintCopies("");
                         } else {
                           const num = parseInt(raw, 10);
-                          onSelectPrintCopies(isNaN(num) ?"" : num);
+                          onSelectPrintCopies(isNaN(num) ? "" : num);
                         }
                       }}
                       onBlur={() => {
@@ -404,21 +404,6 @@ export function LabelPrintInboundView({
                       }
                       placeholder="Optional printer mapping"
                     />
-                  </label>
-                  <label className="space-y-1.5 text-xs">
-                    <span className="text-xs font-bold text-black dark:text-white">
-                      Label Size
-                    </span>
-                    <select
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
-                      value={labelSize}
-                      onChange={(event) => onSelectLabelSize?.(event.target.value)}
-                    >
-                      <option value="micro">Micro</option>
-                      <option value="small">Small</option>
-                      <option value="medium">Medium</option>
-                      <option value="large">Large</option>
-                    </select>
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">

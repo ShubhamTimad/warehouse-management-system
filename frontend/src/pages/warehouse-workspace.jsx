@@ -880,14 +880,17 @@ export function WarehouseWorkspacePage() {
     [scopedBinTransferDocuments],
   );
 
-  const slTransferProgressStats = useMemo(
+  const scopedSlTransferDocuments = useMemo(
     () =>
-      countBinTransferDocumentsByStatus(
-        slTransferDocuments.filter((doc) =>
-          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
-        ),
+      slTransferDocuments.filter((doc) =>
+        transferMatchesActiveWarehouse(doc, activeWarehouseCode),
       ),
     [activeWarehouseCode, slTransferDocuments],
+  );
+
+  const slTransferProgressStats = useMemo(
+    () => countBinTransferDocumentsByStatus(scopedSlTransferDocuments),
+    [scopedSlTransferDocuments],
   );
 
   const scopedWhTransferDocuments = useMemo(
@@ -1863,7 +1866,7 @@ export function WarehouseWorkspacePage() {
 
   const [navResetKey, setNavResetKey] = useState(0);
 
-  function openWorkspacePage(pageKey) {
+  function openWorkspacePage(pageKey, options = {}) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
 
     setNavResetKey((prev) => prev + 1);
@@ -1881,6 +1884,21 @@ export function WarehouseWorkspacePage() {
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("draft");
+    if (options.tab) {
+      nextParams.set("tab", options.tab);
+    } else {
+      nextParams.delete("tab");
+    }
+    if (options.fromDate) {
+      nextParams.set("from", options.fromDate);
+    } else {
+      nextParams.delete("from");
+    }
+    if (options.toDate) {
+      nextParams.set("to", options.toDate);
+    } else {
+      nextParams.delete("to");
+    }
     if (pageKey === "overview") nextParams.delete("page");
     else nextParams.set("page", pageKey);
     setSearchParams(nextParams);
@@ -1941,6 +1959,7 @@ export function WarehouseWorkspacePage() {
             transferProgress={binTransferProgressStats}
             binTransfers={scopedBinTransferDocuments}
             slTransferProgress={slTransferProgressStats}
+            slTransfers={scopedSlTransferDocuments}
             whTransferProgress={whTransferProgressStats}
             whTransfers={scopedWhTransferDocuments}
             plantTransfers={scopedPlantTransferDocuments}
@@ -1985,6 +2004,8 @@ export function WarehouseWorkspacePage() {
             importResult={goodsReceiptImportResult}
             canCreate={canPrintLabels}
             canEdit={isAdminUser}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
             onCloseDocument={handleCloseGoodsReceipt}
             onStartEdit={(document) => openGoodsReceiptEditModal(document)}
@@ -2009,6 +2030,8 @@ export function WarehouseWorkspacePage() {
             activeWarehouseCode={activeWarehouseCode}
             isQiEnabled={isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               setInboundSectionView(view);
               setInboundDetailTitle(title ?? null);
@@ -2039,6 +2062,8 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
             navResetKey={navResetKey}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               setTransferSectionView(view);
               setTransferDetailTitle(title ?? null);
@@ -2122,6 +2147,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceReturnSection
             activePage={activePage}
             navResetKey={navResetKey}
+            initialTab={searchParams.get("tab") || "all"}
             warehouseCode={activeWarehouseCode}
           />
         ) : null}

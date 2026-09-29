@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -25,6 +25,19 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 /**
  * 1. Storage Bin Capacity Donut Chart Component
  */
@@ -34,6 +47,7 @@ import { cn } from "@/lib/utils";
 export function IssuedAndReservationChart({
   issueReservationCount = 0,
   returnReservationCount = 0,
+  onNavigateToPage,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
@@ -70,7 +84,7 @@ export function IssuedAndReservationChart({
     >
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
             <ClipboardList className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
@@ -104,6 +118,7 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("return")}
                 onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
               />
             ) : null}
             {issueLength > 0 ? (
@@ -119,6 +134,7 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("issue")}
                 onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => onNavigateToPage?.("issue-reservation")}
               />
             ) : null}
           </svg>
@@ -145,19 +161,29 @@ export function IssuedAndReservationChart({
         {/* Legend & Breakdown Cards */}
         <div className="flex w-full max-w-md flex-col gap-1.5">
           <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onNavigateToPage?.("issue-reservation")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToPage?.("issue-reservation");
+              }
+            }}
             className={cn(
-              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
+              "group flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
               hoveredSegment === "issue"
                 ? "border-amber-400 bg-amber-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
             )}
             onMouseEnter={() => setHoveredSegment("issue")}
             onMouseLeave={() => setHoveredSegment(null)}
+            title="Click to open Issue Against Reservation"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
               <div>
-                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
+                <p className="text-[11px] font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline xl:text-xs">
                   Issue Against Reservation
                 </p>
               </div>
@@ -168,19 +194,29 @@ export function IssuedAndReservationChart({
           </div>
 
           <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToPage?.("return-reservation", { tab: "return" });
+              }
+            }}
             className={cn(
-              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
+              "group flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
               hoveredSegment === "return"
                 ? "border-blue-400 bg-blue-50/90 shadow-2xs"
                 : "border-slate-100 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200",
             )}
             onMouseEnter={() => setHoveredSegment("return")}
             onMouseLeave={() => setHoveredSegment(null)}
+            title="Click to open Return Against Reservation"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-blue-500 shadow-2xs shrink-0" />
               <div>
-                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
+                <p className="text-[11px] font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline xl:text-xs">
                   Return Against Reservation
                 </p>
               </div>
@@ -206,103 +242,121 @@ export function StorageCapacityDonutChart({
 /**
  * 2. Inbound Goods Receipt Receiving Velocity Trend Chart (Bar Chart)
  */
-export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
+export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, className }) {
   const [activePoint, setActivePoint] = useState(null);
   const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "year"
 
   const chartConfig = useMemo(() => {
     const safeReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
+    const getGrDay = (r) => isoDay(r?.posting_date || r?.document_date || r?.created_at || r?.date);
 
     const now = new Date();
+    const nowYear = now.getFullYear();
+    const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
 
     if (timeframe === "week") {
-      const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
-      const counts = [0, 0, 0, 0];
-      const receiptsInBucket = [[], [], [], []];
-      safeReceipts.forEach((r) => {
-        const rawDate = r.created_at || r.posting_date || r.date;
-        const dt = rawDate ? new Date(rawDate) : null;
-        if (dt && !isNaN(dt.getTime())) {
-          // Filter to current month and year
-          if (dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth()) {
-            const dayOfMonth = dt.getDate();
-            const weekIdx = Math.min(Math.floor((dayOfMonth - 1) / 7), 3);
-            counts[weekIdx] += 1;
-            receiptsInBucket[weekIdx].push(r);
-          }
-        }
-      });
       const monthName = now.toLocaleString("en-US", { month: "short" });
-      const data = labels.map((label, idx) => ({
-        label,
-        value: counts[idx],
-        subtitle: `${label} (${monthName})`,
-        receipts: receiptsInBucket[idx],
-      }));
+      const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+      const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
+
+      const buckets = [
+        {
+          label: "Week 1",
+          subtitle: `Week 1 (${monthName})`,
+          fromDate: `${nowYear}-${nowMonth}-01`,
+          toDate: `${nowYear}-${nowMonth}-07`,
+        },
+        {
+          label: "Week 2",
+          subtitle: `Week 2 (${monthName})`,
+          fromDate: `${nowYear}-${nowMonth}-08`,
+          toDate: `${nowYear}-${nowMonth}-14`,
+        },
+        {
+          label: "Week 3",
+          subtitle: `Week 3 (${monthName})`,
+          fromDate: `${nowYear}-${nowMonth}-15`,
+          toDate: `${nowYear}-${nowMonth}-21`,
+        },
+        {
+          label: "Week 4",
+          subtitle: `Week 4 (${monthName})`,
+          fromDate: `${nowYear}-${nowMonth}-22`,
+          toDate: `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`,
+        },
+      ];
+
+      const data = buckets.map((bucket) => {
+        const matching = safeReceipts.filter((r) => {
+          const day = getGrDay(r);
+          return day && day >= bucket.fromDate && day <= bucket.toDate;
+        });
+        return {
+          ...bucket,
+          value: matching.length,
+          receipts: matching,
+        };
+      });
+
       return {
         labels,
         data,
-        titleSubtitle: `Good Receipt Trend (${monthName} ${now.getFullYear()})`,
+        titleSubtitle: `Good Receipt Trend (${monthName} ${nowYear})`,
       };
     }
 
     if (timeframe === "month") {
       const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const counts = new Array(12).fill(0);
-      const receiptsInBucket = Array.from({ length: 12 }, () => []);
-      safeReceipts.forEach((r) => {
-        const rawDate = r.created_at || r.posting_date || r.date;
-        const dt = rawDate ? new Date(rawDate) : null;
-        if (dt && !isNaN(dt.getTime())) {
-          // Filter to current year
-          if (dt.getFullYear() === now.getFullYear()) {
-            const monthIdx = dt.getMonth();
-            counts[monthIdx] += 1;
-            receiptsInBucket[monthIdx].push(r);
-          }
-        }
+      const data = labels.map((label, idx) => {
+        const monthNum = String(idx + 1).padStart(2, "0");
+        const lastDay = new Date(nowYear, idx + 1, 0).getDate();
+        const fromDate = `${nowYear}-${monthNum}-01`;
+        const toDate = `${nowYear}-${monthNum}-${String(lastDay).padStart(2, "0")}`;
+        const matching = safeReceipts.filter((r) => {
+          const day = getGrDay(r);
+          return day && day >= fromDate && day <= toDate;
+        });
+        return {
+          label,
+          value: matching.length,
+          subtitle: `${label} ${nowYear}`,
+          receipts: matching,
+          fromDate,
+          toDate,
+        };
       });
-      const data = labels.map((label, idx) => ({
-        label,
-        value: counts[idx],
-        subtitle: `${label} ${now.getFullYear()}`,
-        receipts: receiptsInBucket[idx],
-      }));
+
       return {
         labels,
         data,
-        titleSubtitle: `Good Receipt Trend (${now.getFullYear()})`,
+        titleSubtitle: `Good Receipt Trend (${nowYear})`,
       };
     }
 
     if (timeframe === "year") {
-      const currentYear = now.getFullYear();
       const labels = [
-        String(currentYear - 3),
-        String(currentYear - 2),
-        String(currentYear - 1),
-        String(currentYear),
+        String(nowYear - 3),
+        String(nowYear - 2),
+        String(nowYear - 1),
+        String(nowYear),
       ];
-      const counts = new Array(4).fill(0);
-      const receiptsInBucket = Array.from({ length: 4 }, () => []);
-      safeReceipts.forEach((r) => {
-        const rawDate = r.created_at || r.posting_date || r.date;
-        const dt = rawDate ? new Date(rawDate) : null;
-        if (dt && !isNaN(dt.getTime())) {
-          const yearStr = String(dt.getFullYear());
-          const idx = labels.indexOf(yearStr);
-          if (idx !== -1) {
-            counts[idx] += 1;
-            receiptsInBucket[idx].push(r);
-          }
-        }
+      const data = labels.map((yearStr) => {
+        const fromDate = `${yearStr}-01-01`;
+        const toDate = `${yearStr}-12-31`;
+        const matching = safeReceipts.filter((r) => {
+          const day = getGrDay(r);
+          return day && day >= fromDate && day <= toDate;
+        });
+        return {
+          label: yearStr,
+          value: matching.length,
+          subtitle: `Year: ${yearStr}`,
+          receipts: matching,
+          fromDate,
+          toDate,
+        };
       });
-      const data = labels.map((label, idx) => ({
-        label,
-        value: counts[idx],
-        subtitle: `Year: ${label}`,
-        receipts: receiptsInBucket[idx],
-      }));
+
       return {
         labels,
         data,
@@ -311,39 +365,26 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
     }
 
     // Default: Day (Current Week: Monday through Sunday)
-    const currentDay = now.getDay(); // 0 is Sunday, 1 is Monday...
+    const currentDay = now.getDay();
     const distanceToMonday = (currentDay + 6) % 7;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - distanceToMonday, 0, 0, 0, 0);
-    const nextMonday = new Date(monday.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
 
     const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const dayIndices = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
-    const counts = new Array(7).fill(0);
-    const receiptsInBucket = Array.from({ length: 7 }, () => []);
-
-    safeReceipts.forEach((r) => {
-      const rawDate = r.created_at || r.posting_date || r.date;
-      const dt = rawDate ? new Date(rawDate) : null;
-      if (dt && !isNaN(dt.getTime())) {
-        // Only count receipts created within the current week (Monday to Sunday)
-        if (dt >= monday && dt < nextMonday) {
-          const dayIdx = dayIndices[dt.getDay()];
-          if (dayIdx !== undefined) {
-            counts[dayIdx] += 1;
-            receiptsInBucket[dayIdx].push(r);
-          }
-        }
-      }
-    });
-
     const data = labels.map((label, idx) => {
-      const dayDate = new Date(monday.getTime() + idx * 24 * 60 * 60 * 1000);
+      const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
       const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const dayIso = isoDay(dayDate);
+      const matching = safeReceipts.filter((r) => {
+        const day = getGrDay(r);
+        return day === dayIso;
+      });
       return {
         label,
-        value: counts[idx],
+        value: matching.length,
         subtitle: `${label} (${dateStr})`,
-        receipts: receiptsInBucket[idx],
+        receipts: matching,
+        fromDate: dayIso,
+        toDate: dayIso,
       };
     });
 
@@ -491,10 +532,35 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
             return (
               <g
                 key={idx}
-                className="cursor-pointer"
+                className="group cursor-pointer focus:outline-none"
+                role="button"
+                tabIndex={0}
+                style={{ pointerEvents: "all" }}
                 onMouseEnter={() => setActivePoint(idx)}
                 onMouseLeave={() => setActivePoint(null)}
+                onClick={() => onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }
+                }}
               >
+                {/* Full-height invisible hover capture zone */}
+                <rect
+                  x={chartLeft + idx * barContainerWidth}
+                  y="0"
+                  width={barContainerWidth}
+                  height={240}
+                  fill="#000000"
+                  fillOpacity="0.0001"
+                  style={{ pointerEvents: "all", cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }}
+                />
+
                 {/* Value Label above bar */}
                 <text
                   x={barCenterX}
@@ -503,7 +569,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="font-mono text-[11px] font-bold tabular-nums select-none pointer-events-none fill-slate-900 dark:fill-slate-100"
+                  className="font-mono text-[11px] font-bold tabular-nums select-none fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
+                  style={{ pointerEvents: "all", cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }}
                 >
                   {d.value}
                 </text>
@@ -517,7 +588,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   rx={cornerRadius}
                   ry={cornerRadius}
                   fill={isHovered ? "url(#barGradientHover)" : "url(#barGradient)"}
-                  className="transition-all duration-200 pointer-events-none"
+                  className="transition-all duration-200 group-hover:brightness-110"
+                  style={{ pointerEvents: "all", cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }}
                 />
 
                 {/* X-Axis Label */}
@@ -528,19 +604,15 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
                   fill="#0f172a"
                   fontSize={xAxisFontSize}
                   fontWeight="600"
-                  className="select-none pointer-events-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100"
+                  className="select-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
+                  style={{ pointerEvents: "all", cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }}
                 >
                   {d.label}
                 </text>
-
-                {/* Full-height invisible hover capture zone */}
-                <rect
-                  x={chartLeft + idx * barContainerWidth}
-                  y="0"
-                  width={barContainerWidth}
-                  height={240}
-                  fill="transparent"
-                />
               </g>
             );
           })}
@@ -558,8 +630,20 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
 
           return (
             <div
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onNavigateToPage?.("goods-receipts", { fromDate: current.fromDate, toDate: current.toDate });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onNavigateToPage?.("goods-receipts", { fromDate: current.fromDate, toDate: current.toDate });
+                }
+              }}
               className={cn(
-                "absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md pointer-events-none -translate-x-1/2",
+                "absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md cursor-pointer transition-transform hover:scale-105 -translate-x-1/2",
                 isHighBar ? "top-2" : "-translate-y-full"
               )}
               style={{
@@ -570,7 +654,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-blue-400">{current.label}:</span>
                 <span className="tabular-nums font-bold text-white">
-                  {count} {count === 1 ? "GR Unit" : "GR Units"}
+                  {count} {count === 1 ? "GR Unit" : "GR Units"} · Open ↗
                 </span>
               </div>
 
@@ -697,6 +781,9 @@ export function StockStatusOverviewChart({
   inventoryQuants = [],
   occupiedBinSummaries = [],
   activeWarehouseCode = "",
+  selectedStatusFilter = "all",
+  onSelectStatusFilter,
+  onNavigateToPage,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
@@ -755,17 +842,29 @@ export function StockStatusOverviewChart({
   const outOffset = -lowArc;
 
   const centerCount =
-    hoveredSegment === "low"
+    hoveredSegment === "low" || selectedStatusFilter === "Low Stock"
       ? stats.low.count
-      : hoveredSegment === "out"
+      : hoveredSegment === "out" || selectedStatusFilter === "Out of Stock"
         ? stats.outOfStock.count
         : totalThreshold;
   const centerLabel =
-    hoveredSegment === "low"
+    hoveredSegment === "low" || selectedStatusFilter === "Low Stock"
       ? "Low Stock"
-      : hoveredSegment === "out"
+      : hoveredSegment === "out" || selectedStatusFilter === "Out of Stock"
         ? "Out of Stock"
         : "Need Attention";
+
+  const handleSelectFilter = (filterType) => {
+    onSelectStatusFilter?.(filterType);
+    if (filterType === "Low Stock" || filterType === "Out of Stock") {
+      setTimeout(() => {
+        const tableElem = document.getElementById("materials-attention-table");
+        if (tableElem) {
+          tableElem.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 50);
+    }
+  };
 
   return (
     <div
@@ -808,12 +907,13 @@ export function StockStatusOverviewChart({
                 r={radius}
                 fill="none"
                 stroke="#f97316"
-                strokeWidth={hoveredSegment === "low" ? 24 : 20}
+                strokeWidth={hoveredSegment === "low" || selectedStatusFilter === "Low Stock" ? 24 : 20}
                 strokeDasharray={`${lowArc} ${circumference}`}
                 strokeDashoffset={lowOffset}
                 className="cursor-pointer transition-all duration-300 hover:opacity-80"
                 onMouseEnter={() => setHoveredSegment("low")}
                 onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock")}
               />
             )}
             {/* Out of Stock Arc (Red) */}
@@ -824,18 +924,22 @@ export function StockStatusOverviewChart({
                 r={radius}
                 fill="none"
                 stroke="#ef4444"
-                strokeWidth={hoveredSegment === "out" ? 24 : 20}
+                strokeWidth={hoveredSegment === "out" || selectedStatusFilter === "Out of Stock" ? 24 : 20}
                 strokeDasharray={`${outArc} ${circumference}`}
                 strokeDashoffset={outOffset}
                 className="cursor-pointer transition-all duration-300 hover:opacity-80"
                 onMouseEnter={() => setHoveredSegment("out")}
                 onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock")}
               />
             )}
           </svg>
 
           {/* Donut Center Counter */}
-          <div className="pointer-events-none absolute flex flex-col items-center justify-center text-center">
+          <div
+            className="pointer-events-none absolute flex flex-col items-center justify-center text-center cursor-pointer"
+            onClick={() => handleSelectFilter("all")}
+          >
             <span className="text-base font-extrabold leading-none tracking-tight text-slate-900 xl:text-lg">
               {centerCount.toLocaleString()}
             </span>
@@ -849,20 +953,32 @@ export function StockStatusOverviewChart({
         <div className="flex w-full max-w-md flex-col gap-1.5">
           {/* Low Stock */}
           <div
+            role="button"
+            tabIndex={0}
+            onClick={() => handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock");
+              }
+            }}
             className={cn(
               "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              hoveredSegment === "low"
-                ? "border-amber-400 bg-amber-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
+              selectedStatusFilter === "Low Stock"
+                ? "border-orange-500 bg-orange-50/90 shadow-2xs ring-2 ring-orange-400/30"
+                : hoveredSegment === "low"
+                  ? "border-amber-400 bg-amber-50/90 shadow-2xs"
+                  : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
             )}
             onMouseEnter={() => setHoveredSegment("low")}
             onMouseLeave={() => setHoveredSegment(null)}
+            title="Click to filter list below by Low Stock"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
               <div>
                 <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
-                  Low Stock
+                  Low Stock {selectedStatusFilter === "Low Stock" ? "✓" : ""}
                 </p>
               </div>
             </div>
@@ -873,20 +989,32 @@ export function StockStatusOverviewChart({
 
           {/* Out of Stock */}
           <div
+            role="button"
+            tabIndex={0}
+            onClick={() => handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock");
+              }
+            }}
             className={cn(
               "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              hoveredSegment === "out"
-                ? "border-rose-400 bg-rose-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/70 hover:bg-rose-50/50 hover:border-rose-200",
+              selectedStatusFilter === "Out of Stock"
+                ? "border-rose-500 bg-rose-50/90 shadow-2xs ring-2 ring-rose-400/30"
+                : hoveredSegment === "out"
+                  ? "border-rose-400 bg-rose-50/90 shadow-2xs"
+                  : "border-slate-100 bg-slate-50/70 hover:bg-rose-50/50 hover:border-rose-200",
             )}
             onMouseEnter={() => setHoveredSegment("out")}
             onMouseLeave={() => setHoveredSegment(null)}
+            title="Click to filter list below by Out of Stock"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-rose-500 shadow-2xs shrink-0" />
               <div>
                 <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
-                  Out of Stock
+                  Out of Stock {selectedStatusFilter === "Out of Stock" ? "✓" : ""}
                 </p>
               </div>
             </div>
@@ -911,34 +1039,56 @@ export function MaterialsRequiringAttentionTable({
   inventoryQuants = [],
   occupiedBinSummaries = [],
   activeWarehouseCode = "",
+  statusFilter = "all",
+  onStatusFilterChange,
+  onNavigateToPage,
   className,
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [showAll, setShowAll] = useState(false);
   const pageSize = 5;
 
-  const rows = useMemo(() => {
-    const calculated = classifyWarehouseMaterials(
+  const classified = useMemo(() => {
+    return classifyWarehouseMaterials(
       materials,
       inventoryQuants,
       occupiedBinSummaries,
       activeWarehouseCode,
     );
-    if (calculated.length === 0) return [];
+  }, [materials, inventoryQuants, occupiedBinSummaries, activeWarehouseCode]);
 
-    if (showAll) {
-      return calculated.sort((a, b) => a.qty - b.qty);
+  const counts = useMemo(() => {
+    let low = 0;
+    let out = 0;
+    classified.forEach((item) => {
+      if (item.status === "Low Stock") low++;
+      else if (item.status === "Out of Stock") out++;
+    });
+    return {
+      all: low + out,
+      low,
+      out,
+      total: classified.length,
+    };
+  }, [classified]);
+
+  const rows = useMemo(() => {
+    if (classified.length === 0) return [];
+
+    let filtered = classified;
+
+    if (statusFilter === "Low Stock") {
+      filtered = classified.filter((item) => item.status === "Low Stock");
+    } else if (statusFilter === "Out of Stock") {
+      filtered = classified.filter((item) => item.status === "Out of Stock");
+    } else if (!showAll) {
+      filtered = classified.filter(
+        (item) => item.status === "Low Stock" || item.status === "Out of Stock",
+      );
     }
 
-    // Filter to materials requiring attention (Low Stock or Out of Stock)
-    const attentionItems = calculated.filter(
-      (item) => item.status === "Low Stock" || item.status === "Out of Stock",
-    );
-
-    return (attentionItems.length > 0 ? attentionItems : calculated).sort(
-      (a, b) => a.qty - b.qty,
-    );
-  }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials, showAll]);
+    return filtered.sort((a, b) => a.qty - b.qty);
+  }, [classified, statusFilter, showAll]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const paginatedRows = useMemo(() => {
@@ -946,27 +1096,78 @@ export function MaterialsRequiringAttentionTable({
     return rows.slice(start, start + pageSize);
   }, [rows, currentPage]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, showAll]);
+
   return (
     <div
+      id="materials-attention-table"
       className={cn(
         "flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:shadow-md xl:p-6",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-2 xl:pb-3">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-          MATERIALS REQUIRING ATTENTION
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+            {statusFilter === "Low Stock"
+              ? "LOW STOCK MATERIALS"
+              : statusFilter === "Out of Stock"
+                ? "OUT OF STOCK MATERIALS"
+                : "MATERIALS REQUIRING ATTENTION"}
+          </h3>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onStatusFilterChange?.("all")}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
+                statusFilter === "all" || !statusFilter
+                  ? "bg-slate-900 text-white shadow-2xs"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+              )}
+            >
+              ALL ({counts.all})
+            </button>
+            <button
+              type="button"
+              onClick={() => onStatusFilterChange?.(statusFilter === "Low Stock" ? "all" : "Low Stock")}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
+                statusFilter === "Low Stock"
+                  ? "bg-orange-600 text-white shadow-2xs"
+                  : "bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200",
+              )}
+            >
+              Low Stock ({counts.low})
+            </button>
+            <button
+              type="button"
+              onClick={() => onStatusFilterChange?.(statusFilter === "Out of Stock" ? "all" : "Out of Stock")}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
+                statusFilter === "Out of Stock"
+                  ? "bg-rose-600 text-white shadow-2xs"
+                  : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200",
+              )}
+            >
+              Out of Stock ({counts.out})
+            </button>
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={() => {
             setShowAll((prev) => !prev);
+            onStatusFilterChange?.("all");
             setCurrentPage(1);
           }}
           className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
         >
-          {showAll ? "Show Attention Only" : "View all"}
+          {showAll ? "Show Attention Only" : "View all warehouse stock"}
         </button>
       </div>
 
@@ -999,7 +1200,12 @@ export function MaterialsRequiringAttentionTable({
                 const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
 
                 return (
-                  <tr key={row.code} className="hover:bg-blue-50/50 transition-colors">
+                  <tr
+                    key={row.code}
+                    onClick={() => onNavigateToPage?.("stock-view")}
+                    className="cursor-pointer transition-colors hover:bg-blue-50/70"
+                    title={`Click to view stock for ${row.name || row.code}`}
+                  >
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.code}
                     </td>
@@ -1109,20 +1315,25 @@ export function MaterialsRequiringAttentionTable({
   );
 }
 
-function isoDay(value) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
-  const year = parsed.getFullYear();
-  const month = String(parsed.getMonth() + 1).padStart(2, "0");
-  const day = String(parsed.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function recordDay(row) {
   return isoDay(
     row?.posting_date || row?.document_date || row?.completed_at || row?.created_at,
   );
+}
+
+function countPutawayInDateRange(tasks, fromDate, toDate) {
+  const grouped = new Map();
+  (Array.isArray(tasks) ? tasks : []).forEach((task) => {
+    const key = task.document_id || task.document_no || task.task_no || task.id;
+    if (!key) return;
+    const day = recordDay(task);
+    if (day) {
+      if (fromDate && day < fromDate) return;
+      if (toDate && day > toDate) return;
+    }
+    grouped.set(key, task);
+  });
+  return grouped.size;
 }
 
 function countInDateRange(rows, fromDate, toDate) {
@@ -1144,10 +1355,11 @@ function defaultToDate() {
 }
 
 const MOVEMENT_COUNT_SERIES = [
-  { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
-  { key: "bin", label: "Bin to Bin Transfer", color: "#10b981" },
-  { key: "wh", label: "WH to WH Transfer", color: "#f97316" },
-  { key: "plant", label: "Plant to Plant Transfer", color: "#8b5cf6" },
+  { key: "putaway", label: "Putaway Task", color: "#3b82f6", pageKey: "putaway" },
+  { key: "bin", label: "Bin to Bin Transfer", color: "#10b981", pageKey: "bin-transfer" },
+  { key: "sl", label: "SL to SL Transfer", color: "#06b6d4", pageKey: "storage-location-transfer" },
+  { key: "wh", label: "WH to WH Transfer", color: "#f97316", pageKey: "warehouse-transfer" },
+  { key: "plant", label: "Plant to Plant Transfer", color: "#8b5cf6", pageKey: "plant-transfer" },
 ];
 
 function buildAxisTicks(maxValue) {
@@ -1163,8 +1375,10 @@ function buildAxisTicks(maxValue) {
 export function MovementCountChart({
   putawayTasks = [],
   binTransfers = [],
+  slTransfers = [],
   whTransfers = [],
   plantTransfers = [],
+  onNavigateToPage,
   className,
 }) {
   const [fromDate, setFromDate] = useState(defaultFromDate);
@@ -1173,8 +1387,9 @@ export function MovementCountChart({
 
   const rows = useMemo(() => {
     const counts = {
-      putaway: countInDateRange(putawayTasks, fromDate, toDate),
+      putaway: countPutawayInDateRange(putawayTasks, fromDate, toDate),
       bin: countInDateRange(binTransfers, fromDate, toDate),
+      sl: countInDateRange(slTransfers, fromDate, toDate),
       wh: countInDateRange(whTransfers, fromDate, toDate),
       plant: countInDateRange(plantTransfers, fromDate, toDate),
     };
@@ -1190,7 +1405,7 @@ export function MovementCountChart({
         pct: (counts[series.key] / axisMax) * 100,
       })),
     };
-  }, [binTransfers, fromDate, plantTransfers, putawayTasks, toDate, whTransfers]);
+  }, [binTransfers, fromDate, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
 
   return (
     <div
@@ -1232,10 +1447,21 @@ export function MovementCountChart({
 
       <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
         {rows.items.map((row) => (
-          <div key={`legend-${row.key}`} className="flex items-center gap-1 text-[10px] xl:text-[11px]">
-            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
-            <span className="font-bold text-slate-900">{row.label}</span>
-          </div>
+          <button
+            type="button"
+            key={`legend-${row.key}`}
+            onClick={() => onNavigateToPage?.(row.pageKey, { fromDate, toDate })}
+            className="group flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-[10px] transition-colors hover:bg-slate-100 xl:text-[11px]"
+            title={`Click to open ${row.label}`}
+          >
+            <span
+              className="size-2 shrink-0 rounded-full transition-transform group-hover:scale-125"
+              style={{ backgroundColor: row.color }}
+            />
+            <span className="font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline">
+              {row.label}
+            </span>
+          </button>
         ))}
       </div>
 
@@ -1257,25 +1483,36 @@ export function MovementCountChart({
             {rows.items.map((row) => (
               <div
                 key={row.key}
-                className="relative flex h-full w-12 cursor-pointer flex-col items-center justify-end sm:w-14 xl:w-16"
+                role="button"
+                tabIndex={0}
+                className="group relative flex h-full w-12 cursor-pointer flex-col items-center justify-end focus:outline-hidden sm:w-14 xl:w-16"
                 onMouseEnter={() => setHoveredKey(row.key)}
                 onMouseLeave={() => setHoveredKey(null)}
+                onClick={() => onNavigateToPage?.(row.pageKey, { fromDate, toDate })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onNavigateToPage?.(row.pageKey, { fromDate, toDate });
+                  }
+                }}
+                title={`Click to open ${row.label}`}
               >
                 {hoveredKey === row.key ? (
                   <div className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-md">
-                    {row.label}: {row.count.toLocaleString()}
+                    {row.label}: {row.count.toLocaleString()} · Open ↗
                   </div>
                 ) : null}
-                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-900 xl:text-xs">
+                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-900 transition-colors group-hover:text-blue-600 xl:text-xs">
                   {row.count.toLocaleString()}
                 </span>
                 <div
-                  className="w-full rounded-t-[3px] transition-all duration-500"
+                  className="w-full rounded-t-[3px] shadow-2xs transition-all duration-300 group-hover:scale-x-105 group-active:scale-95"
                   style={{
                     height: `${row.pct}%`,
                     minHeight: row.count > 0 ? "0.5rem" : 0,
                     backgroundColor: row.color,
                     opacity: hoveredKey && hoveredKey !== row.key ? 0.45 : 1,
+                    filter: hoveredKey === row.key ? "brightness(1.1)" : "none",
                   }}
                 />
               </div>
