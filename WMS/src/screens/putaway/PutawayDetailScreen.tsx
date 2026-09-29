@@ -538,9 +538,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Putaway</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {documentNo}
-          </Text>
         </View>
       </View>
 
@@ -713,7 +710,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   style={[
                     styles.serialCount,
                     scannedSerials.length >= requiredSerialCount &&
-                      styles.serialCountComplete,
+                    styles.serialCountComplete,
                   ]}>
                   {scannedSerials.length} / {requiredSerialCount}
                 </Text>
