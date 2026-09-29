@@ -32,7 +32,7 @@ import {
 } from '../../utils/issue-return-shared';
 import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { extractBinCode } from '../../utils/warehouse-qr';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius } from '../../constants';
 
 type ScannerTarget = 'material' | null;
 type SourceMaster = WarehouseOrder | WarehouseReservation;
@@ -233,53 +233,59 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     const canSelect = selectable && returnable > 0;
     const materialLabel =
       String(line.material_code || '').trim() || 'Unknown material';
-    const materialName = String(line.material_name || '').trim() || '—';
+    const materialName = String(line.material_name || '').trim();
 
     const content = (
       <>
-        <View style={styles.lineTopRow}>
+        <View style={styles.lineHeaderRow}>
           <View style={styles.lineBadgeRow}>
-            <Text style={styles.lineNoBadge}>Line {line.line_no}</Text>
-            <Text style={styles.matCode} numberOfLines={1}>{materialLabel}</Text>
+            <Text style={styles.lineNoText}>Line {line.line_no}</Text>
+            <Text style={styles.matCodeText} numberOfLines={1}>
+              {materialLabel}
+            </Text>
           </View>
-          {canSelect ? (
-            <View style={styles.returnableTag}>
-              <Text style={styles.returnableTagText}>
-                Returnable {formatQtyWithUom(returnable, line.uom)}
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.doneHint}>Nothing to return</Text>
-          )}
+          <View style={styles.lineQtyRight}>
+            <Text
+              style={[
+                styles.returnableQtyText,
+                selected && styles.returnableQtyTextSelected,
+              ]}>
+              {canSelect
+                ? formatQtyWithUom(returnable, line.uom)
+                : '0 ' + (line.uom || 'EA')}
+            </Text>
+            {selected ? <Text style={styles.selectedCheck}>✓</Text> : null}
+          </View>
         </View>
 
-        <Text style={styles.matName} numberOfLines={1}>{materialName}</Text>
+        {materialName && materialName !== '—' ? (
+          <Text style={styles.matNameText} numberOfLines={1}>
+            {materialName}
+          </Text>
+        ) : null}
 
-        <View style={styles.qtyGrid}>
-          <View style={styles.qtyCell}>
-            <Text style={styles.qtyLabel}>Ordered</Text>
-            <Text style={styles.qtyValue}>
-              {formatQtyWithUom(line.quantity, line.uom)}
-            </Text>
-          </View>
-          <View style={styles.qtyCell}>
-            <Text style={styles.qtyLabel}>Issued</Text>
-            <Text style={styles.qtyValue}>
-              {formatQtyWithUom(line.issued_quantity, line.uom)}
-            </Text>
-          </View>
-          <View style={styles.qtyCell}>
-            <Text style={styles.qtyLabel}>Returned</Text>
-            <Text style={styles.qtyValue}>
-              {formatQtyWithUom(line.returned_quantity, line.uom)}
-            </Text>
-          </View>
-          <View style={styles.qtyCell}>
-            <Text style={styles.qtyLabel}>Open</Text>
-            <Text style={styles.qtyValue}>
-              {formatQtyWithUom(line.open_quantity, line.uom)}
-            </Text>
-          </View>
+        <View style={styles.lineMetaRow}>
+          <Text style={styles.lineMetaItem}>
+            Ord <Text style={styles.lineMetaVal}>{line.quantity ?? 0}</Text>
+          </Text>
+          <Text style={styles.lineMetaDot}>·</Text>
+          <Text style={styles.lineMetaItem}>
+            Iss <Text style={styles.lineMetaVal}>{line.issued_quantity ?? 0}</Text>
+          </Text>
+          <Text style={styles.lineMetaDot}>·</Text>
+          <Text style={styles.lineMetaItem}>
+            Ret <Text style={styles.lineMetaVal}>{line.returned_quantity ?? 0}</Text>
+          </Text>
+          <Text style={styles.lineMetaDot}>·</Text>
+          <Text style={styles.lineMetaItem}>
+            Open <Text style={styles.lineMetaVal}>{line.open_quantity ?? 0}</Text>
+          </Text>
+          {!canSelect ? (
+            <>
+              <Text style={styles.lineMetaDot}>·</Text>
+              <Text style={styles.doneHint}>Done</Text>
+            </>
+          ) : null}
         </View>
       </>
     );
@@ -548,9 +554,12 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     );
   }
 
+  const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
+  const scanStepLabel = serialManaged ? 'Serial numbers' : 'Material';
+
   if (!returnableLines.length) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
@@ -560,56 +569,72 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             accessibilityLabel="Back">
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Return</Text>
+          <View style={styles.headerCopy}>
+            <Text style={styles.headerTitle}>Return</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {displayNumber || '—'}
+            </Text>
+          </View>
         </View>
 
         <ScrollView
           style={styles.container}
           contentContainerStyle={styles.contentContainer}
           showsVerticalScrollIndicator={false}>
-          <View style={styles.card}>
-            <View style={styles.infoCardTop}>
+          <View style={styles.sheet}>
+            <View style={styles.summaryTopRow}>
               <View style={styles.docBadge}>
-                <Text style={styles.docBadgeLabel}>
-                  {sourceType === 'order' ? 'Order' : 'Reservation'}
-                </Text>
+                <Text style={styles.docBadgeLabel}>{docKind}</Text>
                 <Text style={styles.docBadgeValue} numberOfLines={1}>
-                  #{displayNumber}
+                  {displayNumber || '—'}
                 </Text>
               </View>
-              <View style={styles.whBadge}>
-                <Text style={styles.whBadgeText} numberOfLines={1}>
+              <View style={styles.warehouseBadge}>
+                <Text style={styles.warehouseText}>
                   {source?.warehouse_code ?? '—'}
                 </Text>
               </View>
             </View>
 
-            <View style={styles.metaDivider} />
-
-            <View style={styles.infoGrid}>
-              <View style={styles.infoCol}>
-                <Text style={styles.infoLabel}>Status</Text>
-                <Text style={styles.infoValue}>
+            <View style={styles.metaRow}>
+              <View style={styles.metaChip}>
+                <Text style={styles.metaChipLabel}>Warehouse</Text>
+                <Text style={styles.metaChipValue}>
+                  {source?.warehouse_code ?? '—'}
+                </Text>
+              </View>
+              <View style={[styles.metaChip, styles.metaChipAccent]}>
+                <Text style={styles.metaChipLabel}>Status</Text>
+                <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
                   {returnSourceStatus(source)}
                 </Text>
               </View>
             </View>
-          </View>
 
-          <View style={styles.card}>
-            <Text style={styles.completeTitle}>Return Complete</Text>
-            <Text style={styles.completeText}>
-              No issued quantities remain to return on this source.
-            </Text>
-          </View>
+            <View style={styles.completeContent}>
+              <View style={styles.completeIconCircle}>
+                <Text style={styles.completeCheckmark}>✓</Text>
+              </View>
+              <Text style={styles.completeTitle}>Return complete</Text>
+              <Text style={styles.completeText}>
+                No issued quantities remain to return on this source.
+              </Text>
+            </View>
 
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Line Items & Status</Text>
-            {allLines.length ? (
-              allLines.map(line => renderLineCard(line, false))
-            ) : (
-              <Text style={styles.noLines}>No material lines on this reservation.</Text>
-            )}
+            <View style={styles.field}>
+              <View style={styles.fieldHeader}>
+                <Text style={styles.fieldLabel}>Line items</Text>
+              </View>
+              <View style={styles.linesList}>
+                {allLines.length ? (
+                  allLines.map(line => renderLineCard(line, false))
+                ) : (
+                  <Text style={styles.noLines}>
+                    No material lines on this reservation.
+                  </Text>
+                )}
+              </View>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -617,8 +642,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {/* 1. HEADER: Simple back arrow + "Return" */}
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
@@ -628,223 +652,233 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           accessibilityLabel="Back">
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Return</Text>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Return</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {displayNumber || '—'}
+          </Text>
+        </View>
       </View>
 
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-
-        {/* 1. COMPACT DOCUMENT INFO CARD */}
-        <View style={styles.card}>
-          <View style={styles.infoCardTop}>
+        <View style={styles.sheet}>
+          <View style={styles.summaryTopRow}>
             <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>
-                {sourceType === 'order' ? 'Order' : 'Reservation'}
-              </Text>
+              <Text style={styles.docBadgeLabel}>{docKind}</Text>
               <Text style={styles.docBadgeValue} numberOfLines={1}>
-                #{displayNumber}
+                {displayNumber || '—'}
               </Text>
             </View>
-            <View style={styles.whBadge}>
-              <Text style={styles.whBadgeText} numberOfLines={1}>
+            <View style={styles.warehouseBadge}>
+              <Text style={styles.warehouseText}>
                 {source?.warehouse_code ?? '—'}
               </Text>
             </View>
           </View>
 
-          <View style={styles.metaDivider} />
-
-          <View style={styles.infoGrid}>
-            <View style={styles.infoCol}>
-              <Text style={styles.infoLabel}>Status</Text>
-              <Text style={styles.infoValue}>
+          <View style={styles.metaRow}>
+            <View style={styles.metaChip}>
+              <Text style={styles.metaChipLabel}>Status</Text>
+              <Text style={styles.metaChipValue}>
                 {returnSourceStatus(source)}
               </Text>
             </View>
-            <View style={styles.infoCol}>
-              <Text style={styles.infoLabel}>Returnable Lines</Text>
-              <Text style={[styles.infoValue, styles.primaryHighlight]}>
-                {returnableLines.length}
+            <View style={[styles.metaChip, styles.metaChipAccent]}>
+              <Text style={styles.metaChipLabel}>Returnable</Text>
+              <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
+                {returnableLines.length}{' '}
+                {returnableLines.length === 1 ? 'line' : 'lines'}
               </Text>
             </View>
           </View>
-        </View>
 
-        {/* 2. FEEDBACK (Compact ✓ or !) */}
-        {feedback ? (
-          <View
-            style={[
-              styles.feedbackBox,
-              feedback.type === 'error'
-                ? styles.feedbackError
-                : styles.feedbackSuccess,
-            ]}>
-            <Text
+          {feedback ? (
+            <View
               style={[
-                styles.feedbackIcon,
+                styles.feedbackBox,
                 feedback.type === 'error'
-                  ? styles.feedbackTextError
-                  : styles.feedbackTextSuccess,
+                  ? styles.feedbackError
+                  : styles.feedbackSuccess,
               ]}>
-              {feedback.type === 'error' ? '!' : '✓'}
-            </Text>
-            <Text
-              style={[
-                styles.feedbackText,
-                feedback.type === 'error'
-                  ? styles.feedbackTextError
-                  : styles.feedbackTextSuccess,
-              ]}>
-              {feedback.text}
-            </Text>
-          </View>
-        ) : null}
-
-        {/* 3. RETURNABLE LINE SELECTION */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Returnable Line</Text>
-            {selectedLine ? (
-              <View style={styles.verifiedTag}>
-                <Text style={styles.verifiedTagText}>
-                  Line {selectedLine.line_no} Selected
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {allLines.length ? (
-            allLines.map(line => renderLineCard(line, true))
-          ) : (
-            <Text style={styles.noLines}>No material lines on this reservation.</Text>
-          )}
-        </View>
-
-        {/* 4. DESTINATION BIN */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Destination Bin</Text>
-            {binScanned ? (
-              <View style={styles.verifiedTag}>
-                <Text style={styles.verifiedTagText}>✓ Verified</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <RfidTextField
-            placeholder="Scan return bin RFID"
-            value={rfidBinInput}
-            onChangeText={onRfidInputChange}
-            editable={Boolean(selectedLine)}
-            validated={binScanned}
-          />
-
-          {!selectedLine && (
-            <Text style={styles.helperNotice}>
-              Select a returnable line first.
-            </Text>
-          )}
-
-          {binScanned ? (
-            <View style={styles.binSuccessBox}>
-              <Text style={styles.binSuccessCheck}>✓</Text>
-              <View style={styles.binSuccessInfo}>
-                <Text style={styles.binSuccessCode} selectable>
-                  {returnBinCode}
-                </Text>
-                <Text style={styles.binSuccessLabel}>Return bin</Text>
-              </View>
+              <Text
+                style={[
+                  styles.feedbackIcon,
+                  feedback.type === 'error'
+                    ? styles.feedbackTextError
+                    : styles.feedbackTextSuccess,
+                ]}>
+                {feedback.type === 'error' ? '!' : '✓'}
+              </Text>
+              <Text
+                style={[
+                  styles.feedbackText,
+                  feedback.type === 'error'
+                    ? styles.feedbackTextError
+                    : styles.feedbackTextSuccess,
+                ]}>
+                {feedback.text}
+              </Text>
             </View>
           ) : null}
-        </View>
 
-        {/* 5. MATERIAL / SERIAL SECTION */}
-
-        {/* STANDARD MATERIAL */}
-        {!serialManaged && (
-          <View style={styles.card}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>Material</Text>
-              {materialScanned ? (
-                <View style={styles.verifiedTag}>
-                  <Text style={styles.verifiedTagText}>✓ Verified</Text>
-                </View>
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Returnable line</Text>
+              {selectedLine ? (
+                <Text style={styles.verifiedBadge}>
+                  Line {selectedLine.line_no} selected
+                </Text>
               ) : null}
             </View>
 
-            <Text style={styles.cardSubtitle}>
-              Scan or enter material code to verify.
-            </Text>
+            <View style={styles.linesList}>
+              {allLines.length ? (
+                allLines.map(line => renderLineCard(line, true))
+              ) : (
+                <Text style={styles.noLines}>
+                  No material lines on this reservation.
+                </Text>
+              )}
+            </View>
+          </View>
 
-            <View style={styles.inputWithScannerRow}>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  materialScanned && styles.validatedInput,
-                  !binScanned && styles.disabledInput,
-                ]}
-                value={materialScanValue}
-                onChangeText={onMaterialInputChange}
-                onSubmitEditing={() => {
-                  if (materialScanValue.trim() && binScanned) {
-                    applyMaterialScan(materialScanValue.trim());
-                  }
-                }}
-                placeholder="Scan or enter material code"
-                placeholderTextColor={Colors.placeholder}
-                editable={binScanned}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                returnKeyType="done"
-              />
-              <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={!binScanned}
-              />
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Destination bin</Text>
+              {binScanned ? (
+                <Text style={styles.verifiedBadge}>Verified</Text>
+              ) : null}
             </View>
 
-            {!binScanned && (
-              <Text style={styles.helperNotice}>
-                Scan destination bin first.
-              </Text>
-            )}
+            <RfidTextField
+              style={styles.noMarginField}
+              showLabel={false}
+              neutral
+              compact
+              placeholder="Scan return bin RFID"
+              value={rfidBinInput}
+              onChangeText={onRfidInputChange}
+              editable={Boolean(selectedLine)}
+              validated={binScanned}
+              onScan={selectedLine ? applyBinScan : undefined}
+            />
 
-            {materialScanned ? (
-              <View style={styles.binSuccessBox}>
-                <Text style={styles.binSuccessCheck}>✓</Text>
-                <View style={styles.binSuccessInfo}>
-                  <Text style={styles.binSuccessCode} selectable>
-                    {materialScanValue || selectedLine?.material_code || 'Verified'}
-                  </Text>
-                  <Text style={styles.binSuccessLabel}>Material verified</Text>
-                </View>
+            {!selectedLine ? (
+              <Text style={styles.helperText}>Select a returnable line first.</Text>
+            ) : binScanned && returnBinCode ? (
+              <View style={styles.inlineSuccessRow}>
+                <Text style={styles.inlineSuccessCheck}>✓</Text>
+                <Text style={styles.inlineSuccessDetail}>{returnBinCode}</Text>
               </View>
             ) : null}
           </View>
-        )}
 
-        {/* SERIAL MANAGED */}
-        {serialManaged && (
-          <View style={styles.card}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>Serials</Text>
-              {scannedSerials.length >= maxQty && maxQty > 0 ? (
-                <View style={styles.verifiedTag}>
-                  <Text style={styles.verifiedTagText}>✓ Complete</Text>
+          {!serialManaged && (
+            <View style={styles.field}>
+              <View style={styles.fieldHeader}>
+                <Text style={styles.fieldLabel}>{scanStepLabel}</Text>
+                {materialScanned ? (
+                  <Text style={styles.verifiedBadge}>Verified</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    !binScanned ? styles.textInputDisabled : styles.textInputActive,
+                    materialScanned && styles.textInputVerified,
+                  ]}
+                  value={materialScanValue}
+                  onChangeText={onMaterialInputChange}
+                  onSubmitEditing={() => {
+                    if (materialScanValue.trim() && binScanned) {
+                      applyMaterialScan(materialScanValue.trim());
+                    }
+                  }}
+                  placeholder="Scan or enter material"
+                  placeholderTextColor={binScanned ? Colors.placeholder : '#9CA3AF'}
+                  editable={binScanned}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={!binScanned}
+                  label=""
+                  compact
+                />
+              </View>
+
+              {!binScanned ? (
+                <Text style={styles.helperText}>Scan the destination bin first.</Text>
+              ) : materialScanned ? (
+                <View style={styles.inlineSuccessRow}>
+                  <Text style={styles.inlineSuccessCheck}>✓</Text>
+                  <Text style={styles.inlineSuccessDetail}>
+                    {materialScanValue ||
+                      selectedLine?.material_code ||
+                      'Verified'}
+                  </Text>
                 </View>
               ) : null}
             </View>
+          )}
 
-            {/* Progress counter */}
-            <View style={styles.progressContainer}>
-              <View style={styles.progressTextRow}>
-                <Text style={styles.progressLabel}>Scanned</Text>
-                <Text style={styles.progressCounterText}>
+          {serialManaged && (
+            <View style={styles.field}>
+              <View style={styles.fieldHeader}>
+                <Text style={styles.fieldLabel}>{scanStepLabel}</Text>
+                <Text
+                  style={[
+                    styles.serialCount,
+                    scannedSerials.length >= maxQty &&
+                      maxQty > 0 &&
+                      styles.serialCountComplete,
+                  ]}>
                   {scannedSerials.length} / {maxQty}
                 </Text>
               </View>
+
+              <View style={styles.inputWithScannerRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    !binScanned ? styles.textInputDisabled : styles.textInputActive,
+                  ]}
+                  value={materialScanValue}
+                  onChangeText={onMaterialInputChange}
+                  onSubmitEditing={() => {
+                    if (materialScanValue.trim() && binScanned) {
+                      applyMaterialScan(materialScanValue.trim());
+                    }
+                  }}
+                  placeholder="Scan or enter serial"
+                  placeholderTextColor={binScanned ? Colors.placeholder : '#9CA3AF'}
+                  editable={
+                    binScanned &&
+                    (maxQty === 0 || scannedSerials.length < maxQty)
+                  }
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !binScanned ||
+                    (maxQty > 0 && scannedSerials.length >= maxQty)
+                  }
+                  label=""
+                  compact
+                />
+              </View>
+
               <View style={styles.progressBarBg}>
                 <View
                   style={[
@@ -852,149 +886,116 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                     {
                       width: `${Math.min(
                         100,
-                        maxQty > 0
-                          ? (scannedSerials.length / maxQty) * 100
-                          : 0,
+                        maxQty > 0 ? (scannedSerials.length / maxQty) * 100 : 0,
                       )}%`,
                     },
                   ]}
                 />
               </View>
+
+              {!binScanned ? (
+                <Text style={styles.helperText}>Scan the destination bin first.</Text>
+              ) : null}
+
+              {scannedSerials.length > 0 ? (
+                <View style={styles.serialListContainer}>
+                  <TouchableOpacity
+                    style={styles.serialListHeader}
+                    activeOpacity={0.7}
+                    onPress={() => setSerialsExpanded(prev => !prev)}>
+                    <Text style={styles.serialListTitle}>
+                      Scanned serials ({scannedSerials.length})
+                    </Text>
+                    <Text style={styles.serialListArrow}>
+                      {serialsExpanded ? '▲' : '▼'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {serialsExpanded ? (
+                    <View style={styles.serialItemsList}>
+                      {scannedSerials.map((sn, idx) => (
+                        <View key={sn} style={styles.serialRow}>
+                          <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                          <Text
+                            style={styles.serialRowText}
+                            selectable
+                            numberOfLines={1}>
+                            {sn}
+                          </Text>
+                          <TouchableOpacity
+                            style={styles.chipRemoveBtn}
+                            onPress={() => handleRemoveSerial(sn)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityLabel={`Remove serial ${sn}`}>
+                            <Text style={styles.chipRemoveText}>×</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          )}
+
+          <View style={styles.field}>
+            <View style={styles.fieldHeader}>
+              <Text style={styles.fieldLabel}>Quantity</Text>
             </View>
 
-            <View style={styles.inputWithScannerRow}>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  !binScanned && styles.disabledInput,
-                ]}
-                value={materialScanValue}
-                onChangeText={onMaterialInputChange}
-                onSubmitEditing={() => {
-                  if (materialScanValue.trim() && binScanned) {
-                    applyMaterialScan(materialScanValue.trim());
-                  }
-                }}
-                placeholder="Scan or enter Serial No."
-                placeholderTextColor={Colors.placeholder}
-                editable={
-                  binScanned &&
-                  (maxQty === 0 || scannedSerials.length < maxQty)
-                }
-                autoCapitalize="characters"
-                autoCorrect={false}
-                returnKeyType="done"
-              />
-              <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={
-                  !binScanned ||
-                  (maxQty > 0 && scannedSerials.length >= maxQty)
-                }
-              />
-            </View>
-
-            {!binScanned && (
-              <Text style={styles.helperNotice}>
-                Scan destination bin first.
-              </Text>
-            )}
-
-            {/* Scanned Serials List */}
-            {scannedSerials.length > 0 ? (
-              <View style={styles.serialListContainer}>
-                <TouchableOpacity
-                  style={styles.serialListHeader}
-                  activeOpacity={0.7}
-                  onPress={() => setSerialsExpanded(prev => !prev)}>
-                  <Text style={styles.serialListTitle}>
-                    Serials ({scannedSerials.length})
-                  </Text>
-                  <Text style={styles.serialListArrow}>
-                    {serialsExpanded ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-
-                {serialsExpanded ? (
-                  <View style={styles.serialItemsList}>
-                    {scannedSerials.map((sn, idx) => (
-                      <View key={sn} style={styles.serialRow}>
-                        <Text style={styles.serialIndexText}>{idx + 1}.</Text>
-                        <Text style={styles.serialRowText} selectable numberOfLines={1}>
-                          {sn}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.chipRemoveBtn}
-                          onPress={() => handleRemoveSerial(sn)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel={`Remove serial ${sn}`}>
-                          <Text style={styles.chipRemoveText}>Remove</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        )}
-
-        {/* 6. QUANTITY SECTION */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Return Quantity</Text>
-            <View style={styles.uomBadge}>
-              <Text style={styles.uomBadgeText}>
-                {selectedLine?.uom || 'NOS'}
-              </Text>
-            </View>
-          </View>
-
-          {serialManaged ? (
-            <>
-              <View style={styles.qtyDisplayRow}>
-                <Text style={styles.qtyDisplayText}>
-                  {scannedSerials.length}
-                </Text>
-                <Text style={styles.qtyDisplayUnit}>
-                  {selectedLine?.uom || 'NOS'}
-                </Text>
-              </View>
-              <Text style={styles.qtyHelperText}>
-                Quantity is based on scanned serials. Max: {maxQty} {selectedLine?.uom || ''}
-              </Text>
-            </>
-          ) : (
-            <>
-              <View style={styles.qtyInputRow}>
+            {serialManaged ? (
+              <View style={styles.qtyRow}>
                 <TextInput
-                  style={styles.qtyInput}
+                  style={[
+                    styles.textInput,
+                    styles.qtyInput,
+                    styles.qtyInputReadOnly,
+                  ]}
+                  editable={false}
+                  value={String(scannedSerials.length)}
+                />
+                <View style={styles.qtyUnitBadge}>
+                  <Text style={styles.qtyUnitText}>
+                    {selectedLine?.uom || 'NOS'}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.qtyRow}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    styles.qtyInput,
+                    !binScanned || !materialScanned
+                      ? styles.textInputDisabled
+                      : styles.textInputActive,
+                  ]}
+                  editable={binScanned && materialScanned}
                   keyboardType="decimal-pad"
                   value={returnQty}
                   onChangeText={setReturnQty}
                   placeholder="0"
                   placeholderTextColor={Colors.placeholder}
-                  editable={binScanned && materialScanned}
                 />
-                <View style={styles.qtyUnitSuffix}>
-                  <Text style={styles.qtyUnitSuffixText}>
+                <View style={styles.qtyUnitBadge}>
+                  <Text style={styles.qtyUnitText}>
                     {selectedLine?.uom || 'NOS'}
                   </Text>
                 </View>
               </View>
-              <Text style={styles.qtyHelperText}>
-                Enter quantity to return · Max: {maxQty} {selectedLine?.uom || ''}
-              </Text>
-            </>
-          )}
-        </View>
+            )}
 
-        {/* 7. FINAL ACTION: Only ONE primary button */}
-        <View style={styles.bottomActionContainer}>
+            <Text style={styles.helperText}>
+              {serialManaged
+                ? `Quantity follows scanned serials. Max ${maxQty} ${selectedLine?.uom || ''}`.trim()
+                : `Up to ${maxQty} ${selectedLine?.uom || ''} remaining.`.trim()}
+            </Text>
+          </View>
+
           <TouchableOpacity
             style={[
-              styles.confirmButton,
-              (!canConfirmReturn || posting) && styles.confirmButtonDisabled,
+              styles.confirmBtn,
+              (!canConfirmReturn || posting) && styles.btnDisabled,
             ]}
             disabled={!canConfirmReturn || posting}
             activeOpacity={0.8}
@@ -1002,27 +1003,29 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             {posting ? (
               <ActivityIndicator color={Colors.white} size="small" />
             ) : (
-              <Text style={styles.confirmButtonText}>CONFIRM RETURN</Text>
+              <Text
+                style={[
+                  styles.confirmBtnText,
+                  (!canConfirmReturn || posting) && styles.confirmBtnTextDisabled,
+                ]}>
+                Confirm return
+              </Text>
             )}
           </TouchableOpacity>
         </View>
-
-        <BarcodeScannerModal
-          visible={scannerTarget !== null}
-          title={
-            serialManaged
-              ? 'Scan Serial QR'
-              : 'Scan Material / Serial QR'
-          }
-          hint={
-            serialManaged
-              ? 'Point at the serial QR on the label.'
-              : 'Point at the material or serial QR on the label.'
-          }
-          onClose={() => setScannerTarget(null)}
-          onScan={handleScannerResult}
-        />
       </ScrollView>
+
+      <BarcodeScannerModal
+        visible={scannerTarget !== null}
+        title={serialManaged ? 'Scan Serial QR' : 'Scan Material / Serial QR'}
+        hint={
+          serialManaged
+            ? 'Point at the serial QR on the label.'
+            : 'Point at the material or serial QR on the label.'
+        }
+        onClose={() => setScannerTarget(null)}
+        onScan={handleScannerResult}
+      />
     </SafeAreaView>
   );
 }
@@ -1041,138 +1044,149 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.screenPadding,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: Colors.white,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
   backButton: {
-    paddingRight: 14,
-    paddingVertical: 4,
+    width: 32,
+    height: 32,
+    marginRight: 8,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
     justifyContent: 'center',
     alignItems: 'center',
   },
   backArrow: {
-    fontSize: 22,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.text,
   },
+  headerCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.text,
+    letterSpacing: 0,
+  },
+  headerSubtitle: {
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
   },
   contentContainer: {
-    padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
-
-  // Cards
-  card: {
+  sheet: {
     backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    marginBottom: 12,
-    ...Shadows.card,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
-  cardHeaderRow: {
+  field: {
+    marginTop: 10,
+  },
+  summaryTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-    minWidth: 0,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  cardSubtitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 10,
-  },
-
-  // Document Info Card
-  infoCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
   docBadge: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexShrink: 1,
   },
   docBadgeLabel: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Colors.primary,
     backgroundColor: '#E3F2FD',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    letterSpacing: 0,
   },
   docBadgeValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-    flexShrink: 1,
-  },
-  whBadge: {
-    backgroundColor: Colors.divider,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  whBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  metaDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.border,
-    marginVertical: 12,
-  },
-  infoGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  infoCol: {
     flex: 1,
-  },
-  infoLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  infoValue: {
     fontSize: 13,
     fontWeight: '700',
     color: Colors.text,
+    letterSpacing: 0,
+  },
+  warehouseBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.round,
+  },
+  warehouseText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  metaChip: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  metaChipAccent: {
+    backgroundColor: '#E3F2FD',
+    borderColor: '#BBDEFB',
+  },
+  metaChipLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginBottom: 3,
+    letterSpacing: 0,
+  },
+  metaChipValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
   primaryHighlight: {
     color: Colors.primary,
   },
-
-  // Feedback Box
   feedbackBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 10,
     gap: 8,
   },
   feedbackError: {
@@ -1186,14 +1200,15 @@ const styles = StyleSheet.create({
     borderColor: '#86EFAC',
   },
   feedbackIcon: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
   },
   feedbackText: {
     flex: 1,
-    fontSize: 13,
-    fontWeight: '500',
-    lineHeight: 18,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    letterSpacing: 0,
   },
   feedbackTextError: {
     color: Colors.danger,
@@ -1201,56 +1216,49 @@ const styles = StyleSheet.create({
   feedbackTextSuccess: {
     color: Colors.success,
   },
-
-  // Tags & Badges
-  verifiedTag: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#86EFAC',
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+  fieldHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
   },
-  verifiedTagText: {
-    color: Colors.success,
-    fontSize: 11,
+  fieldLabel: {
+    fontSize: 13,
     fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
   },
-  uomBadge: {
-    backgroundColor: Colors.divider,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  uomBadgeText: {
+  verifiedBadge: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: Colors.success,
+    letterSpacing: 0,
   },
-
-  // Line Card Styling
+  linesList: {
+    gap: 6,
+  },
   lineCard: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: '#FAFBFC',
   },
   lineCardSelected: {
     borderColor: Colors.primary,
-    backgroundColor: '#F0F7FF',
-    borderWidth: 1.5,
+    backgroundColor: '#EFF6FF',
   },
   lineCardDisabled: {
     opacity: 0.55,
+    backgroundColor: '#F9FAFB',
   },
-  lineTopRow: {
+  lineHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
-    gap: 8,
+    marginBottom: 2,
   },
   lineBadgeRow: {
     flexDirection: 'row',
@@ -1258,67 +1266,72 @@ const styles = StyleSheet.create({
     gap: 8,
     flexShrink: 1,
   },
-  lineNoBadge: {
+  lineNoText: {
     fontSize: 11,
     fontWeight: '800',
     color: Colors.textSecondary,
-    backgroundColor: Colors.divider,
-    paddingHorizontal: 6,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 4,
   },
-  matCode: {
-    fontSize: 15,
+  matCodeText: {
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.text,
     flexShrink: 1,
   },
-  matName: {
+  lineQtyRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  returnableQtyText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  returnableQtyTextSelected: {
+    color: Colors.primary,
+    fontWeight: '800',
+  },
+  selectedCheck: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  matNameText: {
     fontSize: 12,
     color: Colors.textSecondary,
-    marginBottom: 8,
+    marginBottom: 6,
+    marginTop: 2,
   },
-  returnableTag: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+  lineMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+    paddingTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
-  returnableTagText: {
+  lineMetaItem: {
     fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  lineMetaVal: {
     fontWeight: '700',
-    color: Colors.danger,
+    color: Colors.text,
+  },
+  lineMetaDot: {
+    fontSize: 10,
+    color: Colors.textSecondary,
   },
   doneHint: {
     fontSize: 11,
     color: Colors.placeholder,
-    fontWeight: '500',
-  },
-  qtyGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-  },
-  qtyCell: {
-    minWidth: '22%',
-    flexGrow: 1,
-  },
-  qtyLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    marginBottom: 2,
-  },
-  qtyValue: {
-    fontSize: 12,
     fontWeight: '600',
-    color: Colors.text,
   },
   noLines: {
     fontSize: 13,
@@ -1326,110 +1339,87 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
 
-  // Inputs with Scanner
+  // RfidTextField overrides
+  noMarginField: {
+    marginBottom: 0,
+  },
   inputWithScannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minWidth: 0,
   },
   textInput: {
     flex: 1,
     minWidth: 0,
-    height: 46,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
+    height: 42,
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 13,
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  textInputActive: {
     backgroundColor: Colors.white,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    fontWeight: '600',
+    borderColor: Colors.border,
     color: Colors.text,
   },
-  validatedInput: {
-    borderColor: Colors.success,
-    backgroundColor: '#F1F8F2',
+  textInputDisabled: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
+    color: '#9CA3AF',
   },
-  disabledInput: {
-    backgroundColor: '#F9FAFB',
-    borderColor: Colors.border,
-    color: Colors.placeholder,
+  textInputVerified: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
   },
-  helperNotice: {
-    fontSize: 12,
-    color: Colors.textSecondary,
+  helperText: {
     marginTop: 6,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
-
-  // Bin Success Box
-  binSuccessBox: {
+  inlineSuccessRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-    borderRadius: Radius.md,
-    padding: 10,
-    marginTop: 10,
-    gap: 10,
+    gap: 5,
+    marginTop: 6,
   },
-  binSuccessCheck: {
-    fontSize: 18,
+  inlineSuccessCheck: {
+    fontSize: 13,
     fontWeight: '800',
     color: Colors.success,
   },
-  binSuccessInfo: {
+  inlineSuccessDetail: {
     flex: 1,
-  },
-  binSuccessCode: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#14532D',
-  },
-  binSuccessLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.success,
-    marginTop: 1,
-  },
-
-  // Progress Bar for Serials
-  progressContainer: {
-    marginBottom: 10,
-    backgroundColor: Colors.background,
-    padding: 10,
-    borderRadius: Radius.md,
-  },
-  progressTextRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  progressLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontWeight: '700',
+    color: '#15803D',
   },
-  progressCounterText: {
+  serialCount: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.text,
+    color: '#B45309',
+    letterSpacing: 0,
+  },
+  serialCountComplete: {
+    color: Colors.success,
   },
   progressBarBg: {
     height: 6,
-    backgroundColor: Colors.divider,
+    backgroundColor: '#E2E8F0',
     borderRadius: 3,
     overflow: 'hidden',
+    marginTop: 8,
   },
   progressBarFill: {
     height: '100%',
     backgroundColor: Colors.primary,
   },
-
-  // Scanned Serials List
   serialListContainer: {
-    marginTop: 12,
+    marginTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
     paddingTop: 8,
@@ -1438,7 +1428,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   serialListTitle: {
     fontSize: 12,
@@ -1446,21 +1436,23 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   serialListArrow: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: Colors.textSecondary,
   },
   serialItemsList: {
     marginTop: 6,
-    gap: 6,
+    gap: 4,
   },
   serialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.md,
+    backgroundColor: '#FAFBFC',
+    borderColor: Colors.border,
+    borderWidth: 1,
+    borderRadius: Radius.sm,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 6,
     gap: 8,
   },
   serialIndexText: {
@@ -1470,105 +1462,101 @@ const styles = StyleSheet.create({
   },
   serialRowText: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: Colors.text,
   },
   chipRemoveBtn: {
-    paddingVertical: 2,
-    paddingHorizontal: 4,
+    padding: 2,
   },
   chipRemoveText: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.danger,
+    lineHeight: 16,
   },
-
-  // Quantity Section
-  qtyDisplayRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  qtyDisplayText: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  qtyDisplayUnit: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  qtyInputRow: {
+  qtyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.white,
-    overflow: 'hidden',
+    gap: 8,
   },
   qtyInput: {
-    flex: 1,
-    height: 46,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    fontWeight: '700',
+    height: 42,
+    fontWeight: '400',
+    fontSize: 13,
+    textAlign: 'left',
+  },
+  qtyInputReadOnly: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
     color: Colors.text,
   },
-  qtyUnitSuffix: {
-    backgroundColor: Colors.background,
-    height: 46,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: Colors.border,
-  },
-  qtyUnitSuffixText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  qtyHelperText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 8,
-  },
-
-  // Bottom Action Button
-  bottomActionContainer: {
-    marginTop: 8,
-    marginBottom: 16,
-  },
-  confirmButton: {
-    height: Spacing.buttonHeight,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.lg,
+  qtyUnitBadge: {
+    backgroundColor: '#F1F5F9',
+    minWidth: 58,
+    height: 42,
+    paddingHorizontal: 10,
+    borderRadius: Radius.sm,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.button,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  confirmButtonDisabled: {
-    backgroundColor: Colors.disabled,
+  qtyUnitText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
-  confirmButtonText: {
+  confirmBtn: {
+    marginTop: 10,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnDisabled: {
+    backgroundColor: '#E5E7EB',
+  },
+  confirmBtnText: {
     color: Colors.white,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0,
   },
-
-  // Complete Empty State
+  confirmBtnTextDisabled: {
+    color: '#9CA3AF',
+  },
+  completeContent: {
+    paddingTop: 16,
+    paddingBottom: 4,
+    alignItems: 'center',
+  },
+  completeIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  completeCheckmark: {
+    fontSize: 30,
+    color: Colors.success,
+    fontWeight: '800',
+  },
   completeTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
     color: Colors.text,
     marginBottom: 6,
+    textAlign: 'center',
   },
   completeText: {
     color: Colors.textSecondary,
     fontSize: 14,
+    textAlign: 'center',
   },
 });

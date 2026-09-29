@@ -6,6 +6,7 @@ type CameraScanButtonProps = {
   disabled?: boolean;
   label?: string;
   fullWidth?: boolean;
+  compact?: boolean;
 };
 
 export function CameraScanButton({
@@ -13,19 +14,28 @@ export function CameraScanButton({
   disabled = false,
   label = 'SCAN',
   fullWidth = false,
+  compact = false,
 }: CameraScanButtonProps) {
+  const iconOnly = !label.trim();
+
   return (
     <TouchableOpacity
       style={[
         styles.button,
+        compact && styles.buttonCompact,
+        compact && iconOnly && styles.buttonIconOnly,
         fullWidth && styles.buttonFull,
         disabled && styles.buttonDisabled,
       ]}
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Scan with camera: ${label}`}>
-      <Text style={styles.text}>📷 {label}</Text>
+      accessibilityLabel={
+        iconOnly ? 'Scan with camera' : `Scan with camera: ${label}`
+      }>
+      <Text style={[styles.text, compact && styles.textCompact]}>
+        {iconOnly ? '📷' : `📷 ${label}`}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -39,6 +49,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  buttonCompact: {
+    minHeight: 42,
+    height: 42,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  buttonIconOnly: {
+    width: 42,
+    paddingHorizontal: 0,
+  },
   buttonFull: {
     width: '100%',
     minHeight: 48,
@@ -50,5 +70,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
+  },
+  textCompact: {
+    fontSize: 11,
   },
 });

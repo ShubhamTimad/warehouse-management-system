@@ -11,7 +11,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import SearchBar from '../../components/common/SearchBar';
 
 import EmptyBinService from '../../api/emptyBinService';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius, Spacing } from '../../constants';
 
 export default function EmptyBinScreen() {
   const [searchText, setSearchText] = useState('');
@@ -56,41 +56,45 @@ export default function EmptyBinScreen() {
     );
   }, [data, searchText]);
 
-  const renderItem = ({ item }: any) => (
-    <View style={styles.card}>
-      <Text style={styles.binNumber} selectable>
-        {item.bin_code || '—'}
-      </Text>
+  const renderItem = ({ item }: any) => {
+    const metaParts = [
+      item.plant_code,
+      item.storage_location_code,
+      item.storage_type_code,
+    ].filter(Boolean);
 
-      {item.bin_name ? (
-        <Text style={styles.binName} numberOfLines={2}>
-          {item.bin_name}
-        </Text>
-      ) : null}
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardTop}>
+          <Text style={styles.binNumber} selectable numberOfLines={1}>
+            {item.bin_code || '—'}
+          </Text>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>Empty</Text>
+          </View>
+        </View>
 
-      <View style={styles.metaRow}>
-        {item.warehouse_code ? (
-          <View style={styles.chip}>
-            <Text style={styles.chipText} numberOfLines={1}>
-              {item.warehouse_code}
-            </Text>
-          </View>
-        ) : null}
-        {item.plant_code ? (
-          <View style={styles.chip}>
-            <Text style={styles.chipText} numberOfLines={1}>
-              {item.plant_code}
-            </Text>
-          </View>
-        ) : null}
-        {item.storage_location_code ? (
-          <Text style={styles.metaMuted} numberOfLines={2}>
-            {item.storage_location_code}
+        {item.bin_name ? (
+          <Text style={styles.binName} numberOfLines={1}>
+            {item.bin_name}
           </Text>
         ) : null}
+
+        <View style={styles.metaRow}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
+              {item.warehouse_code || '—'}
+            </Text>
+          </View>
+          {metaParts.length ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {metaParts.join(' · ')}
+            </Text>
+          ) : null}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   if (loading) {
     return (
@@ -108,11 +112,8 @@ export default function EmptyBinScreen() {
         onChangeText={setSearchText}
         showIcon={false}
         autoCapitalize="none"
+        containerStyle={styles.searchBar}
       />
-
-      <Text style={styles.countText}>
-        {filteredData.length} empty {filteredData.length === 1 ? 'bin' : 'bins'}
-      </Text>
 
       <FlatList
         data={filteredData}
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 16,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
@@ -143,65 +144,83 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-
-  countText: {
+  searchBar: {
     marginBottom: 12,
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    height: 42,
   },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.card,
   },
-  binNumber: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  binName: {
-    marginTop: 4,
-    fontSize: 13,
-    color: Colors.textSecondary,
-  },
-  metaRow: {
-    marginTop: 10,
+  cardTop: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
-  chip: {
-    backgroundColor: Colors.divider,
-    borderRadius: 8,
+  binNumber: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  statusBadge: {
+    borderRadius: Radius.round,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    maxWidth: '100%',
+    backgroundColor: '#F1F5F9',
   },
-  chipText: {
-    color: Colors.text,
-    fontSize: 12,
+  statusText: {
+    fontSize: 11,
     fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
-  metaMuted: {
-    flexShrink: 1,
+  binName: {
+    marginTop: 6,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
+  },
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   emptyText: {
-    marginTop: 40,
     textAlign: 'center',
-    fontSize: 15,
+    marginTop: 40,
     color: Colors.textSecondary,
+    fontSize: 14,
   },
 });

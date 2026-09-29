@@ -31,6 +31,9 @@ type RfidTextFieldProps = {
   onScan?: (value: string) => void;
   onFocus?: TextInputProps['onFocus'];
   onBlur?: TextInputProps['onBlur'];
+  showLabel?: boolean;
+  neutral?: boolean;
+  compact?: boolean;
 };
 
 type UHFModuleType = {
@@ -68,6 +71,9 @@ export function RfidTextField({
   onScan,
   onFocus,
   onBlur,
+  showLabel = true,
+  neutral = false,
+  compact = false,
 }: RfidTextFieldProps) {
   const [isFocused, setIsFocused] = useState(false);
   const onChangeTextRef = useRef(onChangeText);
@@ -213,23 +219,27 @@ export function RfidTextField({
 
   return (
     <View style={[styles.field, style]}>
-      <Text style={styles.label}>RFID</Text>
+      {showLabel ? <Text style={styles.label}>RFID</Text> : null}
       <View style={styles.row}>
         <View
           style={[
             styles.inputContainer,
+            compact && styles.inputContainerCompact,
+            neutral && !validated && styles.inputContainerNeutral,
             validated && styles.inputValidated,
             !editable && styles.inputDisabled,
           ]}>
           <TextInput
             style={[
               styles.input,
+              compact && styles.inputCompact,
+              neutral && !validated && styles.inputNeutral,
               !editable && styles.inputDisabledText,
             ]}
             value={value}
             onChangeText={handleTextChange}
             placeholder={placeholder}
-            placeholderTextColor="#6B8F71"
+            placeholderTextColor={neutral && !validated ? '#9CA3AF' : '#6B8F71'}
             editable={editable}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -276,8 +286,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     color: '#15803D',
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontWeight: '700',
   },
   row: {
     flexDirection: 'row',
@@ -299,6 +308,14 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 6,
   },
+  inputContainerCompact: {
+    height: 42,
+    minHeight: 42,
+    maxHeight: 42,
+    borderRadius: 6,
+    paddingLeft: 10,
+    paddingRight: 4,
+  },
   input: {
     flex: 1,
     minWidth: 0,
@@ -307,6 +324,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#14532D',
+  },
+  inputCompact: {
+    paddingVertical: 0,
+    fontSize: 13,
+    fontWeight: '400',
   },
   inputValidated: {
     borderColor: '#10B981',
@@ -318,6 +340,13 @@ const styles = StyleSheet.create({
   },
   inputDisabledText: {
     color: '#9CA3AF',
+  },
+  inputContainerNeutral: {
+    borderColor: '#D1D5DB',
+    backgroundColor: '#FFFFFF',
+  },
+  inputNeutral: {
+    color: '#1F2937',
   },
   clearButton: {
     padding: 6,

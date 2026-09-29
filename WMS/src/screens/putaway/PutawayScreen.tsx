@@ -20,7 +20,21 @@ import {
   matchesPutawaySearch,
   type PutawayDocumentSummary,
 } from '../../utils/putaway-shared';
-import { Colors, Radius, Shadows, Spacing } from '../../constants';
+import { Colors, Radius, Spacing } from '../../constants';
+
+function formatPutawayStatus(status?: string | null) {
+  const raw = String(status || '').trim().toUpperCase();
+  if (raw === 'OPEN') {
+    return 'Open';
+  }
+  if (raw === 'IN_PROGRESS') {
+    return 'In progress';
+  }
+  if (raw === 'CLOSED' || raw === 'COMPLETED' || raw === 'CONFIRMED') {
+    return 'Closed';
+  }
+  return status || 'Open';
+}
 
 export default function PutawayScreen({ navigation }: any) {
   const [searchText, setSearchText] = useState('');
@@ -80,31 +94,50 @@ export default function PutawayScreen({ navigation }: any) {
     });
   };
 
-  const renderItem = ({ item }: { item: PutawayDocumentSummary }) => (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.8}
-      onPress={() => openSummary(item)}>
-      <Text style={styles.grNumber} numberOfLines={1}>
-        {item.documentNo}
-      </Text>
+  const renderItem = ({ item }: { item: PutawayDocumentSummary }) => {
+    const onlyTask = item.totalLines === 1 ? item.tasks[0] : undefined;
+    const lineLabel = `${item.totalLines} ${item.totalLines === 1 ? 'line' : 'lines'}`;
 
-      <View style={styles.metaRow}>
-        <View style={styles.chip}>
-          <Text style={styles.chipText}>
-            {item.warehouseCode || '—'}
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        activeOpacity={0.8}
+        onPress={() => openSummary(item)}>
+        <View style={styles.cardTop}>
+          <Text style={styles.grNumber} numberOfLines={1}>
+            {item.documentNo || '—'}
+          </Text>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusText}>
+              {formatPutawayStatus(item.status)}
+            </Text>
+          </View>
+        </View>
+
+        {onlyTask?.material_code ? (
+          <Text style={styles.materialCode} numberOfLines={1}>
+            {onlyTask.material_code}
+          </Text>
+        ) : null}
+        {onlyTask?.material_name ? (
+          <Text style={styles.materialName} numberOfLines={1}>
+            {onlyTask.material_name}
+          </Text>
+        ) : null}
+
+        <View style={styles.metaRow}>
+          <View style={styles.whChip}>
+            <Text style={styles.whChipText} numberOfLines={1}>
+              {item.warehouseCode || '—'}
+            </Text>
+          </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            {lineLabel} · {item.pendingQuantityDisplay} pending
           </Text>
         </View>
-        <Text style={styles.meta}>
-          {item.totalLines} {item.totalLines === 1 ? 'line' : 'lines'}
-        </Text>
-      </View>
-
-      <Text style={styles.quantity} numberOfLines={1}>
-        {item.pendingQuantityDisplay} pending
-      </Text>
-    </TouchableOpacity>
-  );
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
@@ -122,6 +155,7 @@ export default function PutawayScreen({ navigation }: any) {
         onChangeText={setSearchText}
         showIcon={false}
         autoCapitalize="none"
+        containerStyle={styles.searchBar}
       />
 
       <FlatList
@@ -147,7 +181,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 16,
+    paddingTop: 12,
   },
   loaderContainer: {
     flex: 1,
@@ -155,57 +189,90 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-
+  searchBar: {
+    marginBottom: 12,
+    height: 42,
+  },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   card: {
     backgroundColor: Colors.white,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.card,
   },
-  grNumber: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  metaRow: {
-    marginTop: 8,
+  cardTop: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
-  chip: {
-    backgroundColor: Colors.divider,
-    borderRadius: 8,
+  grNumber: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  statusBadge: {
+    borderRadius: Radius.round,
     paddingHorizontal: 8,
     paddingVertical: 3,
+    backgroundColor: '#F1F5F9',
   },
-  chipText: {
-    color: Colors.text,
-    fontSize: 12,
+  statusText: {
+    fontSize: 11,
     fontWeight: '700',
-  },
-  meta: {
-    fontSize: 13,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    letterSpacing: 0,
   },
-  quantity: {
-    marginTop: 10,
+  materialCode: {
+    marginTop: 6,
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  materialName: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  whChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.round,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '42%',
+  },
+  whChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+  meta: {
+    flex: 1,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   emptyText: {
-    marginTop: 40,
     textAlign: 'center',
+    marginTop: 40,
     color: Colors.textSecondary,
-    fontSize: 15,
+    fontSize: 14,
   },
 });

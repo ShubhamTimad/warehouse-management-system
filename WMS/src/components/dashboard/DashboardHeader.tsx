@@ -11,6 +11,7 @@ import {
 import Svg, {Circle, Path} from 'react-native-svg';
 
 import {Colors} from '../../constants';
+import {SessionTimerBadge} from '../session/SessionTimerBadge';
 
 interface Props {
   username: string;
@@ -18,6 +19,7 @@ interface Props {
   plant?: string | null;
   warehouseCode?: string | null;
   onLogout: () => void;
+  showSessionTimer?: boolean;
 }
 
 function initialsFromName(value: string) {
@@ -145,6 +147,7 @@ const DashboardHeader: React.FC<Props> = ({
   plant,
   warehouseCode,
   onLogout,
+  showSessionTimer = false,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
   const initials = useMemo(() => initialsFromName(username || 'User'), [username]);
@@ -182,16 +185,19 @@ const DashboardHeader: React.FC<Props> = ({
           ) : null}
         </View>
 
-        <TouchableOpacity
-          style={[styles.avatarRing, showMenu && styles.avatarRingActive]}
-          activeOpacity={0.85}
-          onPress={() => setShowMenu(current => !current)}
-          accessibilityRole="button"
-          accessibilityLabel="Open profile menu">
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-        </TouchableOpacity>
+        <View style={styles.avatarCol}>
+          <TouchableOpacity
+            style={[styles.avatarRing, showMenu && styles.avatarRingActive]}
+            activeOpacity={0.85}
+            onPress={() => setShowMenu(current => !current)}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile menu">
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+          </TouchableOpacity>
+          {showSessionTimer ? <SessionTimerBadge variant="onDark" /> : null}
+        </View>
       </View>
 
       <Modal
@@ -314,6 +320,11 @@ const styles = StyleSheet.create({
     color: '#BBDEFB',
     fontSize: 12,
     fontWeight: '600',
+  },
+
+  avatarCol: {
+    alignItems: 'center',
+    gap: 6,
   },
 
   avatarRing: {

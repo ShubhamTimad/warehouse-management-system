@@ -19,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AuthService from '../../api/authService';
 import { setCachedAccessToken } from '../../api/config';
+import { markSessionActivity } from '../../session/sessionManager';
 
 import AppInput from '../../components/common/AppInput';
 import PasswordInput from '../../components/common/PasswordInput';
@@ -103,6 +104,7 @@ export default function LoginScreen({ navigation }: any) {
         );
       }
 
+      markSessionActivity();
       navigation.replace('Dashboard');
     } catch (error: any) {
       console.log('Login error:', error?.response?.data || error?.message || error);
@@ -184,7 +186,7 @@ export default function LoginScreen({ navigation }: any) {
                 <Text style={styles.copyright}>
                   © 2026 TiMAD. All rights reserved.
                 </Text>
-                <Text style={styles.version}>Version 1.0.2</Text>
+                <Text style={styles.version}>Version 1.0.3</Text>
               </View>
             </ScrollView>
           </KeyboardAvoidingView>
