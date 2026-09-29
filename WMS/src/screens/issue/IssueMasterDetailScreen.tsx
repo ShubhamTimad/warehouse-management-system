@@ -716,9 +716,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Issue</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {displayNumber || '—'}
-          </Text>
         </View>
       </View>
 
@@ -730,7 +727,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         <View style={styles.sheet}>
           <View style={styles.summaryTopRow}>
             <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>{docKind}</Text>
               <Text style={styles.docBadgeValue} numberOfLines={1}>
                 {displayNumber || '—'}
               </Text>
@@ -934,8 +930,8 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   style={[
                     styles.serialCount,
                     scannedSerials.length >= requiredSerialCount &&
-                      requiredSerialCount > 0 &&
-                      styles.serialCountComplete,
+                    requiredSerialCount > 0 &&
+                    styles.serialCountComplete,
                   ]}>
                   {scannedSerials.length} / {requiredSerialCount}
                 </Text>
