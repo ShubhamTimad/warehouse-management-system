@@ -19,6 +19,16 @@ import {
   resolveAllowedWarehouseCodes,
 } from "@/pages/workspace/workspace-helpers";
 
+function normalizePlantCode(raw) {
+  if (!raw) return "";
+  const s = String(raw).trim().toUpperCase();
+  if (s === "PL_TEST" || s === "TEST" || s === "PLANT_TEST") return "";
+  if (s === "P01" || s === "P1" || s === "PLANT01" || s === "PLANT-01" || s === "PLANT-1") return "PLANT-01";
+  if (s === "P02" || s === "P2" || s === "PLANT02" || s === "PLANT-02" || s === "PLANT-2") return "PLANT-02";
+  if (s === "P03" || s === "P3" || s === "PLANT03" || s === "PLANT-03" || s === "PLANT-3") return "PLANT-03";
+  return s;
+}
+
 export function WorkspaceTransferSection({
   activePage,
   activeWarehouseCode = "",
@@ -270,7 +280,7 @@ export function WorkspaceTransferSection({
     if (auth?.user?.plant_scope_all === false && Array.isArray(auth?.user?.plants)) {
       return new Set(
         auth.user.plants
-          .map((plant) => String(plant.code || plant.plant_code || "").trim().toUpperCase())
+          .map((plant) => normalizePlantCode(plant.code || plant.plant_code))
           .filter(Boolean),
       );
     }

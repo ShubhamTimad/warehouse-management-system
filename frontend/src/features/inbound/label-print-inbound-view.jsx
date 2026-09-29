@@ -487,16 +487,14 @@ export function LabelPrintInboundView({
                     className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm"
                     onClick={handleOpenPreview}
                     disabled={
-                      working ==="print-labels" ||
+                      working === "print-labels" ||
                       !canPrintLabels ||
                       !canPrintActiveLine
                     }
                   >
-                    {working ==="print-labels"
-                      ?"Printing..."
-                      : activePrintTarget?.serialLabels?.length > 1
-                        ? `Print All ${activePrintTarget.serialLabels.length} Serial Label`
-                        :"Print All Label"}
+                    {working === "print-labels"
+                      ? "Printing..."
+                      : "Print Preview"}
                   </Button>
 
                   {lineItems.length > 1 && onPrintAllDocumentLabels ? (

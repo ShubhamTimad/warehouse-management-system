@@ -1741,7 +1741,7 @@ export function WarehouseWorkspacePage() {
     return [
       {
         key: "receiving",
-        label: "Receiving",
+        label: "Inward Process",
         items: [
           {
             key: "quality-inspection",

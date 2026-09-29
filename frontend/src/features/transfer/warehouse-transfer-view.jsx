@@ -244,24 +244,40 @@ export function WarehouseTransferInboundView({
   }, [allWarehouses, internalWarehouses, combinedPlants]);
 
   const warehouseInUserPlantScope = (code) => {
-    const wh = String(code ||"").trim().toUpperCase();
+    const wh = String(code || "").trim().toUpperCase();
     if (!wh) return false;
-    if (allowedWarehouseCodes && !allowedWarehouseCodes.has(wh)) return false;
-    if (allowedPlantCodes) {
-      const plant = warehousePlantByCode.get(wh);
-      if (!plant || !allowedPlantCodes.has(plant)) return false;
+    if (wh.startsWith("WH-TEST-") || wh.startsWith("TEST-") || wh.startsWith("PL_TEST")) return false;
+    
+    // Always allow active header warehouse
+    if (activeWarehouseCode && wh === String(activeWarehouseCode).trim().toUpperCase()) {
+      return true;
+    }
+
+    if (allowedWarehouseCodes && allowedWarehouseCodes.size > 0 && !allowedWarehouseCodes.has(wh)) {
+      return false;
+    }
+    if (allowedPlantCodes && allowedPlantCodes.size > 0) {
+      const plant = normalizePlantCode(warehousePlantByCode.get(wh) || resolveWarehousePlant(wh) || inferPlantFromWhCode(wh));
+      if (plant) {
+        const hasPlant = Array.from(allowedPlantCodes).some(
+          (p) => normalizePlantCode(p) === plant
+        );
+        if (!hasPlant) return false;
+      }
     }
     return true;
   };
 
   // Resolve the user's active/operating plant context
   const currentPlantInfo = useMemo(() => {
-    const activeWh = (activeWarehouseCode || selectedSourceWarehouse ||"").trim().toUpperCase();
+    const activeWh = (activeWarehouseCode || selectedSourceWarehouse || "").trim().toUpperCase();
     const plantCode =
-      warehousePlantByCode.get(activeWh) ||
-      warehousePlantByCode.get(String(selectedSourceWarehouse ||"").trim().toUpperCase()) ||"";
+      normalizePlantCode(warehousePlantByCode.get(activeWh)) ||
+      normalizePlantCode(warehousePlantByCode.get(String(selectedSourceWarehouse || "").trim().toUpperCase())) ||
+      resolveWarehousePlant(activeWh) ||
+      inferPlantFromWhCode(activeWh) || "";
     const matchedWh = [...(allWarehouses || []), ...(internalWarehouses || [])].find(
-      (w) => (w.warehouse_code || w.code ||"").trim().toUpperCase() === activeWh,
+      (w) => (w.warehouse_code || w.code || "").trim().toUpperCase() === activeWh,
     );
     const plantId = matchedWh?.plant_id ? String(matchedWh.plant_id) : null;
     return { plantId, plantCode };
@@ -277,17 +293,20 @@ export function WarehouseTransferInboundView({
   const sourceWarehouseOptions = useMemo(() => {
     const map = new Map();
     const addWh = (code, name) => {
-      const c = (code ||"").trim().toUpperCase();
+      const c = (code || "").trim().toUpperCase();
       if (c && warehouseInUserPlantScope(c) && !map.has(c)) {
         map.set(c, {
           warehouse_code: c,
           code: c,
           name: name || c,
           warehouse_name: name || c,
-          plant_code: warehousePlantByCode.get(c) ||"",
+          plant_code: normalizePlantCode(warehousePlantByCode.get(c) || resolveWarehousePlant(c) || inferPlantFromWhCode(c)) || "",
         });
       }
     };
+    if (activeWarehouseCode) {
+      addWh(activeWarehouseCode, activeWarehouseCode);
+    }
     (allWarehouses || []).forEach((w) =>
       addWh(w.warehouse_code || w.code, w.name || w.warehouse_name),
     );
@@ -300,8 +319,29 @@ export function WarehouseTransferInboundView({
     (internalQuants || []).forEach((q) => {
       if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code);
     });
+
+    // Guaranteed fallback if empty
+    if (map.size === 0) {
+      const fallbackWh = (code, name) => {
+        const c = (code || "").trim().toUpperCase();
+        if (c && !c.startsWith("WH-TEST-") && !c.startsWith("TEST-") && !c.startsWith("PL_TEST") && !map.has(c)) {
+          map.set(c, {
+            warehouse_code: c,
+            code: c,
+            name: name || c,
+            warehouse_name: name || c,
+            plant_code: normalizePlantCode(warehousePlantByCode.get(c) || resolveWarehousePlant(c) || inferPlantFromWhCode(c)) || "",
+          });
+        }
+      };
+      if (activeWarehouseCode) fallbackWh(activeWarehouseCode, activeWarehouseCode);
+      (allWarehouses || []).forEach((w) => fallbackWh(w.warehouse_code || w.code, w.name || w.warehouse_name));
+      (internalWarehouses || []).forEach((w) => fallbackWh(w.warehouse_code || w.code, w.name || w.warehouse_name));
+    }
+
     return Array.from(map.values());
   }, [
+    activeWarehouseCode,
     allWarehouses,
     internalWarehouses,
     warehouseTransferSourceCandidates,

@@ -243,6 +243,14 @@ def build_supplier_return_pdf(
             textColor=colors.white,
             alignment=TA_RIGHT,
         ),
+        "th_c": ParagraphStyle(
+            "TableHeadCenter",
+            fontName="Helvetica-Bold",
+            fontSize=7.5,
+            leading=9,
+            textColor=colors.white,
+            alignment=TA_CENTER,
+        ),
         "td": ParagraphStyle(
             "TableData",
             fontName="Helvetica",
@@ -250,6 +258,14 @@ def build_supplier_return_pdf(
             leading=9.5,
             textColor=colors.HexColor("#1E293B"),
             alignment=TA_LEFT,
+        ),
+        "td_c": ParagraphStyle(
+            "TableDataCenter",
+            fontName="Helvetica",
+            fontSize=7.5,
+            leading=9.5,
+            textColor=colors.HexColor("#1E293B"),
+            alignment=TA_CENTER,
         ),
         "td_mono": ParagraphStyle(
             "TableDataMono",
@@ -396,7 +412,7 @@ def build_supplier_return_pdf(
         Paragraph("Material Code", styles["th"]),
         Paragraph("Material Description", styles["th"]),
         Paragraph("Batch / Lot", styles["th"]),
-        Paragraph("Qty", styles["th_r"]),
+        Paragraph("Qty", styles["th"]),
         Paragraph("UOM", styles["th"]),
         Paragraph("Status", styles["th"]),
     ]
@@ -420,7 +436,7 @@ def build_supplier_return_pdf(
             Paragraph(f"<b>{_safe_text(mat_code)}</b>", styles["td_mono"]),
             Paragraph(_safe_text(mat_name), styles["td"]),
             Paragraph(_safe_text(batch_code), styles["td"]),
-            Paragraph(_format_qty(qty), styles["td_r"]),
+            Paragraph(f"<b>{_format_qty(qty)}</b>", styles["td_mono"]),
             Paragraph(_safe_text(uom_str), styles["td"]),
             Paragraph(_safe_text(line_status), styles["td"]),
         ]
@@ -428,24 +444,24 @@ def build_supplier_return_pdf(
 
     # Total row
     summary_cells = [
-        Paragraph("<b>TOTAL</b>", styles["td_mono"]),
-        Paragraph(f"<b>{len(sorted_items)} line item(s)</b>", styles["td"]),
+        Paragraph(f"<b>TOTAL ({len(sorted_items)} line item{'s' if len(sorted_items) != 1 else ''})</b>", styles["td_mono"]),
         "",
         "",
-        Paragraph(f"<b>{_format_qty(total_return_qty)}</b>", styles["td_r"]),
-        Paragraph(f"<b>{sorted_items[0].uom if sorted_items else ''}</b>", styles["td"]),
+        "",
+        Paragraph(f"<b>{_format_qty(total_return_qty)}</b>", styles["td_mono"]),
+        Paragraph(f"<b>{sorted_items[0].uom if sorted_items else ''}</b>", styles["td_mono"]),
         "",
     ]
     table_rows.append(summary_cells)
 
     col_w = [
-        available_width * 0.08,  # #
+        available_width * 0.05,  # #
         available_width * 0.22,  # Material Code
-        available_width * 0.36,  # Description
-        available_width * 0.14,  # Batch
+        available_width * 0.34,  # Description
+        available_width * 0.13,  # Batch
         available_width * 0.08,  # Qty
-        available_width * 0.05,  # UOM
-        available_width * 0.07,  # Status
+        available_width * 0.06,  # UOM
+        available_width * 0.12,  # Status
     ]
 
     items_table = Table(table_rows, colWidths=col_w, repeatRows=1)
@@ -467,6 +483,7 @@ def build_supplier_return_pdf(
     # Summary row style
     last_row_idx = len(table_rows) - 1
     t_style.extend([
+        ("SPAN", (0, last_row_idx), (3, last_row_idx)),
         ("BACKGROUND", (0, last_row_idx), (-1, last_row_idx), colors.HexColor("#F1F5F9")),
         ("LINEABOVE", (0, last_row_idx), (-1, last_row_idx), 1, colors.HexColor("#94A3B8")),
     ])
