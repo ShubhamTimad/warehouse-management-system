@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   ExternalLink,
   FileDown,
-  PackageCheck,
   PackageMinus,
   PackageX,
   RotateCcw,
@@ -70,25 +69,30 @@ export function QualityInspectionSection({
   const [rejectedQty, setRejectedQty] = useState("");
   const [rejectionReason, setRejectionReason] = useState(REJECTION_REASONS[0]);
   const [customRejectionReason, setCustomRejectionReason] = useState("");
-  const [rejectionBinCode, setRejectionBinCode] = useState("QA-REJECT");
   const [autoCreateSupplierReturn, setAutoCreateSupplierReturn] = useState(true);
   const [remarks, setRemarks] = useState("");
   const [checklist, setChecklist] = useState(DEFAULT_CHECKLIST);
   const [coaVerified, setCoaVerified] = useState(true);
 
-  // Status Filtered Inspections
+  // Status Filtered Inspections (sorted sequentially by inspection_no)
   const statusFilteredInspections = useMemo(() => {
-    return inspections.filter((item) => {
-      if (statusFilter ==="PENDING" && item.status !=="PENDING") return false;
-      if (statusFilter ==="ACCEPTED" && item.status !=="ACCEPTED") return false;
+    const list = inspections.filter((item) => {
+      if (statusFilter === "PENDING" && item.status !== "PENDING") return false;
+      if (statusFilter === "ACCEPTED" && item.status !== "ACCEPTED") return false;
       if (
-        statusFilter ==="REJECTED" &&
-        item.status !=="REJECTED" &&
-        !(item.status ==="PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
+        statusFilter === "REJECTED" &&
+        item.status !== "REJECTED" &&
+        !(item.status === "PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
       )
         return false;
-      if (statusFilter ==="PARTIAL" && item.status !=="PARTIAL_ACCEPTED") return false;
+      if (statusFilter === "PARTIAL" && item.status !== "PARTIAL_ACCEPTED") return false;
       return true;
+    });
+
+    return list.sort((a, b) => {
+      const aNo = a.inspection_no || "";
+      const bNo = b.inspection_no || "";
+      return aNo.localeCompare(bNo, undefined, { numeric: true, sensitivity: "base" });
     });
   }, [inspections, statusFilter]);
 
@@ -153,7 +157,6 @@ export function QualityInspectionSection({
     setRejectedQty("0");
     setRejectionReason(REJECTION_REASONS[0]);
     setCustomRejectionReason("");
-    setRejectionBinCode("QA-REJECT");
     setAutoCreateSupplierReturn(true);
     setRemarks("");
     setChecklist(DEFAULT_CHECKLIST);
@@ -204,8 +207,8 @@ export function QualityInspectionSection({
     const payload = {
       accepted_qty: acc,
       rejected_qty: rej,
-      rejection_reason: rej > 0 ? reason ||"Quality Inspection Rejection" : null,
-      rejection_bin_code: rej > 0 ? rejectionBinCode.trim() ||"QA-REJECT" : null,
+      rejection_reason: rej > 0 ? reason || "Quality Inspection Rejection" : null,
+      rejection_bin_code: null,
       auto_create_supplier_return: autoCreateSupplierReturn,
       remarks: remarks.trim() || null,
       checklist,
@@ -219,7 +222,8 @@ export function QualityInspectionSection({
   const recvNum = Number(selectedInspection?.received_qty) || 0;
   const accNum = Number(acceptedQty) || 0;
   const rejNum = Number(rejectedQty) || 0;
-  const isBalanceValid = Math.abs(accNum + rejNum - recvNum) < 0.0001 && accNum >= 0 && rejNum >= 0;
+  const isReasonValid = rejNum === 0 || (rejectionReason !== "Other Quality Defect" ? Boolean(rejectionReason) : Boolean(customRejectionReason.trim()));
+  const isBalanceValid = Math.abs(accNum + rejNum - recvNum) < 0.0001 && accNum >= 0 && rejNum >= 0 && isReasonValid;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -535,41 +539,27 @@ export function QualityInspectionSection({
                   <span>Rejection & Vendor Return Settings</span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="text-2xs font-semibold text-muted-foreground block mb-1">
-                      Reason for Rejection:
-                    </label>
-                    <select
-                      value={rejectionReason}
-                      onChange={(e) => setRejectionReason(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-hidden"
-                    >
-                      {REJECTION_REASONS.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-2xs font-semibold text-muted-foreground block mb-1">
-                      Quarantine / Blocked Bin:
-                    </label>
-                    <Input
-                      value={rejectionBinCode}
-                      onChange={(e) => setRejectionBinCode(e.target.value.toUpperCase())}
-                      className="h-9 text-xs font-mono"
-                      placeholder="e.g. QA-REJECT"
-                    />
-                  </div>
+                <div>
+                  <label className="text-2xs font-semibold text-muted-foreground block mb-1">
+                    Reason for Rejection <span className="text-destructive font-bold">*</span>:
+                  </label>
+                  <select
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-hidden"
+                  >
+                    {REJECTION_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {rejectionReason ==="Other Quality Defect" ? (
+                {rejectionReason === "Other Quality Defect" ? (
                   <div>
                     <label className="text-2xs font-semibold text-muted-foreground block mb-1">
-                      Specify Rejection Details:
+                      Specify Rejection Details <span className="text-destructive font-bold">*</span>:
                     </label>
                     <Input
                       value={customRejectionReason}
@@ -597,7 +587,7 @@ export function QualityInspectionSection({
             {/* Remarks */}
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">
-                Inspector Remarks & Notes:
+                Remark
               </label>
               <textarea
                 value={remarks}
@@ -624,9 +614,9 @@ export function QualityInspectionSection({
                 disabled={!isBalanceValid || working ==="submit-quality-inspection"}
                 onClick={() => void handleSubmit()}
               >
-                {working ==="submit-quality-inspection"
-                  ?"Processing..."
-                  :"Submit Inspection Decision"}
+                {working === "submit-quality-inspection"
+                  ? "Submitting..."
+                  : "Submit"}
               </Button>
             </div>
           </div>
@@ -736,6 +726,14 @@ export function QualityInspectionSection({
                     </span>
                   </div>
                 ) : null}
+                {selectedInspection.remarks ? (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground shrink-0">Remark:</span>
+                    <span className="font-medium text-foreground text-right">
+                      {selectedInspection.remarks}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -748,13 +746,7 @@ export function QualityInspectionSection({
                 </h4>
                 <div className="space-y-1 text-muted-foreground">
                   <p>
-                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason ||"Quality Rejection"}
-                  </p>
-                  <p>
-                    <strong className="text-foreground">Blocked Bin:</strong>{""}
-                    <span className="font-bold text-foreground">
-                      {selectedInspection.rejection_bin_code ||"QA-REJECT"}
-                    </span>
+                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason || "Quality Rejection"}
                   </p>
                   {selectedInspection.supplier_return_document_no ? (
                     <div className="flex items-center justify-between pt-1 gap-2">
@@ -798,43 +790,6 @@ export function QualityInspectionSection({
               </div>
             ) : null}
 
-            {/* If Accepted: Next Steps */}
-            {Number(selectedInspection.accepted_qty) > 0 && onNavigateToPage ? (
-              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
-                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
-                  <PackageCheck className="size-4 text-primary" />
-                  Accepted Stock Actions
-                </h4>
-                <p className="text-muted-foreground">
-                  {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)} passed quality inspection and is available for label printing and putaway.
-                </p>
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs flex-1"
-                    onClick={() => {
-                      setIsDetailDrawerOpen(false);
-                      onNavigateToPage("label-print");
-                    }}
-                  >
-                    Print Labels
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 text-xs flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
-                    onClick={() => {
-                      setIsDetailDrawerOpen(false);
-                      onNavigateToPage("putaway");
-                    }}
-                  >
-                    Go to Putaway
-                  </Button>
-                </div>
-              </div>
-            ) : null}
           </div>
         </div>
       ) : null}

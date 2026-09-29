@@ -10,7 +10,11 @@ from fastapi import APIRouter, Depends, File, UploadFile, Query, status
 from fastapi.responses import StreamingResponse
 
 from core.auth import CurrentUser, get_current_user
-from core.permissions import require_permission
+from core.permissions import (
+    get_user_permitted_warehouse_ids,
+    require_permission,
+    validate_user_warehouse_access,
+)
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.excel_reader import read_excel
 from modules.platform.imports.schemas import ImportResult
@@ -34,6 +38,7 @@ router = APIRouter(tags=["goods-receipts"])
 @router.get("/goods-receipts", response_model=list[WarehouseDocumentPublic])
 def list_goods_receipts(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     status_filter: str | None = Query(default=None, alias="status"),
     plant_id: int | None = Query(default=None, ge=1),
@@ -43,6 +48,7 @@ def list_goods_receipts(
     material_code: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
     return svc.list_documents(
         document_types=GOODS_RECEIPT_DOCUMENT_TYPES,
         status_filter=status_filter,
@@ -52,28 +58,34 @@ def list_goods_receipts(
         external_reference_no=external_reference_no,
         material_code=material_code,
         limit=limit,
+        permitted_warehouse_ids=permitted,
     )
 
 
 @router.get("/goods-receipts/form-options", response_model=GoodsReceiptFormOptionsPublic)
 def goods_receipt_form_options(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> GoodsReceiptFormOptionsPublic | dict:
     from core import redis_cache
 
-    key = redis_cache.cache_key("form-options", kind="goods-receipts")
-    cached = redis_cache.get_json(key)
-    if cached is not None:
-        return cached
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    if permitted is None:
+        key = redis_cache.cache_key("form-options", kind="goods-receipts")
+        cached = redis_cache.get_json(key)
+        if cached is not None:
+            return cached
 
-    options = svc.build_goods_receipt_form_options()
-    redis_cache.set_json(
-        key,
-        redis_cache.dump_model(options),
-        ttl_seconds=120,
-    )
-    return options
+        options = svc.build_goods_receipt_form_options(permitted_warehouse_ids=None)
+        redis_cache.set_json(
+            key,
+            redis_cache.dump_model(options),
+            ttl_seconds=120,
+        )
+        return options
+
+    return svc.build_goods_receipt_form_options(permitted_warehouse_ids=permitted)
 
 
 @router.post("/goods-receipts", response_model=WarehouseDocumentPublic, status_code=status.HTTP_201_CREATED)
@@ -84,7 +96,12 @@ def create_goods_receipt(
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
-        return svc.create_goods_receipt(payload, actor_user_id=get_actor_user_id(current))
+        permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+        return svc.create_goods_receipt(
+            payload,
+            actor_user_id=get_actor_user_id(current),
+            permitted_warehouse_ids=permitted,
+        )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -98,10 +115,14 @@ def update_goods_receipt(
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
+        doc = svc._get_document_by_types(document_id, GOODS_RECEIPT_DOCUMENT_TYPES)
+        validate_user_warehouse_access(svc._db, get_actor_user_id(current), doc.warehouse_id)
+        permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
         return svc.update_goods_receipt(
             document_id,
             payload,
             actor_user_id=get_actor_user_id(current),
+            permitted_warehouse_ids=permitted,
         )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
@@ -110,9 +131,11 @@ def update_goods_receipt(
 @router.get("/goods-receipts/export")
 def download_goods_receipt_export(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ):
-    content = svc.build_goods_receipt_export()
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    content = svc.build_goods_receipt_export(permitted_warehouse_ids=permitted)
     return StreamingResponse(
         BytesIO(content),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -158,7 +181,12 @@ def import_goods_receipts(
             os.remove(tmp.name)
 
     try:
-        return svc.import_goods_receipts(rows, actor_user_id=get_actor_user_id(current))
+        permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+        return svc.import_goods_receipts(
+            rows,
+            actor_user_id=get_actor_user_id(current),
+            permitted_warehouse_ids=permitted,
+        )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -167,10 +195,13 @@ def import_goods_receipts(
 def get_goods_receipt(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> WarehouseDocumentPublic:
     try:
-        return svc.get_document_public(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
+        doc = svc._get_document_by_types(document_id, GOODS_RECEIPT_DOCUMENT_TYPES)
+        validate_user_warehouse_access(svc._db, get_actor_user_id(current), doc.warehouse_id)
+        return svc._serialize_document(doc)
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -179,9 +210,12 @@ def get_goods_receipt(
 def list_goods_receipt_items(
     document_id: uuid.UUID,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> list[WarehouseDocumentItemPublic]:
     try:
+        doc = svc._get_document_by_types(document_id, GOODS_RECEIPT_DOCUMENT_TYPES)
+        validate_user_warehouse_access(svc._db, get_actor_user_id(current), doc.warehouse_id)
         return svc.list_document_items(document_id, allowed_types=GOODS_RECEIPT_DOCUMENT_TYPES)
     except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc

@@ -168,9 +168,15 @@ async function request(path, options = {}) {
     if (err instanceof ApiError) {
       throw err;
     }
-    if (err?.name === "TypeError" && (err?.message === "Failed to fetch" || err?.message?.includes("fetch"))) {
+    if (
+      err?.name === "TypeError" &&
+      (err?.message === "Failed to fetch" ||
+        err?.message?.includes("fetch") ||
+        err?.message?.includes("NetworkError") ||
+        err?.message?.includes("Load failed"))
+    ) {
       throw new ApiError(
-        "Unable to connect to backend server. Please verify network or reload.",
+        "No internet connection. Please check your network and try again.",
         0,
         null,
       );
@@ -184,18 +190,38 @@ export const api = {
     return request(path, { ...options, method: "GET" });
   },
   async download(path, options) {
-    const response = await requestResponse(path, { ...options, method: "GET" });
-    const payload = await response.blob();
+    try {
+      const response = await requestResponse(path, { ...options, method: "GET" });
+      const payload = await response.blob();
 
-    if (!response.ok) {
-      throw new ApiError(
-        `Request failed with status ${response.status}`,
-        response.status,
-        payload,
-      );
+      if (!response.ok) {
+        throw new ApiError(
+          `Request failed with status ${response.status}`,
+          response.status,
+          payload,
+        );
+      }
+
+      return payload;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
+      if (
+        err?.name === "TypeError" &&
+        (err?.message === "Failed to fetch" ||
+          err?.message?.includes("fetch") ||
+          err?.message?.includes("NetworkError") ||
+          err?.message?.includes("Load failed"))
+      ) {
+        throw new ApiError(
+          "No internet connection. Please check your network and try again.",
+          0,
+          null,
+        );
+      }
+      throw err;
     }
-
-    return payload;
   },
   post(path, body, options) {
     return request(path, { ...options, method: "POST", body });

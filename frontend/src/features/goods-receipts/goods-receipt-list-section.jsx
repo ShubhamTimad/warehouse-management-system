@@ -1,40 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from"react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronRight,
   Download,
+  FileSpreadsheet,
   FileUp,
   Plus,
   Search,
   Sheet,
-} from"lucide-react";
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { Button } from"@/components/ui/button";
-import { Input } from"@/components/ui/input";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { cn } from"@/lib/utils";
-import { formatDate } from"@/pages/workspace/workspace-shared";
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { formatDate } from "@/pages/workspace/workspace-shared";
 
-import { parseTimestamp } from"@/features/inbound/inbound-shared";
-import { GoodsReceiptDetailView } from"./goods-receipt-detail-view";
-import { GoodsReceiptFormView } from"./goods-receipt-form-view";
+import { parseTimestamp } from "@/features/inbound/inbound-shared";
+import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
+import { GoodsReceiptFormView } from "./goods-receipt-form-view";
 
-const compactCellClass ="py-2.5";
+const compactCellClass = "py-2.5";
 
 function formatFilterDate(value) {
-  return value ? String(value).slice(0, 10) :"";
+  return value ? String(value).slice(0, 10) : "";
 }
 
 function escapeCsv(value) {
-  const text = value == null ?"" : String(value);
+  const text = value == null ? "" : String(value);
   if (/[",\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
@@ -47,11 +58,11 @@ function matchesGoodsReceiptSearch(document, query) {
 
   return (
     document.document_no.toLowerCase().includes(normalized) ||
-    (document.plant_code ??"").toLowerCase().includes(normalized) ||
-    (document.warehouse_code ??"").toLowerCase().includes(normalized) ||
-    (document.supplier_code ??"").toLowerCase().includes(normalized) ||
-    (document.supplier_name ??"").toLowerCase().includes(normalized) ||
-    (document.external_reference_no ??"").toLowerCase().includes(normalized) ||
+    (document.plant_code ?? "").toLowerCase().includes(normalized) ||
+    (document.warehouse_code ?? "").toLowerCase().includes(normalized) ||
+    (document.supplier_code ?? "").toLowerCase().includes(normalized) ||
+    (document.supplier_name ?? "").toLowerCase().includes(normalized) ||
+    (document.external_reference_no ?? "").toLowerCase().includes(normalized) ||
     document.material_codes.some((code) =>
       code.toLowerCase().includes(normalized),
     )
@@ -96,60 +107,85 @@ function GoodsReceiptToolbar({
           ? `${totalCount} records`
           : `${filteredCount} / ${totalCount}`}
       </span>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9"
-          onClick={onDownloadTemplate}
-          disabled={working ==="goods-receipt-template"}
-        >
-          <Sheet className="size-4" aria-hidden />
-          Template
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9"
-          onClick={() => importInputRef.current?.click()}
-        >
-          <FileUp className="size-4" aria-hidden />
-          {importFile ? importFile.name.slice(0, 18) :"Import"}
-        </Button>
-        <input
-          key={importInputKey}
-          ref={importInputRef}
-          type="file"
-          accept=".xlsx"
-          className="hidden"
-          onChange={(event) =>
-            onImportFileChange(event.target.files?.[0] ?? null)
-          }
-        />
 
+      <input
+        key={importInputKey}
+        ref={importInputRef}
+        type="file"
+        accept=".xlsx"
+        className="hidden"
+        onChange={(event) =>
+          onImportFileChange(event.target.files?.[0] ?? null)
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
         {importFile ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-9"
-            onClick={onImport}
-            disabled={!canCreate || working ==="goods-receipt-import"}
-          >
-            {working ==="goods-receipt-import" ?"Importing…" :"Run import"}
-          </Button>
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 shadow-2xs">
+            <FileSpreadsheet className="size-3.5 text-amber-700 shrink-0" />
+            <span className="max-w-[150px] truncate" title={importFile.name}>
+              {importFile.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => onImportFileChange(null)}
+              className="ml-0.5 rounded p-0.5 hover:bg-amber-200/80 text-amber-700"
+              title="Cancel file selection"
+            >
+              <X className="size-3" />
+            </button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-none ml-1"
+              onClick={onImport}
+              disabled={!canCreate || working === "goods-receipt-import"}
+            >
+              {working === "goods-receipt-import" ? "Importing…" : "Run import"}
+            </Button>
+          </div>
         ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9"
-          onClick={onExport}
-        >
-          <Download className="size-4" aria-hidden />
-          Export
-        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 font-medium"
+            >
+              <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
+              <span>Actions</span>
+              <ChevronDown className="size-3.5 text-muted-foreground opacity-70" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem
+              onClick={onDownloadTemplate}
+              disabled={working === "goods-receipt-template"}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <Sheet className="size-4 text-emerald-600" />
+              <span>Download Template</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => importInputRef.current?.click()}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <FileUp className="size-4 text-blue-600" />
+              <span>Import Excel</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={onExport}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <Download className="size-4 text-purple-600" />
+              <span>Export Records</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         {canCreate ? (
           <Button
             type="button"
@@ -157,12 +193,12 @@ function GoodsReceiptToolbar({
             className="h-9"
             onClick={onCreate}
             disabled={
-              working ==="goods-receipt-form-options" ||
-              working ==="goods-receipt-create"
+              working === "goods-receipt-form-options" ||
+              working === "goods-receipt-create"
             }
           >
             <Plus className="size-4" aria-hidden />
-            {working ==="goods-receipt-form-options" ?"Loading…" :"Create"}
+            {working === "goods-receipt-form-options" ? "Loading…" : "Create"}
           </Button>
         ) : null}
       </div>

@@ -176,8 +176,8 @@ def build_supplier_return_pdf(
             "DocTitle",
             parent=base_styles["Heading1"],
             fontName="Helvetica-Bold",
-            fontSize=16,
-            leading=18,
+            fontSize=8.5,
+            leading=10.5,
             textColor=colors.HexColor("#0F172A"),
             spaceAfter=2,
         ),
@@ -396,7 +396,6 @@ def build_supplier_return_pdf(
         Paragraph("Material Code", styles["th"]),
         Paragraph("Material Description", styles["th"]),
         Paragraph("Batch / Lot", styles["th"]),
-        Paragraph("From Bin", styles["th"]),
         Paragraph("Qty", styles["th_r"]),
         Paragraph("UOM", styles["th"]),
         Paragraph("Status", styles["th"]),
@@ -411,7 +410,6 @@ def build_supplier_return_pdf(
         mat_code = item.material.material_code if item.material else "—"
         mat_name = item.material.material_name if item.material else (item.item_text or "—")
         batch_code = item.batch.batch_code if item.batch else (meta.get("batch_code") or "—")
-        from_bin_code = item.from_bin.bin_code if item.from_bin else rejection_bin
         qty = Decimal(str(item.quantity or 0))
         total_return_qty += qty
         uom_str = str(item.uom or "EA")
@@ -422,7 +420,6 @@ def build_supplier_return_pdf(
             Paragraph(f"<b>{_safe_text(mat_code)}</b>", styles["td_mono"]),
             Paragraph(_safe_text(mat_name), styles["td"]),
             Paragraph(_safe_text(batch_code), styles["td"]),
-            Paragraph(_safe_text(from_bin_code), styles["td_mono"]),
             Paragraph(_format_qty(qty), styles["td_r"]),
             Paragraph(_safe_text(uom_str), styles["td"]),
             Paragraph(_safe_text(line_status), styles["td"]),
@@ -435,7 +432,6 @@ def build_supplier_return_pdf(
         Paragraph(f"<b>{len(sorted_items)} line item(s)</b>", styles["td"]),
         "",
         "",
-        "",
         Paragraph(f"<b>{_format_qty(total_return_qty)}</b>", styles["td_r"]),
         Paragraph(f"<b>{sorted_items[0].uom if sorted_items else ''}</b>", styles["td"]),
         "",
@@ -443,11 +439,10 @@ def build_supplier_return_pdf(
     table_rows.append(summary_cells)
 
     col_w = [
-        available_width * 0.06,  # #
-        available_width * 0.20,  # Material Code
-        available_width * 0.30,  # Description
-        available_width * 0.12,  # Batch
-        available_width * 0.12,  # From Bin
+        available_width * 0.08,  # #
+        available_width * 0.22,  # Material Code
+        available_width * 0.36,  # Description
+        available_width * 0.14,  # Batch
         available_width * 0.08,  # Qty
         available_width * 0.05,  # UOM
         available_width * 0.07,  # Status
@@ -511,6 +506,7 @@ def build_supplier_return_pdf(
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(created_by_name)}</b>", styles["sign_name"]),
         Paragraph("QA / Warehouse Inspector", styles["sign_name"]),
+        Paragraph(f"Date: {_safe_text(return_date)}", styles["sign_name"]),
     ]
 
     sig_col2 = [
@@ -519,6 +515,7 @@ def build_supplier_return_pdf(
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(approved_by_name)}</b>", styles["sign_name"]),
         Paragraph("Warehouse In-Charge / Manager", styles["sign_name"]),
+        Paragraph("Date: ____ / ____ / ________", styles["sign_name"]),
     ]
 
     sig_col3 = [

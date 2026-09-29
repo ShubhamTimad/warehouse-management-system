@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from"react";
-import { ChevronRight } from"lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronRight, Printer } from "lucide-react";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
-} from"@/features/inbound/inbound-list-toolbar";
+} from "@/features/inbound/inbound-list-toolbar";
 import {
   buildLabelPrintReceiptSummaries,
   buildLabelPrintTarget,
@@ -12,28 +12,28 @@ import {
   managementTypeLabel,
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
-} from"@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
+} from "@/features/inbound/inbound-shared";
+import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { Button } from"@/components/ui/button";
-import { Input } from"@/components/ui/input";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { cn, displayLineNo } from"@/lib/utils";
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
   formatDateTime,
   formatQuantityWithUom,
   formatUomDisplay,
-} from"@/pages/workspace/workspace-shared";
+} from "@/pages/workspace/workspace-shared";
 
 function matchesReceiptSummarySearch(summary, query) {
   const normalized = query.trim().toLowerCase();
@@ -52,8 +52,9 @@ export function LabelPrintInboundView({
   printCopies,
   printTarget,
   printerName,
-  labelSize ="large",
-  codeType ="qr",
+  lineItemPrinters = {},
+  labelSize = "large",
+  codeType = "qr",
   canPrintLabels,
   working,
   activeWarehouseCode ="",
@@ -272,7 +273,7 @@ export function LabelPrintInboundView({
               </TableHeader>
               <TableBody>
                 {lineItems.length ? (
-                  lineItems.map((item) => (
+                  lineItems.map((item, index) => (
                     <AdminTableBodyRow
                       key={item.id}
                       onClick={() => onSelectItem(item)}
@@ -283,13 +284,18 @@ export function LabelPrintInboundView({
                       }
                     >
                       <AdminTableCell className={inboundCompactCellClass}>
-                        {displayLineNo(item.line_no)}
+                        {index + 1}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="text-sm font-normal">
                           {item.material_code}
                         </div>
-
+                        {lineItemPrinters?.[item.id] ? (
+                          <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5 font-normal">
+                            <Printer className="size-3 text-primary shrink-0" />
+                            <span className="truncate max-w-[120px]">{lineItemPrinters[item.id]}</span>
+                          </div>
+                        ) : null}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="text-sm font-normal">

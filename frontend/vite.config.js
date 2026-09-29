@@ -66,6 +66,10 @@ export default defineConfig(({ mode }) => {
           target: backendTarget,
           changeOrigin: true,
         },
+        "/sqladmin": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
       },
     },
     preview: {
@@ -75,6 +79,10 @@ export default defineConfig(({ mode }) => {
       open: false,
       proxy: {
         "/api": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        "/sqladmin": {
           target: backendTarget,
           changeOrigin: true,
         },

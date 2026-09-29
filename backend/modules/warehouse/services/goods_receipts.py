@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 from typing import TYPE_CHECKING
+from fastapi import HTTPException
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
@@ -136,21 +137,44 @@ def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
     return buffer.getvalue()
 
 
-def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsReceiptFormOptionsPublic:
-    plants = service._db.scalars(
+def build_goods_receipt_form_options(
+    service: WarehouseOpsService,
+    *,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+) -> GoodsReceiptFormOptionsPublic:
+    if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
+        return GoodsReceiptFormOptionsPublic(
+            plants=[],
+            warehouses=[],
+            suppliers=[],
+            materials=[],
+            bins=[],
+        )
+
+    plant_stmt = (
         select(OrgUnit)
         .where(func.upper(OrgUnit.type) == "PLANT")
         .order_by(OrgUnit.code.asc())
-    ).all()
+    )
+    plants = service._db.scalars(plant_stmt).all()
     if not plants:
         plants = service._db.scalars(
             select(OrgUnit).order_by(OrgUnit.code.asc())
         ).all()
-    warehouses = service._db.scalars(
+
+    wh_stmt = (
         select(Warehouse)
         .options(joinedload(Warehouse.plant))
         .order_by(Warehouse.warehouse_code.asc())
-    ).all()
+    )
+    if permitted_warehouse_ids is not None:
+        wh_stmt = wh_stmt.where(Warehouse.id.in_(permitted_warehouse_ids))
+    warehouses = service._db.scalars(wh_stmt).all()
+
+    if permitted_warehouse_ids is not None:
+        allowed_plant_ids = {w.plant_id for w in warehouses if w.plant_id is not None}
+        plants = [p for p in plants if p.id in allowed_plant_ids]
+
     suppliers = service._db.scalars(
         select(Supplier)
         .where(Supplier.is_active.is_(True))
@@ -162,7 +186,8 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
         .order_by(Material.material_code.asc())
         .limit(500)
     ).all()
-    bins = service._db.scalars(
+
+    bin_stmt = (
         select(Bin)
         .options(
             joinedload(Bin.storage_location)
@@ -171,7 +196,13 @@ def build_goods_receipt_form_options(service: WarehouseOpsService) -> GoodsRecei
         )
         .order_by(Bin.bin_code.asc())
         .limit(300)
-    ).all()
+    )
+    if permitted_warehouse_ids is not None:
+        bin_stmt = bin_stmt.join(
+            StorageLocation, StorageLocation.id == Bin.storage_location_id
+        ).where(StorageLocation.warehouse_id.in_(permitted_warehouse_ids))
+    bins = service._db.scalars(bin_stmt).all()
+
     return GoodsReceiptFormOptionsPublic(
         plants=[service._serialize_goods_receipt_form_plant(plant) for plant in plants],
         warehouses=[service._serialize_goods_receipt_form_warehouse(warehouse) for warehouse in warehouses],
@@ -343,6 +374,7 @@ def create_goods_receipt(
     payload: GoodsReceiptCreateRequest,
     *,
     actor_user_id: int,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> WarehouseDocumentPublic:
     document_no = payload.document_no or service._generate_number("GR")
     existing_document = service._db.scalar(
@@ -353,6 +385,11 @@ def create_goods_receipt(
 
     plant = service._get_plant_by_code(payload.plant_code)
     warehouse = service._get_warehouse_by_code(payload.warehouse_code)
+    if permitted_warehouse_ids is not None and warehouse.id not in permitted_warehouse_ids:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this warehouse",
+        )
     if warehouse.plant_id != plant.id:
         raise InvalidWarehouseOperationError(
             "warehouse_code does not belong to the selected plant_code"
@@ -419,8 +456,14 @@ def update_goods_receipt(
     payload: GoodsReceiptCreateRequest,
     *,
     actor_user_id: int,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> WarehouseDocumentPublic:
     document = service._get_document_by_types(document_id, ("GOODS_RECEIPT",))
+    if permitted_warehouse_ids is not None and document.warehouse_id not in permitted_warehouse_ids:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this warehouse",
+        )
     if document.status != "OPEN":
         raise InvalidWarehouseOperationError(
             f"Goods receipt {document.document_no} can only be edited while status is OPEN."
@@ -547,6 +590,7 @@ def import_goods_receipts(
     rows: list[dict[str, object]],
     *,
     actor_user_id: int,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> ImportResult:
     filtered_rows = [
         row
@@ -695,6 +739,10 @@ def import_goods_receipts(
                 warehouse = service._get_warehouse_by_code(warehouse_code)
                 if warehouse.plant_id != plant.id:
                     raise ValueError("warehouse_code does not belong to the selected plant_code")
+                if permitted_warehouse_ids is not None and warehouse.id not in permitted_warehouse_ids:
+                    raise ValueError(
+                        f"You do not have permission to import goods receipts for warehouse {warehouse.warehouse_code}."
+                    )
 
                 supplier = service._get_supplier_by_code(supplier_code)
                 try:
@@ -994,8 +1042,20 @@ def _export_row_errors(row: dict[str, object]) -> list[tuple[str, str]]:
     return problems
 
 
-def build_goods_receipt_export(service: WarehouseOpsService) -> bytes:
-    documents = service._db.scalars(
+def build_goods_receipt_export(
+    service: WarehouseOpsService,
+    *,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+) -> bytes:
+    if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
+        workbook = create_template(GOODS_RECEIPT_IMPORT_HEADERS)
+        worksheet = workbook.active
+        worksheet.title = "data"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    stmt = (
         select(WarehouseDocument)
         .where(WarehouseDocument.document_type == "GOODS_RECEIPT")
         .options(
@@ -1009,7 +1069,10 @@ def build_goods_receipt_export(service: WarehouseOpsService) -> bytes:
             joinedload(WarehouseDocument.supplier),
         )
         .order_by(WarehouseDocument.posting_date.desc(), WarehouseDocument.document_no.asc())
-    ).unique().all()
+    )
+    if permitted_warehouse_ids is not None:
+        stmt = stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+    documents = service._db.scalars(stmt).unique().all()
 
     rows: list[dict[str, object]] = []
     errors: list[tuple[int, str, str]] = []

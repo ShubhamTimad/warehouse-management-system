@@ -1188,14 +1188,6 @@ export function AdminPortalPage({
       return false;
     }
 
-    if (!userForm.org_unit_id) {
-      setFlash({
-        type: "error",
-        text: "Please select a plant for the user.",
-      });
-      return false;
-    }
-
     setWorking("save-user");
     setFlash(null);
 

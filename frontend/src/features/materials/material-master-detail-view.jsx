@@ -1,34 +1,34 @@
-import { useState } from"react";
+import { useMemo, useState } from "react";
 import {
   FileText,
   MapPin,
   Package,
   Pencil,
   ZoomIn,
-} from"lucide-react";
-import { useAuth } from"@/context/auth-context";
-import { ImageLightboxModal } from"@/components/ui/image-lightbox-modal";
-import { PageLoader } from"@/components/ui/page-loader";
+} from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
   DetailBackButton,
-} from"@/components/layout/admin-ui";
+} from "@/components/layout/admin-ui";
 import {
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
-import { Button } from"@/components/ui/button";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+} from "@/components/layout/list-page-ui";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
   formatDate,
   formatUomDisplay,
-} from"@/pages/workspace/workspace-shared";
-import { getRackCodeFromBin } from"@/features/inventory/stock-utils";
+} from "@/pages/workspace/workspace-shared";
+import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
 
 function formatQty(value) {
-  if (value == null || value ==="") return"—";
+  if (value == null || value === "") return "—";
   const num = Number(value);
   if (isNaN(num)) return String(value);
   if (Number.isInteger(num)) return num.toLocaleString();
@@ -36,14 +36,14 @@ function formatQty(value) {
 }
 
 function formatListDate(value) {
-  if (!value) return"—";
-  return formatDate(value) ||"—";
+  if (!value) return "—";
+  return formatDate(value) || "—";
 }
 
 export function MaterialMasterDetailView({
   material,
   quants,
-  goodsReceipts: _goodsReceipts,
+  goodsReceipts = [],
   movementHistory: _movementHistory,
   loading,
   goodsReceiptsLoading: _goodsReceiptsLoading,
@@ -56,13 +56,13 @@ export function MaterialMasterDetailView({
   const [isImageOpen, setIsImageOpen] = useState(false);
 
   const activeWarehouseCode =
-    (typeof window !=="undefined" ? localStorage.getItem("wms_active_warehouse") :"") ||
-    auth?.user?.warehouse_code ||"";
+    (typeof window !== "undefined" ? localStorage.getItem("wms_active_warehouse") : "") ||
+    auth?.user?.warehouse_code || "";
 
   const userWhQuants = activeWarehouseCode
     ? (quants || []).filter(
         (q) =>
-          String(q.warehouse_code ||"")
+          String(q.warehouse_code || "")
             .trim()
             .toUpperCase() === activeWarehouseCode.trim().toUpperCase(),
       )
@@ -78,12 +78,72 @@ export function MaterialMasterDetailView({
   );
   const uomLabel = formatUomDisplay(material.base_uom);
 
-  // One row per inventory quant (BIN + Material [+ Batch]).
-  const stockRows = [...(quants || [])].sort((a, b) => {
-    const binCmp = String(a.bin_code ??"").localeCompare(String(b.bin_code ??""));
-    if (binCmp !== 0) return binCmp;
-    return String(a.batch_code ??"").localeCompare(String(b.batch_code ??""));
-  });
+  // One row per (BIN + GR NO. [+ Batch]). If 1 bin has multiple GRs, show the bin multiple times according to GR No.
+  const stockRows = useMemo(() => {
+    const rawQuants = quants || [];
+    const grList = goodsReceipts || [];
+
+    if (!rawQuants.length && !grList.length) return [];
+
+    const rows = [];
+
+    rawQuants.forEach((quant) => {
+      const quantBinCode = String(quant.bin_code || "").trim();
+      const quantBatchCode = String(quant.batch_code || "").trim();
+
+      const matchingGRs = grList.filter((gr) => {
+        const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
+        if (grBin !== quantBinCode) return false;
+        if (quantBatchCode && gr.batch_code) {
+          return String(gr.batch_code).trim() === quantBatchCode;
+        }
+        return true;
+      });
+
+      if (matchingGRs.length > 0) {
+        matchingGRs.forEach((gr, idx) => {
+          rows.push({
+            id: `${quant.id}_gr_${gr.id || gr.document_no || idx}`,
+            warehouse_code: quant.warehouse_code || gr.warehouse_code,
+            storage_location_code: quant.storage_location_code || gr.storage_location_code,
+            rack_code: getRackCodeFromBin(quant),
+            bin_code: quant.bin_code,
+            gr_no: gr.document_no || "—",
+            batch_code: gr.batch_code || quant.batch_code,
+            manufacturing_date: gr.manufacturing_date || quant.manufacturing_date,
+            expiry_date: gr.expiry_date || quant.expiry_date,
+            available_qty:
+              matchingGRs.length === 1
+                ? quant.available_qty
+                : gr.quantity || gr.processed_quantity || quant.available_qty,
+            uom: quant.uom || gr.uom || material.base_uom,
+          });
+        });
+      } else {
+        rows.push({
+          id: quant.id,
+          warehouse_code: quant.warehouse_code,
+          storage_location_code: quant.storage_location_code,
+          rack_code: getRackCodeFromBin(quant),
+          bin_code: quant.bin_code,
+          gr_no: quant.gr_no || quant.goods_receipt_no || quant.document_no || "—",
+          batch_code: quant.batch_code,
+          manufacturing_date: quant.manufacturing_date,
+          expiry_date: quant.expiry_date,
+          available_qty: quant.available_qty,
+          uom: quant.uom || material.base_uom,
+        });
+      }
+    });
+
+    return rows.sort((a, b) => {
+      const binCmp = String(a.bin_code ?? "").localeCompare(String(b.bin_code ?? ""));
+      if (binCmp !== 0) return binCmp;
+      const grCmp = String(a.gr_no ?? "").localeCompare(String(b.gr_no ?? ""));
+      if (grCmp !== 0) return grCmp;
+      return String(a.batch_code ?? "").localeCompare(String(b.batch_code ?? ""));
+    });
+  }, [quants, goodsReceipts, material.base_uom]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -124,10 +184,6 @@ export function MaterialMasterDetailView({
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               {material.material_name}
             </h1>
-
-            {/* <p className="text-xs text-muted-foreground leading-relaxed">
-              {material.material_description?.trim() ||"Batch-managed bulk industrial polymer resin concentrate."}
-            </p> */}
           </div>
 
           {canEdit && onEdit ? (
@@ -170,7 +226,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Extended Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
-                {material.material_description?.trim() ||"Batch-managed bulk industrial polymer resin concentrate."}
+                {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
               </span>
             </div>
           </div>
@@ -181,7 +237,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Material Group</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {material.material_group ||"—"}
+                {material.material_group || "—"}
               </span>
             </div>
 
@@ -208,7 +264,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Min. Stock Level</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
-                {material.reorder_level != null ? `${formatQty(material.reorder_level)} ${uomLabel}` :"—"}
+                {material.reorder_level != null ? `${formatQty(material.reorder_level)} ${uomLabel}` : "—"}
               </span>
             </div>
           </div>
@@ -217,9 +273,14 @@ export function MaterialMasterDetailView({
 
       {/* 3. STOCK BY LOCATION CARD */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card overflow-hidden shadow-2xs">
-        <div className="flex items-center gap-2 p-4 border-b border-border/60">
-          <MapPin className="size-4 text-blue-600 dark:text-blue-400" />
-          <h2 className="text-sm font-bold text-foreground">Stock by Location</h2>
+        <div className="flex items-center justify-between p-4 border-b border-border/60">
+          <div className="flex items-center gap-2">
+            <MapPin className="size-4 text-blue-600 dark:text-blue-400" />
+            <h2 className="text-sm font-bold text-foreground">Stock by Location</h2>
+          </div>
+          <span className="text-xs font-medium text-muted-foreground">
+            {stockRows.length} {stockRows.length === 1 ? "entry" : "entries"}
+          </span>
         </div>
 
         <Table>
@@ -229,6 +290,7 @@ export function MaterialMasterDetailView({
               <AdminTableHeadCell>SL</AdminTableHeadCell>
               <AdminTableHeadCell>RACK</AdminTableHeadCell>
               <AdminTableHeadCell>BIN</AdminTableHeadCell>
+              <AdminTableHeadCell>GR NO.</AdminTableHeadCell>
               <AdminTableHeadCell>BATCH</AdminTableHeadCell>
               <AdminTableHeadCell>MFG</AdminTableHeadCell>
               <AdminTableHeadCell>EXPIRY</AdminTableHeadCell>
@@ -237,41 +299,52 @@ export function MaterialMasterDetailView({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : stockRows.length ? (
-              stockRows.map((quant) => (
-                <AdminTableBodyRow key={quant.id} interactive={false}>
+              stockRows.map((row) => (
+                <AdminTableBodyRow key={row.id} interactive={false}>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.warehouse_code ??"—"}
+                    {row.warehouse_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.storage_location_code ??"—"}
+                    {row.storage_location_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {getRackCodeFromBin(quant) ||"—"}
+                    {row.rack_code || "—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.bin_code ??"—"}
+                    <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
+                      {row.bin_code ?? "—"}
+                    </span>
+                  </AdminTableCell>
+                  <AdminTableCell className="py-2.5">
+                    {row.gr_no && row.gr_no !== "—" ? (
+                      <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/50">
+                        {row.gr_no}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500 text-xs">—</span>
+                    )}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {quant.batch_code ??"—"}
+                    {row.batch_code ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {formatListDate(quant.manufacturing_date)}
+                    {formatListDate(row.manufacturing_date)}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {formatListDate(quant.expiry_date)}
+                    {formatListDate(row.expiry_date)}
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 !text-left">
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-medium tabular-nums text-slate-800 dark:text-slate-100">
-                        {formatQty(Number(quant.available_qty))}
+                        {formatQty(Number(row.available_qty))}
                       </span>
-                      {quant.uom ? (
+                      {row.uom ? (
                         <span className="text-xs font-normal text-muted-foreground">
-                          {formatUomDisplay(quant.uom)}
+                          {formatUomDisplay(row.uom)}
                         </span>
                       ) : null}
                     </div>
@@ -279,7 +352,7 @@ export function MaterialMasterDetailView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 No stock in bins yet.
               </AdminTableEmptyRow>
             )}

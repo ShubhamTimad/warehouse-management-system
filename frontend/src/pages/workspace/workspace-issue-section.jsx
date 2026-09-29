@@ -30,6 +30,8 @@ import {
   findOpenIssueDocumentForOrder,
   findOpenIssueDocumentForReservation,
   renderError,
+  resolveAllowedWarehouseCodes,
+  filterRowsByWarehouseScope,
 } from"./workspace-helpers";
 
 export function WorkspaceIssueDocumentsSection({
@@ -101,32 +103,58 @@ export function WorkspaceIssueDocumentsSection({
     });
   }, [activePage]);
 
+  // Scoped lists by warehouse permissions
+  const allowedWarehouseCodes = useMemo(
+    () => resolveAllowedWarehouseCodes({ activeWarehouseCode: warehouseCode, user: auth.user }),
+    [warehouseCode, auth.user],
+  );
+
+  const scopedWarehouseOrders = useMemo(
+    () => filterRowsByWarehouseScope(warehouseOrders, allowedWarehouseCodes, (order) => order.warehouse_code),
+    [warehouseOrders, allowedWarehouseCodes],
+  );
+
+  const scopedWarehouseReservations = useMemo(
+    () => filterRowsByWarehouseScope(warehouseReservations, allowedWarehouseCodes, (res) => res.warehouse_code),
+    [warehouseReservations, allowedWarehouseCodes],
+  );
+
+  const scopedIssueOrders = useMemo(
+    () => filterRowsByWarehouseScope(issueOrders, allowedWarehouseCodes, (order) => order.warehouse_code),
+    [issueOrders, allowedWarehouseCodes],
+  );
+
+  const scopedIssueReservations = useMemo(
+    () => filterRowsByWarehouseScope(issueReservations, allowedWarehouseCodes, (res) => res.warehouse_code),
+    [issueReservations, allowedWarehouseCodes],
+  );
+
   // Derived lists
   const issueWarehouseOrders = useMemo(() => {
-    if (!Array.isArray(warehouseOrders)) return [];
-    return warehouseOrders.filter((order) => order?.process_type ==="ISSUE");
-  }, [warehouseOrders]);
+    if (!Array.isArray(scopedWarehouseOrders)) return [];
+    return scopedWarehouseOrders.filter((order) => order?.process_type ==="ISSUE");
+  }, [scopedWarehouseOrders]);
 
   const issueWarehouseReservations = useMemo(() => {
-    if (!Array.isArray(warehouseReservations)) return [];
-    return warehouseReservations.filter((res) => res?.process_type ==="ISSUE");
-  }, [warehouseReservations]);
+    if (!Array.isArray(scopedWarehouseReservations)) return [];
+    return scopedWarehouseReservations.filter((res) => res?.process_type ==="ISSUE");
+  }, [scopedWarehouseReservations]);
 
   const issueDocuments = useMemo(() => {
-    const safeOrders = Array.isArray(issueOrders) ? issueOrders : [];
-    const safeReservations = Array.isArray(issueReservations) ? issueReservations : [];
+    const safeOrders = Array.isArray(scopedIssueOrders) ? scopedIssueOrders : [];
+    const safeReservations = Array.isArray(scopedIssueReservations) ? scopedIssueReservations : [];
     return [...safeOrders, ...safeReservations];
-  }, [issueOrders, issueReservations]);
+  }, [scopedIssueOrders, scopedIssueReservations]);
 
   const activeIssueDocumentId = useMemo(() => {
     if (selectedIssueOrder) {
-      return findOpenIssueDocumentForOrder(selectedIssueOrder, issueOrders)?.id ?? null;
+      return findOpenIssueDocumentForOrder(selectedIssueOrder, scopedIssueOrders)?.id ?? null;
     }
     if (selectedIssueReservation) {
-      return findOpenIssueDocumentForReservation(selectedIssueReservation, issueReservations)?.id ?? null;
+      return findOpenIssueDocumentForReservation(selectedIssueReservation, scopedIssueReservations)?.id ?? null;
     }
     return null;
-  }, [selectedIssueOrder, selectedIssueReservation, issueOrders, issueReservations]);
+  }, [selectedIssueOrder, selectedIssueReservation, scopedIssueOrders, scopedIssueReservations]);
 
   // Handlers
   async function openIssueOrderDetail(order) {

@@ -42,8 +42,12 @@ def sync_putaway_tasks(
     *,
     assigned_to_user_id: int | None = None,
     limit: int = 500,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> list[WarehouseTaskPublic]:
-    documents = service._db.scalars(
+    if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
+        return []
+
+    doc_stmt = (
         select(WarehouseDocument)
         .options(
             joinedload(WarehouseDocument.warehouse),
@@ -58,7 +62,10 @@ def sync_putaway_tasks(
         )
         .order_by(WarehouseDocument.created_at.desc())
         .limit(limit)
-    ).all()
+    )
+    if permitted_warehouse_ids is not None:
+        doc_stmt = doc_stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+    documents = service._db.scalars(doc_stmt).all()
 
     changed = False
     for document in documents:
@@ -95,6 +102,8 @@ def sync_putaway_tasks(
         .order_by(WarehouseTask.created_at.desc())
         .limit(limit)
     )
+    if permitted_warehouse_ids is not None:
+        stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
     return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
 
 

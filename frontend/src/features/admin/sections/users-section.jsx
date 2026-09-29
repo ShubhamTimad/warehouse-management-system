@@ -50,25 +50,39 @@ function getInitials(name) {
 
 function getRoleName(roleId, user, roles) {
   if (user?.role?.name) return user.role.name;
-  if (!roleId) return"No Role";
+  if (!roleId) return "No Role";
   const matched = roles?.find((r) => String(r.id) === String(roleId));
-  return matched ? matched.name :"User";
+  return matched ? matched.name : "User";
 }
 
-function getPlantName(plantId, user, plants) {
-  if (user?.org_unit?.name) return user.org_unit.name;
-  if (!plantId) return"No Plant Assigned";
-  const matched = plants?.find((p) => String(p.id) === String(plantId));
-  return matched ? matched.name :"Plant";
+function getRolePlantScope(roleId, user, roles, plants) {
+  const matched = roles?.find((r) => String(r.id) === String(roleId)) || user?.role;
+  if (!matched) return "All Plants (Global)";
+  if (matched.org_units && matched.org_units.length > 0) {
+    return matched.org_units.map((p) => p.name || p.code).join(", ");
+  }
+  if (matched.org_unit_ids && matched.org_unit_ids.length > 0) {
+    const names = plants
+      ?.filter((p) => matched.org_unit_ids.includes(p.id))
+      .map((p) => p.name || p.code);
+    return names?.length > 0 ? names.join(", ") : `${matched.org_unit_ids.length} Plant(s)`;
+  }
+  return "All Plants (Global)";
 }
 
-function getWarehouseName(warehouseCodeOrId, user, warehouses) {
-  if (user?.warehouse_code) return `${user.warehouse_name || user.warehouse_code} (${user.warehouse_code})`;
-  if (!warehouseCodeOrId) return"No Warehouse Assigned";
-  const matched = warehouses?.find(
-    (w) => String(w.id) === String(warehouseCodeOrId) || w.warehouse_code === warehouseCodeOrId || w.code === warehouseCodeOrId
-  );
-  return matched ? `${matched.warehouse_name || matched.name} (${matched.warehouse_code || matched.code})` : warehouseCodeOrId;
+function getRoleWarehouseScope(roleId, user, roles, warehouses) {
+  const matched = roles?.find((r) => String(r.id) === String(roleId)) || user?.role;
+  if (!matched) return "All Warehouses";
+  if (matched.warehouses && matched.warehouses.length > 0) {
+    return matched.warehouses.map((w) => w.warehouse_name || w.name || w.code).join(", ");
+  }
+  if (matched.warehouse_ids && matched.warehouse_ids.length > 0) {
+    const names = warehouses
+      ?.filter((w) => matched.warehouse_ids.includes(w.id) || matched.warehouse_ids.includes(w.warehouse_id))
+      .map((w) => w.warehouse_name || w.name || w.code);
+    return names?.length > 0 ? names.join(", ") : `${matched.warehouse_ids.length} Warehouse(s)`;
+  }
+  return "All Warehouses in Plant Scope";
 }
 
 export function UsersSection({
@@ -88,13 +102,6 @@ export function UsersSection({
   const [search, setSearch] = useState("");
   const [auditSummary, setAuditSummary] = useState(null);
   const [loadingAudit, setLoadingAudit] = useState(false);
-
-  const availableWarehousesForPlant = useMemo(() => {
-    if (!userForm.org_unit_id) return warehouses || [];
-    return (warehouses || []).filter(
-      (w) => String(w.plant_id) === String(userForm.org_unit_id),
-    );
-  }, [warehouses, userForm.org_unit_id]);
 
   const filteredUsers = useMemo(() => {
     return (users || []).filter((user) => matchesUserSearch(user, search));
@@ -144,9 +151,10 @@ export function UsersSection({
   }
 
   // 1. Render User Profile View
-  if (viewMode ==="profile" && userForm.id !== null) {
+  if (viewMode === "profile" && userForm.id !== null) {
     const roleName = getRoleName(userForm.role_id, userForm, roles);
-    const plantName = getPlantName(userForm.org_unit_id, userForm, plants);
+    const rolePlantScope = getRolePlantScope(userForm.role_id, userForm, roles, plants);
+    const roleWarehouseScope = getRoleWarehouseScope(userForm.role_id, userForm, roles, warehouses);
     const createdBy = auditSummary?.created_by;
     const updatedBy = auditSummary?.updated_by;
     const historyList = auditSummary?.history || [];
@@ -181,11 +189,11 @@ export function UsersSection({
               variant="outline"
               size="sm"
               onClick={onResendWelcome}
-              disabled={working ==="resend-welcome"}
+              disabled={working === "resend-welcome"}
               className="h-9 gap-1.5"
             >
               <Mail className="size-4" aria-hidden />
-              {working ==="resend-welcome" ?"Sending..." :"Resend Email"}
+              {working === "resend-welcome" ? "Sending..." : "Resend Email"}
             </Button>
             <Button
               type="button"
@@ -220,7 +228,7 @@ export function UsersSection({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <AdminPillBadge tone="info">{roleName}</AdminPillBadge>
                   <span className="text-xs text-muted-foreground">
-                    • {plantName}
+                    • Plant Scope: {rolePlantScope}
                   </span>
                 </div>
               </div>
@@ -235,7 +243,7 @@ export function UsersSection({
                 Full Name
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.full_name ||"—"}
+                {userForm.full_name || "—"}
               </p>
             </div>
 
@@ -245,7 +253,7 @@ export function UsersSection({
                 Username
               </div>
               <p className="text-base text-foreground">
-                {userForm.username ||"—"}
+                {userForm.username || "—"}
               </p>
             </div>
 
@@ -255,7 +263,7 @@ export function UsersSection({
                 Email Address
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.email ||"—"}
+                {userForm.email || "—"}
               </p>
             </div>
 
@@ -265,7 +273,7 @@ export function UsersSection({
                 Phone Number
               </div>
               <p className="text-base font-medium text-foreground">
-                {userForm.phone ||"—"}
+                {userForm.phone || "—"}
               </p>
             </div>
 
@@ -282,20 +290,20 @@ export function UsersSection({
             <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <Building2 className="size-4 text-primary" aria-hidden />
-                Assigned Plant
+                Plant Scope (via Role)
               </div>
               <p className="text-base font-medium text-foreground">
-                {plantName}
+                {rolePlantScope}
               </p>
             </div>
 
             <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <Warehouse className="size-4 text-primary" aria-hidden />
-                Assigned Warehouse
+                Warehouse Scope (via Role)
               </div>
               <p className="text-base font-medium text-foreground">
-                {getWarehouseName(userForm.warehouse_code || userForm.warehouse_id, userForm, warehouses)}
+                {roleWarehouseScope}
               </p>
             </div>
           </div>
@@ -492,60 +500,6 @@ export function UsersSection({
               </select>
             </MasterField>
 
-            <MasterField label="Plant" required>
-              <select
-                className={adminSelectClass}
-                value={userForm.org_unit_id}
-                onChange={(event) => {
-                  const newPlantId = event.target.value;
-                  setUserForm((current) => ({
-                    ...current,
-                    org_unit_id: newPlantId,
-                    warehouse_id:"",
-                    warehouse_code:"",
-                  }));
-                }}
-              >
-                <option value="">Select a plant</option>
-                {plants.map((plant) => (
-                  <option key={plant.id} value={plant.id}>
-                    {plant.name} ({plant.code})
-                  </option>
-                ))}
-              </select>
-            </MasterField>
-
-            <MasterField label="Warehouse (Inside Plant)" description="Select the specific warehouse inside this plant where this user operates.">
-              <select
-                className={adminSelectClass}
-                value={userForm.warehouse_code || userForm.warehouse_id ||""}
-                onChange={(event) => {
-                  const val = event.target.value;
-                  const selectedWh = availableWarehousesForPlant.find(
-                    (w) => (w.warehouse_code || w.code) === val || String(w.id) === val,
-                  );
-                  setUserForm((current) => ({
-                    ...current,
-                    warehouse_id: selectedWh ? String(selectedWh.id) : val,
-                    warehouse_code: selectedWh ? (selectedWh.warehouse_code || selectedWh.code) : val,
-                  }));
-                }}
-              >
-                <option value="">
-                  {userForm.org_unit_id
-                    ? availableWarehousesForPlant.length > 0
-                      ?"Select a warehouse"
-                      :"No warehouses in this plant"
-                    :"Select a plant first"}
-                </option>
-                {availableWarehousesForPlant.map((wh) => (
-                  <option key={wh.id || wh.warehouse_code} value={wh.warehouse_code || wh.code}>
-                    {wh.warehouse_name || wh.name} ({wh.warehouse_code || wh.code})
-                  </option>
-                ))}
-              </select>
-            </MasterField>
-
             <label className={`${adminSwitchRowClass} md:col-span-2`}>
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-foreground">
@@ -669,7 +623,7 @@ export function UsersSection({
               <AdminTableHeadCell>Email</AdminTableHeadCell>
               <AdminTableHeadCell>Username</AdminTableHeadCell>
               <AdminTableHeadCell>Role</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant Scope</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell className="w-28 text-right">
                 Actions
@@ -687,7 +641,7 @@ export function UsersSection({
                     {user.full_name}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {user.email ||"—"}
+                    {user.email || "—"}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.username}
@@ -702,7 +656,7 @@ export function UsersSection({
                     )}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {user.org_unit?.name ||"—"}
+                    {getRolePlantScope(user.role?.id || user.role_id, user, roles, plants)}
                   </AdminTableCell>
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />

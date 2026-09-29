@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Info, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import {
   MasterField,
@@ -59,6 +59,25 @@ export function GoodsReceiptFormView({
     : "";
   const isSaving = working;
   const today = getTodayDateString();
+
+  const isPoDateLaterThanGrDate = Boolean(
+    form.document_date &&
+      form.posting_date &&
+      form.document_date > form.posting_date,
+  );
+
+  const dateError = useMemo(() => {
+    if (isPoDateLaterThanGrDate) {
+      return "GR Date must always be on or after PO Date (PO Date cannot be later than GR Date).";
+    }
+    if (form.posting_date && form.posting_date > today) {
+      return "GR Date cannot be later than today.";
+    }
+    if (form.document_date && form.document_date > today) {
+      return "PO Date cannot be later than today.";
+    }
+    return "";
+  }, [isPoDateLaterThanGrDate, form.document_date, form.posting_date, today]);
   const saveLabel = isSaving
     ? "Saving…"
     : isEdit
@@ -155,8 +174,12 @@ export function GoodsReceiptFormView({
                 >
                   <Input
                     type="date"
+                    min={form.document_date || undefined}
                     max={today}
-                    className={dateInputClass}
+                    className={cn(
+                      dateInputClass,
+                      isPoDateLaterThanGrDate && "border-rose-500 text-rose-600 focus-visible:ring-rose-500 bg-rose-50/40",
+                    )}
                     value={form.posting_date}
                     onChange={(event) =>
                       onUpdateForm("posting_date", event.target.value)
@@ -168,7 +191,7 @@ export function GoodsReceiptFormView({
                   <Input
                     className={masterInputClass}
                     value={form.po_no}
-                    placeholder="Auto-generated if blank"
+                    placeholder="Enter PO No."
                     onChange={(event) =>
                       onUpdateForm("po_no", event.target.value.toUpperCase())
                     }
@@ -185,8 +208,11 @@ export function GoodsReceiptFormView({
                 >
                   <Input
                     type="date"
-                    max={today}
-                    className={dateInputClass}
+                    max={form.posting_date || today}
+                    className={cn(
+                      dateInputClass,
+                      isPoDateLaterThanGrDate && "border-rose-500 text-rose-600 focus-visible:ring-rose-500 bg-rose-50/40",
+                    )}
                     value={form.document_date}
                     onChange={(event) =>
                       onUpdateForm("document_date", event.target.value)
@@ -194,6 +220,13 @@ export function GoodsReceiptFormView({
                   />
                 </MasterField>
               </div>
+
+              {dateError ? (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/90 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <AlertCircle className="size-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                  <span>{dateError}</span>
+                </div>
+              ) : null}
 
               <MasterFormGrid>
               <MasterField label={<span className="flex items-center gap-1">Plant <span className="text-rose-500 font-bold">*</span></span>}>
@@ -227,7 +260,26 @@ export function GoodsReceiptFormView({
                 />
               </MasterField>
 
-              <MasterField label="Reference No.">
+              <MasterField
+                label={
+                  <span className="flex items-center gap-1.5">
+                    <span>Reference No.</span>
+                    <span
+                      className="group relative inline-flex items-center justify-center cursor-pointer"
+                      tabIndex={0}
+                      aria-label="Reference number info"
+                    >
+                      <span className="inline-flex size-3.5 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-blue-100 hover:text-blue-600 transition-colors border border-slate-200">
+                        <Info className="size-2.5" />
+                      </span>
+                      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden w-max max-w-xs rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block group-focus:block z-50">
+                        Delivery Challan No., Invoice No.
+                        <span className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900" />
+                      </span>
+                    </span>
+                  </span>
+                }
+              >
                 <Input
                   className={masterInputClass}
                   value={form.reference_no}
@@ -345,7 +397,7 @@ export function GoodsReceiptFormView({
                         <MasterField
                           label={
                             <div className="flex w-full items-center justify-between">
-                              <span>Material Name</span>
+                              <span>Material Description</span>
                               {matchedMaterial ? (
                                 <span className="text-[11px] font-normal text-muted-foreground">
                                   (Auto-filled from master)
@@ -371,7 +423,7 @@ export function GoodsReceiptFormView({
                                 handleMaterialSelect(item.rowKey, material_code)
                               }
                               options={materialNameOptions}
-                              placeholder="Select material name"
+                              placeholder="Select material description"
                               showLabelOnly
                               disabled={materialNameOptions.length === 0}
                             />

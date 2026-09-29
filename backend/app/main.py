@@ -10,10 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from app_api.routes import router as app_api_router
 from admin_api.routes import router as admin_api_router
 from modules.platform.audit.middleware import AdminAuditMiddleware
-from db.session import SessionLocal, engine
+from db.session import SessionLocal
 from modules.platform.auth.session_idle_middleware import SessionIdleMiddleware
 from modules.rbac_sync import sync_all_modules_to_db as sync_rbac
 from modules.warehouse.reference_data import ensure_default_movement_types
+from sqladmin_panel import mount_sqladmin
 
 FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 FRONTEND_INDEX_FILE = FRONTEND_DIST_DIR / "index.html"
@@ -91,6 +92,7 @@ def _build_prefixed_api_app() -> FastAPI:
 app.include_router(app_api_router)
 app.include_router(admin_api_router, prefix="/admin")
 app.mount("/api", _build_prefixed_api_app())
+mount_sqladmin(app)
 
 from modules.warehouse.routers.sap_router import issue_oauth_token
 app.post("/oauth/token", tags=["oauth"])(issue_oauth_token)
@@ -104,7 +106,19 @@ if FRONTEND_DIST_DIR.is_dir():
         response = await call_next(request)
         if response.status_code == 404 and request.method in ("GET", "HEAD"):
             path = request.url.path.lstrip("/")
-            if not path.startswith(("api/", "admin/", "auth/", "warehouse/", "docs", "redoc", "openapi.json", "oauth/")):
+            if not path.startswith(
+                (
+                    "api/",
+                    "admin/",
+                    "auth/",
+                    "warehouse/",
+                    "sqladmin",
+                    "docs",
+                    "redoc",
+                    "openapi.json",
+                    "oauth/",
+                )
+            ):
                 target_file = FRONTEND_DIST_DIR / path
                 if path and target_file.is_file():
                     return FileResponse(target_file)

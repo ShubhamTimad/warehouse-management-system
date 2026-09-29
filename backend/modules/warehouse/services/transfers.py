@@ -5,8 +5,10 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 
+from core.permissions import validate_user_warehouse_access
 from modules.errors import ConflictError
 from modules.platform.imports.validation import normalize_code
 from modules.platform.org_units.model import OrgUnit
@@ -71,10 +73,14 @@ def _validate_user_plant_access(
     user = service._db.get(User, actor_user_id)
     if not user or user.is_superuser:
         return
-    allowed_plant_ids = {ou.id for ou in user.org_units}
+    allowed_plant_ids = {ou.id for ou in (user.org_units or [])}
+    for role in (user.roles or []):
+        for ou in (role.org_units or []):
+            allowed_plant_ids.add(ou.id)
     if allowed_plant_ids and plant_id not in allowed_plant_ids:
-        raise InvalidWarehouseOperationError(
-            f"Access denied: You do not have permission to operate in Plant ID {plant_id}."
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access denied: You do not have permission to operate in Plant ID {plant_id}.",
         )
 
 
@@ -105,6 +111,7 @@ def execute_bin_transfer(
     source_context = service._get_bin_context(from_bin.id)
     destination_context = service._get_bin_context(to_bin.id)
     _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
+    validate_user_warehouse_access(service._db, actor_user_id, source_context.warehouse.id)
     if source_context.plant.id != destination_context.plant.id:
         raise InvalidWarehouseOperationError(
             "Bin-to-bin transfer must remain within the same plant."
@@ -518,6 +525,7 @@ def create_bin_transfer_document(
         source_context = service._get_bin_context(from_bin.id)
         destination_context = service._get_bin_context(to_bin.id)
         _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
+        validate_user_warehouse_access(service._db, actor_user_id, source_context.warehouse.id)
         if source_context.plant.id != destination_context.plant.id:
             raise InvalidWarehouseOperationError(
                 "Bin-to-bin transfer must remain within the same plant."
@@ -641,6 +649,8 @@ def confirm_bin_transfer_document(
     actor_user_id: int,
 ) -> WarehouseDocumentPublic:
     document = service._get_document_by_types(document_id, ("BIN_TRANSFER",))
+    _validate_user_plant_access(service, actor_user_id, document.plant_id)
+    validate_user_warehouse_access(service._db, actor_user_id, document.warehouse_id)
     document_item_ids = {item.id for item in document.items}
     requested_item_ids = set(payload.item_ids)
     if requested_item_ids - document_item_ids:
@@ -828,6 +838,7 @@ def create_storage_location_transfer_document(
         source_context = service._get_bin_context(from_bin.id)
         destination_context = service._get_bin_context(to_bin.id)
         _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
+        validate_user_warehouse_access(service._db, actor_user_id, source_context.warehouse.id)
         if source_context.plant.id != destination_context.plant.id:
             raise InvalidWarehouseOperationError(
                 "Storage-location transfer must remain within the same plant."
@@ -1006,6 +1017,8 @@ def confirm_storage_location_transfer_document(
     actor_user_id: int,
 ) -> WarehouseDocumentPublic:
     document = service._get_document_by_types(document_id, ("STORAGE_LOCATION_TRANSFER",))
+    _validate_user_plant_access(service, actor_user_id, document.plant_id)
+    validate_user_warehouse_access(service._db, actor_user_id, document.warehouse_id)
     document_item_ids = {item.id for item in document.items}
     requested_item_ids = set(payload.item_ids)
     if requested_item_ids - document_item_ids:
@@ -1338,6 +1351,7 @@ def create_plant_transfer_document(
 
         source_context = service._get_bin_context(from_bin.id)
         _validate_user_plant_access(service, actor_user_id, source_context.plant.id)
+        validate_user_warehouse_access(service._db, actor_user_id, source_context.warehouse.id)
         destination_context = (
             service._get_bin_context(to_bin.id) if to_bin is not None else None
         )
@@ -1613,6 +1627,7 @@ def confirm_plant_transfer_document(
         source_context = service._get_bin_context(item.from_bin_id)
         destination_context = service._get_bin_context(target_to_bin_id)
         _validate_user_plant_access(service, actor_user_id, destination_context.plant.id)
+        validate_user_warehouse_access(service._db, actor_user_id, destination_context.warehouse.id)
 
         source_quant = service._resolve_bin_transfer_source_quant(
             source_bin_id=item.from_bin_id,
