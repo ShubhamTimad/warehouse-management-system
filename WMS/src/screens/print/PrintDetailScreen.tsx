@@ -168,9 +168,6 @@ export default function PrintDetailScreen({
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Print</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {item.document_no || '—'}
-          </Text>
         </View>
       </View>
 

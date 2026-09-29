@@ -183,9 +183,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Reprint</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {label.label_no || label.document_no || '—'}
-          </Text>
         </View>
       </View>
 
@@ -195,6 +192,20 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.sheet}>
+          <View style={styles.summaryTopRow}>
+            <View style={styles.docBadge}>
+              <Text style={styles.docBadgeLabel}>Label</Text>
+              <Text style={styles.docBadgeValue} numberOfLines={1}>
+                {label.label_no || '—'}
+              </Text>
+            </View>
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusText}>
+                {formatReprintStatus(label.status)}
+              </Text>
+            </View>
+          </View>
+
           <Text style={styles.materialCode} numberOfLines={1}>
             {label.material_code || '—'}
           </Text>
@@ -344,7 +355,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setReasonPickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select reason</Text>
             {REPRINT_REASON_OPTIONS.map(option => {
               const selected = reprintReason === option;
@@ -384,7 +395,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;
@@ -522,6 +533,50 @@ const styles = StyleSheet.create({
   },
   field: {
     marginTop: 10,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  docBadge: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  docBadgeLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+    backgroundColor: '#E3F2FD',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    letterSpacing: 0,
+  },
+  docBadgeValue: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0,
+  },
+  statusBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.round,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
   },
   materialCode: {
     fontSize: 17,
