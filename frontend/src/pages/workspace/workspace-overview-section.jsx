@@ -506,6 +506,7 @@ export function WorkspaceOverviewSection({
         />
         <MovementCountChart
           putawayTasks={putawayTasks}
+          goodsReceipts={goodsReceipts}
           binTransfers={binTransfers}
           slTransfers={slTransfers}
           whTransfers={whTransfers}

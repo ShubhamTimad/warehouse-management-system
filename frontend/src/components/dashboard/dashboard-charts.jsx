@@ -1321,12 +1321,30 @@ function recordDay(row) {
   );
 }
 
-function countPutawayInDateRange(tasks, fromDate, toDate) {
+function countPutawayInDateRange(tasks, goodsReceipts = [], fromDate, toDate) {
+  const goodsReceiptLookup = new Map();
+  (Array.isArray(goodsReceipts) ? goodsReceipts : []).forEach((document) => {
+    if (document?.id) goodsReceiptLookup.set(document.id, document);
+    if (document?.document_no) goodsReceiptLookup.set(document.document_no, document);
+  });
+
   const grouped = new Map();
   (Array.isArray(tasks) ? tasks : []).forEach((task) => {
     const key = task.document_id || task.document_no || task.task_no || task.id;
     if (!key) return;
-    const day = recordDay(task);
+    const receipt =
+      (task.document_id ? goodsReceiptLookup.get(task.document_id) : null) ??
+      (task.document_no ? goodsReceiptLookup.get(task.document_no) : null) ??
+      null;
+    const dateVal =
+      receipt?.posting_date ||
+      receipt?.document_date ||
+      receipt?.created_at ||
+      task?.posting_date ||
+      task?.document_date ||
+      task?.completed_at ||
+      task?.created_at;
+    const day = isoDay(dateVal);
     if (day) {
       if (fromDate && day < fromDate) return;
       if (toDate && day > toDate) return;
@@ -1374,6 +1392,7 @@ function buildAxisTicks(maxValue) {
  */
 export function MovementCountChart({
   putawayTasks = [],
+  goodsReceipts = [],
   binTransfers = [],
   slTransfers = [],
   whTransfers = [],
@@ -1387,7 +1406,7 @@ export function MovementCountChart({
 
   const rows = useMemo(() => {
     const counts = {
-      putaway: countPutawayInDateRange(putawayTasks, fromDate, toDate),
+      putaway: countPutawayInDateRange(putawayTasks, goodsReceipts, fromDate, toDate),
       bin: countInDateRange(binTransfers, fromDate, toDate),
       sl: countInDateRange(slTransfers, fromDate, toDate),
       wh: countInDateRange(whTransfers, fromDate, toDate),
@@ -1405,7 +1424,7 @@ export function MovementCountChart({
         pct: (counts[series.key] / axisMax) * 100,
       })),
     };
-  }, [binTransfers, fromDate, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
+  }, [binTransfers, fromDate, goodsReceipts, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
 
   return (
     <div
