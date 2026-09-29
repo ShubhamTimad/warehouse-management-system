@@ -11,7 +11,7 @@ export function LabelCodePreview({
   barcodeFontSize = 11,
   className = "",
 }) {
-  if (codeType === "barcode") {
+  if (codeType === "barcode" || codeType === "rfid") {
     return (
       <LabelBarcodePreview
         value={value}

@@ -260,13 +260,22 @@ export function WorkspaceInboundSection({
   }
 
   function handlePutawayConfirmQtyChange(val) {
-    setPutawayConfirmQty(val);
+    let nextVal = val;
+    if (nextVal !== "" && putawayRemainingQty > 0) {
+      const num = Number(nextVal);
+      if (num > putawayRemainingQty) {
+        nextVal = String(putawayRemainingQty);
+      } else if (num < 0) {
+        nextVal = "0";
+      }
+    }
+    setPutawayConfirmQty(nextVal);
     if (activePutawayTask) {
       setPutawayTaskFormState((prev) => ({
         ...prev,
         [activePutawayTask.id]: {
           ...(prev[activePutawayTask.id] || {}),
-          confirmQty: val,
+          confirmQty: nextVal,
         },
       }));
     }
@@ -841,8 +850,10 @@ export function WorkspaceInboundSection({
       requestedBy: auth.user?.full_name ?? auth.user?.username ?? "-",
       materialsMap,
       labels,
+      printMode: currentPrintCopies === "group" ? "group" : "individual",
+      copies: currentPrintCopies,
     });
-  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
+  }, [auth.user?.full_name, auth.user?.username, currentPrintCopies, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
 
   // API Print Action
   async function handlePrintLabels(targetItemIds = null) {
@@ -856,7 +867,17 @@ export function WorkspaceInboundSection({
     try {
       for (const id of itemIds) {
         const itemPrinter = (lineItemPrinters[id] ?? currentPrinterName ?? "").trim() || null;
-        const itemCopies = Number(lineItemCopies[id] ?? currentPrintCopies) || 1;
+        const rawCopies = lineItemCopies[id] ?? currentPrintCopies;
+        let itemCopies = 1;
+        if (rawCopies === "individual") {
+          const lineItem = goodsReceiptItems.find((i) => i.id === id) || (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
+          const qty = Number(lineItem?.open_quantity ?? lineItem?.quantity ?? 1);
+          itemCopies = Math.max(1, Math.round(qty));
+        } else if (rawCopies === "group") {
+          itemCopies = 1;
+        } else {
+          itemCopies = Number(rawCopies) || 1;
+        }
         await labelService.printLabels({
           document_id: documentId,
           item_ids: [id],
@@ -1043,7 +1064,9 @@ export function WorkspaceInboundSection({
     setPutawayDestinationBinId(bin.bin_id);
     setPutawayDestinationBinCode(bin.bin_code);
     setPutawayDestinationBinInput(bin.bin_code);
-    setPutawayConfirmQty(suggestedQty);
+    if (activePutawayTask?.is_serial_managed) {
+      setPutawayConfirmQty(suggestedQty);
+    }
     setPutawayFeedback(feedbackObj);
     if (activePutawayTask) {
       setPutawayTaskFormState((prev) => ({
@@ -1053,7 +1076,7 @@ export function WorkspaceInboundSection({
           destinationBinId: bin.bin_id,
           destinationBinCode: bin.bin_code,
           destinationBinInput: bin.bin_code,
-          confirmQty: suggestedQty,
+          confirmQty: activePutawayTask?.is_serial_managed ? suggestedQty : (prev[activePutawayTask.id]?.confirmQty ?? putawayConfirmQty),
           feedback: feedbackObj,
         },
       }));
@@ -1300,6 +1323,12 @@ export function WorkspaceInboundSection({
           activePutawayTask.is_serial_managed
             ? "Scan one or more serial QR codes before confirming PutAway."
             : "Enter a valid PutAway quantity.",
+        );
+      }
+
+      if (normalizedQty > putawayRemainingQty) {
+        throw new Error(
+          `Confirmed quantity (${normalizedQty}) cannot be more than actual quantity (${putawayRemainingQty} ${activePutawayTask.uom || ""}).`,
         );
       }
 

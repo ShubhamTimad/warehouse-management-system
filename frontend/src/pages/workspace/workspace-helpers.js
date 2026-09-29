@@ -196,8 +196,7 @@ export function getSuggestedPutawayConfirmQty(task) {
     return validCount > 0 ? String(validCount) : "";
   }
 
-  const remaining = getTaskRemainingQuantity(task);
-  return remaining > 0 ? String(remaining) : "";
+  return "";
 }
 
 export function buildNextSerialQrPayload(task) {

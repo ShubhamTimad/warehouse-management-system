@@ -1011,6 +1011,7 @@ export function PutawayInboundView({
                           type="number"
                           min="0"
                           max={putawayRemainingQty}
+                          placeholder="Enter Qty"
                           value={putawayConfirmQty}
                           onChange={(event) =>
                             onPutawayConfirmQtyChange(event.target.value)
@@ -1018,7 +1019,7 @@ export function PutawayInboundView({
                           className="h-9 w-28 sm:w-36 text-center text-sm font-bold"
                         />
                         <span className="inline-flex h-9 items-center justify-center rounded-md border border-border/70 bg-muted/40 px-3 text-xs font-bold text-muted-foreground uppercase">
-                          {activePutawayTask?.uom ||"UNIT"}
+                          {activePutawayTask?.uom || "UNIT"}
                         </span>
                       </div>
                     </div>
@@ -1046,12 +1047,14 @@ export function PutawayInboundView({
                         className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs"
                         onClick={handleConfirmPutaway}
                         disabled={
-                          working ==="confirm-putaway" ||
-                          working ==="scan-putaway-material" ||
-                          working ==="scan-putaway-bin" ||
+                          working === "confirm-putaway" ||
+                          working === "scan-putaway-material" ||
+                          working === "scan-putaway-bin" ||
                           !canConfirmTasks ||
                           !putawayDestinationBinId ||
                           !putawayConfirmQty ||
+                          Number(putawayConfirmQty) <= 0 ||
+                          Number(putawayConfirmQty) > putawayRemainingQty ||
                           !isMaterialValidated
                         }
                       >

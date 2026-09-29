@@ -367,31 +367,19 @@ export function LabelPrintInboundView({
                   </p>
                 ) : null}
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
                       Copies
                     </span>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={printCopies === "" ? "" : printCopies}
-                      onChange={(event) => {
-                        const raw = event.target.value;
-                        if (raw === "") {
-                          onSelectPrintCopies("");
-                        } else {
-                          const num = parseInt(raw, 10);
-                          onSelectPrintCopies(isNaN(num) ? "" : num);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (!printCopies || Number(printCopies) < 1) {
-                          onSelectPrintCopies(1);
-                        }
-                      }}
-                    />
+                    <select
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
+                      value={printCopies === "group" ? "group" : "individual"}
+                      onChange={(event) => onSelectPrintCopies(event.target.value)}
+                    >
+                      <option value="individual">Individual</option>
+                      <option value="group">Group</option>
+                    </select>
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
@@ -404,19 +392,6 @@ export function LabelPrintInboundView({
                       }
                       placeholder="Optional printer mapping"
                     />
-                  </label>
-                  <label className="space-y-1.5 text-xs">
-                    <span className="text-xs font-bold text-black dark:text-white">
-                      Code Format
-                    </span>
-                    <select
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
-                      value={codeType}
-                      onChange={(event) => onSelectCodeType?.(event.target.value)}
-                    >
-                      <option value="qr">QR Code</option>
-                      <option value="barcode">Barcode</option>
-                    </select>
                   </label>
                 </div>
 

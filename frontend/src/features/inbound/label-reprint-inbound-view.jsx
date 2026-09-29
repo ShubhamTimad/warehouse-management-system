@@ -209,31 +209,6 @@ export function LabelReprintInboundView({
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
-                  Copies
-                </span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={reprintCopies ==="" ?"" : reprintCopies}
-                  onChange={(event) => {
-                    const raw = event.target.value;
-                    if (raw ==="") {
-                      onReprintCopiesChange("");
-                    } else {
-                      const num = parseInt(raw, 10);
-                      onReprintCopiesChange(isNaN(num) ?"" : num);
-                    }
-                  }}
-                  onBlur={() => {
-                    if (!reprintCopies || Number(reprintCopies) < 1) {
-                      onReprintCopiesChange(1);
-                    }
-                  }}
-                />
-              </label>
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-xs font-bold text-black dark:text-white">
                   Printer Name
                 </span>
                 <Input
@@ -241,19 +216,6 @@ export function LabelReprintInboundView({
                   onChange={(event) => onSelectPrinterName(event.target.value)}
                   placeholder="Optional printer mapping"
                 />
-              </label>
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-xs font-bold text-black dark:text-white">
-                  Code Format
-                </span>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
-                  value={codeType}
-                  onChange={(event) => onSelectCodeType?.(event.target.value)}
-                >
-                  <option value="qr">QR Code</option>
-                  <option value="barcode">Barcode</option>
-                </select>
               </label>
               {!canReprintLabels ? (
                 <p className="text-sm text-muted-foreground">
@@ -270,9 +232,9 @@ export function LabelReprintInboundView({
                   !canReprintLabels
                 }
               >
-                {working ==="reprint-label"
-                  ?"Reprinting..."
-                  :"Review & Reprint Label"}
+                {working === "reprint-label"
+                  ? "Reprinting..."
+                  : "Reprint Preview"}
               </Button>
             </div>
           </AdminPanel>
