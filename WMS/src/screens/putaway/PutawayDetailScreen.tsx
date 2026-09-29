@@ -616,7 +616,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Destination bin</Text>
+              <Text style={styles.fieldLabel}>Destination Bin</Text>
               {isBinValidated ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -857,7 +857,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   styles.confirmBtnText,
                   (!canConfirm || confirmLoading) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm putaway
+                Confirm Putaway
               </Text>
             )}
           </TouchableOpacity>

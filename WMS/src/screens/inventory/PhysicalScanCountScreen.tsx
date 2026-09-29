@@ -779,7 +779,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Physical bin</Text>
+              <Text style={styles.fieldLabel}>Physical Bin</Text>
               {activeBinCode ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -835,7 +835,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Count material</Text>
+              <Text style={styles.fieldLabel}>Count Material</Text>
             </View>
 
             <View style={styles.inputWithScannerRow}>
@@ -1047,7 +1047,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Counted items</Text>
+              <Text style={styles.fieldLabel}>Counted Items</Text>
               <View style={styles.countBadge}>
                 <Text style={styles.countBadgeText}>
                   {countedLines.length} {countedLines.length === 1 ? 'line' : 'lines'}
@@ -1148,7 +1148,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
           {countedLines.length > 0 ? (
             <View style={styles.field}>
               <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Count summary</Text>
+                <Text style={styles.fieldLabel}>Count Summary</Text>
               </View>
               <View style={styles.summaryGrid}>
                 <View style={styles.summaryCol}>
@@ -1178,7 +1178,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             {working === 'complete' ? (
               <ActivityIndicator size="small" color={Colors.white} />
             ) : (
-              <Text style={styles.completeBtnText}>Complete count</Text>
+              <Text style={styles.completeBtnText}>Complete Count</Text>
             )}
           </TouchableOpacity>
         </View>
