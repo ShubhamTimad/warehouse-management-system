@@ -380,6 +380,25 @@ export default function BinTransferScreen({ navigation }: any) {
     }
   };
 
+  const handleSelectSuggestedDestinationBin = (binCode: string) => {
+    const clean = parseScannedBin(binCode);
+    if (!clean) return;
+
+    if (validatedSourceBin && clean === validatedSourceBin.toUpperCase()) {
+      Alert.alert(
+        'Invalid Destination',
+        'Destination bin cannot be the same as Origin bin.',
+      );
+      return;
+    }
+
+    // Suggested bin selection is passive:
+    // select the bin and make sure no camera scanner remains active.
+    setScannerTarget(null);
+    setDestinationBinInput(clean);
+    setValidatedDestinationBin(clean);
+  };
+
   // -------------------------------------------------------------
   // RE-SCAN & VERIFY AT DESTINATION
   // -------------------------------------------------------------
@@ -763,12 +782,7 @@ export default function BinTransferScreen({ navigation }: any) {
               placeholder="Scan destination bin"
               editable={isBinValidated && isItemsPicked}
               validated={isDestValid}
-              active={isBinValidated && isItemsPicked && !isDestValid}
-              onFocus={() => {
-                if (scannerTarget !== null) {
-                  setScannerTarget(null);
-                }
-              }}
+              active={isBinValidated && isItemsPicked}
               onChangeText={setDestinationBinInput}
               onScan={handleSelectDestinationBin}
             />
@@ -796,11 +810,7 @@ export default function BinTransferScreen({ navigation }: any) {
                           styles.emptyBinChip,
                           isSelected && styles.emptyBinChipSelected,
                         ]}
-                        onPress={() =>
-                          handleSelectDestinationBin(b.bin_code, {
-                            triggerVerification: false,
-                          })
-                        }>
+                        onPress={() => handleSelectSuggestedDestinationBin(b.bin_code)}>
                         <Text
                           style={[
                             styles.emptyBinChipText,

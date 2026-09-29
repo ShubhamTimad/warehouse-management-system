@@ -961,6 +961,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                 value={destinationBinInput}
                 placeholder="Scan destination bin"
                 editable={isBinValidated && isItemsPicked}
+                active={isBinValidated && isItemsPicked}
                 validated={isDestValid}
                 onChangeText={setDestinationBinInput}
                 onScan={handleSelectDestinationBin}
