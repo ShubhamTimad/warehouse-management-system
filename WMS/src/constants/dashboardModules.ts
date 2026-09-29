@@ -23,20 +23,20 @@ export interface DashboardModule {
 
 export const DASHBOARD_MODULES: DashboardModule[] = [
   {
-    id: 'label',
-    title: 'Label',
-    subtitle: 'Print & reprint',
-    screen: 'Label',
-    icon: LabelIcon,
-    accentColor: '#1565C0',
-  },
-  {
     id: 'empty-bin',
     title: 'Empty Bin',
     subtitle: 'Find open bins',
     screen: 'Empty Bin',
     icon: EmptyBinIcon,
     accentColor: '#00838F',
+  },
+  {
+    id: 'label',
+    title: 'Label',
+    subtitle: 'Print & reprint',
+    screen: 'Label',
+    icon: LabelIcon,
+    accentColor: '#1565C0',
   },
   {
     id: 'putaway',
@@ -47,20 +47,20 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     accentColor: '#2E7D32',
   },
   {
-    id: 'issue',
-    title: 'Issue',
-    subtitle: 'Issue & returns',
-    screen: 'Issue',
-    icon: IssueIcon,
-    accentColor: '#ED6C02',
-  },
-  {
     id: 'transfer',
     title: 'Transfer',
     subtitle: 'Move stock',
     screen: 'Transfer',
     icon: TransferIcon,
     accentColor: '#6A1B9A',
+  },
+  {
+    id: 'issue',
+    title: 'Issue',
+    subtitle: 'Issue & returns',
+    screen: 'Issue',
+    icon: IssueIcon,
+    accentColor: '#ED6C02',
   },
   {
     id: 'physical-inventory',

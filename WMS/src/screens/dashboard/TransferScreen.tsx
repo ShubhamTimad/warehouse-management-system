@@ -35,18 +35,18 @@ const TRANSFER_OPTIONS = [
     accentColor: '#6A1B9A',
   },
   {
-    id: 'plant-transfer',
-    title: 'Plant to Plant',
-    screen: 'Plant Transfer',
-    icon: ClipboardIcon,
-    accentColor: '#C62828',
-  },
-  {
     id: 'warehouse-transfer',
     title: 'Warehouse Transfer',
     screen: 'Warehouse Transfer',
     icon: TransferIcon,
     accentColor: '#2563EB',
+  },
+  {
+    id: 'plant-transfer',
+    title: 'Plant to Plant',
+    screen: 'Plant Transfer',
+    icon: ClipboardIcon,
+    accentColor: '#C62828',
   },
 ];
 
