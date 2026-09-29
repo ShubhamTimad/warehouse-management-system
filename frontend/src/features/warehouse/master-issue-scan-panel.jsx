@@ -1322,15 +1322,15 @@ export function MasterIssueScanPanel({
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-between pt-0.5">
               <Button
                 type="button"
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
                 onClick={() => validateSourceBin()}
                 disabled={working === "confirm-issue"}
               >
-                <ScanLine className="mr-1 size-4" />
                 Validate Bin
               </Button>
             </div>
@@ -1527,15 +1527,15 @@ export function MasterIssueScanPanel({
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-between pt-0.5">
               <Button
                 type="button"
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
                 onClick={() => validateMaterialOrSerialScan()}
                 disabled={(!isBinValidated && !binAllocations.length) || working === "confirm-issue"}
               >
-                <ScanLine className="mr-1 size-4" />
                 {isSerialManaged ? "Validate Serial" : "Validate Material"}
               </Button>
             </div>

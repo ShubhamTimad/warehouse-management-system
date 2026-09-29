@@ -1611,7 +1611,7 @@ export function WarehouseTransferInboundView({
         onExport={exportList}
         canCreate={canConfirmTasks && !showTransferTypeTabs}
         onCreate={startCreate}
-        createLabel="WH to WH Transfer"
+        createLabel="WH-to-WH Transfer"
         fromDate={fromDate}
         toDate={toDate}
         onFromDateChange={setFromDate}

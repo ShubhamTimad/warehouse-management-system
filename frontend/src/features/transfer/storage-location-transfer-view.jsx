@@ -124,7 +124,7 @@ export function StorageLocationTransferView({
   function startCreate() {
     onReset?.();
     setStage("create");
-    onViewChange?.("create", "SL to SL Transfer");
+    onViewChange?.("create", "SL-to-SL Transfer");
   }
 
   function backToList() {
@@ -144,7 +144,7 @@ export function StorageLocationTransferView({
         emptyMessage="No storage-location transfer documents yet. Create a new transfer to get started."
         exportFileName="sl-to-sl-transfers.csv"
         canCreate={canConfirmTasks}
-        createLabel="SL to SL Transfer"
+        createLabel="SL-to-SL Transfer"
         initialFromDate={initialFromDate}
         initialToDate={initialToDate}
         onCreate={startCreate}

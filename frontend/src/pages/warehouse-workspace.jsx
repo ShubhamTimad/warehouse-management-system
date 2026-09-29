@@ -196,13 +196,13 @@ const WORKSPACE_PAGE_META = {
   },
   "storage-location-transfer": {
     groupKey: "transfer",
-    title: "SL to SL transfer",
+    title: "SL-to-SL Transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
   },
   "warehouse-transfer": {
     groupKey: "transfer",
-    title: "WH to WH transfer",
+    title: "WH-to-WH Transfer",
     description:
       "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
   },
@@ -1771,8 +1771,8 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "SL to SL transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
-          { key: "warehouse-transfer", label: "WH to WH transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          { key: "warehouse-transfer", label: "WH-to-WH Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
             key: "transfer-order",
@@ -1842,8 +1842,8 @@ export function WarehouseWorkspacePage() {
       return "Putaway";
     }
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
-    if (activePage === "storage-location-transfer") return "SL to SL transfer";
-    if (activePage === "warehouse-transfer") return "WH to WH transfer";
+    if (activePage === "storage-location-transfer") return "SL-to-SL Transfer";
+    if (activePage === "warehouse-transfer") return "WH-to-WH Transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {

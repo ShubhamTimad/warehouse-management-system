@@ -1374,10 +1374,10 @@ function defaultToDate() {
 
 const MOVEMENT_COUNT_SERIES = [
   { key: "putaway", label: "Putaway Task", color: "#3b82f6", pageKey: "putaway" },
-  { key: "bin", label: "Bin to Bin Transfer", color: "#10b981", pageKey: "bin-transfer" },
-  { key: "sl", label: "SL to SL Transfer", color: "#06b6d4", pageKey: "storage-location-transfer" },
-  { key: "wh", label: "WH to WH Transfer", color: "#f97316", pageKey: "warehouse-transfer" },
-  { key: "plant", label: "Plant to Plant Transfer", color: "#8b5cf6", pageKey: "plant-transfer" },
+  { key: "bin", label: "Bin-to-Bin Transfer", color: "#10b981", pageKey: "bin-transfer" },
+  { key: "sl", label: "SL-to-SL Transfer", color: "#06b6d4", pageKey: "storage-location-transfer" },
+  { key: "wh", label: "WH-to-WH Transfer", color: "#f97316", pageKey: "warehouse-transfer" },
+  { key: "plant", label: "Plant-to-Plant Transfer", color: "#8b5cf6", pageKey: "plant-transfer" },
 ];
 
 function buildAxisTicks(maxValue) {
@@ -1626,9 +1626,9 @@ export function OperationsTaskBacklogChart({
 
     return [
       { label: "Putaway Allocation", mode: "task", ...putawayStats },
-      { label: "Bin to Bin Transfer", mode: "transfer", ...transferStats, inProgress: 0 },
-      { label: "SL to SL Transfer", mode: "transfer", ...slStats, inProgress: 0 },
-      { label: "WH to WH Transfer", mode: "transfer", ...whStats, inProgress: 0 },
+      { label: "Bin-to-Bin Transfer", mode: "transfer", ...transferStats, inProgress: 0 },
+      { label: "SL-to-SL Transfer", mode: "transfer", ...slStats, inProgress: 0 },
+      { label: "WH-to-WH Transfer", mode: "transfer", ...whStats, inProgress: 0 },
       { label: "Label Printing Queue", mode: "task", ...labelStats },
     ];
   }, [
