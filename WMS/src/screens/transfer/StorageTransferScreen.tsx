@@ -737,7 +737,7 @@ export default function StorageTransferScreen({ navigation }: any) {
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Storage Transfer</Text>
+          <Text style={styles.headerTitle}>Storage transfer</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {sourceStorageLocationCode || validatedSourceBin
               ? `${sourceStorageLocationCode || validatedSourceBin}${selectedDestinationSLoc || validatedDestinationBin
@@ -777,7 +777,7 @@ export default function StorageTransferScreen({ navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Origin Bin</Text>
+              <Text style={styles.fieldLabel}>Origin bin</Text>
               {isBinValidated ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -819,7 +819,7 @@ export default function StorageTransferScreen({ navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Scan Items</Text>
+              <Text style={styles.fieldLabel}>Scan items</Text>
               {isItemsPicked ? (
                 <Text style={styles.verifiedBadge}>
                   {transferItems.length} scanned
@@ -863,7 +863,7 @@ export default function StorageTransferScreen({ navigation }: any) {
               <View style={styles.subSection}>
                 <View style={styles.selectedHeaderRow}>
                   <View style={styles.titleWithCount}>
-                    <Text style={styles.subSectionTitle}>Scanned Items</Text>
+                    <Text style={styles.subSectionTitle}>Scanned items</Text>
                     <View style={styles.countBadge}>
                       <Text style={styles.countBadgeText}>
                         {transferItems.length}
@@ -941,7 +941,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                   title: sl.storage_location_code || '',
                   subtitle: sl.storage_location_name || undefined,
                 }))}
-                placeholder="Select Location"
+                placeholder="Select location"
                 searchPlaceholder="Search location"
                 disabled={!isBinValidated}
                 disabledText="Scan origin bin first"
@@ -951,7 +951,7 @@ export default function StorageTransferScreen({ navigation }: any) {
             </View>
 
             <View style={styles.destBinContainer}>
-              <Text style={styles.subSectionTitle}>Destination Bin</Text>
+              <Text style={styles.subSectionTitle}>Destination bin</Text>
 
               <RfidTextField
                 style={styles.noMarginField}
@@ -997,7 +997,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                             styles.emptyBinChip,
                             isSelected && styles.emptyBinChipSelected,
                           ]}
-                          onPress={() => handleSelectDestinationBin(b.bin_code)}>
+                          onPress={() => handleSelectSuggestedDestinationBin(b)}>
                           <Text
                             style={[
                               styles.emptyBinChipText,
@@ -1025,7 +1025,7 @@ export default function StorageTransferScreen({ navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Verify Items</Text>
+              <Text style={styles.fieldLabel}>Verify items</Text>
               {transferItems.length > 0 ? (
                 <Text
                   style={[
@@ -1118,7 +1118,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                   styles.confirmBtnText,
                   (!canConfirm || transferring) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm Transfer
+                Confirm transfer
               </Text>
             )}
           </TouchableOpacity>
