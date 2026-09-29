@@ -713,9 +713,6 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Physical count</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {sessionNo}
-          </Text>
         </View>
         <View
           style={[
@@ -740,7 +737,6 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         <View style={styles.sheet}>
           <View style={styles.summaryTopRow}>
             <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>Session</Text>
               <Text style={styles.docBadgeValue} numberOfLines={1}>
                 {sessionNo}
               </Text>

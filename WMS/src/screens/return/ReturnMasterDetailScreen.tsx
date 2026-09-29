@@ -168,7 +168,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           setSelectedLine(lines[0]);
           setFeedback({
             type: 'success',
-            text: `${lines[0].material_code} selected. Enter destination bin RFID first.`,
+            text: `${lines[0].material_code} selected. Scan destination bin RFID.`,
           });
         }
       } catch (error: any) {
@@ -201,7 +201,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     setSelectedLine(line);
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Enter destination bin RFID first.`,
+      text: `${line.material_code} selected. Scan destination bin RFID.`,
     });
   };
 
@@ -654,9 +654,6 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Return</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {displayNumber || '—'}
-          </Text>
         </View>
       </View>
 
@@ -668,7 +665,6 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         <View style={styles.sheet}>
           <View style={styles.summaryTopRow}>
             <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>{docKind}</Text>
               <Text style={styles.docBadgeValue} numberOfLines={1}>
                 {displayNumber || '—'}
               </Text>
@@ -838,8 +834,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   style={[
                     styles.serialCount,
                     scannedSerials.length >= maxQty &&
-                      maxQty > 0 &&
-                      styles.serialCountComplete,
+                    maxQty > 0 &&
+                    styles.serialCountComplete,
                   ]}>
                   {scannedSerials.length} / {maxQty}
                 </Text>
