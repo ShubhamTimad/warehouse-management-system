@@ -213,6 +213,8 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
   const chartConfig = useMemo(() => {
     const safeReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
 
+    const now = new Date();
+
     if (timeframe === "week") {
       const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
       const counts = [0, 0, 0, 0];
@@ -221,22 +223,26 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         const rawDate = r.created_at || r.posting_date || r.date;
         const dt = rawDate ? new Date(rawDate) : null;
         if (dt && !isNaN(dt.getTime())) {
-          const dayOfMonth = dt.getDate();
-          const weekIdx = Math.min(Math.floor((dayOfMonth - 1) / 7), 3);
-          counts[weekIdx] += 1;
-          receiptsInBucket[weekIdx].push(r);
+          // Filter to current month and year
+          if (dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth()) {
+            const dayOfMonth = dt.getDate();
+            const weekIdx = Math.min(Math.floor((dayOfMonth - 1) / 7), 3);
+            counts[weekIdx] += 1;
+            receiptsInBucket[weekIdx].push(r);
+          }
         }
       });
+      const monthName = now.toLocaleString("en-US", { month: "short" });
       const data = labels.map((label, idx) => ({
         label,
         value: counts[idx],
-        subtitle: label,
+        subtitle: `${label} (${monthName})`,
         receipts: receiptsInBucket[idx],
       }));
       return {
         labels,
         data,
-        titleSubtitle: "Good Receipt Trend",
+        titleSubtitle: `Good Receipt Trend (${monthName} ${now.getFullYear()})`,
       };
     }
 
@@ -248,26 +254,29 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
         const rawDate = r.created_at || r.posting_date || r.date;
         const dt = rawDate ? new Date(rawDate) : null;
         if (dt && !isNaN(dt.getTime())) {
-          const monthIdx = dt.getMonth();
-          counts[monthIdx] += 1;
-          receiptsInBucket[monthIdx].push(r);
+          // Filter to current year
+          if (dt.getFullYear() === now.getFullYear()) {
+            const monthIdx = dt.getMonth();
+            counts[monthIdx] += 1;
+            receiptsInBucket[monthIdx].push(r);
+          }
         }
       });
       const data = labels.map((label, idx) => ({
         label,
         value: counts[idx],
-        subtitle: `Month: ${label}`,
+        subtitle: `${label} ${now.getFullYear()}`,
         receipts: receiptsInBucket[idx],
       }));
       return {
         labels,
         data,
-        titleSubtitle: "Good Receipt Trend",
+        titleSubtitle: `Good Receipt Trend (${now.getFullYear()})`,
       };
     }
 
     if (timeframe === "year") {
-      const currentYear = new Date().getFullYear();
+      const currentYear = now.getFullYear();
       const labels = [
         String(currentYear - 3),
         String(currentYear - 2),
@@ -301,31 +310,47 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], className }) {
       };
     }
 
-    // Default: Day (7 days of current week)
+    // Default: Day (Current Week: Monday through Sunday)
+    const currentDay = now.getDay(); // 0 is Sunday, 1 is Monday...
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - distanceToMonday, 0, 0, 0, 0);
+    const nextMonday = new Date(monday.getTime() + 7 * 24 * 60 * 60 * 1000);
+
     const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const dayIndices = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
     const counts = new Array(7).fill(0);
     const receiptsInBucket = Array.from({ length: 7 }, () => []);
+
     safeReceipts.forEach((r) => {
       const rawDate = r.created_at || r.posting_date || r.date;
       const dt = rawDate ? new Date(rawDate) : null;
       if (dt && !isNaN(dt.getTime())) {
-        const dayIdx = dayIndices[dt.getDay()];
-        if (dayIdx !== undefined) {
-          counts[dayIdx] += 1;
-          receiptsInBucket[dayIdx].push(r);
+        // Only count receipts created within the current week (Monday to Sunday)
+        if (dt >= monday && dt < nextMonday) {
+          const dayIdx = dayIndices[dt.getDay()];
+          if (dayIdx !== undefined) {
+            counts[dayIdx] += 1;
+            receiptsInBucket[dayIdx].push(r);
+          }
         }
       }
     });
-    const data = labels.map((label, idx) => ({
-      label,
-      value: counts[idx],
-      subtitle: `Day ${idx + 1}`,
-      receipts: receiptsInBucket[idx],
-    }));
+
+    const data = labels.map((label, idx) => {
+      const dayDate = new Date(monday.getTime() + idx * 24 * 60 * 60 * 1000);
+      const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return {
+        label,
+        value: counts[idx],
+        subtitle: `${label} (${dateStr})`,
+        receipts: receiptsInBucket[idx],
+      };
+    });
+
     return {
       labels,
       data,
+      titleSubtitle: "Good Receipt Trend (This Week)",
     };
   }, [timeframe, goodsReceipts]);
 
@@ -950,14 +975,14 @@ export function MaterialsRequiringAttentionTable({
         <table className="w-full text-left text-sm text-slate-800">
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800">
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Material Code</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Material Name</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Warehouse</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Available Qty</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">UOM</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Min. Stock</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Reorder Value</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Code</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Description</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Warehouse</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Available Qty</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">UOM</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Min. Stock</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Reorder Value</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

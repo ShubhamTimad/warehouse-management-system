@@ -114,6 +114,11 @@ export default function LoginScreen({ navigation }: any) {
         : Array.isArray(detail)
           ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
           : error?.message || 'Invalid username or password.';
+      
+      // Clear password and email/username on incorrect login
+      setUsername('');
+      setPassword('');
+
       Alert.alert(
         'Login Failed',
         errorMsg,

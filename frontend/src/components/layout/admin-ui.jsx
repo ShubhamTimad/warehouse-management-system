@@ -106,7 +106,7 @@ export function AdminTableHeadCell({ children, className }) {
     <TableHead
       className={cn(
         "h-auto px-5 py-3.5 text-xs font-bold tracking-wider uppercase",
-        "text-slate-900 dark:text-slate-100 whitespace-nowrap",
+        "text-black dark:text-white whitespace-nowrap",
         className,
       )}
     >

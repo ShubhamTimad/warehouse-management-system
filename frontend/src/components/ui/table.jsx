@@ -143,7 +143,7 @@ function TableHead({
         ...style,
       }}
       className={cn(
-        "group/th relative h-11 px-5 py-3.5 text-left align-middle text-xs font-bold tracking-wider uppercase whitespace-nowrap text-slate-900 dark:text-slate-100 select-none [&:has([role=checkbox])]:pr-0",
+        "group/th relative h-11 px-5 py-3.5 text-left align-middle text-xs font-bold tracking-wider uppercase whitespace-nowrap text-black dark:text-white select-none [&:has([role=checkbox])]:pr-0",
         isResizing && "bg-blue-50/60 dark:bg-blue-950/40",
         className,
       )}

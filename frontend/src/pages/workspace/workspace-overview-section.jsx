@@ -100,30 +100,185 @@ function sortRecentGoodsReceipts(rows) {
 function DashboardOverviewSkeleton() {
   return (
     <div className="flex flex-col gap-2 pb-2" aria-busy="true" aria-label="Loading dashboard">
+      {/* 4 KPI Metric Cards */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+          <div key={index} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
             <div className="flex items-center justify-between">
               <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
-              <div className="size-5 animate-pulse rounded-md bg-slate-200" />
+              <div className="size-5 animate-pulse rounded-md bg-slate-100" />
             </div>
-            <div className="mt-1 h-4 w-10 animate-pulse rounded bg-slate-200" />
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <div className="h-5 w-14 animate-pulse rounded bg-slate-200" />
+              <div className="h-3 w-16 animate-pulse rounded bg-slate-100" />
+            </div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[14rem] xl:[&>*]:h-[16rem] 2xl:[&>*]:h-[22rem]">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-xl border border-slate-200 bg-white p-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <div className="size-6 animate-pulse rounded-lg bg-slate-200" />
-              <div className="h-3 w-28 animate-pulse rounded bg-slate-200" />
+      {/* 4 Charts Grid (2 Donut Charts & 2 Bar Graphs) */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
+        {/* 1. Material Reservation Donut Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
+              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
             </div>
-            <div className="mt-3 flex flex-1 items-center justify-center">
-              <div className="size-24 animate-pulse rounded-full border-[10px] border-slate-100 bg-slate-50" />
+            <div className="h-4 w-16 animate-pulse rounded-full bg-slate-100" />
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-2 lg:flex-row lg:gap-4 xl:gap-6">
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[12px] border-slate-200/80 bg-slate-50/50 xl:size-32 2xl:size-40">
+              <div className="flex flex-col items-center gap-1">
+                <div className="h-4 w-10 animate-pulse rounded bg-slate-200" />
+                <div className="h-2.5 w-8 animate-pulse rounded bg-slate-100" />
+              </div>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:w-48">
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
+                <div className="flex items-center justify-between">
+                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                </div>
+                <div className="mt-1 h-1.5 w-full animate-pulse rounded-full bg-slate-200/60" />
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
+                <div className="flex items-center justify-between">
+                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                </div>
+                <div className="mt-1 h-1.5 w-full animate-pulse rounded-full bg-slate-200/60" />
+              </div>
             </div>
           </div>
-        ))}
+        </div>
+
+        {/* 2. Goods Receipt Trend Bar Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
+              <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+            </div>
+            <div className="flex gap-1">
+              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
+              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
+              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
+            </div>
+          </div>
+          <div className="flex flex-1 flex-col justify-end px-2 pt-4 pb-1">
+            <div className="relative flex h-36 w-full items-end justify-between gap-2 border-b border-slate-100 pb-1 xl:h-44">
+              {[45, 75, 35, 90, 60, 80, 50].map((heightPct, idx) => (
+                <div key={idx} className="flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className="w-full max-w-[28px] animate-pulse rounded-t bg-slate-200/90"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between px-1">
+              {Array.from({ length: 7 }).map((_, idx) => (
+                <div key={idx} className="h-2.5 w-6 animate-pulse rounded bg-slate-100" />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Stock Status Overview Donut Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
+              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+            </div>
+            <div className="h-5 w-20 animate-pulse rounded-md bg-slate-100" />
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-2 lg:flex-row lg:gap-4 xl:gap-6">
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[12px] border-slate-200/80 bg-slate-50/50 xl:size-32 2xl:size-36">
+              <div className="flex flex-col items-center gap-1">
+                <div className="h-4 w-12 animate-pulse rounded bg-slate-200" />
+                <div className="h-2.5 w-14 animate-pulse rounded bg-slate-100" />
+              </div>
+            </div>
+            <div className="flex w-full flex-1 flex-col gap-1.5">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-2 rounded-md bg-slate-50/60 px-2 py-1">
+                  <div className="flex items-center gap-1.5">
+                    <div className="size-2 animate-pulse rounded-full bg-slate-300" />
+                    <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  </div>
+                  <div className="h-3 w-10 animate-pulse rounded bg-slate-200" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Movement Count Multi-Bar Graph Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
+              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+            </div>
+            <div className="h-5 w-24 animate-pulse rounded-full bg-slate-100" />
+          </div>
+          <div className="flex flex-1 flex-col justify-end px-2 pt-4 pb-1">
+            <div className="relative flex h-36 w-full items-end justify-between gap-3 border-b border-slate-100 pb-1 xl:h-44">
+              {[60, 40, 85, 30, 70, 50].map((heightPct, idx) => (
+                <div key={idx} className="flex flex-1 items-end justify-center gap-1 h-full">
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className="w-3.5 animate-pulse rounded-t bg-slate-200/90"
+                  />
+                  <div
+                    style={{ height: `${Math.max(20, heightPct - 25)}%` }}
+                    className="w-3.5 animate-pulse rounded-t bg-slate-100"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-4">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <div className="size-2 animate-pulse rounded-full bg-slate-300" />
+                  <div className="h-2.5 w-14 animate-pulse rounded bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 5. Materials Requiring Attention Table Skeleton */}
+      <div className="mt-2 flex flex-col rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="size-6 animate-pulse rounded-lg bg-slate-200" />
+            <div className="h-4 w-48 animate-pulse rounded bg-slate-200" />
+          </div>
+          <div className="flex gap-2">
+            <div className="h-8 w-44 animate-pulse rounded-md bg-slate-100" />
+            <div className="h-8 w-20 animate-pulse rounded-md bg-slate-100" />
+          </div>
+        </div>
+        <div className="mt-3 flex flex-col divide-y divide-slate-100">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="flex items-center justify-between py-2.5">
+              <div className="flex items-center gap-3">
+                <div className="size-7 animate-pulse rounded-md bg-slate-100" />
+                <div className="flex flex-col gap-1">
+                  <div className="h-3.5 w-32 animate-pulse rounded bg-slate-200" />
+                  <div className="h-2.5 w-20 animate-pulse rounded bg-slate-100" />
+                </div>
+              </div>
+              <div className="h-3.5 w-16 animate-pulse rounded bg-slate-200" />
+              <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
+              <div className="h-7 w-16 animate-pulse rounded-md bg-slate-100" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

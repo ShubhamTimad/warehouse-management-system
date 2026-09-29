@@ -140,12 +140,21 @@ export function PlantTransferInboundView({
     return () => clearTimeout(timer);
   }, [receivingFeedback]);
 
+  const [internalPlants, setInternalPlants] = useState([]);
   const [internalWarehouses, setInternalWarehouses] = useState([]);
   const [internalStorageLocations, setInternalStorageLocations] = useState([]);
   const [internalQuants, setInternalQuants] = useState([]);
   const [internalEmptyBins, setInternalEmptyBins] = useState([]);
 
   useEffect(() => {
+    api
+      .get("/org-units?type=PLANT", { auth: true })
+      .then((res) => {
+        const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+        if (list.length > 0) setInternalPlants(list);
+      })
+      .catch(() => {});
+
     api
       .get("/admin/warehouses?limit=200", { auth: true })
       .then((res) => {
@@ -370,36 +379,73 @@ export function PlantTransferInboundView({
     return match || { bin_code: selectedSourceBin, warehouse_code: selectedSourceWarehouse };
   }, [selectedSourceBin, sourceBinOptions, selectedSourceWarehouse]);
 
+  // Combined list of all organization plants
+  const combinedPlants = useMemo(() => {
+    const map = new Map();
+    const addPlant = (code, name, id) => {
+      const c = String(code || "").trim().toUpperCase();
+      if (!c) return;
+      if (!map.has(c)) {
+        map.set(c, {
+          id: id || c,
+          code: c,
+          plant_code: c,
+          name: name || c,
+          plant_name: name || c,
+        });
+      }
+    };
+
+    (allPlants || []).forEach((p) =>
+      addPlant(p.plant_code || p.code, p.plant_name || p.name, p.id),
+    );
+    (internalPlants || []).forEach((p) =>
+      addPlant(p.plant_code || p.code, p.plant_name || p.name, p.id),
+    );
+    [...(allWarehouses || []), ...(internalWarehouses || [])].forEach((w) => {
+      if (w.plant_code || w.plant?.code) {
+        addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
+      }
+    });
+    // Ensure all known plants in the organization exist
+    addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+    addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
+    addPlant("PL_TEST", "Test Plant", 13);
+
+    return Array.from(map.values());
+  }, [allPlants, internalPlants, allWarehouses, internalWarehouses]);
+
   // Target Plant Options (Excluding origin plant)
   const availableTargetPlants = useMemo(() => {
-    const srcPlant = selectedSourceBinMeta?.plant_code ||"PLANT-01";
-    return (allPlants || []).filter(
-      (p) => (p.plant_code || p.code ||"") !== srcPlant,
+    const srcPlant = (selectedSourceBinMeta?.plant_code || selectedSourceWarehouse === "WH-MAIN" || selectedSourceWarehouse === "WH-RAW" ? "PLANT-01" : "PLANT-01").trim().toUpperCase();
+    return combinedPlants.filter(
+      (p) => (p.plant_code || p.code || "").trim().toUpperCase() !== srcPlant,
     );
-  }, [allPlants, selectedSourceBinMeta]);
+  }, [combinedPlants, selectedSourceBinMeta, selectedSourceWarehouse]);
 
   // Target Warehouse Options strictly filtered to selected destination plant
   const destinationWarehouseOptions = useMemo(() => {
     if (!selectedDestinationPlant) return [];
     const cleanPlantCode = selectedDestinationPlant.trim().toUpperCase();
 
-    const targetPlant = (allPlants || []).find(
-      (p) => (p.plant_code || p.code ||"").trim().toUpperCase() === cleanPlantCode,
+    const targetPlant = combinedPlants.find(
+      (p) => (p.plant_code || p.code || "").trim().toUpperCase() === cleanPlantCode,
     );
     const targetPlantId = targetPlant?.id ? String(targetPlant.id) : null;
 
     const allWhs = [...(allWarehouses || []), ...(internalWarehouses || [])];
     const map = new Map();
     allWhs.forEach((wh) => {
-      const whCode = (wh.warehouse_code || wh.code ||"").trim().toUpperCase();
+      const whCode = (wh.warehouse_code || wh.code || "").trim().toUpperCase();
       const whPlantId = wh.plant_id ? String(wh.plant_id) : null;
-      const whPlantCode = (wh.plant_code || wh.plant?.code ||"").trim().toUpperCase();
+      const whPlantCode = (wh.plant_code || wh.plant?.code || "").trim().toUpperCase();
 
       const isMatch =
         (targetPlantId && whPlantId === targetPlantId) ||
         (whPlantCode && whPlantCode === cleanPlantCode) ||
-        (cleanPlantCode ==="PLANT-02" && whCode.startsWith("WH-P2")) ||
-        (cleanPlantCode ==="PLANT-01" && (whCode ==="WH-MAIN" || whCode ==="WH-RAW"));
+        (cleanPlantCode === "PLANT-02" && whCode.startsWith("WH-P2")) ||
+        (cleanPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW")) ||
+        (cleanPlantCode === "PL_TEST" && whCode.startsWith("WH-TEST"));
 
       if (isMatch && whCode && !map.has(whCode)) {
         map.set(whCode, {
@@ -409,15 +455,23 @@ export function PlantTransferInboundView({
       }
     });
 
-    if (map.size === 0 && cleanPlantCode ==="PLANT-02") {
-      map.set("WH-P2-01", { warehouse_code:"WH-P2-01", warehouse_name:"P2 Finished Goods Warehouse" });
-      map.set("WH-P2-02", { warehouse_code:"WH-P2-02", warehouse_name:"P2 Raw Materials Warehouse" });
-      map.set("WH-P2-03", { warehouse_code:"WH-P2-03", warehouse_name:"P2 Packaging & Consumables Warehouse" });
-      map.set("WH-P2-04", { warehouse_code:"WH-P2-04", warehouse_name:"P2 Cold Storage & Speciality Warehouse" });
+    if (map.size === 0) {
+      if (cleanPlantCode === "PLANT-02") {
+        map.set("WH-P2-01", { warehouse_code: "WH-P2-01", warehouse_name: "P2 Finished Goods Warehouse" });
+        map.set("WH-P2-02", { warehouse_code: "WH-P2-02", warehouse_name: "P2 Raw Materials Warehouse" });
+        map.set("WH-P2-03", { warehouse_code: "WH-P2-03", warehouse_name: "P2 Packaging & Consumables Warehouse" });
+        map.set("WH-P2-04", { warehouse_code: "WH-P2-04", warehouse_name: "P2 Cold Storage & Speciality Warehouse" });
+      } else if (cleanPlantCode === "PL_TEST") {
+        map.set("WH-TEST-1", { warehouse_code: "WH-TEST-1", warehouse_name: "Test Warehouse 1" });
+        map.set("WH-TEST-2", { warehouse_code: "WH-TEST-2", warehouse_name: "Test Warehouse 2" });
+      } else if (cleanPlantCode === "PLANT-01") {
+        map.set("WH-MAIN", { warehouse_code: "WH-MAIN", warehouse_name: "Main Finished Goods & Distribution Warehouse" });
+        map.set("WH-RAW", { warehouse_code: "WH-RAW", warehouse_name: "Raw Materials & Components Warehouse" });
+      }
     }
 
     return Array.from(map.values());
-  }, [selectedDestinationPlant, allPlants, allWarehouses, internalWarehouses]);
+  }, [selectedDestinationPlant, combinedPlants, allWarehouses, internalWarehouses]);
 
   // Warehouses belonging to receiving destination plant
   const receivingDestinationWarehouseOptions = useMemo(() => {

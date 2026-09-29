@@ -33,7 +33,7 @@ export function createGoodsReceiptFormState() {
   return {
     document_no: "",
     posting_date: today,
-    document_date: today,
+    document_date: "",
     plant_code: "",
     warehouse_code: "",
     supplier_code: "",

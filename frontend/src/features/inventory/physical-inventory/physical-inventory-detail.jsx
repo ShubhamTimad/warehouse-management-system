@@ -617,7 +617,7 @@ export function PhysicalInventoryDetail({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-100/70 text-xs font-semibold uppercase text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-100/70 text-xs font-bold uppercase text-black dark:text-white">
                 <tr>
                   <th className="px-5 py-3">Material</th>
                   <th className="px-4 py-3">Bin</th>

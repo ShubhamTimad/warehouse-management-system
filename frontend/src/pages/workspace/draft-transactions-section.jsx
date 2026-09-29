@@ -14,7 +14,7 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-border text-sm">
-          <thead className="bg-muted/40 text-left">
+          <thead className="bg-muted/40 text-left font-bold text-black dark:text-white">
             <tr>
               <th className="px-4 py-3 font-medium">Transaction Type</th>
               <th className="px-4 py-3 font-medium">Reference Number</th>

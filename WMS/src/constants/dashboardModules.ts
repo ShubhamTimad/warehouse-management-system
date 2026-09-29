@@ -31,6 +31,14 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     accentColor: '#1565C0',
   },
   {
+    id: 'empty-bin',
+    title: 'Empty Bin',
+    subtitle: 'Find open bins',
+    screen: 'Empty Bin',
+    icon: EmptyBinIcon,
+    accentColor: '#00838F',
+  },
+  {
     id: 'putaway',
     title: 'Putaway',
     subtitle: 'Store received stock',
@@ -53,14 +61,6 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     screen: 'Transfer',
     icon: TransferIcon,
     accentColor: '#6A1B9A',
-  },
-  {
-    id: 'empty-bin',
-    title: 'Empty Bin',
-    subtitle: 'Find open bins',
-    screen: 'Empty Bin',
-    icon: EmptyBinIcon,
-    accentColor: '#00838F',
   },
   {
     id: 'physical-inventory',

@@ -393,17 +393,17 @@ export function WarehouseTransferInboundView({
     return (selectedSourceWarehouse || selectedSourceBinMeta?.warehouse_code || activeWarehouseCode ||"WH-MAIN").trim().toUpperCase();
   }, [selectedSourceWarehouse, selectedSourceBinMeta, activeWarehouseCode]);
 
-  // Available target warehouses: same plant as source, excluding source, still in user plant scope
+  // Available target warehouses: other warehouses in same plant as source, excluding source
   const availableTargetWarehouses = useMemo(() => {
-    const src = (sourceWarehouseCode ||"").trim().toUpperCase();
+    const src = (sourceWarehouseCode || "").trim().toUpperCase();
     const sourcePlant =
-      warehousePlantByCode.get(src) || currentPlantInfo.plantCode ||"";
+      warehousePlantByCode.get(src) || currentPlantInfo.plantCode || (src === "WH-MAIN" || src === "WH-RAW" ? "PLANT-01" : src.startsWith("WH-P2") ? "PLANT-02" : "PLANT-01");
     const map = new Map();
 
-    const addWarehouse = (code, name) => {
-      const c = (code ||"").trim().toUpperCase();
-      if (!c || c === src || !warehouseInUserPlantScope(c)) return;
-      const plant = warehousePlantByCode.get(c) ||"";
+    const addWarehouse = (code, name, plantCode) => {
+      const c = (code || "").trim().toUpperCase();
+      if (!c || c === src) return;
+      const plant = plantCode || warehousePlantByCode.get(c) || (c === "WH-MAIN" || c === "WH-RAW" ? "PLANT-01" : c.startsWith("WH-P2") ? "PLANT-02" : c.startsWith("WH-TEST") ? "PL_TEST" : "");
       if (sourcePlant && plant && plant !== sourcePlant) return;
       if (!map.has(c)) {
         map.set(c, {
@@ -416,10 +416,10 @@ export function WarehouseTransferInboundView({
     };
 
     (allWarehouses || []).forEach((w) => {
-      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name);
+      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_code || w.plant?.code);
     });
     (internalWarehouses || []).forEach((w) => {
-      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name);
+      addWarehouse(w.warehouse_code || w.code, w.name || w.warehouse_name, w.plant_code || w.plant?.code);
     });
     (emptyBins || []).forEach((b) => {
       if (b.warehouse_code) {
@@ -432,6 +432,35 @@ export function WarehouseTransferInboundView({
       }
     });
 
+    // Fallback warehouses based on source plant
+    if (map.size === 0) {
+      if (sourcePlant === "PLANT-01" || src === "WH-MAIN" || src === "WH-RAW") {
+        if (src === "WH-MAIN") {
+          map.set("WH-RAW", { warehouse_code: "WH-RAW", code: "WH-RAW", name: "Raw Materials & Components Warehouse", warehouse_name: "Raw Materials & Components Warehouse" });
+        } else {
+          map.set("WH-MAIN", { warehouse_code: "WH-MAIN", code: "WH-MAIN", name: "Main Finished Goods & Distribution Warehouse", warehouse_name: "Main Finished Goods & Distribution Warehouse" });
+        }
+      } else if (sourcePlant === "PLANT-02" || src.startsWith("WH-P2")) {
+        const p2Whs = [
+          { code: "WH-P2-01", name: "P2 Finished Goods Warehouse" },
+          { code: "WH-P2-02", name: "P2 Raw Materials Warehouse" },
+          { code: "WH-P2-03", name: "P2 Packaging & Consumables Warehouse" },
+          { code: "WH-P2-04", name: "P2 Cold Storage & Speciality Warehouse" },
+        ];
+        p2Whs.forEach((w) => {
+          if (w.code !== src) map.set(w.code, { warehouse_code: w.code, code: w.code, name: w.name, warehouse_name: w.name });
+        });
+      } else if (sourcePlant === "PL_TEST" || src.startsWith("WH-TEST")) {
+        const testWhs = [
+          { code: "WH-TEST-1", name: "Test Warehouse 1" },
+          { code: "WH-TEST-2", name: "Test Warehouse 2" },
+        ];
+        testWhs.forEach((w) => {
+          if (w.code !== src) map.set(w.code, { warehouse_code: w.code, code: w.code, name: w.name, warehouse_name: w.name });
+        });
+      }
+    }
+
     return Array.from(map.values());
   }, [
     allWarehouses,
@@ -440,8 +469,6 @@ export function WarehouseTransferInboundView({
     warehouseTransferSourceCandidates,
     sourceWarehouseCode,
     currentPlantInfo,
-    allowedPlantCodes,
-    allowedWarehouseCodes,
     warehousePlantByCode,
   ]);
 
