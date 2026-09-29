@@ -168,7 +168,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           setSelectedLine(lines[0]);
           setFeedback({
             type: 'success',
-            text: `${lines[0].material_code} selected. Enter destination bin RFID first.`,
+            text: `${lines[0].material_code} selected. Scan destination bin RFID.`,
           });
         }
       } catch (error: any) {
@@ -201,7 +201,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     setSelectedLine(line);
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Enter destination bin RFID first.`,
+      text: `${line.material_code} selected. Scan destination bin RFID.`,
     });
   };
 

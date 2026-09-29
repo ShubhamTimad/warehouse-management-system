@@ -228,7 +228,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     resetScanState();
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Scan source bin RFID first.`,
+      text: `${line.material_code} selected. Scan source bin RFID.`,
     });
   };
 
