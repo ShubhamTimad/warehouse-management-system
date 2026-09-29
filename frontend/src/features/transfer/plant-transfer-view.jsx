@@ -407,21 +407,80 @@ export function PlantTransferInboundView({
         addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       }
     });
-    // Ensure all known plants in the organization exist
-    addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
-    addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
-    addPlant("PL_TEST", "Test Plant", 13);
+    // Fallback baseline only if no plants found at all
+    if (map.size === 0) {
+      addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+      addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
+      addPlant("PL_TEST", "Test Plant", 13);
+    }
 
     return Array.from(map.values());
   }, [allPlants, internalPlants, allWarehouses, internalWarehouses]);
 
+  // Helper to dynamically resolve plant code for a warehouse
+  const resolveOriginWarehousePlant = (whCode) => {
+    if (!whCode) return "";
+    const cleanWh = String(whCode).trim().toUpperCase();
+    const allWhs = [...(allWarehouses || []), ...(internalWarehouses || [])];
+    const match = allWhs.find(
+      (w) => String(w.warehouse_code || w.code || "").trim().toUpperCase() === cleanWh
+    );
+    if (match) {
+      if (match.plant_code) return String(match.plant_code).trim().toUpperCase();
+      if (match.plant?.code) return String(match.plant.code).trim().toUpperCase();
+      if (match.plant?.plant_code) return String(match.plant.plant_code).trim().toUpperCase();
+      if (match.plant_id != null) {
+        const pMatch = combinedPlants.find((p) => String(p.id) === String(match.plant_id));
+        if (pMatch) return String(pMatch.plant_code || pMatch.code).trim().toUpperCase();
+      }
+    }
+    // Prefix / Pattern matching (e.g. P01-WH01 -> ENP-P01 or P01)
+    const plantMatch = combinedPlants.find((p) => {
+      const pCode = String(p.plant_code || p.code || "").trim().toUpperCase();
+      if (!pCode) return false;
+      const cleanPrefix = cleanWh.split("-")[0].replace(/^WH_?/, "");
+      return pCode.includes(cleanPrefix) || cleanPrefix.includes(pCode.replace(/^ENP-?/, ""));
+    });
+    if (plantMatch) return String(plantMatch.plant_code || plantMatch.code).trim().toUpperCase();
+    return "";
+  };
+
   // Target Plant Options (Excluding origin plant)
   const availableTargetPlants = useMemo(() => {
-    const srcPlant = (selectedSourceBinMeta?.plant_code || selectedSourceWarehouse === "WH-MAIN" || selectedSourceWarehouse === "WH-RAW" ? "PLANT-01" : "PLANT-01").trim().toUpperCase();
-    return combinedPlants.filter(
-      (p) => (p.plant_code || p.code || "").trim().toUpperCase() !== srcPlant,
-    );
-  }, [combinedPlants, selectedSourceBinMeta, selectedSourceWarehouse]);
+    const originWh = selectedSourceWarehouse || selectedSourceBinMeta?.warehouse_code || activeWarehouseCode || "";
+    const originPlant = (
+      resolveOriginWarehousePlant(originWh) ||
+      selectedSourceBinMeta?.plant_code ||
+      ""
+    ).trim().toUpperCase();
+
+    return combinedPlants.filter((p) => {
+      const targetCode = String(p.plant_code || p.code || "").trim().toUpperCase();
+      if (!targetCode) return false;
+      
+      // Exact match with origin plant
+      if (originPlant && targetCode === originPlant) return false;
+
+      // Prefix / Substring match (e.g., origin P01-WH01 matching ENP-P01 or PLANT-01)
+      if (originWh) {
+        const originPrefix = originWh.split("-")[0].replace(/^WH_?/, "");
+        const targetClean = targetCode.replace(/^ENP-?|^PLANT-?/, "P");
+        if (originPrefix && targetClean && (originPrefix === targetClean || originWh.startsWith(targetCode))) {
+          return false;
+        }
+      }
+
+      if (originPlant) {
+        const cleanOrigin = originPlant.replace(/^ENP-?|^PLANT-?/, "P");
+        const cleanTarget = targetCode.replace(/^ENP-?|^PLANT-?/, "P");
+        if (cleanOrigin && cleanTarget && cleanOrigin === cleanTarget) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [combinedPlants, selectedSourceWarehouse, selectedSourceBinMeta, activeWarehouseCode, allWarehouses, internalWarehouses]);
 
   // Target Warehouse Options strictly filtered to selected destination plant
   const destinationWarehouseOptions = useMemo(() => {
