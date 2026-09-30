@@ -538,9 +538,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Putaway</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {documentNo}
-          </Text>
         </View>
       </View>
 
@@ -619,7 +616,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Destination bin</Text>
+              <Text style={styles.fieldLabel}>Destination Bin</Text>
               {isBinValidated ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -713,7 +710,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   style={[
                     styles.serialCount,
                     scannedSerials.length >= requiredSerialCount &&
-                      styles.serialCountComplete,
+                    styles.serialCountComplete,
                   ]}>
                   {scannedSerials.length} / {requiredSerialCount}
                 </Text>
@@ -860,7 +857,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   styles.confirmBtnText,
                   (!canConfirm || confirmLoading) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm putaway
+                Confirm Putaway
               </Text>
             )}
           </TouchableOpacity>

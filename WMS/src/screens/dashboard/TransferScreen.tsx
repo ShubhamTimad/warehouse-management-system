@@ -22,31 +22,31 @@ import { Colors, Spacing } from '../../constants';
 const TRANSFER_OPTIONS = [
   {
     id: 'bin-transfer',
-    title: 'Bin Transfer',
+    title: 'Bin-to-Bin Transfer',
     screen: 'Bin Transfer',
     icon: EmptyBinIcon,
     accentColor: '#00838F',
   },
   {
     id: 'storage-transfer',
-    title: 'Storage Transfer',
+    title: 'SL-to-SL Transfer',
     screen: 'Storage Transfer',
     icon: TransferIcon,
     accentColor: '#6A1B9A',
   },
   {
-    id: 'plant-transfer',
-    title: 'Plant to Plant',
-    screen: 'Plant Transfer',
-    icon: ClipboardIcon,
-    accentColor: '#C62828',
-  },
-  {
     id: 'warehouse-transfer',
-    title: 'Warehouse Transfer',
+    title: 'WH-to-WH Transfer',
     screen: 'Warehouse Transfer',
     icon: TransferIcon,
     accentColor: '#2563EB',
+  },
+  {
+    id: 'plant-transfer',
+    title: 'PL-to-PL Transfer',
+    screen: 'Plant Transfer',
+    icon: ClipboardIcon,
+    accentColor: '#C62828',
   },
 ];
 

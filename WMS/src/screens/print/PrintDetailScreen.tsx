@@ -168,9 +168,6 @@ export default function PrintDetailScreen({
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Print</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {item.document_no || '—'}
-          </Text>
         </View>
       </View>
 
@@ -180,19 +177,6 @@ export default function PrintDetailScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.sheet}>
-          <View style={styles.summaryTopRow}>
-            <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>GR</Text>
-              <Text style={styles.docBadgeValue} numberOfLines={1}>
-                {item.document_no || '—'}
-              </Text>
-            </View>
-            <View style={styles.statusBadge}>
-              <Text style={styles.statusText}>
-                {formatPrintStatus(item.status)}
-              </Text>
-            </View>
-          </View>
 
           <Text style={styles.materialCode} numberOfLines={1}>
             {item.material_code || '—'}
@@ -226,7 +210,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copies</Text>
+              <Text style={styles.fieldLabel}>Copy</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -241,7 +225,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer name</Text>
+              <Text style={styles.fieldLabel}>Printer Name</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -255,7 +239,7 @@ export default function PrintDetailScreen({
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label size</Text>
+              <Text style={styles.fieldLabel}>Label Size</Text>
             </View>
             <TouchableOpacity
               style={styles.selectButton}
@@ -273,7 +257,7 @@ export default function PrintDetailScreen({
               style={styles.previewBtn}
               activeOpacity={0.8}
               onPress={() => setPreviewOpen(true)}>
-              <Text style={styles.previewBtnText}>Preview</Text>
+              <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.confirmBtn, printing && styles.btnDisabled]}
@@ -284,7 +268,7 @@ export default function PrintDetailScreen({
                 <ActivityIndicator color={Colors.white} size="small" />
               ) : (
                 <Text style={styles.confirmBtnText}>
-                  {copyCount > 1 ? `Print ${copyCount} labels` : 'Print label'}
+                  {copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -300,7 +284,7 @@ export default function PrintDetailScreen({
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;

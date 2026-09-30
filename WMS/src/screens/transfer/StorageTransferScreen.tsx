@@ -710,14 +710,13 @@ export default function StorageTransferScreen({ navigation }: any) {
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Storage transfer</Text>
+          <Text style={styles.headerTitle}>Storage Transfer</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {sourceStorageLocationCode || validatedSourceBin
-              ? `${sourceStorageLocationCode || validatedSourceBin}${
-                  selectedDestinationSLoc || validatedDestinationBin
-                    ? ` → ${selectedDestinationSLoc || validatedDestinationBin}`
-                    : ''
-                }`
+              ? `${sourceStorageLocationCode || validatedSourceBin}${selectedDestinationSLoc || validatedDestinationBin
+                ? ` → ${selectedDestinationSLoc || validatedDestinationBin}`
+                : ''
+              }`
               : 'Scan origin bin'}
           </Text>
         </View>
@@ -751,49 +750,49 @@ export default function StorageTransferScreen({ navigation }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Origin bin</Text>
+              <Text style={styles.fieldLabel}>Origin Bin</Text>
               {isBinValidated ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
             </View>
 
-          <RfidTextField
-            style={styles.noMarginField}
-            showLabel={false}
-            neutral
-            compact
-            value={sourceBinInput}
-            placeholder="Scan origin bin"
-            validated={isBinValidated}
-            onChangeText={text => {
-              setSourceBinInput(text);
-              if (validatedSourceBin && text !== validatedSourceBin) {
-                setValidatedSourceBin('');
-                setSourceStorageLocationCode('');
-                setSourceBinDetails(null);
-                setSourceQuants([]);
-                setAvailableSerials([]);
-              }
-            }}
-            onScan={handleLoadSourceBin}
-          />
+            <RfidTextField
+              style={styles.noMarginField}
+              showLabel={false}
+              neutral
+              compact
+              value={sourceBinInput}
+              placeholder="Scan origin bin"
+              validated={isBinValidated}
+              onChangeText={text => {
+                setSourceBinInput(text);
+                if (validatedSourceBin && text !== validatedSourceBin) {
+                  setValidatedSourceBin('');
+                  setSourceStorageLocationCode('');
+                  setSourceBinDetails(null);
+                  setSourceQuants([]);
+                  setAvailableSerials([]);
+                }
+              }}
+              onScan={handleLoadSourceBin}
+            />
 
-          {loadingSource ? (
-            <View style={styles.inlineLoadingRow}>
-              <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.inlineLoadingText}>Loading stock...</Text>
-            </View>
-          ) : isBinValidated ? (
-            <View style={styles.inlineSuccessRow}>
-              <Text style={styles.inlineSuccessCheck}>✓</Text>
-              <Text style={styles.inlineSuccessCode}>{validatedSourceBin}</Text>
-            </View>
-          ) : null}
+            {loadingSource ? (
+              <View style={styles.inlineLoadingRow}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={styles.inlineLoadingText}>Loading stock...</Text>
+              </View>
+            ) : isBinValidated ? (
+              <View style={styles.inlineSuccessRow}>
+                <Text style={styles.inlineSuccessCheck}>✓</Text>
+                <Text style={styles.inlineSuccessCode}>{validatedSourceBin}</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Scan items</Text>
+              <Text style={styles.fieldLabel}>Scan Items</Text>
               {isItemsPicked ? (
                 <Text style={styles.verifiedBadge}>
                   {transferItems.length} scanned
@@ -801,101 +800,101 @@ export default function StorageTransferScreen({ navigation }: any) {
               ) : null}
             </View>
 
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !isBinValidated && styles.textInputDisabled,
-              ]}
-              value={serialScanInput}
-              editable={isBinValidated}
-              onChangeText={text => {
-                handleScanInputChange(
-                  text,
-                  setSerialScanInput,
-                  handleScanItem,
-                );
-              }}
-              placeholder="Scan material or serial"
-              placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
-              autoCapitalize="characters"
-              onSubmitEditing={() => {
-                if (isBinValidated && serialScanInput.trim()) {
-                  handleScanItem(serialScanInput.trim());
-                }
-              }}
-            />
-            <CameraScanButton
-              disabled={!isBinValidated}
-              onPress={() => setScannerTarget('serial_continuous')}
-              label=""
-              compact
-            />
-          </View>
-
-          {transferItems.length > 0 ? (
-            <View style={styles.subSection}>
-              <View style={styles.selectedHeaderRow}>
-                <View style={styles.titleWithCount}>
-                  <Text style={styles.subSectionTitle}>Scanned items</Text>
-                  <View style={styles.countBadge}>
-                    <Text style={styles.countBadgeText}>
-                      {transferItems.length}
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setTransferItems([])}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Text style={styles.clearAllText}>Clear all</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.selectedItemsList}>
-                {transferItems.map(item => (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.selectedItemRow,
-                      item.is_verified && styles.selectedItemRowVerified,
-                    ]}>
-                    <View style={styles.selectedItemContent}>
-                      <Text style={styles.selectedItemMatCode}>
-                        {item.material_code}
-                      </Text>
-                      {item.material_name ? (
-                        <Text style={styles.selectedItemMatName} numberOfLines={1}>
-                          {item.material_name}
-                        </Text>
-                      ) : null}
-                      <Text style={styles.selectedItemMeta}>
-                        {item.serial_number
-                          ? `SN: ${item.serial_number}`
-                          : `Qty: ${item.transfer_qty} ${item.uom}`}
-                      </Text>
-                    </View>
-                    <View style={styles.selectedItemRight}>
-                      <Text
-                        style={[
-                          styles.itemVerificationStatus,
-                          item.is_verified
-                            ? styles.statusTextVerified
-                            : styles.statusTextPending,
-                        ]}>
-                        {item.is_verified ? '✓ Verified' : 'Pending'}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.removeItemBtn}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        onPress={() => handleRemoveTransferItem(item.id)}>
-                        <Text style={styles.removeItemBtnText}>×</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-              </View>
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  !isBinValidated && styles.textInputDisabled,
+                ]}
+                value={serialScanInput}
+                editable={isBinValidated}
+                onChangeText={text => {
+                  handleScanInputChange(
+                    text,
+                    setSerialScanInput,
+                    handleScanItem,
+                  );
+                }}
+                placeholder="Scan material or serial"
+                placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
+                autoCapitalize="characters"
+                onSubmitEditing={() => {
+                  if (isBinValidated && serialScanInput.trim()) {
+                    handleScanItem(serialScanInput.trim());
+                  }
+                }}
+              />
+              <CameraScanButton
+                disabled={!isBinValidated}
+                onPress={() => setScannerTarget('serial_continuous')}
+                label=""
+                compact
+              />
             </View>
-          ) : null}
+
+            {transferItems.length > 0 ? (
+              <View style={styles.subSection}>
+                <View style={styles.selectedHeaderRow}>
+                  <View style={styles.titleWithCount}>
+                    <Text style={styles.subSectionTitle}>Scanned Items</Text>
+                    <View style={styles.countBadge}>
+                      <Text style={styles.countBadgeText}>
+                        {transferItems.length}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setTransferItems([])}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.clearAllText}>Clear all</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.selectedItemsList}>
+                  {transferItems.map(item => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.selectedItemRow,
+                        item.is_verified && styles.selectedItemRowVerified,
+                      ]}>
+                      <View style={styles.selectedItemContent}>
+                        <Text style={styles.selectedItemMatCode}>
+                          {item.material_code}
+                        </Text>
+                        {item.material_name ? (
+                          <Text style={styles.selectedItemMatName} numberOfLines={1}>
+                            {item.material_name}
+                          </Text>
+                        ) : null}
+                        <Text style={styles.selectedItemMeta}>
+                          {item.serial_number
+                            ? `SN: ${item.serial_number}`
+                            : `Qty: ${item.transfer_qty} ${item.uom}`}
+                        </Text>
+                      </View>
+                      <View style={styles.selectedItemRight}>
+                        <Text
+                          style={[
+                            styles.itemVerificationStatus,
+                            item.is_verified
+                              ? styles.statusTextVerified
+                              : styles.statusTextPending,
+                          ]}>
+                          {item.is_verified ? '✓ Verified' : 'Pending'}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.removeItemBtn}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          onPress={() => handleRemoveTransferItem(item.id)}>
+                          <Text style={styles.removeItemBtnText}>×</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.field}>
@@ -906,100 +905,100 @@ export default function StorageTransferScreen({ navigation }: any) {
               ) : null}
             </View>
 
-          <View style={styles.slocSection}>
-            <SearchableSelect
-              label="Storage location"
-              value={selectedDestinationSLoc}
-              options={targetStorageLocations.map(sl => ({
-                key: sl.storage_location_code || '',
-                title: sl.storage_location_code || '',
-                subtitle: sl.storage_location_name || undefined,
-              }))}
-              placeholder="Select location"
-              searchPlaceholder="Search location"
-              disabled={!isBinValidated}
-              disabledText="Scan origin bin first"
-              emptyText="No other locations"
-              onSelect={setSelectedDestinationSLoc}
-            />
-          </View>
+            <View style={styles.slocSection}>
+              <SearchableSelect
+                label="Storage location"
+                value={selectedDestinationSLoc}
+                options={targetStorageLocations.map(sl => ({
+                  key: sl.storage_location_code || '',
+                  title: sl.storage_location_code || '',
+                  subtitle: sl.storage_location_name || undefined,
+                }))}
+                placeholder="Select Location"
+                searchPlaceholder="Search location"
+                disabled={!isBinValidated}
+                disabledText="Scan origin bin first"
+                emptyText="No other locations"
+                onSelect={setSelectedDestinationSLoc}
+              />
+            </View>
 
-          <View style={styles.destBinContainer}>
-            <Text style={styles.subSectionTitle}>Destination bin</Text>
+            <View style={styles.destBinContainer}>
+              <Text style={styles.subSectionTitle}>Destination Bin</Text>
 
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              value={destinationBinInput}
-              placeholder="Scan destination bin"
-              editable={isBinValidated && isItemsPicked}
-              validated={isDestValid}
-              onChangeText={setDestinationBinInput}
-              onScan={handleSelectDestinationBin}
-            />
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                neutral
+                compact
+                value={destinationBinInput}
+                placeholder="Scan destination bin"
+                editable={isBinValidated && isItemsPicked}
+                validated={isDestValid}
+                onChangeText={setDestinationBinInput}
+                onScan={handleSelectDestinationBin}
+              />
 
-            {isDestValid ? (
-              <View style={styles.inlineSuccessRow}>
-                <Text style={styles.inlineSuccessCheck}>✓</Text>
-                <Text style={styles.inlineSuccessCode}>
-                  {validatedDestinationBin}
-                </Text>
-                {selectedDestinationSLoc ? (
-                  <>
-                    <Text style={styles.inlineSuccessDot}>·</Text>
-                    <Text style={styles.inlineSuccessDetail}>
-                      Storage Location: {selectedDestinationSLoc}
-                    </Text>
-                  </>
-                ) : null}
-              </View>
-            ) : null}
+              {isDestValid ? (
+                <View style={styles.inlineSuccessRow}>
+                  <Text style={styles.inlineSuccessCheck}>✓</Text>
+                  <Text style={styles.inlineSuccessCode}>
+                    {validatedDestinationBin}
+                  </Text>
+                  {selectedDestinationSLoc ? (
+                    <>
+                      <Text style={styles.inlineSuccessDot}>·</Text>
+                      <Text style={styles.inlineSuccessDetail}>
+                        Storage Location: {selectedDestinationSLoc}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+              ) : null}
 
-            {/* Suggested Empty Bins */}
-            {isItemsPicked && filteredEmptyBins.length > 0 ? (
-              <View style={styles.emptyBinsSection}>
-                <Text style={styles.emptyBinsTitle}>Suggested</Text>
-                <View style={styles.emptyBinsChipRow}>
-                  {filteredEmptyBins.slice(0, 8).map(b => {
-                    const isSelected = validatedDestinationBin === b.bin_code;
-                    return (
-                      <TouchableOpacity
-                        key={b.bin_id || b.bin_code}
-                        style={[
-                          styles.emptyBinChip,
-                          isSelected && styles.emptyBinChipSelected,
-                        ]}
-                        onPress={() => handleSelectDestinationBin(b.bin_code)}>
-                        <Text
+              {/* Suggested Empty Bins */}
+              {isItemsPicked && filteredEmptyBins.length > 0 ? (
+                <View style={styles.emptyBinsSection}>
+                  <Text style={styles.emptyBinsTitle}>Suggested</Text>
+                  <View style={styles.emptyBinsChipRow}>
+                    {filteredEmptyBins.slice(0, 8).map(b => {
+                      const isSelected = validatedDestinationBin === b.bin_code;
+                      return (
+                        <TouchableOpacity
+                          key={b.bin_id || b.bin_code}
                           style={[
-                            styles.emptyBinChipText,
-                            isSelected && styles.emptyBinChipTextSelected,
-                          ]}>
-                          {b.bin_code}
-                        </Text>
-                        {b.storage_location_code ? (
+                            styles.emptyBinChip,
+                            isSelected && styles.emptyBinChipSelected,
+                          ]}
+                          onPress={() => handleSelectDestinationBin(b.bin_code)}>
                           <Text
                             style={[
-                              styles.emptyBinSLocText,
+                              styles.emptyBinChipText,
                               isSelected && styles.emptyBinChipTextSelected,
                             ]}>
-                            {' '}[{b.storage_location_code}]
+                            {b.bin_code}
                           </Text>
-                        ) : null}
-                      </TouchableOpacity>
-                    );
-                  })}
+                          {b.storage_location_code ? (
+                            <Text
+                              style={[
+                                styles.emptyBinSLocText,
+                                isSelected && styles.emptyBinChipTextSelected,
+                              ]}>
+                              {' '}[{b.storage_location_code}]
+                            </Text>
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
-            ) : null}
-          </View>
+              ) : null}
+            </View>
           </View>
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Verify items</Text>
+              <Text style={styles.fieldLabel}>Verify Items</Text>
               {transferItems.length > 0 ? (
                 <Text
                   style={[
@@ -1011,69 +1010,69 @@ export default function StorageTransferScreen({ navigation }: any) {
               ) : null}
             </View>
 
-          <View style={styles.inputWithScannerRow}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !isVerifyEnabled && styles.textInputDisabled,
-              ]}
-              value={rescanInput}
-              editable={isVerifyEnabled}
-              onChangeText={text => {
-                handleScanInputChange(
-                  text,
-                  setRescanInput,
-                  handleVerifyItem,
-                );
-              }}
-              placeholder="Re-scan material or serial"
-              placeholderTextColor={isVerifyEnabled ? Colors.placeholder : '#9CA3AF'}
-              autoCapitalize="characters"
-              onSubmitEditing={() => {
-                if (isVerifyEnabled && rescanInput.trim()) {
-                  handleVerifyItem(rescanInput.trim());
-                }
-              }}
-            />
-            <CameraScanButton
-              disabled={!isVerifyEnabled}
-              onPress={() => setScannerTarget('rescan_continuous')}
-              label=""
-              compact
-            />
-          </View>
-
-          {/* Verification Checklist */}
-          {transferItems.length > 0 ? (
-            <View style={styles.checklistWrap}>
-              {transferItems.map(item => (
-                <View
-                  key={item.id}
-                  style={[
-                    styles.checklistItemRow,
-                    item.is_verified && styles.checklistItemRowVerified,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.checklistStatusIcon,
-                      item.is_verified
-                        ? styles.checklistIconVerified
-                        : styles.checklistIconPending,
-                    ]}>
-                    {item.is_verified ? '✓' : '○'}
-                  </Text>
-                  <Text style={styles.checklistItemMatCode}>
-                    {item.material_code}
-                  </Text>
-                  <Text style={styles.checklistItemDetail}>
-                    {item.serial_number
-                      ? `SN: ${item.serial_number}`
-                      : `Qty: ${item.transfer_qty} ${item.uom}`}
-                  </Text>
-                </View>
-              ))}
+            <View style={styles.inputWithScannerRow}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  !isVerifyEnabled && styles.textInputDisabled,
+                ]}
+                value={rescanInput}
+                editable={isVerifyEnabled}
+                onChangeText={text => {
+                  handleScanInputChange(
+                    text,
+                    setRescanInput,
+                    handleVerifyItem,
+                  );
+                }}
+                placeholder="Re-scan material or serial"
+                placeholderTextColor={isVerifyEnabled ? Colors.placeholder : '#9CA3AF'}
+                autoCapitalize="characters"
+                onSubmitEditing={() => {
+                  if (isVerifyEnabled && rescanInput.trim()) {
+                    handleVerifyItem(rescanInput.trim());
+                  }
+                }}
+              />
+              <CameraScanButton
+                disabled={!isVerifyEnabled}
+                onPress={() => setScannerTarget('rescan_continuous')}
+                label=""
+                compact
+              />
             </View>
-          ) : null}
+
+            {/* Verification Checklist */}
+            {transferItems.length > 0 ? (
+              <View style={styles.checklistWrap}>
+                {transferItems.map(item => (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.checklistItemRow,
+                      item.is_verified && styles.checklistItemRowVerified,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.checklistStatusIcon,
+                        item.is_verified
+                          ? styles.checklistIconVerified
+                          : styles.checklistIconPending,
+                      ]}>
+                      {item.is_verified ? '✓' : '○'}
+                    </Text>
+                    <Text style={styles.checklistItemMatCode}>
+                      {item.material_code}
+                    </Text>
+                    <Text style={styles.checklistItemDetail}>
+                      {item.serial_number
+                        ? `SN: ${item.serial_number}`
+                        : `Qty: ${item.transfer_qty} ${item.uom}`}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
 
           <TouchableOpacity
@@ -1092,7 +1091,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                   styles.confirmBtnText,
                   (!canConfirm || transferring) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm transfer
+                Confirm Transfer
               </Text>
             )}
           </TouchableOpacity>

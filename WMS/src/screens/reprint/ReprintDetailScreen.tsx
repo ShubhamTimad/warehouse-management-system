@@ -183,9 +183,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Reprint</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {label.label_no || label.document_no || '—'}
-          </Text>
         </View>
       </View>
 
@@ -279,7 +276,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copies</Text>
+              <Text style={styles.fieldLabel}>Copy</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -294,7 +291,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer name</Text>
+              <Text style={styles.fieldLabel}>Printer Name</Text>
             </View>
             <TextInput
               style={styles.textInput}
@@ -308,7 +305,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label size</Text>
+              <Text style={styles.fieldLabel}>Label Size</Text>
             </View>
             <TouchableOpacity
               style={styles.selectButton}
@@ -326,7 +323,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               style={styles.previewBtn}
               activeOpacity={0.8}
               onPress={() => setPreviewOpen(true)}>
-              <Text style={styles.previewBtnText}>Preview</Text>
+              <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[
@@ -342,7 +339,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
                 <Text style={styles.confirmBtnText}>
                   {copyCount > 1
                     ? `Reprint ${copyCount} labels`
-                    : 'Reprint label'}
+                    : 'Reprint Label'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -358,7 +355,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setReasonPickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select reason</Text>
             {REPRINT_REASON_OPTIONS.map(option => {
               const selected = reprintReason === option;
@@ -398,7 +395,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>Select size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;

@@ -228,7 +228,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     resetScanState();
     setFeedback({
       type: 'success',
-      text: `${line.material_code} selected. Scan source bin RFID first.`,
+      text: `${line.material_code} selected. Scan source bin RFID.`,
     });
   };
 
@@ -716,9 +716,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>Issue</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {displayNumber || '—'}
-          </Text>
         </View>
       </View>
 
@@ -730,7 +727,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         <View style={styles.sheet}>
           <View style={styles.summaryTopRow}>
             <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>{docKind}</Text>
               <Text style={styles.docBadgeValue} numberOfLines={1}>
                 {displayNumber || '—'}
               </Text>
@@ -750,7 +746,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               </Text>
             </View>
             <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Open lines</Text>
+              <Text style={styles.metaChipLabel}>Open Lines</Text>
               <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
                 {openLines.length}
               </Text>
@@ -795,7 +791,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           {openLines.length > 0 && (
             <View style={styles.field}>
               <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Issue line</Text>
+                <Text style={styles.fieldLabel}>Issue Line</Text>
                 {selectedLine ? (
                   <Text style={styles.verifiedBadge}>
                     Line {selectedLine.line_no} selected
@@ -831,7 +827,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
 
           <View style={styles.field}>
             <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Source bin</Text>
+              <Text style={styles.fieldLabel}>Source Bin</Text>
               {binScanned ? (
                 <Text style={styles.verifiedBadge}>Verified</Text>
               ) : null}
@@ -934,8 +930,8 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   style={[
                     styles.serialCount,
                     scannedSerials.length >= requiredSerialCount &&
-                      requiredSerialCount > 0 &&
-                      styles.serialCountComplete,
+                    requiredSerialCount > 0 &&
+                    styles.serialCountComplete,
                   ]}>
                   {scannedSerials.length} / {requiredSerialCount}
                 </Text>
@@ -1106,7 +1102,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   styles.confirmBtnText,
                   (!canConfirmPick || confirming) && styles.confirmBtnTextDisabled,
                 ]}>
-                Confirm issue
+                Confirm Issue
               </Text>
             )}
           </TouchableOpacity>
