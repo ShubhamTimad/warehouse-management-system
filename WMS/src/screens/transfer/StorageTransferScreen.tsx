@@ -567,6 +567,7 @@ export default function StorageTransferScreen({ navigation }: any) {
       setSelectedDestinationSLoc(destSLoc);
     }
     setIsVerifyingItems(false);
+    setScannerTarget(null);
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
   };

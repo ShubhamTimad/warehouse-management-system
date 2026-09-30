@@ -471,6 +471,8 @@ export default function BinTransferScreen({ navigation }: any) {
 
     if (validatedSourceBin && clean === validatedSourceBin.toUpperCase()) {
       const msg = 'Destination bin cannot be the same as Origin bin.';
+      setIsVerifyingItems(false);
+      setScannerTarget(null);
       setDestinationBinError(msg);
       setValidatedDestinationBin('');
       Alert.alert('Invalid Destination', msg);
@@ -508,6 +510,8 @@ export default function BinTransferScreen({ navigation }: any) {
             lookupErr?.response?.data?.detail,
             `Destination bin '${clean}' was not found in warehouse records.`,
           );
+          setIsVerifyingItems(false);
+          setScannerTarget(null);
           setDestinationBinError(msg);
           setValidatedDestinationBin('');
           Alert.alert('Bin Not Found', msg);
@@ -526,6 +530,8 @@ export default function BinTransferScreen({ navigation }: any) {
         const popupMsg = `Bin-to-bin transfer must remain within the same storage location.\n\nOrigin: ${validatedSourceBin} (${originDisplay})\nDestination: ${clean} (${destDisplay})`;
         const lineMsg = `Storage Location Mismatch: Destination bin '${clean}' is in SL '${destDisplay}', but Origin bin '${validatedSourceBin}' is in SL '${originDisplay}'.`;
 
+        setIsVerifyingItems(false);
+        setScannerTarget(null);
         setDestinationBinError(lineMsg);
         setValidatedDestinationBin('');
         setDestinationStorageLocation('');
@@ -536,6 +542,8 @@ export default function BinTransferScreen({ navigation }: any) {
       // Warehouse Check
       if (sourceWarehouse && destWarehouse && destWarehouse !== sourceWarehouse) {
         const errorMsg = `Warehouse Mismatch: Destination bin '${clean}' belongs to Warehouse '${destWarehouse}', but Origin bin is in '${sourceWarehouse}'.`;
+        setIsVerifyingItems(false);
+        setScannerTarget(null);
         setDestinationBinError(errorMsg);
         setValidatedDestinationBin('');
         setDestinationStorageLocation('');
@@ -543,14 +551,14 @@ export default function BinTransferScreen({ navigation }: any) {
         return;
       }
 
+      // Destination scan only validates/selects the destination bin.
+      // NEVER open camera scanner automatically here.
+      setIsVerifyingItems(false);
+      setScannerTarget(null);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
       setDestinationStorageLocation(destStorageLoc || sourceStorageLocation);
       setDestinationBinError(null);
-
-      if (transferItems.length > 0 && !isAllVerified) {
-        setScannerTarget('rescan_continuous');
-      }
     } finally {
       setValidatingDestBin(false);
     }
@@ -1047,7 +1055,7 @@ export default function BinTransferScreen({ navigation }: any) {
                           styles.emptyBinChip,
                           isSelected && styles.emptyBinChipSelected,
                         ]}
-                        onPress={() => handleSelectSuggestedDestinationBin(b.bin_code)}>
+                        onPress={() => handleSelectDestinationBin(b.bin_code)}>
                         <Text
                           style={[
                             styles.emptyBinChipText,
