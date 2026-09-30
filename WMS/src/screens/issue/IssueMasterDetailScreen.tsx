@@ -616,27 +616,27 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         } catch (_) {}
 
         setIssueSuccess({
-          title: 'Pick Confirmed!',
+          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Issued`,
           message:
             'The pick was confirmed successfully.\nThere are still items remaining to issue.',
           completed: false,
           documentNo: displayNumber,
           materialCode: selectedLine.material_code,
           materialName: matName,
-          fromBin: sourceBinId,
+          fromBin: sourceBinCode || sourceBinId,
           qty: qty,
           uom: selectedLine.uom || 'EA',
           status: 'IN PROGRESS',
         });
       } else {
         setIssueSuccess({
-          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Issue Completed!`,
+          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Issued`,
           message: `Stock has been issued successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
           documentNo: displayNumber,
           materialCode: selectedLine.material_code,
           materialName: matName,
-          fromBin: sourceBinId,
+          fromBin: sourceBinCode || sourceBinId,
           qty: qty,
           uom: selectedLine.uom || 'EA',
           status: 'COMPLETED',
