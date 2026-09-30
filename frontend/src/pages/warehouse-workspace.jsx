@@ -512,29 +512,30 @@ export function WarehouseWorkspacePage() {
   const [supplierReturnDetailTitle, setSupplierReturnDetailTitle] = useState(null);
 
   // Permissions mapping
-  const canViewLabels = hasPermission(permissions, "warehouse_ops.labels.view");
-  const canPrintLabels = hasPermission(permissions, "warehouse_ops.labels.print");
-  const canViewTasks = hasPermission(permissions, "warehouse_ops.tasks.view");
-  const canConfirmTasks = hasPermission(permissions, "warehouse_ops.tasks.confirm");
-  const canViewInventory = hasPermission(permissions, "warehouse_ops.inventory.view");
+  const canViewLabels = isSuperuser || hasPermission(permissions, "warehouse_ops.labels.view");
+  const canPrintLabels = isSuperuser || hasPermission(permissions, "warehouse_ops.labels.print");
+  const canViewTasks = isSuperuser || hasPermission(permissions, "warehouse_ops.tasks.view");
+  const canConfirmTasks = isSuperuser || hasPermission(permissions, "warehouse_ops.tasks.confirm");
+  const canViewInventory = isSuperuser || hasPermission(permissions, "warehouse_ops.inventory.view");
   const canViewPhysicalInventory =
     isSuperuser ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.view") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.count") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
-  const canViewReports = canViewLabels || canViewTasks || canViewPhysicalInventory;
-  const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
-  const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
+  const canViewReports = isSuperuser || canViewLabels || canViewTasks || canViewPhysicalInventory;
+  const canViewMaterials = isSuperuser || hasPermission(permissions, "warehouse_ops.materials.view");
+  const canCreateMaterials = isSuperuser || hasPermission(permissions, "warehouse_ops.materials.create");
 
   const availableModules = useMemo(
     () =>
       WORKSPACE_MODULES.filter((module) =>
+        isSuperuser ||
         hasAnyPermission(
           permissions,
           module.permissions.length ? module.permissions : ["warehouse_ops.tasks.view"],
         ),
       ),
-    [permissions],
+    [permissions, isSuperuser],
   );
 
   const overviewEnrichedLines = useMemo(
@@ -1761,7 +1762,7 @@ export function WarehouseWorkspacePage() {
             key: "quality-inspection",
             label: "Quality Inspection",
             pageKey: "quality-inspection",
-            visible: Boolean(canViewTasks && isQiEnabledForActiveWarehouse),
+            visible: Boolean(canViewTasks && (isSuperAdmin || isQiEnabledForActiveWarehouse)),
           },
           { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
@@ -1789,7 +1790,7 @@ export function WarehouseWorkspacePage() {
             key: "transfer-order",
             label: "Transfer Order",
             pageKey: "transfer-order",
-            visible: Boolean(canViewTasks && (activeWarehouseCode || auth.user?.warehouse_code)),
+            visible: Boolean(canViewTasks && (isSuperAdmin || activeWarehouseCode || auth.user?.warehouse_code)),
           },
         ].filter(i => i.visible),
       },

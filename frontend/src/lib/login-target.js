@@ -1,4 +1,4 @@
-import { canAccessAdmin, canAccessWarehouse } from "./permissions";
+import { canAccessAdmin, canAccessWarehouse, getUserRoleType } from "./permissions";
 
 export function parseLoginTarget(value) {
   return value === "admin" ? "admin" : "workspace";
@@ -9,23 +9,29 @@ export function getLoginRoute(target) {
 }
 
 export function resolveAppRouteForUser(user, preferredTarget) {
-  const canAdmin = canAccessAdmin(user.permissions, user.is_superuser);
-  const canWorkspace = canAccessWarehouse(user.permissions, user.is_superuser, user);
+  const roleType = getUserRoleType(user);
 
-  if (preferredTarget === "admin" && canAdmin) {
-    return "/admin";
-  }
-
-  if (preferredTarget === "workspace" && canWorkspace) {
+  if (roleType === "SUPERADMIN") {
     return "/workspace";
   }
+
+  if (roleType === "ADMIN") {
+    return "/workspace?page=admin-masters";
+  }
+
+  if (roleType === "WAREHOUSE_MANAGER") {
+    return "/workspace";
+  }
+
+  const canWorkspace = canAccessWarehouse(user.permissions, user.is_superuser, user);
+  const canAdmin = canAccessAdmin(user.permissions, user.is_superuser);
 
   if (canWorkspace) {
     return "/workspace";
   }
 
   if (canAdmin) {
-    return "/admin";
+    return "/workspace?page=admin-masters";
   }
 
   return "/unauthorized";

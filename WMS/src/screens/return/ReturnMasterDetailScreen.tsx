@@ -98,10 +98,11 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   } | null>(null);
 
   const handleReturnSuccessClose = () => {
-    const isCompleted = returnSuccess?.completed;
     setReturnSuccess(null);
-    if (isCompleted) {
+    if (navigation.canGoBack()) {
       navigation.goBack();
+    } else {
+      navigation.navigate('ReturnMasterList', { sourceType });
     }
   };
 

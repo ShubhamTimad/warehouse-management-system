@@ -111,10 +111,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   }, [navigation, title]);
 
   const handleIssueSuccessClose = () => {
-    const isCompleted = issueSuccess?.completed;
     setIssueSuccess(null);
-    if (isCompleted) {
+    if (navigation.canGoBack()) {
       navigation.goBack();
+    } else {
+      navigation.navigate('IssueMasterList', { sourceType });
     }
   };
 

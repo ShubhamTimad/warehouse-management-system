@@ -80,10 +80,7 @@ export function getUserRoleType(user) {
 
 export function canAccessWarehouse(permissions, isSuperuser, user) {
   const roleType = getUserRoleType(user);
-  if (roleType === "ADMIN") {
-    return false;
-  }
-  if (roleType === "SUPERADMIN" || roleType === "WAREHOUSE_MANAGER" || isSuperuser) {
+  if (roleType === "ADMIN" || roleType === "SUPERADMIN" || roleType === "WAREHOUSE_MANAGER" || isSuperuser) {
     return true;
   }
 
