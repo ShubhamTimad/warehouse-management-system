@@ -356,28 +356,24 @@ export default function BinTransferScreen({ navigation }: any) {
   // -------------------------------------------------------------
   // DESTINATION BIN VALIDATION
   // -------------------------------------------------------------
-  const handleSelectDestinationBin = (
-    binCode: string,
-    options?: { triggerVerification?: boolean },
-  ) => {
+  const handleSelectDestinationBin = (binCode: string) => {
     const clean = parseScannedBin(binCode);
     if (!clean) return;
 
     if (validatedSourceBin && clean === validatedSourceBin.toUpperCase()) {
-      Alert.alert('Invalid Destination', 'Destination bin cannot be the same as Origin bin.');
+      Alert.alert(
+        'Invalid Destination',
+        'Destination bin cannot be the same as Origin bin.',
+      );
       return;
     }
 
+    // Destination RFID scan is passive:
+    // set/replace the destination bin only.
+    // Never open the camera or verification scanner here.
+    setScannerTarget(null);
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
-
-    if (
-      options?.triggerVerification !== false &&
-      transferItems.length > 0 &&
-      !isAllVerified
-    ) {
-      setScannerTarget('rescan_continuous');
-    }
   };
 
   const handleSelectSuggestedDestinationBin = (binCode: string) => {

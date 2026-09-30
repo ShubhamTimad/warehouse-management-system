@@ -457,7 +457,10 @@ export default function StorageTransferScreen({ navigation }: any) {
     const normalizedSourceSLoc = sourceStorageLocationCode.trim().toUpperCase();
 
     if (clean === validatedSourceBin.toUpperCase()) {
-      Alert.alert('Invalid Destination', 'Destination bin cannot be the same as Origin bin.');
+      Alert.alert(
+        'Invalid Destination',
+        'Destination bin cannot be the same as Origin bin.',
+      );
       return;
     }
 
@@ -476,20 +479,18 @@ export default function StorageTransferScreen({ navigation }: any) {
       if (destSLoc) {
         setSelectedDestinationSLoc(destSLoc);
       }
+
+      // Destination RFID scan only selects/replaces the destination bin.
+      // NEVER open the camera or verification scanner here.
+      setScannerTarget(null);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
-
-      if (transferItems.length > 0 && !isAllVerified) {
-        setScannerTarget('rescan_continuous');
-      }
     } catch {
-      // Fallback
+      // Fallback: still accept the scanned destination bin.
+      // NEVER open the camera or verification scanner here.
+      setScannerTarget(null);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
-
-      if (transferItems.length > 0 && !isAllVerified) {
-        setScannerTarget('rescan_continuous');
-      }
     }
   };
 
