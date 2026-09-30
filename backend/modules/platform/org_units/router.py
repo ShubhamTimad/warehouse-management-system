@@ -40,6 +40,10 @@ def list_org_units(
                 "asset.create",
                 "asset.update",
                 "masters.view",
+                "warehouse_ops.inventory.view",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.transfers.view",
+                "warehouse_ops.transfers.create",
             )
         ),
     ],

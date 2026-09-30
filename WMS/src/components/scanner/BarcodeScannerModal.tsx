@@ -174,7 +174,7 @@ export function BarcodeScannerModal({
               return;
             }
             setLastScannedFeedback(
-              result === false ? '✗ Not matched — try next' : '✓ OK — next',
+              result === true ? '✓ OK — next' : '✗ Not matched — try next',
             );
           })
           .catch(() => {

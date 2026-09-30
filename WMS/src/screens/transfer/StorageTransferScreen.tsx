@@ -105,7 +105,8 @@ export default function StorageTransferScreen({ navigation }: any) {
 
   const totalRequiredCount = transferItems.length;
   const isAllVerified = totalRequiredCount > 0 && verifiedCount === totalRequiredCount;
-  const canConfirm = isBinValidated && isItemsPicked && isDestValid && isAllVerified && !transferring;
+  const hasValidQuantities = transferItems.length > 0 && transferItems.every(i => Number(i.transfer_qty) > 0);
+  const canConfirm = isBinValidated && isItemsPicked && isDestValid && isAllVerified && hasValidQuantities && !transferring;
 
   // Load Reference Data (Storage Locations & Empty Bins)
   const loadReferenceData = useCallback(async () => {
@@ -286,15 +287,12 @@ export default function StorageTransferScreen({ navigation }: any) {
         (typeof s === 'string' && s.toUpperCase() === cleanSn.toUpperCase()),
     );
 
-    if (!matchedSerial) {
-      return false;
-    }
-
     const targetQuant =
-      (matchedSerial.material_code &&
+      (matchedSerial &&
+        matchedSerial.material_code &&
         sourceQuants.find(q => q.material_code.toUpperCase() === matchedSerial.material_code.toUpperCase())) ||
       sourceQuants.find(q => q.is_serial_managed || q.material_code.includes('SER')) ||
-      sourceQuants[0];
+      (sourceQuants.length === 1 ? sourceQuants[0] : null);
 
     if (!targetQuant) {
       if (!isContinuous) {
@@ -418,9 +416,30 @@ export default function StorageTransferScreen({ navigation }: any) {
     const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
     if (materialMatch) {
       if (materialMatch.quant.is_serial_managed) {
-        setSerialScanInput('');
-        setScannerTarget('serial_continuous');
-        return true;
+        const pickedSerials = new Set(
+          transferItems.map(i => i.serial_number?.toUpperCase()).filter(Boolean),
+        );
+        const nextSerial = availableSerials.find(s => {
+          const sMat = (s.material_code || '').toUpperCase();
+          const sn = (s.serial_number || s.serial_no || s.label_no || '').trim();
+          return (
+            sMat === materialMatch.quant.material_code.toUpperCase() &&
+            sn &&
+            !pickedSerials.has(sn.toUpperCase())
+          );
+        });
+        if (nextSerial) {
+          const sn = nextSerial.serial_number || nextSerial.serial_no || nextSerial.label_no;
+          return handleScanOneSerial(sn, isContinuous);
+        }
+        const ok = handleAddQuant(materialMatch.quant, {
+          qty: 1,
+          silent: isContinuous,
+        });
+        if (ok && !isContinuous) {
+          setScannerTarget(null);
+        }
+        return ok;
       }
 
       const ok = handleAddQuant(materialMatch.quant, {
@@ -441,6 +460,28 @@ export default function StorageTransferScreen({ navigation }: any) {
       setScannerTarget(null);
     }
     return false;
+  };
+
+  const handleUpdateItemQty = (itemId: string, newQtyStr: string) => {
+    const cleaned = newQtyStr.replace(/[^0-9.]/g, '');
+    const num = Number(cleaned);
+    setTransferItems(prev =>
+      prev.map(item => {
+        if (item.id !== itemId || item.serial_number) return item;
+        const maxQty = Number(item.available_qty) || 0;
+        if (!cleaned || isNaN(num)) {
+          return { ...item, transfer_qty: ('' as any) };
+        }
+        if (num > maxQty) {
+          Alert.alert(
+            'Quantity Limit',
+            `Entered quantity exceeds available stock (${maxQty} ${item.uom}). Setting to maximum available.`,
+          );
+          return { ...item, transfer_qty: maxQty };
+        }
+        return { ...item, transfer_qty: num };
+      }),
+    );
   };
 
   const handleRemoveTransferItem = (itemId: string) => {
@@ -867,11 +908,29 @@ export default function StorageTransferScreen({ navigation }: any) {
                             {item.material_name}
                           </Text>
                         ) : null}
-                        <Text style={styles.selectedItemMeta}>
-                          {item.serial_number
-                            ? `SN: ${item.serial_number}`
-                            : `Qty: ${item.transfer_qty} ${item.uom}`}
-                        </Text>
+                        {item.serial_number ? (
+                          <Text style={styles.selectedItemMeta}>
+                            {`SN: ${item.serial_number}`}
+                          </Text>
+                        ) : (
+                          <View style={styles.qtyEditContainer}>
+                            <Text style={styles.qtyLabel}>Qty:</Text>
+                            <TextInput
+                              style={styles.qtyInput}
+                              value={
+                                item.transfer_qty !== undefined && item.transfer_qty !== null
+                                  ? String(item.transfer_qty)
+                                  : ''
+                              }
+                              keyboardType="numeric"
+                              selectTextOnFocus
+                              onChangeText={val => handleUpdateItemQty(item.id, val)}
+                            />
+                            <Text style={styles.qtyMaxLabel}>
+                              / {item.available_qty} {item.uom}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                       <View style={styles.selectedItemRight}>
                         <Text
@@ -1662,6 +1721,37 @@ const styles = StyleSheet.create({
   },
   boldText: {
     fontWeight: '700',
+  },
+  qtyEditContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
+  qtyLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  qtyInput: {
+    height: 26,
+    minWidth: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 0,
+    borderWidth: 1,
+    borderColor: '#3B82F6',
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.white,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1D4ED8',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  qtyMaxLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
 });
 

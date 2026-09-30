@@ -9,7 +9,8 @@ export function getCurrentRouteName(): string | undefined {
   if (!navigationRef.isReady()) {
     return undefined;
   }
-  return navigationRef.getCurrentRoute()?.name;
+  const route = (navigationRef as any).getCurrentRoute?.();
+  return route?.name;
 }
 
 export function resetToLogin() {

@@ -143,33 +143,48 @@ export default function WarehouseTransferScreen({
   const isDestinationSelected = isPlantMode
     ? Boolean(selectedDestinationPlant)
     : Boolean(selectedDestinationWarehouse);
-  const canDispatch = isBinValidated && isItemsPicked && isDestinationSelected && !dispatching;
+  const hasValidQuantities = transferItems.length > 0 && transferItems.every(i => Number(i.transfer_qty) > 0);
+  const canDispatch = isBinValidated && isItemsPicked && isDestinationSelected && hasValidQuantities && !dispatching;
 
-  // Load Reference Data (Warehouses & Plants only)
+  // Load Reference Data (Warehouses & Plants from all available endpoints)
   const loadReferenceData = useCallback(async () => {
     try {
-      const [whRes, formOptsRes] = await Promise.all([
+      const [whRes, formOptsRes, orderOptsRes, resOptsRes, orgRes, orgDirectRes] = await Promise.all([
         api.get('/admin/warehouses?limit=200').catch(() => ({ data: [] })),
-        api
-          .get('/warehouse/goods-receipts/form-options')
-          .catch(() => ({ data: null })),
+        api.get('/warehouse/goods-receipts/form-options').catch(() => ({ data: null })),
+        api.get('/warehouse/orders/form-options').catch(() => ({ data: null })),
+        api.get('/warehouse/reservations/form-options').catch(() => ({ data: null })),
+        api.get('/admin/org-units?type=PLANT').catch(() => ({ data: [] })),
+        api.get('/org-units?type=PLANT').catch(() => ({ data: [] })),
       ]);
 
-      setAllWarehouses(asList<WarehouseItem>(whRes.data));
+      const listA = asList<WarehouseItem>(whRes.data);
+      const listB = asList<WarehouseItem>(formOptsRes.data?.warehouses);
+      const listC = asList<WarehouseItem>(orderOptsRes.data?.warehouses);
+      const listD = asList<WarehouseItem>(resOptsRes.data?.warehouses);
+
+      const whMap = new Map<string, WarehouseItem>();
+      [...listA, ...listB, ...listC, ...listD].forEach(w => {
+        const key = (w.warehouse_code || w.code || w.name || String(w.id || '')).trim().toUpperCase();
+        if (key && !whMap.has(key)) {
+          whMap.set(key, w);
+        }
+      });
+      setAllWarehouses(Array.from(whMap.values()));
 
       const formPlants = asList<PlantItem>(formOptsRes.data?.plants);
-      const formWarehouses = asList<WarehouseItem>(formOptsRes.data?.warehouses);
-      if (formWarehouses.length > 0) {
-        setAllWarehouses(formWarehouses);
-      }
-      if (formPlants.length > 0) {
-        setAllPlants(formPlants);
-      } else {
-        const orgRes = await api
-          .get('/admin/org-units?type=PLANT')
-          .catch(() => ({ data: [] }));
-        setAllPlants(asList<PlantItem>(orgRes.data));
-      }
+      const orderPlants = asList<PlantItem>(orderOptsRes.data?.plants);
+      const resPlants = asList<PlantItem>(resOptsRes.data?.plants);
+      const orgPlants = asList<PlantItem>(orgRes.data);
+      const orgDirectPlants = asList<PlantItem>(orgDirectRes.data);
+      const plantMap = new Map<string, PlantItem>();
+      [...formPlants, ...orderPlants, ...resPlants, ...orgPlants, ...orgDirectPlants].forEach(p => {
+        const code = plantCodeOf(p);
+        if (code && !plantMap.has(code)) {
+          plantMap.set(code, p);
+        }
+      });
+      setAllPlants(Array.from(plantMap.values()));
     } catch {
       // ignore
     }
@@ -181,22 +196,44 @@ export default function WarehouseTransferScreen({
     }, [loadReferenceData]),
   );
 
-  // Available target warehouses (excluding source warehouse)
+  // Available target warehouses (strictly SAME plant, excluding source warehouse)
   const availableTargetWarehouses = useMemo(() => {
-    const src = sourceWarehouseCode.trim().toUpperCase();
+    const srcWh = sourceWarehouseCode.trim().toUpperCase();
+    const srcPlant = sourcePlantCode.trim().toUpperCase();
+
+    const plantRow = allPlants.find(p => plantCodeOf(p) === srcPlant);
+    const srcPlantId = plantRow?.id != null ? Number(plantRow.id) : null;
+
     return allWarehouses.filter(w => {
-      const code = (w.warehouse_code || w.code || '').trim().toUpperCase();
-      return code && code !== src;
+      const whCode = (w.warehouse_code || w.code || '').trim().toUpperCase();
+      // Must not be empty and must not be the origin warehouse
+      if (!whCode || (srcWh && whCode === srcWh)) {
+        return false;
+      }
+
+      // If source plant is not yet resolved, list other warehouses
+      if (!srcPlant && srcPlantId == null) {
+        return true;
+      }
+
+      const whPlantCode = String(w.plant_code || '').trim().toUpperCase();
+      const whPlantId = w.plant_id != null ? Number(w.plant_id) : null;
+
+      const matchesPlantCode = Boolean(srcPlant && whPlantCode && whPlantCode === srcPlant);
+      const matchesPlantId = Boolean(srcPlantId != null && whPlantId != null && whPlantId === srcPlantId);
+
+      return matchesPlantCode || matchesPlantId;
     });
-  }, [allWarehouses, sourceWarehouseCode]);
+  }, [allWarehouses, sourceWarehouseCode, sourcePlantCode, allPlants]);
 
   // Destination plants excluding source plant (plant-to-plant)
   const availableTargetPlants = useMemo(() => {
     const src = sourcePlantCode.trim().toUpperCase();
-    return allPlants.filter(p => {
+    const filtered = allPlants.filter(p => {
       const code = plantCodeOf(p);
       return code && (!src || code !== src);
     });
+    return filtered.length > 0 ? filtered : allPlants;
   }, [allPlants, sourcePlantCode]);
 
   // Warehouses under selected destination plant (optional for plant mode)
@@ -206,7 +243,7 @@ export default function WarehouseTransferScreen({
     const plantRow = allPlants.find(p => plantCodeOf(p) === plant);
     const plantId = plantRow?.id != null ? String(plantRow.id) : null;
 
-    return allWarehouses.filter(w => {
+    const filtered = allWarehouses.filter(w => {
       const whPlant = String(w.plant_code || '').trim().toUpperCase();
       const whPlantId = w.plant_id != null ? String(w.plant_id) : null;
       return (
@@ -214,6 +251,7 @@ export default function WarehouseTransferScreen({
         (plantId && whPlantId === plantId)
       );
     });
+    return filtered.length > 0 ? filtered : allWarehouses;
   }, [selectedDestinationPlant, allPlants, allWarehouses]);
 
   // ----------------------------------------------------
@@ -260,9 +298,12 @@ export default function WarehouseTransferScreen({
       const whCode =
         binLookupRes.data?.warehouse_code ||
         quants[0]?.warehouse_code ||
-        'WH-MAIN';
+        '';
+      const matchedWh = allWarehouses.find(
+        w => (w.warehouse_code || w.code || '').trim().toUpperCase() === String(whCode).trim().toUpperCase()
+      );
       const plantCode = String(
-        binLookupRes.data?.plant_code || quants[0]?.plant_code || '',
+        binLookupRes.data?.plant_code || quants[0]?.plant_code || matchedWh?.plant_code || '',
       )
         .trim()
         .toUpperCase();
@@ -331,17 +372,17 @@ export default function WarehouseTransferScreen({
     const matchedSerial = availableSerials.find(
       s =>
         (s.serial_no && s.serial_no.toUpperCase() === cleanSn.toUpperCase()) ||
-        (s.serial_number && s.serial_number.toUpperCase() === cleanSn.toUpperCase()),
+        (s.serial_number && s.serial_number.toUpperCase() === cleanSn.toUpperCase()) ||
+        (s.label_no && s.label_no.toUpperCase() === cleanSn.toUpperCase()) ||
+        (typeof s === 'string' && s.toUpperCase() === cleanSn.toUpperCase()),
     );
 
-    if (!matchedSerial) {
-      return false;
-    }
-
     const targetQuant =
-      sourceQuants.find(q => q.material_code === matchedSerial.material_code) ||
-      sourceQuants.find(q => q.is_serial_managed) ||
-      sourceQuants[0];
+      (matchedSerial &&
+        matchedSerial.material_code &&
+        sourceQuants.find(q => q.material_code.toUpperCase() === matchedSerial.material_code.toUpperCase())) ||
+      sourceQuants.find(q => q.is_serial_managed || q.material_code.includes('SER')) ||
+      (sourceQuants.length === 1 ? sourceQuants[0] : null);
 
     if (!targetQuant) {
       if (!isContinuous) {
@@ -460,6 +501,33 @@ export default function WarehouseTransferScreen({
 
     const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
     if (materialMatch) {
+      if (materialMatch.quant.is_serial_managed) {
+        const pickedSerials = new Set(
+          transferItems.map(i => i.serial_number?.toUpperCase()).filter(Boolean),
+        );
+        const nextSerial = availableSerials.find(s => {
+          const sMat = (s.material_code || '').toUpperCase();
+          const sn = (s.serial_number || s.serial_no || s.label_no || '').trim();
+          return (
+            sMat === materialMatch.quant.material_code.toUpperCase() &&
+            sn &&
+            !pickedSerials.has(sn.toUpperCase())
+          );
+        });
+        if (nextSerial) {
+          const sn = nextSerial.serial_number || nextSerial.serial_no || nextSerial.label_no;
+          return handleScanOneSerial(sn, isContinuous);
+        }
+        const ok = handleAddQuant(materialMatch.quant, {
+          qty: 1,
+          silent: isContinuous,
+        });
+        if (ok && !isContinuous) {
+          setScannerTarget(null);
+        }
+        return ok;
+      }
+
       const ok = handleAddQuant(materialMatch.quant, {
         qty: materialMatch.quantity,
         silent: isContinuous,
@@ -478,6 +546,28 @@ export default function WarehouseTransferScreen({
       setScannerTarget(null);
     }
     return false;
+  };
+
+  const handleUpdateItemQty = (itemId: string, newQtyStr: string) => {
+    const cleaned = newQtyStr.replace(/[^0-9.]/g, '');
+    const num = Number(cleaned);
+    setTransferItems(prev =>
+      prev.map(item => {
+        if (item.id !== itemId || item.serial_number) return item;
+        const maxQty = Number(item.available_qty) || 0;
+        if (!cleaned || isNaN(num)) {
+          return { ...item, transfer_qty: ('' as any) };
+        }
+        if (num > maxQty) {
+          Alert.alert(
+            'Quantity Limit',
+            `Entered quantity exceeds available stock (${maxQty} ${item.uom}). Setting to maximum available.`,
+          );
+          return { ...item, transfer_qty: maxQty };
+        }
+        return { ...item, transfer_qty: num };
+      }),
+    );
   };
 
   // Scanner wedge helper: detects scanner newline and submits immediately.
@@ -605,7 +695,7 @@ export default function WarehouseTransferScreen({
     navigation.goBack();
   };
 
-  const destCanSelect = isBinValidated && isItemsPicked;
+  const destCanSelect = isBinValidated;
   const destLabel = isPlantMode
     ? selectedDestinationPlant
       ? `${selectedDestinationPlant}${selectedDestinationWarehouse ? ` · ${selectedDestinationWarehouse}` : ''}`
@@ -780,11 +870,30 @@ export default function WarehouseTransferScreen({
                             {item.material_name}
                           </Text>
                         ) : null}
-                        <Text style={styles.selectedItemMeta}>
-                          {item.serial_number
-                            ? `SN: ${item.serial_number}`
-                            : `Qty: ${item.transfer_qty} ${item.uom}${item.batch_code ? ` · Batch: ${item.batch_code}` : ''}`}
-                        </Text>
+                        {item.serial_number ? (
+                          <Text style={styles.selectedItemMeta}>
+                            {`SN: ${item.serial_number}`}
+                          </Text>
+                        ) : (
+                          <View style={styles.qtyEditContainer}>
+                            <Text style={styles.qtyLabel}>Qty:</Text>
+                            <TextInput
+                              style={styles.qtyInput}
+                              value={
+                                item.transfer_qty !== undefined && item.transfer_qty !== null
+                                  ? String(item.transfer_qty)
+                                  : ''
+                              }
+                              keyboardType="numeric"
+                              selectTextOnFocus
+                              onChangeText={val => handleUpdateItemQty(item.id, val)}
+                            />
+                            <Text style={styles.qtyMaxLabel}>
+                              / {item.available_qty} {item.uom}
+                              {item.batch_code ? ` · Batch: ${item.batch_code}` : ''}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                       <TouchableOpacity
                         style={styles.removeItemBtn}
@@ -822,7 +931,7 @@ export default function WarehouseTransferScreen({
                   placeholder="Select plant"
                   searchPlaceholder="Search plant"
                   disabled={!destCanSelect}
-                  disabledText="Scan origin and pick items first"
+                  disabledText="Scan origin bin first"
                   emptyText="No other plants"
                   onSelect={code => {
                     setSelectedDestinationPlant(code);
@@ -870,8 +979,8 @@ export default function WarehouseTransferScreen({
                 placeholder="Select warehouse"
                 searchPlaceholder="Search warehouse"
                 disabled={!destCanSelect}
-                disabledText="Scan origin and pick items first"
-                emptyText="No other warehouses"
+                disabledText="Scan origin bin first"
+                emptyText={sourcePlantCode ? `No other warehouses in ${sourcePlantCode}` : 'No other warehouses'}
                 onSelect={setSelectedDestinationWarehouse}
               />
             )}
@@ -1423,10 +1532,41 @@ const styles = StyleSheet.create({
   },
   successDoneBtnText: {
     color: Colors.white,
-    fontSize: 14,
     fontWeight: '700',
+    fontSize: 15,
   },
   boldText: {
     fontWeight: '700',
+  },
+  qtyEditContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
+  qtyLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  qtyInput: {
+    height: 26,
+    minWidth: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 0,
+    borderWidth: 1,
+    borderColor: '#3B82F6',
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.white,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1D4ED8',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  qtyMaxLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
 });
