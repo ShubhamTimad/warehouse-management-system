@@ -25,7 +25,8 @@ export function WorkspaceReturnSection({
   activePage,
   onViewChange,
   navResetKey,
-  warehouseCode ="",
+  initialTab = "all",
+  warehouseCode = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -192,6 +193,7 @@ export function WorkspaceReturnSection({
         onCloseSource={closeOrderDetail}
         onConfirmReturn={handleConfirmOrderReturn}
         onViewChange={onViewChange}
+        initialTab={initialTab}
       />
     );
   }
@@ -215,6 +217,7 @@ export function WorkspaceReturnSection({
         onCloseSource={closeReservationDetail}
         onConfirmReturn={handleConfirmReservationReturn}
         onViewChange={onViewChange}
+        initialTab={initialTab}
       />
     );
   }

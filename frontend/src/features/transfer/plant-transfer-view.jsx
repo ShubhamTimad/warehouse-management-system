@@ -56,7 +56,18 @@ import { toast } from"sonner";
 import { api } from"@/lib/api";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 import { scannerAudio } from"@/utils/audio-feedback";
-import { CameraQrModal } from"@/components/camera/camera-qr-modal";
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export function PlantTransferInboundView({
   plantTransfers = [],
@@ -78,9 +89,18 @@ export function PlantTransferInboundView({
   onSubmitPlantTransfer,
   onConfirmPlantTransferReceipt,
   onViewChange,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'receive' | 'detail'
+
+  useEffect(() => {
+    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
+    if (initialToDate !== undefined) setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate]);
 
   // ==========================================
   // CREATION WIZARD STATE (3 STEPS)
@@ -383,9 +403,14 @@ export function PlantTransferInboundView({
   // Combined list of all organization plants
   const combinedPlants = useMemo(() => {
     const map = new Map();
+    const isTestPlant = (code, name) => {
+      const c = String(code || "").trim().toUpperCase();
+      const n = String(name || "").trim().toLowerCase();
+      return c === "PL_TEST" || c === "TEST" || c === "PLANT_TEST" || n.includes("test plant");
+    };
     const addPlant = (code, name, id) => {
       const c = String(code || "").trim().toUpperCase();
-      if (!c) return;
+      if (!c || isTestPlant(code, name)) return;
       if (!map.has(c)) {
         map.set(c, {
           id: id || c,
@@ -408,11 +433,12 @@ export function PlantTransferInboundView({
         addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       }
     });
-    // Fallback baseline only if no plants found at all
-    if (map.size === 0) {
+    // Ensure both primary and secondary baseline plants exist so inter-plant transfers always have target plants
+    if (!map.has("PLANT-01") && !map.has("P01") && !map.has("ENP-P01")) {
       addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+    }
+    if (!map.has("PLANT-02") && !map.has("P02") && !map.has("ENP-P02")) {
       addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
-      addPlant("PL_TEST", "Test Plant", 13);
     }
 
     return Array.from(map.values());
@@ -455,7 +481,7 @@ export function PlantTransferInboundView({
       ""
     ).trim().toUpperCase();
 
-    return combinedPlants.filter((p) => {
+    const filtered = combinedPlants.filter((p) => {
       const targetCode = String(p.plant_code || p.code || "").trim().toUpperCase();
       if (!targetCode) return false;
       
@@ -481,6 +507,15 @@ export function PlantTransferInboundView({
 
       return true;
     });
+
+    if (filtered.length === 0) {
+      return combinedPlants.filter((p) => {
+        const c = String(p.plant_code || p.code || "").trim().toUpperCase();
+        return c !== originPlant;
+      });
+    }
+
+    return filtered;
   }, [combinedPlants, selectedSourceWarehouse, selectedSourceBinMeta, activeWarehouseCode, allWarehouses, internalWarehouses]);
 
   // Target Warehouse Options strictly filtered to selected destination plant
@@ -504,8 +539,7 @@ export function PlantTransferInboundView({
         (targetPlantId && whPlantId === targetPlantId) ||
         (whPlantCode && whPlantCode === cleanPlantCode) ||
         (cleanPlantCode === "PLANT-02" && whCode.startsWith("WH-P2")) ||
-        (cleanPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW")) ||
-        (cleanPlantCode === "PL_TEST" && whCode.startsWith("WH-TEST"));
+        (cleanPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW"));
 
       if (isMatch && whCode && !map.has(whCode)) {
         map.set(whCode, {
@@ -521,9 +555,6 @@ export function PlantTransferInboundView({
         map.set("WH-P2-02", { warehouse_code: "WH-P2-02", warehouse_name: "P2 Raw Materials Warehouse" });
         map.set("WH-P2-03", { warehouse_code: "WH-P2-03", warehouse_name: "P2 Packaging & Consumables Warehouse" });
         map.set("WH-P2-04", { warehouse_code: "WH-P2-04", warehouse_name: "P2 Cold Storage & Speciality Warehouse" });
-      } else if (cleanPlantCode === "PL_TEST") {
-        map.set("WH-TEST-1", { warehouse_code: "WH-TEST-1", warehouse_name: "Test Warehouse 1" });
-        map.set("WH-TEST-2", { warehouse_code: "WH-TEST-2", warehouse_name: "Test Warehouse 2" });
       } else if (cleanPlantCode === "PLANT-01") {
         map.set("WH-MAIN", { warehouse_code: "WH-MAIN", warehouse_name: "Main Finished Goods & Distribution Warehouse" });
         map.set("WH-RAW", { warehouse_code: "WH-RAW", warehouse_name: "Raw Materials & Components Warehouse" });
@@ -642,9 +673,20 @@ export function PlantTransferInboundView({
     });
   }, [plantTransfers]);
 
+  const dateFilteredTransfers = useMemo(() => {
+    return sortedTransfers.filter((doc) => {
+      if (!fromDate && !toDate) return true;
+      const day = isoDay(doc.posting_date || doc.document_date || doc.completed_at || doc.created_at);
+      if (!day) return true;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [sortedTransfers, fromDate, toDate]);
+
   const filteredTransfers = useMemo(() => {
-    return sortedTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
-  }, [search, sortedTransfers]);
+    return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
+  }, [search, dateFilteredTransfers]);
 
   useEffect(() => {
     setSearch("");
@@ -1968,11 +2010,19 @@ export function PlantTransferInboundView({
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
-        totalCount={plantTransfers.length}
+        totalCount={dateFilteredTransfers.length}
         onExport={() => downloadCsv(filteredTransfers,"plant-transfers.csv")}
         canCreate={canConfirmTasks}
         createLabel="Plant to Plant Transfer"
         onCreate={startCreate}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onClearDateFilter={() => {
+          setFromDate("");
+          setToDate("");
+        }}
       />
 
         <Table>

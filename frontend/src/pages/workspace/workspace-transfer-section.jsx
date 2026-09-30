@@ -19,6 +19,16 @@ import {
   resolveAllowedWarehouseCodes,
 } from "@/pages/workspace/workspace-helpers";
 
+function normalizePlantCode(raw) {
+  if (!raw) return "";
+  const s = String(raw).trim().toUpperCase();
+  if (s === "PL_TEST" || s === "TEST" || s === "PLANT_TEST") return "";
+  if (s === "P01" || s === "P1" || s === "PLANT01" || s === "PLANT-01" || s === "PLANT-1") return "PLANT-01";
+  if (s === "P02" || s === "P2" || s === "PLANT02" || s === "PLANT-02" || s === "PLANT-2") return "PLANT-02";
+  if (s === "P03" || s === "P3" || s === "PLANT03" || s === "PLANT-03" || s === "PLANT-3") return "PLANT-03";
+  return s;
+}
+
 export function WorkspaceTransferSection({
   activePage,
   activeWarehouseCode = "",
@@ -28,6 +38,8 @@ export function WorkspaceTransferSection({
   onDraftsChange,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
 
@@ -170,9 +182,14 @@ export function WorkspaceTransferSection({
       setAllWarehouses(whList);
       
       const plantsMap = new Map();
+      const isTestPlant = (code, name) => {
+        const c = String(code || "").trim().toUpperCase();
+        const n = String(name || "").trim().toLowerCase();
+        return c === "PL_TEST" || c === "TEST" || c === "PLANT_TEST" || n.includes("test plant");
+      };
       const addPlant = (code, name, id) => {
         const c = String(code || "").trim().toUpperCase();
-        if (c && !plantsMap.has(c)) {
+        if (c && !isTestPlant(code, name) && !plantsMap.has(c)) {
           plantsMap.set(c, { id: id || c, code: c, plant_code: c, name: name || c, plant_name: name || c });
         }
       };
@@ -184,10 +201,13 @@ export function WorkspaceTransferSection({
       whList.forEach((w) => {
         if (w.plant_code || w.plant?.code) addPlant(w.plant_code || w.plant?.code, w.plant?.name || w.plant_code, w.plant_id);
       });
-      // Fallback baseline plants
-      addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
-      addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
-      addPlant("PL_TEST", "Test Plant", 13);
+      // Ensure baseline plants exist so inter-plant transfer target options are always available
+      if (!plantsMap.has("PLANT-01") && !plantsMap.has("P01") && !plantsMap.has("ENP-P01")) {
+        addPlant("PLANT-01", "Main Industrial Manufacturing Plant", 1);
+      }
+      if (!plantsMap.has("PLANT-02") && !plantsMap.has("P02") && !plantsMap.has("ENP-P02")) {
+        addPlant("PLANT-02", "Secondary Industrial Manufacturing Plant", 3);
+      }
       setAllPlants(Array.from(plantsMap.values()));
 
       const slocs = Array.isArray(storageLocsRes?.items) ? storageLocsRes.items : Array.isArray(storageLocsRes) ? storageLocsRes : [];
@@ -264,7 +284,7 @@ export function WorkspaceTransferSection({
     if (auth?.user?.plant_scope_all === false && Array.isArray(auth?.user?.plants)) {
       return new Set(
         auth.user.plants
-          .map((plant) => String(plant.code || plant.plant_code || "").trim().toUpperCase())
+          .map((plant) => normalizePlantCode(plant.code || plant.plant_code))
           .filter(Boolean),
       );
     }
@@ -1796,6 +1816,8 @@ export function WorkspaceTransferSection({
           documentsLoading={binTransfersLoading || loading}
           onRefreshDocuments={() => void refreshBinTransfers()}
           resetKey={navResetKey}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
         />
       ) : null}
 
@@ -1844,6 +1866,8 @@ export function WorkspaceTransferSection({
           documentsLoading={storageLocationTransfersLoading || loading}
           onRefreshDocuments={() => void refreshStorageLocationTransfers()}
           resetKey={navResetKey}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
         />
       ) : null}
 
@@ -1873,6 +1897,8 @@ export function WorkspaceTransferSection({
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
           onOpenDocument={handleOpenWarehouseTransferDocument}
           onStartNewTransfer={handleStartNewWarehouseTransfer}
           onSubmitWarehouseTransfer={handleDispatchWarehouseTransfer}
@@ -1904,6 +1930,8 @@ export function WorkspaceTransferSection({
           canViewInventory={canViewInventory}
           canConfirmTasks={canConfirmTasks}
           working={working}
+          initialFromDate={initialFromDate}
+          initialToDate={initialToDate}
           onOpenDocument={handleOpenPlantTransferDocument}
           onStartNewTransfer={handleStartNewPlantTransfer}
           onSubmitPlantTransfer={handleDispatchPlantTransfer}

@@ -119,7 +119,12 @@ export function buildLabelPrintTarget(item, document, options) {
 
   baseTarget.qrPayload = buildRichQr(baseTarget);
 
-  if (isSerialManaged && !serialNumber) {
+  const printMode = options?.printMode ?? options?.copies;
+  const isExplicitGroup = printMode === "group";
+  const isExplicitIndividual = printMode === "individual";
+  const shouldSplitUnits = !isExplicitGroup && (isExplicitIndividual || (isSerialManaged && numQty > 1));
+
+  if (shouldSplitUnits && !serialNumber && numQty > 1) {
     const totalUnits = Math.max(1, Math.round(numQty));
     const existingLabels = (options?.labels || []).filter(
       (l) => l.document_item_id === item.id || (l.document_no === documentNo && l.material_code === item.material_code)
@@ -137,7 +142,11 @@ export function buildLabelPrintTarget(item, document, options) {
       serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
         const unitIdx = idx + 1;
         const seqNum = startSeq + idx;
-        const unitSerialNo = `SN-${String(seqNum).padStart(6, "0")}`;
+        const unitSerialNo = isSerialManaged
+          ? `SN-${String(seqNum).padStart(6, "0")}`
+          : item.batch_code
+            ? `${item.batch_code}-${String(unitIdx).padStart(3, "0")}`
+            : `UNIT-${String(unitIdx).padStart(3, "0")}`;
         const unitTarget = {
           ...baseTarget,
           unitIndex: unitIdx,

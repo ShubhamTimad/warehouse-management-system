@@ -390,15 +390,15 @@ export function MasterReturnScanPanel({
               placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
             />
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-between pt-0.5">
               <Button
                 type="button"
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
                 onClick={() => validateDestinationBin()}
                 disabled={working === "confirm-return"}
               >
-                <ScanLine className="mr-1 size-4" />
                 Validate Bin
               </Button>
             </div>
@@ -479,15 +479,15 @@ export function MasterReturnScanPanel({
               }
             />
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-between pt-0.5">
               <Button
                 type="button"
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
                 onClick={() => validateMaterialOrSerialScan()}
                 disabled={!isBinValidated || working === "confirm-return"}
               >
-                <ScanLine className="mr-1 size-4" />
                 {isSerialManaged ? "Validate Serial" : "Validate Material"}
               </Button>
             </div>

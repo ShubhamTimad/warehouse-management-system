@@ -5,9 +5,9 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
-from core import redis_cache
-from core.permissions import require_permission
-from modules.warehouse.routers.common import get_warehouse_ops_service
+from core.auth import CurrentUser, get_current_user
+from core.permissions import get_user_permitted_warehouse_ids, require_permission
+from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service
 from modules.warehouse.schema import BinMovementPublic, EmptyBinPublic, InventoryQuantPublic
 from modules.warehouse.service import WarehouseOpsService
 
@@ -21,6 +21,7 @@ _EMPTY_BINS_TTL = 45
 @router.get("/inventory/quants", response_model=list[InventoryQuantPublic])
 def list_inventory_quants(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
@@ -35,8 +36,10 @@ def list_inventory_quants(
     only_positive: bool = Query(default=True),
     limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[InventoryQuantPublic] | list[dict[str, Any]]:
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
     key = redis_cache.cache_key(
         "quants",
+        user_id=current.subject,
         plant_id=plant_id,
         warehouse_id=str(warehouse_id) if warehouse_id else None,
         warehouse_code=warehouse_code,
@@ -67,6 +70,7 @@ def list_inventory_quants(
         supplier_code=supplier_code,
         only_positive=only_positive,
         limit=limit,
+        permitted_warehouse_ids=permitted,
     )
     redis_cache.set_json(
         key,
@@ -79,14 +83,17 @@ def list_inventory_quants(
 @router.get("/inventory/empty-bins", response_model=list[EmptyBinPublic])
 def list_empty_bins(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.inventory.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[EmptyBinPublic] | list[dict[str, Any]]:
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
     key = redis_cache.cache_key(
         "empty-bins",
+        user_id=current.subject,
         warehouse_id=str(warehouse_id) if warehouse_id else None,
         warehouse_code=warehouse_code,
         storage_location_id=str(storage_location_id) if storage_location_id else None,
@@ -101,6 +108,7 @@ def list_empty_bins(
         warehouse_code=warehouse_code,
         storage_location_id=storage_location_id,
         limit=limit,
+        permitted_warehouse_ids=permitted,
     )
     redis_cache.set_json(
         key,

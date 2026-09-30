@@ -2273,6 +2273,11 @@ class WarehouseOpsService:
         if supplier_code is not None:
             stmt = stmt.join(InventoryQuant.supplier).where(Supplier.supplier_code == supplier_code.strip().upper())
 
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                return []
+            stmt = stmt.where(InventoryQuant.warehouse_id.in_(permitted_warehouse_ids))
+
         return [self._serialize_quant(row) for row in self._db.scalars(stmt).unique().all()]
 
     def list_empty_bins(
@@ -2282,6 +2287,7 @@ class WarehouseOpsService:
         warehouse_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
         limit: int = 500,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[EmptyBinPublic]:
         occupied_bin_ids = (
             select(InventoryQuant.bin_id)
@@ -2308,6 +2314,10 @@ class WarehouseOpsService:
             stmt = stmt.where(Warehouse.warehouse_code == warehouse_code.strip().upper())
         if storage_location_id is not None:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                return []
+            stmt = stmt.where(Warehouse.id.in_(permitted_warehouse_ids))
 
         results: list[EmptyBinPublic] = []
         for bin_, storage_location, warehouse, plant, rack in self._db.execute(stmt).all():

@@ -45,20 +45,33 @@ import { CameraQrModal } from"@/components/camera/camera-qr-modal";
 function normalizePlantCode(raw) {
   if (!raw) return "";
   const s = String(raw).trim().toUpperCase();
+  if (s === "PL_TEST" || s === "TEST" || s === "PLANT_TEST") return "";
   if (s === "P01" || s === "P1" || s === "PLANT01" || s === "PLANT-01" || s === "PLANT-1") return "PLANT-01";
   if (s === "P02" || s === "P2" || s === "PLANT02" || s === "PLANT-02" || s === "PLANT-2") return "PLANT-02";
   if (s === "P03" || s === "P3" || s === "PLANT03" || s === "PLANT-03" || s === "PLANT-3") return "PLANT-03";
-  if (s === "PL_TEST" || s === "TEST" || s === "PLANT_TEST") return "PL_TEST";
   return s;
+}
+
+function isoDay(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function inferPlantFromWhCode(whCode) {
   if (!whCode) return "";
   const s = String(whCode).trim().toUpperCase();
+  if (s.startsWith("WH-TEST-") || s.startsWith("TEST-") || s.startsWith("PL_TEST")) return "";
   if (s.startsWith("P01-") || s.startsWith("P1-") || s.startsWith("P01_") || s === "WH-MAIN" || s === "WH-RAW") return "PLANT-01";
   if (s.startsWith("P02-") || s.startsWith("P2-") || s.startsWith("P02_") || s.startsWith("WH-P2-") || s.startsWith("WH-P2")) return "PLANT-02";
   if (s.startsWith("P03-") || s.startsWith("P3-") || s.startsWith("P03_") || s.startsWith("WH-P3-") || s.startsWith("WH-P3")) return "PLANT-03";
-  if (s.startsWith("WH-TEST-") || s.startsWith("TEST-") || s.startsWith("PL_TEST")) return "PL_TEST";
   return "";
 }
 
@@ -85,10 +98,19 @@ export function WarehouseTransferInboundView({
   listDescription ="Manage inter-facility warehouse transfer orders, dispatch in-transit goods, and receive inbound stock",
   showTransferTypeTabs = false,
   plantTransfers = [],
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
   const [transferTypeTab, setTransferTypeTab] = useState("warehouse"); // 'warehouse' | 'plant'
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'detail'
+
+  useEffect(() => {
+    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
+    if (initialToDate !== undefined) setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate]);
 
   function isPlantTransferDocument(doc) {
     if (!doc) return false;
@@ -182,16 +204,21 @@ export function WarehouseTransferInboundView({
 
   const combinedPlants = useMemo(() => {
     const map = new Map();
-    const addP = (code, id) => {
+    const isTestPlant = (code, name) => {
+      const c = String(code || "").trim().toUpperCase();
+      const n = String(name || "").trim().toLowerCase();
+      return c === "PL_TEST" || c === "TEST" || c === "PLANT_TEST" || n.includes("test plant");
+    };
+    const addP = (code, id, name) => {
+      if (isTestPlant(code, name)) return;
       const c = normalizePlantCode(code);
       if (c && !map.has(c)) map.set(c, { code: c, id });
       if (id != null) map.set(String(id), { code: c, id });
     };
-    (allPlants || []).forEach((p) => addP(p.plant_code || p.code, p.id));
-    (internalPlants || []).forEach((p) => addP(p.plant_code || p.code, p.id));
+    (allPlants || []).forEach((p) => addP(p.plant_code || p.code, p.id, p.plant_name || p.name));
+    (internalPlants || []).forEach((p) => addP(p.plant_code || p.code, p.id, p.plant_name || p.name));
     addP("PLANT-01", 1);
     addP("PLANT-02", 3);
-    addP("PL_TEST", 13);
     return map;
   }, [allPlants, internalPlants]);
 
@@ -239,24 +266,40 @@ export function WarehouseTransferInboundView({
   }, [allWarehouses, internalWarehouses, combinedPlants]);
 
   const warehouseInUserPlantScope = (code) => {
-    const wh = String(code ||"").trim().toUpperCase();
+    const wh = String(code || "").trim().toUpperCase();
     if (!wh) return false;
-    if (allowedWarehouseCodes && !allowedWarehouseCodes.has(wh)) return false;
-    if (allowedPlantCodes) {
-      const plant = warehousePlantByCode.get(wh);
-      if (!plant || !allowedPlantCodes.has(plant)) return false;
+    if (wh.startsWith("WH-TEST-") || wh.startsWith("TEST-") || wh.startsWith("PL_TEST")) return false;
+    
+    // Always allow active header warehouse
+    if (activeWarehouseCode && wh === String(activeWarehouseCode).trim().toUpperCase()) {
+      return true;
+    }
+
+    if (allowedWarehouseCodes && allowedWarehouseCodes.size > 0 && !allowedWarehouseCodes.has(wh)) {
+      return false;
+    }
+    if (allowedPlantCodes && allowedPlantCodes.size > 0) {
+      const plant = normalizePlantCode(warehousePlantByCode.get(wh) || resolveWarehousePlant(wh) || inferPlantFromWhCode(wh));
+      if (plant) {
+        const hasPlant = Array.from(allowedPlantCodes).some(
+          (p) => normalizePlantCode(p) === plant
+        );
+        if (!hasPlant) return false;
+      }
     }
     return true;
   };
 
   // Resolve the user's active/operating plant context
   const currentPlantInfo = useMemo(() => {
-    const activeWh = (activeWarehouseCode || selectedSourceWarehouse ||"").trim().toUpperCase();
+    const activeWh = (activeWarehouseCode || selectedSourceWarehouse || "").trim().toUpperCase();
     const plantCode =
-      warehousePlantByCode.get(activeWh) ||
-      warehousePlantByCode.get(String(selectedSourceWarehouse ||"").trim().toUpperCase()) ||"";
+      normalizePlantCode(warehousePlantByCode.get(activeWh)) ||
+      normalizePlantCode(warehousePlantByCode.get(String(selectedSourceWarehouse || "").trim().toUpperCase())) ||
+      resolveWarehousePlant(activeWh) ||
+      inferPlantFromWhCode(activeWh) || "";
     const matchedWh = [...(allWarehouses || []), ...(internalWarehouses || [])].find(
-      (w) => (w.warehouse_code || w.code ||"").trim().toUpperCase() === activeWh,
+      (w) => (w.warehouse_code || w.code || "").trim().toUpperCase() === activeWh,
     );
     const plantId = matchedWh?.plant_id ? String(matchedWh.plant_id) : null;
     return { plantId, plantCode };
@@ -272,17 +315,20 @@ export function WarehouseTransferInboundView({
   const sourceWarehouseOptions = useMemo(() => {
     const map = new Map();
     const addWh = (code, name) => {
-      const c = (code ||"").trim().toUpperCase();
+      const c = (code || "").trim().toUpperCase();
       if (c && warehouseInUserPlantScope(c) && !map.has(c)) {
         map.set(c, {
           warehouse_code: c,
           code: c,
           name: name || c,
           warehouse_name: name || c,
-          plant_code: warehousePlantByCode.get(c) ||"",
+          plant_code: normalizePlantCode(warehousePlantByCode.get(c) || resolveWarehousePlant(c) || inferPlantFromWhCode(c)) || "",
         });
       }
     };
+    if (activeWarehouseCode) {
+      addWh(activeWarehouseCode, activeWarehouseCode);
+    }
     (allWarehouses || []).forEach((w) =>
       addWh(w.warehouse_code || w.code, w.name || w.warehouse_name),
     );
@@ -295,8 +341,29 @@ export function WarehouseTransferInboundView({
     (internalQuants || []).forEach((q) => {
       if (q.warehouse_code) addWh(q.warehouse_code, q.warehouse_name || q.warehouse_code);
     });
+
+    // Guaranteed fallback if empty
+    if (map.size === 0) {
+      const fallbackWh = (code, name) => {
+        const c = (code || "").trim().toUpperCase();
+        if (c && !c.startsWith("WH-TEST-") && !c.startsWith("TEST-") && !c.startsWith("PL_TEST") && !map.has(c)) {
+          map.set(c, {
+            warehouse_code: c,
+            code: c,
+            name: name || c,
+            warehouse_name: name || c,
+            plant_code: normalizePlantCode(warehousePlantByCode.get(c) || resolveWarehousePlant(c) || inferPlantFromWhCode(c)) || "",
+          });
+        }
+      };
+      if (activeWarehouseCode) fallbackWh(activeWarehouseCode, activeWarehouseCode);
+      (allWarehouses || []).forEach((w) => fallbackWh(w.warehouse_code || w.code, w.name || w.warehouse_name));
+      (internalWarehouses || []).forEach((w) => fallbackWh(w.warehouse_code || w.code, w.name || w.warehouse_name));
+    }
+
     return Array.from(map.values());
   }, [
+    activeWarehouseCode,
     allWarehouses,
     internalWarehouses,
     warehouseTransferSourceCandidates,
@@ -525,9 +592,20 @@ export function WarehouseTransferInboundView({
     });
   }, [scopedTransfers]);
 
+  const dateFilteredTransfers = useMemo(() => {
+    return sortedTransfers.filter((doc) => {
+      if (!fromDate && !toDate) return true;
+      const day = isoDay(doc.posting_date || doc.document_date || doc.completed_at || doc.created_at);
+      if (!day) return true;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [sortedTransfers, fromDate, toDate]);
+
   const filteredTransfers = useMemo(() => {
-    return sortedTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
-  }, [search, sortedTransfers]);
+    return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
+  }, [search, dateFilteredTransfers]);
 
   // ----------------------------------------------------
   // Creation Flow Handlers
@@ -1529,11 +1607,19 @@ export function WarehouseTransferInboundView({
         onSearchChange={setSearch}
         placeholder="Search transfer doc #, warehouse, reference..."
         filteredCount={filteredTransfers.length}
-        totalCount={scopedTransfers.length}
+        totalCount={dateFilteredTransfers.length}
         onExport={exportList}
         canCreate={canConfirmTasks && !showTransferTypeTabs}
         onCreate={startCreate}
-        createLabel="WH to WH Transfer"
+        createLabel="WH-to-WH Transfer"
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onClearDateFilter={() => {
+          setFromDate("");
+          setToDate("");
+        }}
       />
       {showTransferTypeTabs ? (
             <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">

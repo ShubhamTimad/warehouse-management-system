@@ -75,6 +75,8 @@ export function BinTransferInboundView({
   documentsLoading = false,
   onRefreshDocuments,
   resetKey = 0,
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const [stage, setStage] = useState("list");
   const [selectedDocument, setSelectedDocument] = useState(null);
@@ -135,6 +137,8 @@ export function BinTransferInboundView({
         exportFileName="bin-to-bin-transfers.csv"
         canCreate={canConfirmTasks}
         createLabel="Bin to Bin Transfer"
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onCreate={startCreate}
         onOpenDocument={(document) => void openDocument(document)}
       />

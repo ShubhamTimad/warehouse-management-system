@@ -300,6 +300,7 @@ export function WorkspaceOverviewSection({
   transferProgress = null,
   binTransfers = [],
   slTransferProgress = null,
+  slTransfers = [],
   whTransferProgress = null,
   whTransfers = [],
   plantTransfers = [],
@@ -316,6 +317,7 @@ export function WorkspaceOverviewSection({
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
+  const [stockStatusFilter, setStockStatusFilter] = useState("all"); // "all" | "Low Stock" | "Out of Stock"
 
   const issueAgainstReservationCount = useMemo(() => {
     return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
@@ -382,13 +384,19 @@ export function WorkspaceOverviewSection({
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigateToPage?.("empty-bins")}
+          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-blue-400 hover:shadow-md focus:outline-hidden"
+          title="Click to view Empty Bins"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-blue-600">
               Empty Bin
             </span>
 
-            <div className="flex size-6 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600">
+            <div className="flex size-6 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600 transition-transform group-hover:scale-110">
               <Warehouse className="size-3.5" />
             </div>
           </div>
@@ -401,13 +409,19 @@ export function WorkspaceOverviewSection({
         </div>
 
         {/* KPI 2: Bins in Use */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigateToPage?.("stock-view")}
+          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-indigo-400 hover:shadow-md focus:outline-hidden"
+          title="Click to view Bin Stock"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-indigo-600">
               Bin in Use
             </span>
 
-            <div className="flex size-6 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600">
+            <div className="flex size-6 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600 transition-transform group-hover:scale-110">
               <Boxes className="size-3.5" />
             </div>
           </div>
@@ -420,13 +434,19 @@ export function WorkspaceOverviewSection({
         </div>
 
         {/* KPI 3: Pending Print */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigateToPage?.("label-print")}
+          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-emerald-400 hover:shadow-md focus:outline-hidden"
+          title="Click to view Label Print"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-emerald-600">
               Pending Label Print
             </span>
 
-            <div className="flex size-6 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600">
+            <div className="flex size-6 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-110">
               <Printer className="size-3.5" />
             </div>
           </div>
@@ -439,13 +459,19 @@ export function WorkspaceOverviewSection({
         </div>
 
         {/* KPI 4: Pending Putaway */}
-        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:shadow-md">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigateToPage?.("putaway")}
+          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-amber-400 hover:shadow-md focus:outline-hidden"
+          title="Click to view Putaway"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black">
+            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-amber-600">
               Pending Putaway
             </span>
 
-            <div className="flex size-6 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600">
+            <div className="flex size-6 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600 transition-transform group-hover:scale-110">
               <ClipboardList className="size-3.5" />
             </div>
           </div>
@@ -463,21 +489,29 @@ export function WorkspaceOverviewSection({
         <IssuedAndReservationChart
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
+          onNavigateToPage={onNavigateToPage}
         />
         <GoodsReceiptTrendChart
           goodsReceipts={goodsReceipts}
+          onNavigateToPage={onNavigateToPage}
         />
         <StockStatusOverviewChart
           occupiedBinSummaries={occupiedBinSummaries}
           inventoryQuants={inventoryQuants}
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
+          onNavigateToPage={onNavigateToPage}
+          selectedStatusFilter={stockStatusFilter}
+          onSelectStatusFilter={setStockStatusFilter}
         />
         <MovementCountChart
           putawayTasks={putawayTasks}
+          goodsReceipts={goodsReceipts}
           binTransfers={binTransfers}
+          slTransfers={slTransfers}
           whTransfers={whTransfers}
           plantTransfers={plantTransfers}
+          onNavigateToPage={onNavigateToPage}
         />
       </div>
 
@@ -487,6 +521,9 @@ export function WorkspaceOverviewSection({
         occupiedBinSummaries={occupiedBinSummaries}
         materials={materials}
         activeWarehouseCode={activeWarehouseCode}
+        onNavigateToPage={onNavigateToPage}
+        statusFilter={stockStatusFilter}
+        onStatusFilterChange={setStockStatusFilter}
       />
 
 

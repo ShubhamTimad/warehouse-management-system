@@ -196,13 +196,13 @@ const WORKSPACE_PAGE_META = {
   },
   "storage-location-transfer": {
     groupKey: "transfer",
-    title: "SL to SL transfer",
+    title: "SL-to-SL Transfer",
     description:
       "Select or scan source storage location and bin, choose material and quantity, then select or scan destination storage location and bin.",
   },
   "warehouse-transfer": {
     groupKey: "transfer",
-    title: "WH to WH transfer",
+    title: "WH-to-WH Transfer",
     description:
       "Create and track warehouse-to-warehouse transfer orders across plant storage networks.",
   },
@@ -880,14 +880,17 @@ export function WarehouseWorkspacePage() {
     [scopedBinTransferDocuments],
   );
 
-  const slTransferProgressStats = useMemo(
+  const scopedSlTransferDocuments = useMemo(
     () =>
-      countBinTransferDocumentsByStatus(
-        slTransferDocuments.filter((doc) =>
-          transferMatchesActiveWarehouse(doc, activeWarehouseCode),
-        ),
+      slTransferDocuments.filter((doc) =>
+        transferMatchesActiveWarehouse(doc, activeWarehouseCode),
       ),
     [activeWarehouseCode, slTransferDocuments],
+  );
+
+  const slTransferProgressStats = useMemo(
+    () => countBinTransferDocumentsByStatus(scopedSlTransferDocuments),
+    [scopedSlTransferDocuments],
   );
 
   const scopedWhTransferDocuments = useMemo(
@@ -1741,7 +1744,7 @@ export function WarehouseWorkspacePage() {
     return [
       {
         key: "receiving",
-        label: "Receiving",
+        label: "Inward Process",
         items: [
           {
             key: "quality-inspection",
@@ -1768,8 +1771,8 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "SL to SL transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
-          { key: "warehouse-transfer", label: "WH to WH transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
+          { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          { key: "warehouse-transfer", label: "WH-to-WH Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
             key: "transfer-order",
@@ -1839,8 +1842,8 @@ export function WarehouseWorkspacePage() {
       return "Putaway";
     }
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
-    if (activePage === "storage-location-transfer") return "SL to SL transfer";
-    if (activePage === "warehouse-transfer") return "WH to WH transfer";
+    if (activePage === "storage-location-transfer") return "SL-to-SL Transfer";
+    if (activePage === "warehouse-transfer") return "WH-to-WH Transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
     if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
@@ -1863,7 +1866,7 @@ export function WarehouseWorkspacePage() {
 
   const [navResetKey, setNavResetKey] = useState(0);
 
-  function openWorkspacePage(pageKey) {
+  function openWorkspacePage(pageKey, options = {}) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
 
     setNavResetKey((prev) => prev + 1);
@@ -1881,6 +1884,21 @@ export function WarehouseWorkspacePage() {
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("draft");
+    if (options.tab) {
+      nextParams.set("tab", options.tab);
+    } else {
+      nextParams.delete("tab");
+    }
+    if (options.fromDate) {
+      nextParams.set("from", options.fromDate);
+    } else {
+      nextParams.delete("from");
+    }
+    if (options.toDate) {
+      nextParams.set("to", options.toDate);
+    } else {
+      nextParams.delete("to");
+    }
     if (pageKey === "overview") nextParams.delete("page");
     else nextParams.set("page", pageKey);
     setSearchParams(nextParams);
@@ -1941,6 +1959,7 @@ export function WarehouseWorkspacePage() {
             transferProgress={binTransferProgressStats}
             binTransfers={scopedBinTransferDocuments}
             slTransferProgress={slTransferProgressStats}
+            slTransfers={scopedSlTransferDocuments}
             whTransferProgress={whTransferProgressStats}
             whTransfers={scopedWhTransferDocuments}
             plantTransfers={scopedPlantTransferDocuments}
@@ -1985,6 +2004,8 @@ export function WarehouseWorkspacePage() {
             importResult={goodsReceiptImportResult}
             canCreate={canPrintLabels}
             canEdit={isAdminUser}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
             onCloseDocument={handleCloseGoodsReceipt}
             onStartEdit={(document) => openGoodsReceiptEditModal(document)}
@@ -2009,6 +2030,8 @@ export function WarehouseWorkspacePage() {
             activeWarehouseCode={activeWarehouseCode}
             isQiEnabled={isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               setInboundSectionView(view);
               setInboundDetailTitle(title ?? null);
@@ -2039,6 +2062,8 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
             navResetKey={navResetKey}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               setTransferSectionView(view);
               setTransferDetailTitle(title ?? null);
@@ -2122,6 +2147,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceReturnSection
             activePage={activePage}
             navResetKey={navResetKey}
+            initialTab={searchParams.get("tab") || "all"}
             warehouseCode={activeWarehouseCode}
           />
         ) : null}
