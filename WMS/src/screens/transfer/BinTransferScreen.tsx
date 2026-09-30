@@ -76,6 +76,7 @@ export default function BinTransferScreen({ navigation }: any) {
   const [emptyBins, setEmptyBins] = useState<EmptyBin[]>([]);
 
   // Re-scan & Verification State
+  const [isVerifyingItems, setIsVerifyingItems] = useState(false);
   const [rescanInput, setRescanInput] = useState('');
   const lastVerifyRef = useRef({ key: '', at: 0 });
 
@@ -157,6 +158,7 @@ export default function BinTransferScreen({ navigation }: any) {
       setTransferItems([]);
       setDestinationBinInput('');
       setValidatedDestinationBin('');
+      setIsVerifyingItems(false);
 
       const initialQtyMap: { [quantId: string]: string } = {};
       quants.forEach(q => {
@@ -318,10 +320,12 @@ export default function BinTransferScreen({ navigation }: any) {
 
   const handleScanItem = (rawCode: string, isContinuous = false): boolean => {
     if (handleAddSerial(rawCode, isContinuous)) {
+      setSerialScanInput('');
       return true;
     }
 
     const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
+
     if (materialMatch) {
       if (materialMatch.quant.is_serial_managed) {
         setSerialScanInput('');
@@ -333,9 +337,15 @@ export default function BinTransferScreen({ navigation }: any) {
         qty: materialMatch.quantity,
         silent: isContinuous,
       });
-      if (ok && !isContinuous) {
-        setScannerTarget(null);
+
+      if (ok) {
+        setSerialScanInput('');
+
+        if (!isContinuous) {
+          setScannerTarget(null);
+        }
       }
+
       return ok;
     }
 
@@ -346,6 +356,7 @@ export default function BinTransferScreen({ navigation }: any) {
       );
       setScannerTarget(null);
     }
+
     return false;
   };
 
@@ -371,6 +382,7 @@ export default function BinTransferScreen({ navigation }: any) {
     // Destination RFID scan is passive:
     // set/replace the destination bin only.
     // Never open the camera or verification scanner here.
+    setIsVerifyingItems(false);
     setScannerTarget(null);
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
@@ -390,6 +402,7 @@ export default function BinTransferScreen({ navigation }: any) {
 
     // Suggested bin selection is passive:
     // select the bin and make sure no camera scanner remains active.
+    setIsVerifyingItems(false);
     setScannerTarget(null);
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
@@ -708,7 +721,10 @@ export default function BinTransferScreen({ navigation }: any) {
                     </View>
                   </View>
                   <TouchableOpacity
-                    onPress={() => setTransferItems([])}
+                    onPress={() => {
+                      setTransferItems([]);
+                      setIsVerifyingItems(false);
+                    }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                     <Text style={styles.clearAllText}>Clear All</Text>
                   </TouchableOpacity>
@@ -778,8 +794,11 @@ export default function BinTransferScreen({ navigation }: any) {
               placeholder="Scan destination bin"
               editable={isBinValidated && isItemsPicked}
               validated={isDestValid}
-              active={isBinValidated && isItemsPicked}
-              onChangeText={setDestinationBinInput}
+              active={isBinValidated && isItemsPicked && !isVerifyingItems}
+              onChangeText={text => {
+                setIsVerifyingItems(false);
+                setDestinationBinInput(text);
+              }}
               onScan={handleSelectDestinationBin}
             />
 
@@ -844,7 +863,9 @@ export default function BinTransferScreen({ navigation }: any) {
                 ]}
                 value={rescanInput}
                 editable={isVerifyEnabled}
+                onPressIn={() => setIsVerifyingItems(true)}
                 onChangeText={text => {
+                  setIsVerifyingItems(true);
                   handleScanInputChange(
                     text,
                     setRescanInput,
@@ -856,13 +877,17 @@ export default function BinTransferScreen({ navigation }: any) {
                 autoCapitalize="characters"
                 onSubmitEditing={() => {
                   if (isVerifyEnabled && rescanInput.trim()) {
+                    setIsVerifyingItems(true);
                     handleVerifyItem(rescanInput.trim());
                   }
                 }}
               />
               <CameraScanButton
                 disabled={!isVerifyEnabled}
-                onPress={() => setScannerTarget('rescan_continuous')}
+                onPress={() => {
+                  setIsVerifyingItems(true);
+                  setScannerTarget('rescan_continuous');
+                }}
                 label=""
                 compact
               />

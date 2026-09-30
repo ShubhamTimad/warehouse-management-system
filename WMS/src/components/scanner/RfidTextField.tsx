@@ -122,8 +122,9 @@ export function RfidTextField({
   // 1. If 'active' prop is explicitly provided, respect it.
   // 2. Otherwise, active if focused, or if editable and not yet validated.
   const isScannerActive =
-    editable &&
-    (active !== undefined ? active : (isFocused || !validated));
+    active !== undefined
+      ? active
+      : (editable && (isFocused || !validated));
 
   useEffect(() => {
     if (!isScannerActive) {

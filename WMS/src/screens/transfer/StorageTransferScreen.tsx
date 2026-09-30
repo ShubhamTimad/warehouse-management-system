@@ -81,6 +81,7 @@ export default function StorageTransferScreen({ navigation }: any) {
   const [emptyBins, setEmptyBins] = useState<EmptyBin[]>([]);
 
   // Re-scan & Verification State
+  const [isVerifyingItems, setIsVerifyingItems] = useState(false);
   const [rescanInput, setRescanInput] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const lastVerifyRef = useRef({ key: '', at: 0 });
@@ -234,6 +235,7 @@ export default function StorageTransferScreen({ navigation }: any) {
       setDestinationBinInput('');
       setValidatedDestinationBin('');
       setTransferItems([]);
+      setIsVerifyingItems(false);
 
       const initialQtyMap: { [quantId: string]: string } = {};
       quants.forEach(q => {
@@ -427,9 +429,15 @@ export default function StorageTransferScreen({ navigation }: any) {
         qty: materialMatch.quantity,
         silent: isContinuous,
       });
-      if (ok && !isContinuous) {
-        setScannerTarget(null);
+
+      if (ok) {
+        setSerialScanInput('');
+
+        if (!isContinuous) {
+          setScannerTarget(null);
+        }
       }
+
       return ok;
     }
 
@@ -482,12 +490,14 @@ export default function StorageTransferScreen({ navigation }: any) {
 
       // Destination RFID scan only selects/replaces the destination bin.
       // NEVER open the camera or verification scanner here.
+      setIsVerifyingItems(false);
       setScannerTarget(null);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
     } catch {
       // Fallback: still accept the scanned destination bin.
       // NEVER open the camera or verification scanner here.
+      setIsVerifyingItems(false);
       setScannerTarget(null);
       setDestinationBinInput(clean);
       setValidatedDestinationBin(clean);
@@ -517,6 +527,7 @@ export default function StorageTransferScreen({ navigation }: any) {
     if (destSLoc) {
       setSelectedDestinationSLoc(destSLoc);
     }
+    setIsVerifyingItems(false);
     setDestinationBinInput(clean);
     setValidatedDestinationBin(clean);
   };
@@ -792,6 +803,7 @@ export default function StorageTransferScreen({ navigation }: any) {
               value={sourceBinInput}
               placeholder="Scan origin bin"
               validated={isBinValidated}
+              active={!isBinValidated}
               onChangeText={text => {
                 setSourceBinInput(text);
                 if (validatedSourceBin && text !== validatedSourceBin) {
@@ -962,7 +974,7 @@ export default function StorageTransferScreen({ navigation }: any) {
                 value={destinationBinInput}
                 placeholder="Scan destination bin"
                 editable={isBinValidated && isItemsPicked}
-                active={isBinValidated && isItemsPicked}
+                active={isBinValidated && isItemsPicked && !isVerifyingItems}
                 validated={isDestValid}
                 onChangeText={setDestinationBinInput}
                 onScan={handleSelectDestinationBin}
@@ -1047,7 +1059,9 @@ export default function StorageTransferScreen({ navigation }: any) {
                 ]}
                 value={rescanInput}
                 editable={isVerifyEnabled}
+                onPressIn={() => setIsVerifyingItems(true)}
                 onChangeText={text => {
+                  setIsVerifyingItems(true);
                   handleScanInputChange(
                     text,
                     setRescanInput,
@@ -1055,17 +1069,23 @@ export default function StorageTransferScreen({ navigation }: any) {
                   );
                 }}
                 placeholder="Re-scan material or serial"
-                placeholderTextColor={isVerifyEnabled ? Colors.placeholder : '#9CA3AF'}
+                placeholderTextColor={
+                  isVerifyEnabled ? Colors.placeholder : '#9CA3AF'
+                }
                 autoCapitalize="characters"
                 onSubmitEditing={() => {
                   if (isVerifyEnabled && rescanInput.trim()) {
+                    setIsVerifyingItems(true);
                     handleVerifyItem(rescanInput.trim());
                   }
                 }}
               />
               <CameraScanButton
                 disabled={!isVerifyEnabled}
-                onPress={() => setScannerTarget('rescan_continuous')}
+                onPress={() => {
+                  setIsVerifyingItems(true);
+                  setScannerTarget('rescan_continuous');
+                }}
                 label=""
                 compact
               />
