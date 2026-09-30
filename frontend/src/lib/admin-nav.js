@@ -1,5 +1,6 @@
 import {
   canAccessAdmin,
+  getUserRoleType,
   hasAnyPermission,
   hasPermission,
 } from "@/lib/permissions";
@@ -49,9 +50,16 @@ export function canAccessAdminTab(_permissions, _isSuperuser, _tab) {
   return true;
 }
 
-export function getVisibleAdminNavItems(permissions, isSuperuser) {
+export function getVisibleAdminNavItems(permissions, isSuperuser, user) {
+  const roleType = getUserRoleType(user);
+
+  // Warehouse manager and warehouse users do not see administration in the menu bar
+  if (roleType === "WAREHOUSE_MANAGER") {
+    return [];
+  }
+
   return ADMIN_NAV_ITEMS.filter((item) =>
-    canAccessAdminTab(permissions, isSuperuser, item.tab),
+    canAccessAdminTab(permissions, isSuperuser || roleType === "SUPERADMIN", item.tab),
   ).map((item) => ({
     key: item.key,
     label: item.label,

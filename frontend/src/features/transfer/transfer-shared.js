@@ -167,9 +167,10 @@ export function isWarehouseTransferDocument(doc) {
 
 export function transferMatchesActiveWarehouse(doc, warehouseCode) {
   const active = String(warehouseCode || "").trim().toUpperCase();
-  if (!active) return true;
+  if (!active || active === "ALL") return true;
   const srcWh = String(doc?.warehouse_code || "").trim().toUpperCase();
   const destWh = String(doc?.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
+  if (!srcWh && !destWh) return true;
   return srcWh === active || destWh === active;
 }
 

@@ -2,6 +2,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { PageLoader } from "./ui/page-loader";
 import { useAuth } from "../context/auth-context";
 import { getLoginRoute } from "../lib/login-target";
+import { getUserRoleType } from "../lib/permissions";
 
 function LoadingGate() {
   return <PageLoader fullScreen />;
@@ -18,7 +19,8 @@ export function RootRedirect() {
     return <Navigate to={getLoginRoute("workspace")} replace />;
   }
 
-  if (auth.canOpenWorkspace) {
+  const roleType = getUserRoleType(auth.user);
+  if (roleType === "SUPERADMIN" || auth.canOpenWorkspace) {
     return <Navigate to="/workspace" replace />;
   }
 
@@ -52,6 +54,7 @@ export function RequireAuth({ children }) {
 
 export function RequireAdmin({ children }) {
   const auth = useAuth();
+  const location = useLocation();
 
   if (auth.status === "loading") {
     return <LoadingGate />;
@@ -68,6 +71,14 @@ export function RequireAdmin({ children }) {
         replace
       />
     );
+  }
+
+  const roleType = getUserRoleType(auth.user);
+  if (roleType === "SUPERADMIN") {
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    const targetPage = tab ? `admin-${tab}` : "overview";
+    return <Navigate to={`/workspace?page=${targetPage}`} replace />;
   }
 
   return children;

@@ -23,13 +23,20 @@ export function getRackCodeFromBin(quantOrSummary) {
 
 export function buildBinStockSummaries(quants) {
   const grouped = new Map();
+  const safeQuants = Array.isArray(quants)
+    ? quants
+    : Array.isArray(quants?.items)
+    ? quants.items
+    : Array.isArray(quants?.data)
+    ? quants.data
+    : [];
 
-  for (const quant of quants) {
-    if (!quant.bin_code && !quant.bin_id) {
+  for (const quant of safeQuants) {
+    if (!quant || (!quant.bin_code && !quant.bin_id)) {
       continue;
     }
     // Zero-qty quants are kept for material threshold / out-of-stock, not bin occupancy.
-    if (Number(quant.available_qty) <= 0) {
+    if (Number(quant.available_qty ?? quant.quantity ?? 0) <= 0) {
       continue;
     }
     const key = binKey(quant);
@@ -42,7 +49,7 @@ export function buildBinStockSummaries(quants) {
     .map(([, rows]) => {
       const first = rows[0];
       const totalAvailableQty = rows.reduce(
-        (sum, row) => sum + Number(row.available_qty),
+        (sum, row) => sum + Number(row.available_qty ?? row.quantity ?? 0),
         0,
       );
       const materialsList = Array.from(
@@ -74,10 +81,34 @@ export function buildBinStockSummaries(quants) {
 }
 
 export function enrichBinStockLines(quants = [], labels = [], tasks = [], goodsReceipts = []) {
-  if (!Array.isArray(quants)) return [];
-  const safeLabels = Array.isArray(labels) ? labels : [];
-  const safeTasks = Array.isArray(tasks) ? tasks : [];
-  const safeGRs = Array.isArray(goodsReceipts) ? goodsReceipts : [];
+  const safeQuants = Array.isArray(quants)
+    ? quants
+    : Array.isArray(quants?.items)
+    ? quants.items
+    : Array.isArray(quants?.data)
+    ? quants.data
+    : [];
+  const safeLabels = Array.isArray(labels)
+    ? labels
+    : Array.isArray(labels?.items)
+    ? labels.items
+    : Array.isArray(labels?.data)
+    ? labels.data
+    : [];
+  const safeTasks = Array.isArray(tasks)
+    ? tasks
+    : Array.isArray(tasks?.items)
+    ? tasks.items
+    : Array.isArray(tasks?.data)
+    ? tasks.data
+    : [];
+  const safeGRs = Array.isArray(goodsReceipts)
+    ? goodsReceipts
+    : Array.isArray(goodsReceipts?.items)
+    ? goodsReceipts.items
+    : Array.isArray(goodsReceipts?.data)
+    ? goodsReceipts.data
+    : [];
 
   return quants.map((quant) => {
     // 1. Direct quant property

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -83,6 +84,27 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [returnSuccess, setReturnSuccess] = useState<{
+    title: string;
+    message: string;
+    completed: boolean;
+    documentNo?: string;
+    materialCode?: string;
+    materialName?: string;
+    toBin?: string;
+    qty?: number | string;
+    uom?: string;
+    status?: string;
+  } | null>(null);
+
+  const handleReturnSuccessClose = () => {
+    setReturnSuccess(null);
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('ReturnMasterList', { sourceType });
+    }
+  };
 
   useEffect(() => {
     if (scannedSerials.length === 0) {
@@ -526,15 +548,38 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         item => returnableQuantity(item) > 0,
       );
 
-      setFeedback({
-        type: 'success',
-        text: stillReturnable
-          ? 'Return posted. Select next line to continue.'
-          : 'All returnable quantity posted.',
-      });
+      const matName =
+        (selectedLine as any).material_description ||
+        (selectedLine as any).material_name ||
+        '';
 
-      if (!stillReturnable) {
-        Alert.alert('Complete', 'All returnable quantities have been posted.');
+      if (stillReturnable) {
+        setReturnSuccess({
+          title: 'Return Confirmed!',
+          message:
+            'The return was posted successfully.\nThere are still items remaining to return.',
+          completed: false,
+          documentNo: displayNumber,
+          materialCode: selectedLine.material_code,
+          materialName: matName,
+          toBin: returnBinCode.trim(),
+          qty,
+          uom: selectedLine.uom || 'EA',
+          status: 'IN PROGRESS',
+        });
+      } else {
+        setReturnSuccess({
+          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Return Completed!`,
+          message: `Inventory has been returned successfully against ${(sourceType === 'order' ? 'order' : 'reservation')}.`,
+          completed: true,
+          documentNo: displayNumber,
+          materialCode: selectedLine.material_code,
+          materialName: matName,
+          toBin: returnBinCode.trim(),
+          qty,
+          uom: selectedLine.uom || 'EA',
+          status: 'COMPLETED',
+        });
       }
     } catch (error: any) {
       setFeedback({
@@ -556,6 +601,66 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
   const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
   const scanStepLabel = serialManaged ? 'Serial numbers' : 'Material';
+
+  const renderSuccessModal = () => {
+    if (!returnSuccess) return null;
+    return (
+      <Modal visible transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.successModalContent}>
+            <View style={styles.successIconCircle}>
+              <Text style={styles.successCheckmark}>✓</Text>
+            </View>
+
+            <Text style={styles.successModalTitle}>{returnSuccess.title}</Text>
+            <Text style={styles.successModalSubtitle}>
+              {returnSuccess.message}
+            </Text>
+
+            <View style={styles.successSummaryBox}>
+              {returnSuccess.documentNo ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>{sourceType === 'order' ? 'Order No: ' : 'Reservation: '}</Text>
+                  {returnSuccess.documentNo}
+                </Text>
+              ) : null}
+              {returnSuccess.materialCode ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Material: </Text>
+                  {returnSuccess.materialCode}
+                </Text>
+              ) : null}
+              {returnSuccess.toBin ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>To Bin: </Text>
+                  {returnSuccess.toBin}
+                </Text>
+              ) : null}
+              {returnSuccess.qty !== undefined ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Quantity: </Text>
+                  {returnSuccess.qty} {returnSuccess.uom || ''}
+                </Text>
+              ) : null}
+              {returnSuccess.status ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Status: </Text>
+                  {returnSuccess.status}
+                </Text>
+              ) : null}
+            </View>
+
+            <TouchableOpacity
+              style={styles.successDoneBtn}
+              activeOpacity={0.8}
+              onPress={handleReturnSuccessClose}>
+              <Text style={styles.successDoneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
 
   if (!returnableLines.length) {
     return (
@@ -637,6 +742,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             </View>
           </View>
         </ScrollView>
+        {renderSuccessModal()}
       </SafeAreaView>
     );
   }
@@ -1022,6 +1128,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
       />
+
+      {renderSuccessModal()}
     </SafeAreaView>
   );
 }
@@ -1554,5 +1662,77 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 14,
     textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  successModalContent: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.lg,
+    padding: 24,
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+  },
+  successIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  successCheckmark: {
+    fontSize: 30,
+    color: Colors.success,
+    fontWeight: '800',
+  },
+  successModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: Colors.text,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  successModalSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  successSummaryBox: {
+    width: '100%',
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+    padding: 12,
+    marginBottom: 20,
+    gap: 4,
+  },
+  successSummaryLine: {
+    fontSize: 13,
+    color: Colors.text,
+  },
+  boldText: {
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  successDoneBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    width: '100%',
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  successDoneBtnText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

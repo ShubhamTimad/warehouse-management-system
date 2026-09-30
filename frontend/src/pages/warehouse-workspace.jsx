@@ -11,6 +11,7 @@ import { ApiError, api } from "@/lib/api";
 import { listWorkspaceDrafts } from "@/lib/workspace-drafts";
 import { draftService, inventoryService, transferService } from "@/services";
 import {
+  getUserRoleType,
   hasAnyPermission,
   hasPermission,
   WORKSPACE_MODULES,
@@ -400,13 +401,12 @@ export function WarehouseWorkspacePage() {
   const userMenuRef = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = auth.permissions;
-  const isSuperuser = auth.user?.is_superuser ?? false;
-  const isAdminUser = Boolean(
-    isSuperuser ||
-    auth.user?.is_superadmin ||
-    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role || "").trim().toUpperCase()) ||
-    ["ADMIN", "SUPERADMIN"].includes(String(auth.user?.role_code || "").trim().toUpperCase()),
-  );
+  const userRoleType = useMemo(() => getUserRoleType(auth.user), [auth.user]);
+  const isSuperAdmin = userRoleType === "SUPERADMIN";
+  const isAdminOnly = userRoleType === "ADMIN";
+  const isWarehouseUser = userRoleType === "WAREHOUSE_MANAGER";
+  const isSuperuser = isSuperAdmin;
+  const isAdminUser = Boolean(isSuperAdmin || isAdminOnly);
   const [flash, setFlash] = useState(null);
   const [loading, setLoading] = useState(false);
   const [overviewReady, setOverviewReady] = useState(false);
@@ -512,29 +512,30 @@ export function WarehouseWorkspacePage() {
   const [supplierReturnDetailTitle, setSupplierReturnDetailTitle] = useState(null);
 
   // Permissions mapping
-  const canViewLabels = hasPermission(permissions, "warehouse_ops.labels.view");
-  const canPrintLabels = hasPermission(permissions, "warehouse_ops.labels.print");
-  const canViewTasks = hasPermission(permissions, "warehouse_ops.tasks.view");
-  const canConfirmTasks = hasPermission(permissions, "warehouse_ops.tasks.confirm");
-  const canViewInventory = hasPermission(permissions, "warehouse_ops.inventory.view");
+  const canViewLabels = isSuperuser || hasPermission(permissions, "warehouse_ops.labels.view");
+  const canPrintLabels = isSuperuser || hasPermission(permissions, "warehouse_ops.labels.print");
+  const canViewTasks = isSuperuser || hasPermission(permissions, "warehouse_ops.tasks.view");
+  const canConfirmTasks = isSuperuser || hasPermission(permissions, "warehouse_ops.tasks.confirm");
+  const canViewInventory = isSuperuser || hasPermission(permissions, "warehouse_ops.inventory.view");
   const canViewPhysicalInventory =
     isSuperuser ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.view") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.count") ||
     hasPermission(permissions, "warehouse_ops.physical_inventory.verify");
-  const canViewReports = canViewLabels || canViewTasks || canViewPhysicalInventory;
-  const canViewMaterials = hasPermission(permissions, "warehouse_ops.materials.view");
-  const canCreateMaterials = hasPermission(permissions, "warehouse_ops.materials.create");
+  const canViewReports = isSuperuser || canViewLabels || canViewTasks || canViewPhysicalInventory;
+  const canViewMaterials = isSuperuser || hasPermission(permissions, "warehouse_ops.materials.view");
+  const canCreateMaterials = isSuperuser || hasPermission(permissions, "warehouse_ops.materials.create");
 
   const availableModules = useMemo(
     () =>
       WORKSPACE_MODULES.filter((module) =>
+        isSuperuser ||
         hasAnyPermission(
           permissions,
           module.permissions.length ? module.permissions : ["warehouse_ops.tasks.view"],
         ),
       ),
-    [permissions],
+    [permissions, isSuperuser],
   );
 
   const overviewEnrichedLines = useMemo(
@@ -704,12 +705,21 @@ export function WarehouseWorkspacePage() {
 
   // Sync menu navigation & page queries
   const pageParam = searchParams.get("page");
-  const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : "overview";
+  const defaultPage = isAdminOnly ? "admin-masters" : "overview";
+  const requestedPage = isWorkspacePageKey(pageParam) ? pageParam : defaultPage;
   const visiblePageKeys = WORKSPACE_PAGE_KEYS;
-  const activePage = visiblePageKeys.includes(requestedPage) ? requestedPage : "overview";
+  let activePage = visiblePageKeys.includes(requestedPage) ? requestedPage : defaultPage;
 
-  const activePageMeta = WORKSPACE_PAGE_META[activePage] ?? WORKSPACE_PAGE_META["overview"];
-  const activeTab = activePageMeta?.groupKey ?? "overview";
+  if (isAdminOnly && !isWorkspaceAdminEmbedPage(activePage)) {
+    activePage = "admin-masters";
+  }
+
+  if (isWarehouseUser && isWorkspaceAdminEmbedPage(activePage)) {
+    activePage = "overview";
+  }
+
+  const activePageMeta = WORKSPACE_PAGE_META[activePage] ?? WORKSPACE_PAGE_META[defaultPage];
+  const activeTab = activePageMeta?.groupKey ?? (isAdminOnly ? "masters" : "overview");
   const embeddedAdminTab = adminTabForWorkspacePage(activePage);
 
   const workspaceUserName = auth.user?.full_name ?? "Warehouse user";
@@ -1708,11 +1718,12 @@ export function WarehouseWorkspacePage() {
 
   // Navigation shell controller
   const adminSidebarNavItems = useMemo(
-    () => getVisibleAdminNavItems(auth.permissions, auth.user?.is_superuser ?? false),
-    [auth.permissions, auth.user?.is_superuser],
+    () => (isWarehouseUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
+    [auth.permissions, isSuperAdmin, isWarehouseUser, auth.user],
   );
 
   const sidebarOperationItems = useMemo(() => {
+    if (isAdminOnly) return [];
     return [
       {
         key: "goods-receipts",
@@ -1738,9 +1749,10 @@ export function WarehouseWorkspacePage() {
         visible: canViewReports,
       },
     ].filter(i => i.visible);
-  }, [canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [isAdminOnly, canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
+    if (isAdminOnly) return [];
     return [
       {
         key: "receiving",
@@ -1750,7 +1762,7 @@ export function WarehouseWorkspacePage() {
             key: "quality-inspection",
             label: "Quality Inspection",
             pageKey: "quality-inspection",
-            visible: Boolean(canViewTasks && isQiEnabledForActiveWarehouse),
+            visible: Boolean(canViewTasks && (isSuperAdmin || isQiEnabledForActiveWarehouse)),
           },
           { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
@@ -1778,7 +1790,7 @@ export function WarehouseWorkspacePage() {
             key: "transfer-order",
             label: "Transfer Order",
             pageKey: "transfer-order",
-            visible: Boolean(canViewTasks && (activeWarehouseCode || auth.user?.warehouse_code)),
+            visible: Boolean(canViewTasks && (isSuperAdmin || activeWarehouseCode || auth.user?.warehouse_code)),
           },
         ].filter(i => i.visible),
       },
@@ -1796,6 +1808,7 @@ export function WarehouseWorkspacePage() {
       },
     ].filter(s => Array.isArray(s?.items) && s.items.length > 0);
   }, [
+    isAdminOnly,
     canViewLabels,
     canViewTasks,
     canViewInventory,
@@ -1910,6 +1923,7 @@ export function WarehouseWorkspacePage() {
       sidebar={
         <WorkspaceSidebarNav
           activePage={activePage}
+          showOverview={!isAdminOnly}
           operationItems={sidebarOperationItems}
           groups={sidebarSections}
           adminNavItems={adminSidebarNavItems}

@@ -12,12 +12,79 @@ export function canAccessAdmin(permissions = [], isSuperuser = false) {
   return safePermissions.length > 0;
 }
 
-export function canAccessWarehouse(permissions, isSuperuser) {
-  if (isSuperuser) {
-    return false;
+export function getUserRoleType(user) {
+  if (!user) return "ANONYMOUS";
+
+  const rawRole = String(
+    user.role ||
+    user.role_name ||
+    user.role_code ||
+    user.user_type ||
+    ""
+  ).trim().toUpperCase();
+
+  const roleList = Array.isArray(user.roles)
+    ? user.roles.map((r) => String(r?.name || r?.code || r?.role || r || "").trim().toUpperCase())
+    : [];
+
+  const allRoleStrings = [rawRole, ...roleList].filter(Boolean);
+
+  // 1. Warehouse Manager / Warehouse Operations (Must never see Admin)
+  const isWarehouseRole = allRoleStrings.some((r) =>
+    r.includes("WAREHOUSE") ||
+    r.includes("MANAGER") ||
+    r.includes("OPERATOR") ||
+    r.includes("STORE") ||
+    r.includes("SUPERVISOR") ||
+    r.includes("STAFF") ||
+    (r.includes("USER") && !r.includes("ADMIN"))
+  );
+
+  if (isWarehouseRole) {
+    return "WAREHOUSE_MANAGER";
   }
 
-  return permissions.some((permission) =>
+  // 2. Explicit Superadmin
+  const isExplicitSuper =
+    allRoleStrings.some((r) =>
+      r === "SUPERADMIN" ||
+      r === "SUPER_ADMIN" ||
+      r === "SUPER ADMIN" ||
+      r.includes("SUPERADMIN") ||
+      r.includes("SUPER ADMIN")
+    ) ||
+    Boolean(user.is_superadmin);
+
+  if (isExplicitSuper) {
+    return "SUPERADMIN";
+  }
+
+  // 3. Admin (Administration only)
+  const isExplicitAdmin = allRoleStrings.some((r) =>
+    r === "ADMIN" ||
+    r === "ADMINISTRATOR" ||
+    r.includes("ADMIN")
+  );
+
+  if (isExplicitAdmin) {
+    return "ADMIN";
+  }
+
+  // 4. If user.is_superuser is true and role is not a warehouse role, classify as superadmin
+  if (user.is_superuser) {
+    return "SUPERADMIN";
+  }
+
+  return "WAREHOUSE_MANAGER";
+}
+
+export function canAccessWarehouse(permissions, isSuperuser, user) {
+  const roleType = getUserRoleType(user);
+  if (roleType === "ADMIN" || roleType === "SUPERADMIN" || roleType === "WAREHOUSE_MANAGER" || isSuperuser) {
+    return true;
+  }
+
+  return Array.isArray(permissions) && permissions.some((permission) =>
     permission.startsWith("warehouse_ops."),
   );
 }

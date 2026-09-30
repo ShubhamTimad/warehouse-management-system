@@ -1560,12 +1560,12 @@ function StorageLocationTransferCreateForm({
               </div>
 
               {/* STEP 6: EXECUTE BUTTON */}
-              <div className="pt-2">
+              <div className="flex justify-end pt-2">
                 <Button
                   type="button"
                   size="sm"
                   className={cn(
-                    "w-full h-10 font-bold gap-2 text-sm shadow-sm transition-all",
+                    "h-9 font-bold gap-2 text-xs shadow-sm transition-all px-4",
                     isAllVerified
                       ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/20"
                       : "bg-muted text-muted-foreground"
@@ -1577,7 +1577,7 @@ function StorageLocationTransferCreateForm({
                   {working === "submit-storage-location-transfer"
                     ? "Transferring..."
                     : isAllVerified
-                      ? "Confirm & Execute Storage Location Transfer"
+                      ? "Confirm Transfer"
                       : `Complete Verification (${verifiedCount}/${totalLockedCount})`}
                 </Button>
               </div>

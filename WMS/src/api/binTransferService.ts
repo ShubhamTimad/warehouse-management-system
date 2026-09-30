@@ -104,9 +104,24 @@ class BinTransferService {
     }
   }
 
-  async getEmptyBins(): Promise<EmptyBin[]> {
-    const response = await api.get(ENDPOINTS.EMPTY_BIN.LIST);
+  async getEmptyBins(params?: {
+    warehouse_id?: string;
+    warehouse_code?: string;
+    storage_location_id?: string;
+    storage_location_code?: string;
+    limit?: number;
+  }): Promise<EmptyBin[]> {
+    const response = await api.get(ENDPOINTS.EMPTY_BIN.LIST, { params });
     return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async lookupBin(binCode: string): Promise<any> {
+    const response = await api.get(
+      ENDPOINTS.WAREHOUSE_UTILS.BIN_LOOKUP(
+        encodeURIComponent(binCode.trim().toUpperCase()),
+      ),
+    );
+    return response.data;
   }
 
   async lookupSerial(serialNo: string): Promise<SerialLookupResult> {

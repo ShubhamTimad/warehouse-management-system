@@ -1240,21 +1240,24 @@ function BinTransferCreateForm({
               </div>
 
               {/* STEP 7: CONFIRM TRANSFER ACTION BUTTONS */}
-              <div className="flex gap-2 pt-2">
+              <div className="flex justify-end pt-2">
+                {/* Save Draft button commented out
                 <Button
                   type="button"
                   variant="outline"
-                  className="flex-1 text-xs"
+                  className="text-xs h-8"
                   disabled={!sourceBinCode.trim() || working === "submit-bin-transfer"}
                   onClick={onSaveDraft}
                 >
                   Save Draft
                 </Button>
+                */}
 
                 <Button
                   type="button"
+                  size="sm"
                   className={cn(
-                    "flex-1 font-bold text-xs gap-1.5 transition-all",
+                    "font-bold text-xs gap-1.5 transition-all px-4 h-9",
                     canConfirmTransfer ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md" : ""
                   )}
                   disabled={!canConfirmTransfer || working === "submit-bin-transfer"}

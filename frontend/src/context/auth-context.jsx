@@ -144,7 +144,7 @@ export function AuthProvider({ children }) {
       user,
       permissions,
       canOpenAdmin: isAdmin || canAccessAdmin(permissions, isSuperuser),
-      canOpenWorkspace: canAccessWarehouse(permissions, isSuperuser),
+      canOpenWorkspace: canAccessWarehouse(permissions, isSuperuser, user),
       login,
       verifyMfa,
       initMfaSetup,
