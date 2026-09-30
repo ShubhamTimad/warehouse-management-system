@@ -452,13 +452,11 @@ export default function StorageTransferScreen({ navigation }: any) {
       return ok;
     }
 
-    if (!isContinuous) {
-      Alert.alert(
-        'Not Found',
-        `Scanned code does not match a serial or material in bin ${validatedSourceBin || '(none)'}.`,
-      );
-      setScannerTarget(null);
-    }
+    Alert.alert(
+      'Material Not Available',
+      `Material is not available in bin ${validatedSourceBin || '(none)'}.`,
+    );
+    setScannerTarget(null);
     return false;
   };
 

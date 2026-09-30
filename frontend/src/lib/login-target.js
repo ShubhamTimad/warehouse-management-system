@@ -10,7 +10,7 @@ export function getLoginRoute(target) {
 
 export function resolveAppRouteForUser(user, preferredTarget) {
   const canAdmin = canAccessAdmin(user.permissions, user.is_superuser);
-  const canWorkspace = canAccessWarehouse(user.permissions, user.is_superuser);
+  const canWorkspace = canAccessWarehouse(user.permissions, user.is_superuser, user);
 
   if (preferredTarget === "admin" && canAdmin) {
     return "/admin";

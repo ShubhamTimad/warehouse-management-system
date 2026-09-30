@@ -12,12 +12,44 @@ export function canAccessAdmin(permissions = [], isSuperuser = false) {
   return safePermissions.length > 0;
 }
 
-export function canAccessWarehouse(permissions, isSuperuser) {
-  if (isSuperuser) {
-    return false;
+export function getUserRoleType(user) {
+  if (!user) return "ANONYMOUS";
+
+  const isSuper = Boolean(
+    user.is_superuser ||
+    user.is_superadmin ||
+    ["SUPERADMIN", "SUPER_ADMIN", "SUPER ADMIN"].includes(String(user.role || "").trim().toUpperCase()) ||
+    ["SUPERADMIN", "SUPER_ADMIN", "SUPER ADMIN"].includes(String(user.role_code || "").trim().toUpperCase()) ||
+    (Array.isArray(user.roles) && user.roles.some((r) => ["SUPERADMIN", "SUPER_ADMIN", "SUPER ADMIN"].includes(String(r?.name || r?.code || r || "").trim().toUpperCase())))
+  );
+
+  if (isSuper) {
+    return "SUPERADMIN";
   }
 
-  return permissions.some((permission) =>
+  const isAdmin = Boolean(
+    ["ADMIN", "ADMINISTRATOR"].includes(String(user.role || "").trim().toUpperCase()) ||
+    ["ADMIN", "ADMINISTRATOR"].includes(String(user.role_code || "").trim().toUpperCase()) ||
+    (Array.isArray(user.roles) && user.roles.some((r) => ["ADMIN", "ADMINISTRATOR"].includes(String(r?.name || r?.code || r || "").trim().toUpperCase())))
+  );
+
+  if (isAdmin) {
+    return "ADMIN";
+  }
+
+  return "WAREHOUSE_MANAGER";
+}
+
+export function canAccessWarehouse(permissions, isSuperuser, user) {
+  const roleType = getUserRoleType(user);
+  if (roleType === "ADMIN") {
+    return false;
+  }
+  if (roleType === "SUPERADMIN" || isSuperuser) {
+    return true;
+  }
+
+  return Array.isArray(permissions) && permissions.some((permission) =>
     permission.startsWith("warehouse_ops."),
   );
 }

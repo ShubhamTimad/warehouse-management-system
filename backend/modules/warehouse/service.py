@@ -2287,6 +2287,7 @@ class WarehouseOpsService:
         warehouse_id: uuid.UUID | None = None,
         warehouse_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
+        storage_location_code: str | None = None,
         limit: int = 500,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[EmptyBinPublic]:
@@ -2315,6 +2316,8 @@ class WarehouseOpsService:
             stmt = stmt.where(Warehouse.warehouse_code == warehouse_code.strip().upper())
         if storage_location_id is not None:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
+        if storage_location_code is not None:
+            stmt = stmt.where(StorageLocation.storage_location_code == storage_location_code.strip().upper())
         if permitted_warehouse_ids is not None:
             if not permitted_warehouse_ids:
                 return []

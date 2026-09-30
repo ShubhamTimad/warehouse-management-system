@@ -116,41 +116,44 @@ function renderNavItems(items, activePage, onNavigate) {
 
 export function WorkspaceSidebarNav({
   activePage,
+  showOverview = true,
   operationItems = [],
-  groups,
+  groups = [],
   adminNavItems = [],
   onNavigate,
 }) {
   return (
     <nav className="space-y-4 p-3">
-      <div className="space-y-1">
-        <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
-          Overview
-        </p>
-        <ul className="flex flex-col gap-0.5">
-          <li>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className={navButtonClass(activePage === "overview")}
-              onClick={() => onNavigate("overview")}
-            >
-              <LayoutDashboard
-                className={cn(
-                  "size-[18px] shrink-0",
-                  "text-black",
-                )}
-                aria-hidden
-              />
+      {showOverview ? (
+        <div className="space-y-1">
+          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
+            Overview
+          </p>
+          <ul className="flex flex-col gap-0.5">
+            <li>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={navButtonClass(activePage === "overview")}
+                onClick={() => onNavigate("overview")}
+              >
+                <LayoutDashboard
+                  className={cn(
+                    "size-[18px] shrink-0",
+                    "text-black",
+                  )}
+                  aria-hidden
+                />
 
-              <span className={cn("truncate", activePage === "overview" ? "font-semibold" : "font-medium")}>
-                Dashboard
-              </span>
-            </Button>
-          </li>
-        </ul>
-      </div>
+                <span className={cn("truncate", activePage === "overview" ? "font-semibold" : "font-medium")}>
+                  Dashboard
+                </span>
+              </Button>
+            </li>
+          </ul>
+        </div>
+      ) : null}
 
       {operationItems.length > 0 ? (
         <div className="space-y-1">

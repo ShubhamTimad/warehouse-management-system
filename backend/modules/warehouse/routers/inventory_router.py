@@ -89,6 +89,7 @@ def list_empty_bins(
     warehouse_id: uuid.UUID | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
     storage_location_id: uuid.UUID | None = Query(default=None),
+    storage_location_code: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=2000),
 ) -> list[EmptyBinPublic] | list[dict[str, Any]]:
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
@@ -98,6 +99,7 @@ def list_empty_bins(
         warehouse_id=str(warehouse_id) if warehouse_id else None,
         warehouse_code=warehouse_code,
         storage_location_id=str(storage_location_id) if storage_location_id else None,
+        storage_location_code=storage_location_code,
         limit=limit,
     )
     cached = redis_cache.get_json(key)
@@ -108,6 +110,7 @@ def list_empty_bins(
         warehouse_id=warehouse_id,
         warehouse_code=warehouse_code,
         storage_location_id=storage_location_id,
+        storage_location_code=storage_location_code,
         limit=limit,
         permitted_warehouse_ids=permitted,
     )

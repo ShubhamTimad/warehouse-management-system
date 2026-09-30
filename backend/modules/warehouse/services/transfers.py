@@ -49,8 +49,7 @@ SAME_STORAGE_LOCATION_TRANSFER_MESSAGE = (
 )
 
 DIFFERENT_STORAGE_LOCATION_BIN_TRANSFER_MESSAGE = (
-    "Bin-to-bin transfer must remain within the same storage location. "
-    "Use Storage Location Transfer to move stock between storage locations."
+    "Bin-to-bin transfer must remain within the same storage location."
 )
 
 

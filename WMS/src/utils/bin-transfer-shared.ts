@@ -1,4 +1,5 @@
 import type {InventoryQuant} from '../api/binTransferService';
+import {parseScannedQrText} from './qr-scan-parser';
 
 function parseQuantity(
   value: string | number | null | undefined,
@@ -60,6 +61,19 @@ export function matchMaterialScanToQuant(
 
         return {quant, quantity};
       }
+    }
+  }
+
+  const parsedMaterial = parseScannedQrText(normalized, 'MATERIAL')?.toUpperCase();
+  if (parsedMaterial) {
+    const matMatch = quants.find(
+      quant => (quant.material_code ?? '').toUpperCase() === parsedMaterial,
+    );
+    if (matMatch) {
+      return {
+        quant: matMatch,
+        quantity: parseQuantity(matMatch.available_qty),
+      };
     }
   }
 

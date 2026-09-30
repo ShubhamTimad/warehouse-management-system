@@ -43,6 +43,13 @@ type IssueSuccessData = {
   title: string;
   message: string;
   completed: boolean;
+  documentNo?: string;
+  materialCode?: string;
+  materialName?: string;
+  fromBin?: string;
+  qty?: number | string;
+  uom?: string;
+  status?: string;
 };
 
 export default function IssueMasterDetailScreen({ navigation, route }: any) {
@@ -587,33 +594,54 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       await IssueService.confirmPick(selectedTask.id, payload);
 
       const refreshed = await refreshSource();
-      const result = await IssueService.prepareIssueExecution(
-        sourceType,
-        refreshed,
-      );
-      setIssueDocumentId(result.issueDocument.id);
-      setTasks(result.tasks);
-      setCandidates(result.candidates);
-      resetScanState();
-
       const stillOpen = (refreshed.items ?? []).some(
         item => lineOpenQuantity(item) > 0,
       );
 
+      const matName =
+        (selectedLine as any)?.material_description ||
+        (selectedLine as any)?.material_name ||
+        '';
+
       if (stillOpen) {
+        try {
+          const result = await IssueService.prepareIssueExecution(
+            sourceType,
+            refreshed,
+          );
+          setIssueDocumentId(result.issueDocument.id);
+          setTasks(result.tasks);
+          setCandidates(result.candidates);
+        } catch (_) {}
+
         setIssueSuccess({
-          title: 'Pick Confirmed',
+          title: 'Pick Confirmed!',
           message:
             'The pick was confirmed successfully.\nThere are still items remaining to issue.',
           completed: false,
+          documentNo: displayNumber,
+          materialCode: selectedLine.material_code,
+          materialName: matName,
+          fromBin: sourceBinId,
+          qty: qty,
+          uom: selectedLine.uom || 'EA',
+          status: 'IN PROGRESS',
         });
       } else {
         setIssueSuccess({
-          title: 'Issue Complete',
-          message: 'All demand lines on this source\nare fully issued.',
+          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Issue Completed!`,
+          message: `Stock has been issued successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
+          documentNo: displayNumber,
+          materialCode: selectedLine.material_code,
+          materialName: matName,
+          fromBin: sourceBinId,
+          qty: qty,
+          uom: selectedLine.uom || 'EA',
+          status: 'COMPLETED',
         });
       }
+      resetScanState();
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -639,13 +667,44 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               {issueSuccess.message}
             </Text>
 
+            <View style={styles.successSummaryBox}>
+              {issueSuccess.documentNo ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>{sourceType === 'order' ? 'Order No: ' : 'Reservation: '}</Text>
+                  {issueSuccess.documentNo}
+                </Text>
+              ) : null}
+              {issueSuccess.materialCode ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Material: </Text>
+                  {issueSuccess.materialCode}
+                </Text>
+              ) : null}
+              {issueSuccess.fromBin ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>From Bin: </Text>
+                  {issueSuccess.fromBin}
+                </Text>
+              ) : null}
+              {issueSuccess.qty !== undefined ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Quantity: </Text>
+                  {issueSuccess.qty} {issueSuccess.uom || ''}
+                </Text>
+              ) : null}
+              {issueSuccess.status ? (
+                <Text style={styles.successSummaryLine}>
+                  <Text style={styles.boldText}>Status: </Text>
+                  {issueSuccess.status}
+                </Text>
+              ) : null}
+            </View>
+
             <TouchableOpacity
               style={styles.successDoneBtn}
               activeOpacity={0.8}
               onPress={handleIssueSuccessClose}>
-              <Text style={styles.successDoneBtnText}>
-                {issueSuccess.completed ? 'Done' : 'OK'}
-              </Text>
+              <Text style={styles.successDoneBtnText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -672,7 +731,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         : 'Material';
   const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
 
-  if (!openLines.length && !issueSuccess) {
+  if (!openLines.length) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.header}>
@@ -699,6 +758,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </Text>
           </View>
         </View>
+        {renderSuccessModal()}
       </SafeAreaView>
     );
   }
@@ -1632,8 +1692,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
     textAlign: 'center',
-    marginBottom: 18,
+    marginBottom: 16,
     lineHeight: 18,
+  },
+  successSummaryBox: {
+    width: '100%',
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+    padding: 12,
+    marginBottom: 20,
+    gap: 4,
+  },
+  successSummaryLine: {
+    fontSize: 13,
+    color: Colors.text,
+  },
+  boldText: {
+    fontWeight: '700',
+    color: Colors.text,
   },
   successDoneBtn: {
     backgroundColor: Colors.primary,
