@@ -1522,27 +1522,28 @@ export function PlantTransferInboundView({
                 </div>
 
                 {/* Dispatch Button */}
-                <div className="pt-2">
+                <div className="flex justify-end pt-2">
                   <Button
                     type="button"
                     size="sm"
-                    className={cn("w-full h-10 font-bold gap-2 text-sm shadow-sm transition-all",
+                    className={cn(
+                      "h-9 font-bold gap-2 text-xs shadow-sm transition-all px-4",
                       isListLocked && selectedDestinationPlant
-                        ?"bg-emerald-600 hover:bg-emerald-700 text-white"
-                        :"bg-muted text-muted-foreground",
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-muted text-muted-foreground",
                     )}
                     disabled={
                       !isListLocked ||
                       !selectedDestinationPlant ||
                       lockedTransferItems.length === 0 ||
-                      working ==="submit-plant-transfer"
+                      working === "submit-plant-transfer"
                     }
                     onClick={handleDispatchTransfer}
                   >
                     <Truck className="h-4 w-4" />
-                    {working ==="submit-plant-transfer"
-                      ?"Dispatching Order..."
-                      :"Create & Dispatch Plant Transfer"}
+                    {working === "submit-plant-transfer"
+                      ? "Posting Transfer..."
+                      : "Confirm Transfer"}
                   </Button>
                 </div>
               </section>

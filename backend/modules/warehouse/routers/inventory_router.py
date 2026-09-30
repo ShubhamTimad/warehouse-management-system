@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
+from core import redis_cache
 from core.auth import CurrentUser, get_current_user
 from core.permissions import get_user_permitted_warehouse_ids, require_permission
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service

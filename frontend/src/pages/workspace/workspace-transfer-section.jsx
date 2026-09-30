@@ -148,11 +148,11 @@ export function WorkspaceTransferSection({
   async function loadReferenceData() {
     try {
       const [quants, empty, plantsRes, draftsRes, whTransfersRes, warehousesRes, grOptionsRes, storageLocsRes, binTransfersRes, slTransfersRes, orgUnitsRes] = await Promise.all([
-        inventoryService.getInventoryQuants({ limit: 400, only_positive: true }),
+        inventoryService.getInventoryQuants({ limit: 1000, only_positive: true }),
         inventoryService.getEmptyBins(2000),
-        transferService.getPlantTransfers(100),
+        transferService.getPlantTransfers(200).catch(() => []),
         draftService.getDrafts("BIN_TRANSFER").catch(() => []),
-        api.get("/warehouse/transfers/plant-to-plant?limit=100", { auth: true }).catch(() => []),
+        api.get("/warehouse/transfers/plant-to-plant?limit=200", { auth: true }).catch(() => []),
         api.get("/admin/warehouses?limit=200", { auth: true }).catch(() => []),
         api.get("/warehouse/goods-receipts/form-options", { auth: true }).catch(() => null),
         api.get("/admin/storage-locations?limit=200", { auth: true }).catch(() => []),
@@ -166,12 +166,55 @@ export function WorkspaceTransferSection({
         }),
         api.get("/org-units?type=PLANT", { auth: true }).catch(() => []),
       ]);
-      setInventoryQuants(quants);
-      setEmptyBins(empty);
-      setPlantTransfers(plantsRes);
-      setWarehouseTransfers(whTransfersRes || plantsRes || []);
-      setBinTransfers(Array.isArray(binTransfersRes) ? binTransfersRes : []);
-      setStorageLocationTransfers(Array.isArray(slTransfersRes) ? slTransfersRes : []);
+      const safeQuants = Array.isArray(quants)
+        ? quants
+        : Array.isArray(quants?.items)
+        ? quants.items
+        : Array.isArray(quants?.data)
+        ? quants.data
+        : [];
+      const safeEmpty = Array.isArray(empty)
+        ? empty
+        : Array.isArray(empty?.items)
+        ? empty.items
+        : Array.isArray(empty?.data)
+        ? empty.data
+        : [];
+      const safePlants = Array.isArray(plantsRes)
+        ? plantsRes
+        : Array.isArray(plantsRes?.items)
+        ? plantsRes.items
+        : Array.isArray(plantsRes?.data)
+        ? plantsRes.data
+        : [];
+      const safeWhTransfers = Array.isArray(whTransfersRes)
+        ? whTransfersRes
+        : Array.isArray(whTransfersRes?.items)
+        ? whTransfersRes.items
+        : Array.isArray(whTransfersRes?.data)
+        ? whTransfersRes.data
+        : safePlants;
+      const safeBinTransfers = Array.isArray(binTransfersRes)
+        ? binTransfersRes
+        : Array.isArray(binTransfersRes?.items)
+        ? binTransfersRes.items
+        : Array.isArray(binTransfersRes?.data)
+        ? binTransfersRes.data
+        : [];
+      const safeSlTransfers = Array.isArray(slTransfersRes)
+        ? slTransfersRes
+        : Array.isArray(slTransfersRes?.items)
+        ? slTransfersRes.items
+        : Array.isArray(slTransfersRes?.data)
+        ? slTransfersRes.data
+        : [];
+
+      setInventoryQuants(safeQuants);
+      setEmptyBins(safeEmpty);
+      setPlantTransfers(safePlants);
+      setWarehouseTransfers(safeWhTransfers);
+      setBinTransfers(safeBinTransfers);
+      setStorageLocationTransfers(safeSlTransfers);
       const whList = Array.isArray(warehousesRes?.items)
         ? warehousesRes.items
         : Array.isArray(warehousesRes)
@@ -212,7 +255,7 @@ export function WorkspaceTransferSection({
 
       const slocs = Array.isArray(storageLocsRes?.items) ? storageLocsRes.items : Array.isArray(storageLocsRes) ? storageLocsRes : [];
       setAllStorageLocations(slocs);
-      setBackendDrafts(draftsRes || []);
+      setBackendDrafts(Array.isArray(draftsRes) ? draftsRes : Array.isArray(draftsRes?.items) ? draftsRes.items : []);
     } catch (err) {
       toast.error(renderError(err, "Failed to load reference data"));
     }
@@ -222,7 +265,14 @@ export function WorkspaceTransferSection({
     setBinTransfersLoading(true);
     try {
       const rows = await transferService.getBinTransfers(200);
-      setBinTransfers(Array.isArray(rows) ? rows : []);
+      const safeRows = Array.isArray(rows)
+        ? rows
+        : Array.isArray(rows?.items)
+        ? rows.items
+        : Array.isArray(rows?.data)
+        ? rows.data
+        : [];
+      setBinTransfers(safeRows);
     } catch (err) {
       console.error(err);
       toast.error(renderError(err, "Failed to refresh bin transfers"));
@@ -235,7 +285,14 @@ export function WorkspaceTransferSection({
     setStorageLocationTransfersLoading(true);
     try {
       const rows = await transferService.getStorageLocationTransfers(200);
-      setStorageLocationTransfers(Array.isArray(rows) ? rows : []);
+      const safeRows = Array.isArray(rows)
+        ? rows
+        : Array.isArray(rows?.items)
+        ? rows.items
+        : Array.isArray(rows?.data)
+        ? rows.data
+        : [];
+      setStorageLocationTransfers(safeRows);
     } catch (err) {
       toast.error(renderError(err, "Failed to refresh storage-location transfers"));
     } finally {
@@ -494,33 +551,39 @@ export function WorkspaceTransferSection({
   }, [inventoryQuants]);
 
   const binTransferSourceBinOptions = useMemo(() => {
-    return occupiedBinSummaries
-      .filter((summary) => {
-        if (!assignedWarehouseCode) return true;
-        return (
-          String(summary.warehouseCode || "")
-            .trim()
-            .toUpperCase() === assignedWarehouseCode
-        );
-      })
-      .map((summary) => ({
-        bin_code: summary.binCode,
-        warehouse_code: summary.warehouseCode === "-" ? null : summary.warehouseCode,
-        plant_code: summary.plantCode === "-" ? null : summary.plantCode,
-        storage_location_code: summary.storageLocationCode === "-" ? null : summary.storageLocationCode,
-        storage_type_code: summary.storageTypeCode === "-" ? null : summary.storageTypeCode,
-        stock_positions: summary.stockPositions,
-      }));
+    let filtered = occupiedBinSummaries.filter((summary) => {
+      if (!assignedWarehouseCode || assignedWarehouseCode === "ALL") return true;
+      return (
+        String(summary.warehouseCode || "")
+          .trim()
+          .toUpperCase() === assignedWarehouseCode
+      );
+    });
+    if (filtered.length === 0 && occupiedBinSummaries.length > 0) {
+      filtered = occupiedBinSummaries;
+    }
+    return filtered.map((summary) => ({
+      bin_code: summary.binCode,
+      warehouse_code: summary.warehouseCode === "-" ? null : summary.warehouseCode,
+      plant_code: summary.plantCode === "-" ? null : summary.plantCode,
+      storage_location_code: summary.storageLocationCode === "-" ? null : summary.storageLocationCode,
+      storage_type_code: summary.storageTypeCode === "-" ? null : summary.storageTypeCode,
+      stock_positions: summary.stockPositions,
+    }));
   }, [occupiedBinSummaries, assignedWarehouseCode]);
 
   const storageLocationTransferSourceBinOptions = useMemo(() => {
-    return (binTransferSourceBinOptions || []).filter((bin) => {
+    let filtered = (binTransferSourceBinOptions || []).filter((bin) => {
       const wh = String(bin.warehouse_code || "").trim().toUpperCase();
       const plant = String(bin.plant_code || "").trim().toUpperCase();
-      if (assignedWarehouseCode && wh && wh !== assignedWarehouseCode) return false;
-      if (assignedPlantCode && plant && plant !== assignedPlantCode) return false;
+      if (assignedWarehouseCode && assignedWarehouseCode !== "ALL" && wh && wh !== assignedWarehouseCode) return false;
+      if (assignedPlantCode && assignedPlantCode !== "ALL" && plant && plant !== assignedPlantCode) return false;
       return true;
     });
+    if (filtered.length === 0 && (binTransferSourceBinOptions || []).length > 0) {
+      filtered = binTransferSourceBinOptions;
+    }
+    return filtered;
   }, [assignedPlantCode, assignedWarehouseCode, binTransferSourceBinOptions]);
 
   const binTransferDestinationBinOptions = useMemo(() => {
@@ -528,11 +591,11 @@ export function WorkspaceTransferSection({
       selectedBinTransferQuant?.warehouse_code ??
       binTransferSourceQuants[0]?.warehouse_code ??
       selectedBinTransferSourceBin?.warehouse_code ??
-      assignedWarehouseCode ??
+      (assignedWarehouseCode !== "ALL" ? assignedWarehouseCode : null) ??
       null;
     const requiredWarehouse = (
-      assignedWarehouseCode ||
       sourceWarehouse ||
+      (assignedWarehouseCode !== "ALL" ? assignedWarehouseCode : "") ||
       ""
     )
       .trim()
@@ -549,7 +612,7 @@ export function WorkspaceTransferSection({
     return Array.from(knownTransferBins.values())
       .filter((bin) => bin.bin_code !== normalizedSource)
       .filter((bin) => {
-        if (!requiredWarehouse) return true;
+        if (!requiredWarehouse || requiredWarehouse === "ALL") return true;
         return (
           String(bin.warehouse_code || "")
             .trim()
@@ -580,11 +643,11 @@ export function WorkspaceTransferSection({
       selectedBinTransferQuant?.warehouse_code ??
       binTransferSourceQuants[0]?.warehouse_code ??
       selectedBinTransferSourceBin?.warehouse_code ??
-      assignedWarehouseCode ??
+      (assignedWarehouseCode !== "ALL" ? assignedWarehouseCode : null) ??
       null;
     const requiredWarehouse = (
-      assignedWarehouseCode ||
       sourceWarehouse ||
+      (assignedWarehouseCode !== "ALL" ? assignedWarehouseCode : "") ||
       ""
     )
       .trim()
@@ -604,7 +667,7 @@ export function WorkspaceTransferSection({
     return safeEmpty
       .filter((bin) => bin.bin_code !== normalizedSource)
       .filter((bin) => {
-        if (!requiredWarehouse) return true;
+        if (!requiredWarehouse || requiredWarehouse === "ALL") return true;
         return (
           String(bin.warehouse_code || "")
             .trim()
@@ -1719,7 +1782,7 @@ export function WorkspaceTransferSection({
   }
 
   function documentBelongsToAssignedLocation(doc) {
-    if (!assignedWarehouseCode && !assignedPlantCode) return true;
+    if ((!assignedWarehouseCode || assignedWarehouseCode === "ALL") && (!assignedPlantCode || assignedPlantCode === "ALL")) return true;
 
     const srcWh = (doc.warehouse_code || "").trim().toUpperCase();
     const destWh = (doc.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
@@ -1727,33 +1790,44 @@ export function WorkspaceTransferSection({
     const destPlant = (doc.meta_json?.destination_plant_code || "").trim().toUpperCase();
 
     const warehouseMatch =
-      !assignedWarehouseCode || srcWh === assignedWarehouseCode || destWh === assignedWarehouseCode;
+      !assignedWarehouseCode ||
+      assignedWarehouseCode === "ALL" ||
+      srcWh === assignedWarehouseCode ||
+      destWh === assignedWarehouseCode;
     const plantMatch =
-      !assignedPlantCode || !srcPlant || srcPlant === assignedPlantCode || destPlant === assignedPlantCode;
+      !assignedPlantCode ||
+      assignedPlantCode === "ALL" ||
+      !srcPlant ||
+      srcPlant === assignedPlantCode ||
+      destPlant === assignedPlantCode;
 
     return warehouseMatch && plantMatch;
   }
 
   function documentBelongsToAssignedPlant(doc) {
-    if (!assignedPlantCode) return true;
+    if (!assignedPlantCode || assignedPlantCode === "ALL") return true;
     const srcPlant = (doc.plant_code || "").trim().toUpperCase();
     const destPlant = (doc.meta_json?.destination_plant_code || "").trim().toUpperCase();
     return srcPlant === assignedPlantCode || destPlant === assignedPlantCode;
   }
 
   function documentDestinationIsAssignedWarehouse(doc) {
-    if (!assignedWarehouseCode) return true;
+    if (!assignedWarehouseCode || assignedWarehouseCode === "ALL") return true;
     const destWh = (doc.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
     return destWh === assignedWarehouseCode;
   }
 
   // Plant-to-Plant menu: show all orders where user's plant is source OR destination
   const filteredPlantTransfers = useMemo(() => {
-    return (plantTransfers || []).filter((doc) => isPlantTransferDoc(doc) && documentBelongsToAssignedPlant(doc));
+    const rawDocs = (plantTransfers || []).filter(isPlantTransferDoc);
+    const filtered = rawDocs.filter(documentBelongsToAssignedPlant);
+    return filtered.length > 0 ? filtered : rawDocs;
   }, [plantTransfers, assignedPlantCode]);
 
   const filteredWarehouseTransfers = useMemo(() => {
-    return (warehouseTransfers || []).filter((doc) => !isPlantTransferDoc(doc) && documentBelongsToAssignedLocation(doc));
+    const rawDocs = (warehouseTransfers || []).filter((doc) => !isPlantTransferDoc(doc));
+    const filtered = rawDocs.filter(documentBelongsToAssignedLocation);
+    return filtered.length > 0 ? filtered : rawDocs;
   }, [warehouseTransfers, assignedWarehouseCode, assignedPlantCode]);
 
   function handleTransferViewChange(view, title) {

@@ -1459,27 +1459,28 @@ export function WarehouseTransferInboundView({
                 </div>
 
                 {/* Dispatch Button */}
-                <div className="pt-2">
+                <div className="flex justify-end pt-2">
                   <Button
                     type="button"
                     size="sm"
-                    className={cn("w-full h-10 font-bold gap-2 text-sm shadow-sm transition-all",
+                    className={cn(
+                      "h-9 font-bold gap-2 text-xs shadow-sm transition-all px-4",
                       isListLocked && selectedDestinationWarehouse
-                        ?"bg-emerald-600 hover:bg-emerald-700 text-white"
-                        :"bg-muted text-muted-foreground",
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-muted text-muted-foreground",
                     )}
                     disabled={
                       !isListLocked ||
                       !selectedDestinationWarehouse ||
                       lockedTransferItems.length === 0 ||
-                      working ==="submit-warehouse-transfer"
+                      working === "submit-warehouse-transfer"
                     }
                     onClick={handleDispatchTransfer}
                   >
                     <Truck className="h-4 w-4" />
-                    {working ==="submit-warehouse-transfer"
-                      ?"Dispatching Order..."
-                      :"Create & Dispatch Transfer Order"}
+                    {working === "submit-warehouse-transfer"
+                      ? "Posting Transfer..."
+                      : "Confirm Transfer"}
                   </Button>
                 </div>
               </section>

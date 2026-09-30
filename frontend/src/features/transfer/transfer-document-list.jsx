@@ -63,7 +63,14 @@ export function TransferDocumentListPanel({
   }, [initialFromDate, initialToDate]);
 
   const dateFiltered = useMemo(() => {
-    return documents.filter((doc) => {
+    const safeDocs = Array.isArray(documents)
+      ? documents
+      : Array.isArray(documents?.items)
+      ? documents.items
+      : Array.isArray(documents?.data)
+      ? documents.data
+      : [];
+    return safeDocs.filter((doc) => {
       if (!fromDate && !toDate) return true;
       const day = isoDay(doc.posting_date || doc.document_date || doc.completed_at || doc.created_at);
       if (!day) return true;

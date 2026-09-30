@@ -2231,6 +2231,7 @@ class WarehouseOpsService:
         supplier_code: str | None = None,
         only_positive: bool = True,
         limit: int = 200,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[InventoryQuantPublic]:
         stmt: Select[tuple[InventoryQuant]] = (
             select(InventoryQuant)

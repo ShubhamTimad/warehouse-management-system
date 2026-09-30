@@ -199,7 +199,7 @@ function PaginationBar({
 
 export function WorkspaceStockSection({
   activePage,
-  activeWarehouseCode ="WH-RAW",
+  activeWarehouseCode = "",
   availableWarehouses = [],
   embedded = true,
   onViewChange,
@@ -211,14 +211,16 @@ export function WorkspaceStockSection({
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Filter & Pagination state
-  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(activeWarehouseCode ||"ALL");
+  // Filter & Pagination state: default to "ALL" so all warehouse bins are immediately visible
+  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(
+    activeWarehouseCode && activeWarehouseCode !== "WH-RAW" ? activeWarehouseCode : "ALL"
+  );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
   // Sync selected warehouse when activeWarehouseCode from header changes
   useEffect(() => {
-    if (activeWarehouseCode) {
+    if (activeWarehouseCode && activeWarehouseCode !== "WH-RAW") {
       setSelectedWarehouseFilter(activeWarehouseCode);
       setPage(1);
     }
@@ -239,33 +241,38 @@ export function WorkspaceStockSection({
 
   async function loadStockData() {
     try {
-      const warehouseCode =
-        String(selectedWarehouseFilter || activeWarehouseCode ||"")
-          .trim()
-          .toUpperCase();
-      const scopedWh =
-        warehouseCode && warehouseCode !=="ALL" ? warehouseCode : undefined;
-
-      // List view needs quants + empty bins only. Labels/tasks/GR enrich on demand
-      // when opening a bin detail (keeps first paint fast).
-      const [quants, empty] = await Promise.all([
+      // List view needs quants + empty bins across all accessible warehouses.
+      // Filtering by warehouse is done smoothly on the client side.
+      const [quantsRes, emptyRes] = await Promise.all([
         inventoryService.getInventoryQuants({
-          limit: 400,
+          limit: 1000,
           only_positive: true,
-          warehouse_code: scopedWh,
         }),
         inventoryService.getEmptyBins({
-          limit: 200,
-          warehouse_code: scopedWh,
+          limit: 1000,
         }),
       ]);
+      const quants = Array.isArray(quantsRes)
+        ? quantsRes
+        : Array.isArray(quantsRes?.items)
+        ? quantsRes.items
+        : Array.isArray(quantsRes?.data)
+        ? quantsRes.data
+        : [];
+      const empty = Array.isArray(emptyRes)
+        ? emptyRes
+        : Array.isArray(emptyRes?.items)
+        ? emptyRes.items
+        : Array.isArray(emptyRes?.data)
+        ? emptyRes.data
+        : [];
       setInventoryQuants(quants);
       setEmptyBins(empty);
       setLabels([]);
       setTasks([]);
       setGoodsReceipts([]);
     } catch (err) {
-      toast.error(renderError(err,"Failed to load stock data"));
+      toast.error(renderError(err, "Failed to load stock data"));
     }
   }
 
@@ -275,7 +282,7 @@ export function WorkspaceStockSection({
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage, selectedWarehouseFilter]);
+  }, [activePage]);
 
   const enrichedLines = useMemo(
     () => enrichBinStockLines(inventoryQuants, labels, tasks, goodsReceipts),
