@@ -124,6 +124,17 @@ def _has_any_permission(snapshot: _PermissionSnapshot, alternatives: Iterable[st
 
 
 MOBILE_ACCESS_PERMISSION = "mobile.access"
+ADMIN_PERMISSION_PREFIXES: tuple[str, ...] = (
+    "users.",
+    "roles.",
+    "permissions.",
+    "settings.",
+    "audit.",
+    "org_units.",
+    "approval_workflows.",
+    "features.",
+    "dashboard.",
+)
 
 
 def user_has_mobile_access(db: Session, user_id: int) -> bool:
@@ -133,6 +144,31 @@ def user_has_mobile_access(db: Session, user_id: int) -> bool:
         return True
     codes = set(get_flat_permission_codes_for_user(db, user_id))
     return not codes.isdisjoint(_permission_code_variants(MOBILE_ACCESS_PERMISSION))
+
+
+def user_has_admin_access(db: Session, user_or_id: User | int) -> bool:
+    """True when the user is authorized for admin portal (superuser, admin role, or administrative permissions)."""
+    if isinstance(user_or_id, int):
+        user = db.get(User, user_or_id)
+    else:
+        user = user_or_id
+    if user is None:
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+
+    roles = getattr(user, "roles", None)
+    if roles:
+        for r in roles:
+            r_name = str(getattr(r, "name", "") or "").upper()
+            if "ADMIN" in r_name or "SUPERADMIN" in r_name:
+                return True
+
+    codes = set(get_flat_permission_codes_for_user(db, int(user.id)))
+    for code in codes:
+        if any(code.startswith(prefix) for prefix in ADMIN_PERMISSION_PREFIXES):
+            return True
+    return False
 
 
 def get_flat_permission_codes_for_user(db: Session, user_id: int) -> list[str]:

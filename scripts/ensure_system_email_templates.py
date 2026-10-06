@@ -33,21 +33,34 @@ CORE_TEMPLATES: list[dict[str, str]] = [
     {
         "name": "User created (basic)",
         "event_code": "USER_CREATED",
-        "subject": "Welcome, {{user_name}}",
+        "subject": "Welcome to {{company_name}}, {{user_name}}",
         "body_html": """
 <p>Hello {{user_name}},</p>
-<p>Your account has been created and is now active.</p>
+<p>Your account for <strong>{{company_name}}</strong> has been created and is now active.</p>
 <p>Sign in with username <strong>{{username}}</strong> or email <strong>{{email}}</strong>.</p>
+{% if reset_link %}
+<p>Click the button below to set your password and access your account:</p>
+<p>
+  <a
+    href="{{reset_link}}"
+    style="display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;"
+  >
+    Set Your Password
+  </a>
+</p>
+<p>If the button does not work, copy and paste this link into your browser:<br><a href="{{reset_link}}">{{reset_link}}</a></p>
+{% endif %}
 {% if temp_password %}
 <p><strong>Temporary password:</strong> {{temp_password}}</p>
 <p>Please change your password after you sign in.</p>
 {% endif %}
-{% if login_link %}
-<p><a href="{{login_link}}">Sign in</a></p>
-{% endif %}
 {% if setup_link %}
 <p><strong>MFA setup:</strong> <a href="{{setup_link}}">Set up your authenticator app</a></p>
 {% endif %}
+{% if login_link %}
+<p><a href="{{login_link}}">Sign in to {{company_name}}</a></p>
+{% endif %}
+<p>Regards,<br>{{company_name}}</p>
 """.strip(),
     },
     {
@@ -111,7 +124,7 @@ def ensure_templates(db) -> None:
             needs_refresh = False
             if event_code == "FORGOT_PASSWORD" and "reset_link" not in body:
                 needs_refresh = True
-            if event_code == "USER_CREATED" and "temp_password" not in body:
+            if event_code == "USER_CREATED" and ("reset_link" not in body or "company_name" not in (tpl.subject or "")):
                 needs_refresh = True
             if needs_refresh:
                 tpl.subject = spec["subject"]

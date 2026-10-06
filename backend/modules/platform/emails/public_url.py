@@ -20,8 +20,8 @@ def _configured_frontend_url() -> str:
 
 
 def company_name() -> str:
-    raw = (os.environ.get("SMTP_FROM_NAME") or "WMS").strip().strip('"').strip("'")
-    return raw or "WMS"
+    raw = (os.environ.get("SMTP_FROM_NAME") or "WMS Workspace").strip().strip('"').strip("'")
+    return raw or "WMS Workspace"
 
 
 def frontend_base_url(request: Request | None = None) -> str:

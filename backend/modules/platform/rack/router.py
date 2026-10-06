@@ -66,6 +66,11 @@ def create_rack(
                 "racks.view",
                 "rack.view",
                 "masters.view",
+                "warehouse_ops.inventory.view",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.tasks.view",
+                "warehouse_ops.physical_inventory.view",
+                "warehouse_ops.transfers.view",
             )
         )
     ],
@@ -97,6 +102,11 @@ def list_racks(
                 "racks.view",
                 "rack.view",
                 "masters.view",
+                "warehouse_ops.inventory.view",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.tasks.view",
+                "warehouse_ops.physical_inventory.view",
+                "warehouse_ops.transfers.view",
             )
         )
     ],

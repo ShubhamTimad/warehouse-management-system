@@ -22,8 +22,13 @@ from core.security import (
     verify_password,
 )
 from modules.platform.auth.model import PasswordResetToken, UserSession
-from core.permissions import get_flat_permission_codes_for_user, user_has_mobile_access
+from core.permissions import (
+    get_flat_permission_codes_for_user,
+    user_has_admin_access,
+    user_has_mobile_access,
+)
 from modules.platform.auth.login_result import (
+    AdminAccessDeniedError,
     AdminLoginRequiredError,
     CaptchaInvalidError,
     ForgotPasswordAccountInactiveError,
@@ -52,6 +57,33 @@ class InvalidCredentialsError(Exception):
 
 class InvalidRefreshTokenError(Exception):
     pass
+
+
+def create_password_reset_token(
+    db: Session,
+    user_id: int,
+    *,
+    expires_minutes: int | None = None,
+    frontend_base: str | None = None,
+) -> tuple[str, str]:
+    """Generates a secure password reset token and returns (raw_token, reset_link)."""
+    raw = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    if expires_minutes is None:
+        expires_minutes = int((os.environ.get("PASSWORD_RESET_TOKEN_EXPIRE_MINUTES") or "1440").strip() or "1440")
+    if expires_minutes < 5:
+        expires_minutes = 5
+    now = datetime.now(timezone.utc)
+    row = PasswordResetToken(
+        user_id=int(user_id),
+        token_hash=token_hash,
+        expires_at=now + timedelta(minutes=expires_minutes),
+    )
+    db.add(row)
+    db.flush()
+    base = (frontend_base or frontend_base_url()).rstrip("/")
+    reset_link = f"{base}/reset-password?token={quote(raw, safe='')}"
+    return raw, reset_link
 
 
 class AuthService:
@@ -100,10 +132,13 @@ class AuthService:
         user: User,
         login_portal: str | None,
     ) -> None:
-        if login_portal != "workspace":
-            return
-        if user.is_superuser:
-            raise AdminLoginRequiredError
+        portal = (login_portal or "").lower().strip()
+        if portal == "workspace":
+            if user.is_superuser:
+                raise AdminLoginRequiredError
+        elif portal == "admin":
+            if not user_has_admin_access(self._db, user):
+                raise AdminAccessDeniedError
 
     def _load_user_for_login(self, data: LoginRequest) -> User | None:
         if data.email is not None:
@@ -111,7 +146,7 @@ class AuthService:
             user = self._db.scalar(
                 select(User)
                 .where((func.lower(User.email) == identifier) | (func.lower(User.username) == identifier))
-                .options(selectinload(User.org_units), selectinload(User.mfa_record))
+                .options(selectinload(User.roles), selectinload(User.org_units), selectinload(User.mfa_record))
             )
             if user:
                 return user
@@ -120,7 +155,7 @@ class AuthService:
             user = self._db.scalar(
                 select(User)
                 .where(func.lower(User.username) == uname)
-                .options(selectinload(User.org_units), selectinload(User.mfa_record))
+                .options(selectinload(User.roles), selectinload(User.org_units), selectinload(User.mfa_record))
             )
             if user:
                 return user
@@ -129,7 +164,7 @@ class AuthService:
             return self._db.scalar(
                 select(User)
                 .where(User.phone == phone)
-                .options(selectinload(User.org_units), selectinload(User.mfa_record))
+                .options(selectinload(User.roles), selectinload(User.org_units), selectinload(User.mfa_record))
             )
         return None
 
@@ -331,20 +366,16 @@ class AuthService:
         if not user.is_active:
             raise ForgotPasswordAccountInactiveError()
 
-        raw = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         expires_minutes = int((os.environ.get("PASSWORD_RESET_TOKEN_EXPIRE_MINUTES") or "30").strip() or "30")
         if expires_minutes < 5:
             expires_minutes = 5
-        now = datetime.now(timezone.utc)
-        row = PasswordResetToken(
-            user_id=int(user.id), token_hash=token_hash, expires_at=now + timedelta(minutes=expires_minutes)
+
+        _, reset_link = create_password_reset_token(
+            self._db, int(user.id), expires_minutes=expires_minutes, frontend_base=frontend_base
         )
-        self._db.add(row)
         self._db.commit()
 
         base = (frontend_base or frontend_base_url()).rstrip("/")
-        reset_link = f"{base}/reset-password?token={quote(raw, safe='')}"
         result = EmailNotificationService(self._db).trigger_event(
             event_code="FORGOT_PASSWORD",
             payload={

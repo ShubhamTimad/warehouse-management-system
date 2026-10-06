@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from"react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   CheckCircle2,
+  CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
+  Layers,
+  ListChecks,
+  MapPin,
   Play,
   Plus,
   RefreshCw,
+  Search,
+  Square,
   Trash2,
-} from"lucide-react";
+  X,
+} from "lucide-react";
 import { toast } from"sonner";
 import { CameraQrModal } from"@/components/camera/camera-qr-modal";
 import {
@@ -143,12 +153,23 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const [reportViewOpen, setReportViewOpen] = useState(false);
   const [downloadChoice, setDownloadChoice] = useState(null);
 
+  // Create PI Count Session Modal State
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [modalSelectedSlocs, setModalSelectedSlocs] = useState([]);
+  const [isSlocDropdownOpen, setIsSlocDropdownOpen] = useState(false);
+  const [modalBinMode, setModalBinMode] = useState("specific"); // "all" | "specific"
+  const [modalSelectedBins, setModalSelectedBins] = useState([]);
+  const [modalBinSearch, setModalBinSearch] = useState("");
+  const [modalRemarks, setModalRemarks] = useState("");
+  const [modalAvailableBins, setModalAvailableBins] = useState([]);
+  const [modalBinsLoading, setModalBinsLoading] = useState(false);
+
   const binRef = useRef(null);
   const materialRef = useRef(null);
   const qtyRef = useRef(null);
   const serialRef = useRef(null);
 
-  const warehouseCode = String(activeWarehouseCode ||"").trim().toUpperCase();
+  const warehouseCode = String(operation?.warehouse_code || activeWarehouseCode || "").trim().toUpperCase();
 
   const completedSessions = useMemo(
     () => (history || []).filter((row) => String(row.status).toUpperCase() ==="COMPLETED"),
@@ -360,28 +381,42 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     };
   }, [storageLocationCode, selectedStorageLocationId, warehouseCode]);
 
-  const binOptions = useMemo(
-    () =>
-      (bins || [])
-        .map((bin) => {
-          const code = String(bin.bin_code ||"").trim().toUpperCase();
-          if (!code) return null;
-          const positions = Number(bin.stock_positions || 0);
-          const qty = Number(bin.available_qty || 0);
-          const qtyLabel = Number.isFinite(qty) ? qty.toFixed(qty % 1 ? 3 : 0) :"";
-          return {
-            value: code,
-            label:
-              positions > 0
-                ? `${code} (${positions} mat · qty ${qtyLabel})`
-                : code,
-            searchText: `${code} ${bin.bin_name ||""}`,
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.value.localeCompare(b.value)),
-    [bins],
-  );
+  const binOptions = useMemo(() => {
+    const allowedBins = (operation?.assigned_bins || []).map((b) => String(b).trim().toUpperCase());
+    const hasAssigned = allowedBins.length > 0;
+
+    const availableBinsMap = new Map();
+    (bins || []).forEach((bin) => {
+      const code = String(bin.bin_code || "").trim().toUpperCase();
+      if (!code) return;
+      if (hasAssigned && !allowedBins.includes(code)) return;
+      const positions = Number(bin.stock_positions || 0);
+      const qty = Number(bin.available_qty || 0);
+      const qtyLabel = Number.isFinite(qty) ? qty.toFixed(qty % 1 ? 3 : 0) : "";
+      availableBinsMap.set(code, {
+        value: code,
+        label:
+          positions > 0
+            ? `${code} (${positions} mat · qty ${qtyLabel})`
+            : code,
+        searchText: `${code} ${bin.bin_name || ""}`,
+      });
+    });
+
+    if (hasAssigned) {
+      allowedBins.forEach((bCode) => {
+        if (!availableBinsMap.has(bCode)) {
+          availableBinsMap.set(bCode, {
+            value: bCode,
+            label: `${bCode} (Assigned Bin)`,
+            searchText: bCode,
+          });
+        }
+      });
+    }
+
+    return Array.from(availableBinsMap.values()).sort((a, b) => a.value.localeCompare(b.value));
+  }, [bins, operation?.assigned_bins]);
 
   useEffect(() => {
     if (!activeBinCode) {
@@ -395,27 +430,138 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     }
   }, [activeBinCode, selectedMaterial]);
 
-  async function startNewOperation() {
+  const loadModalBins = useCallback(async (selectedSlocs = []) => {
+    if (!warehouseCode) {
+      setModalAvailableBins([]);
+      return;
+    }
+    setModalBinsLoading(true);
+    try {
+      const params = new URLSearchParams({ limit: "2000" });
+      if (warehouseCode) params.set("warehouse_code", warehouseCode);
+      const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, { auth: true });
+      const quants = Array.isArray(quantsRes?.items)
+        ? quantsRes.items
+        : Array.isArray(quantsRes)
+          ? quantsRes
+          : [];
+
+      const targetSlocSet = new Set(
+        (Array.isArray(selectedSlocs) ? selectedSlocs : [selectedSlocs])
+          .filter(Boolean)
+          .map((s) => s.trim().toUpperCase())
+      );
+
+      const byBin = new Map();
+      quants.forEach((q) => {
+        const qty = Number(q.available_qty ?? q.quantity ?? 0);
+        if (!Number.isFinite(qty) || qty <= 0) return;
+
+        const sloc = String(q.storage_location_code || "").trim().toUpperCase();
+        if (targetSlocSet.size > 0 && !targetSlocSet.has(sloc)) return;
+        const code = String(q.bin_code || "").trim().toUpperCase();
+        if (!code) return;
+        const existing = byBin.get(code);
+        if (existing) {
+          existing.stock_positions += 1;
+          existing.available_qty += qty;
+          return;
+        }
+        byBin.set(code, {
+          bin_code: code,
+          bin_name: q.bin_name || code,
+          storage_location_code: sloc,
+          stock_positions: 1,
+          available_qty: qty,
+        });
+      });
+
+      setModalAvailableBins(
+        Array.from(byBin.values())
+          .filter((b) => b.stock_positions > 0 && b.available_qty > 0)
+          .sort((a, b) => a.bin_code.localeCompare(b.bin_code))
+      );
+    } catch (err) {
+      console.error("Failed to load bins for modal", err);
+      setModalAvailableBins([]);
+    } finally {
+      setModalBinsLoading(false);
+    }
+  }, [warehouseCode]);
+
+  function handleOpenCreateModal() {
     if (!warehouseCode) {
       toast.error("Select an active warehouse first.");
       return;
     }
-    if (working ==="start") return;
+    setModalSelectedSlocs([]);
+    setIsSlocDropdownOpen(false);
+    setModalBinMode("specific");
+    setModalSelectedBins([]);
+    setModalBinSearch("");
+    setModalRemarks("");
+    setIsCreateModalOpen(true);
+    void loadModalBins([]);
+  }
+
+  function handleToggleModalSloc(slocCode) {
+    const code = slocCode.trim().toUpperCase();
+    const next = modalSelectedSlocs.includes(code)
+      ? modalSelectedSlocs.filter((c) => c !== code)
+      : [...modalSelectedSlocs, code];
+    setModalSelectedSlocs(next);
+    void loadModalBins(next);
+  }
+
+  function handleSelectAllModalSlocs() {
+    const all = storageLocationOptions.map((opt) => opt.value);
+    setModalSelectedSlocs(all);
+    void loadModalBins(all);
+  }
+
+  function handleClearModalSlocs() {
+    setModalSelectedSlocs([]);
+    void loadModalBins([]);
+  }
+
+  async function handleStartSessionWithBins(e) {
+    e?.preventDefault?.();
+    if (!warehouseCode) {
+      toast.error("Select an active warehouse first.");
+      return;
+    }
+    if (modalBinMode === "specific" && modalSelectedBins.length === 0) {
+      toast.error("Please select at least one bin for this count, or choose 'All Bins'.");
+      return;
+    }
     setWorking("start");
     try {
-      const created = await api.post("/warehouse/physical-scan/sessions",
-        { warehouse_code: warehouseCode },
-        { auth: true },
-      );
+      const primarySloc =
+        modalSelectedSlocs.length === 1
+          ? modalSelectedSlocs[0]
+          : modalSelectedSlocs.length > 1
+            ? modalSelectedSlocs.join(", ")
+            : undefined;
+      const payload = {
+        warehouse_code: warehouseCode,
+        storage_location_code: primarySloc || undefined,
+        bin_codes: modalBinMode === "specific" ? modalSelectedBins : undefined,
+        remarks: modalRemarks || undefined,
+      };
+      const created = await api.post("/warehouse/physical-scan/sessions", payload, { auth: true });
       setOperation(created);
       resetScanInputs();
-      setStorageLocationCode("");
+      setStorageLocationCode(modalSelectedSlocs[0] || created.storage_location_code || "");
       setView("count");
       setTab("operations");
-      toast.success(`${created.session_no} saved as Draft`);
+      setIsCreateModalOpen(false);
+      const binCountMsg = created.assigned_bins?.length
+        ? ` (${created.assigned_bins.length} bins assigned)`
+        : "";
+      toast.success(`${created.session_no} created${binCountMsg}`);
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err,"Failed to start count"));
+      toast.error(renderError(err, "Failed to start count"));
     } finally {
       setWorking(null);
     }
@@ -432,13 +578,16 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const detail = await api.get(`/warehouse/physical-scan/sessions/${row.id}`, { auth: true });
       setOperation(detail);
       resetScanInputs();
-      setStorageLocationCode("");
+      setStorageLocationCode(detail.storage_location_code || "");
       setView("count");
       setTab("operations");
       void hydrateSystemQtyFromLines(detail);
-      toast.success(`Continued ${detail.session_no}`);
+      const binCountMsg = detail.assigned_bins?.length
+        ? ` (${detail.assigned_bins.length} assigned bins)`
+        : "";
+      toast.success(`Continued ${detail.session_no}${binCountMsg}`);
     } catch (err) {
-      toast.error(renderError(err,"Failed to open draft"));
+      toast.error(renderError(err, "Failed to open draft"));
     } finally {
       setWorking(null);
     }
@@ -544,9 +693,17 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       toast.error("Select a storage location first.");
       return;
     }
-    const clean = parseScannedQrText(raw || binCode,"BIN");
+    const clean = parseScannedQrText(raw || binCode, "BIN");
     if (!clean) {
       toast.error("Scan or enter a bin code.");
+      return;
+    }
+
+    const allowedBins = (operation?.assigned_bins || []).map((b) => String(b).trim().toUpperCase());
+    if (allowedBins.length > 0 && !allowedBins.includes(clean)) {
+      toast.error(
+        `Bin "${clean}" is not part of this Physical Inventory count (${operation?.session_no || "PI"}). Allowed bins: ${allowedBins.join(", ")}`
+      );
       return;
     }
     setWorking("bin");
@@ -1209,6 +1366,32 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     [history],
   );
 
+  const countedBinCodes = useMemo(() => {
+    const set = new Set();
+    (operation?.lines || []).forEach((line) => {
+      const b = String(line.bin_code || "").trim().toUpperCase();
+      if (b) set.add(b);
+    });
+    return set;
+  }, [operation?.lines]);
+
+  const countedAssignedBinsCount = useMemo(() => {
+    const assigned = operation?.assigned_bins || [];
+    if (!assigned.length) return countedBinCodes.size;
+    return assigned.filter((b) => countedBinCodes.has(String(b).trim().toUpperCase())).length;
+  }, [operation?.assigned_bins, countedBinCodes]);
+
+  const filteredModalBins = useMemo(() => {
+    if (!modalBinSearch.trim()) return modalAvailableBins;
+    const q = modalBinSearch.trim().toLowerCase();
+    return modalAvailableBins.filter(
+      (b) =>
+        b.bin_code.toLowerCase().includes(q) ||
+        (b.bin_name && b.bin_name.toLowerCase().includes(q)) ||
+        (b.storage_location_code && b.storage_location_code.toLowerCase().includes(q))
+    );
+  }, [modalAvailableBins, modalBinSearch]);
+
   const countedGroups = useMemo(() => {
     const groups = new Map();
     (operation?.lines || []).forEach((line) => {
@@ -1286,9 +1469,9 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             <Button
               type="button"
               size="sm"
-              className="gap-1.5"
+              className="gap-1.5 bg-blue-600 hover:bg-blue-700 font-semibold"
               disabled={working ==="start" || !warehouseCode}
-              onClick={() => void startNewOperation()}
+              onClick={handleOpenCreateModal}
             >
               <Plus className="size-3.5" />
               {working ==="start" ?"Starting…" :"Start New Count"}
@@ -1316,6 +1499,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                 <AdminTableHeadCell>PI No</AdminTableHeadCell>
                 <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                 <AdminTableHeadCell>Started</AdminTableHeadCell>
+                <AdminTableHeadCell>Scope / Bins</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
                 <AdminTableHeadCell className="w-64">Actions</AdminTableHeadCell>
@@ -1328,6 +1512,22 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                     <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
                     <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                     <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
+                    <AdminTableCell className="text-xs">
+                      {row.assigned_bins && row.assigned_bins.length > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700"
+                          title={`Assigned bins (${row.assigned_bins.length}):\n${row.assigned_bins.join(", ")}`}
+                        >
+                          <ListChecks className="size-3 text-blue-600 shrink-0" />
+                          {row.assigned_bins.length} Bin{row.assigned_bins.length > 1 ? "s" : ""}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          <Layers className="size-3 text-slate-500 shrink-0" />
+                          All Bins
+                        </span>
+                      )}
+                    </AdminTableCell>
                     <AdminTableCell>
                       <span
                         className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
@@ -1380,7 +1580,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                   </AdminTableBodyRow>
                 ))
               ) : (
-                <AdminTableEmptyRow colSpan={6}>
+                <AdminTableEmptyRow colSpan={7}>
                   {historyLoading
                     ?"Loading…"
                     :"No operations yet. Click Start New Count to create a Draft."}
@@ -1407,7 +1607,72 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               </span>
             }
           >
-              <div className="space-y-4">
+            <div className="space-y-4">
+              {operation.assigned_bins && operation.assigned_bins.length > 0 ? (
+                <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/90 to-indigo-50/60 p-4 text-xs shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs">
+                        PI
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900 text-sm">
+                            Restricted Count Scope: {operation.assigned_bins.length} Assigned Bin{operation.assigned_bins.length > 1 ? "s" : ""}
+                          </span>
+                          <span className="rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 border border-blue-200">
+                            Only assigned bins allowed
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Click any bin chip below or select it in Step 1 to count its materials. Other bins cannot be counted in this session.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-blue-900 bg-white/90 px-3 py-1.5 rounded-lg border border-blue-200 shadow-xs">
+                      <CheckCircle2 className="size-4 text-emerald-600" />
+                      <span>
+                        {countedAssignedBinsCount} / {operation.assigned_bins.length} Bins Counted
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5 pt-2.5 border-t border-blue-100">
+                    {operation.assigned_bins.map((bCode) => {
+                      const isCounted = countedBinCodes.has(bCode);
+                      const isActive = activeBinCode === bCode;
+                      return (
+                        <button
+                          key={bCode}
+                          type="button"
+                          onClick={() => {
+                            if (operation.storage_location_code && !storageLocationCode) {
+                              setStorageLocationCode(operation.storage_location_code);
+                            }
+                            setBinCode(bCode);
+                            void resolveBin(bCode);
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-all cursor-pointer border",
+                            isActive
+                              ? "bg-blue-600 text-white border-blue-700 shadow-xs ring-2 ring-blue-300 scale-105"
+                              : isCounted
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400"
+                              : "bg-white text-slate-700 border-slate-300 hover:border-blue-400 hover:bg-blue-50/50"
+                          )}
+                          title={isCounted ? `Bin ${bCode} is counted. Click to select/edit.` : `Bin ${bCode} is pending count. Click to select.`}
+                        >
+                          {isCounted ? (
+                            <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <span className="size-2 rounded-full bg-slate-300 shrink-0" />
+                          )}
+                          {bCode}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
                 <MasterStepCard
                   step={1}
                   title="Scan Location"
@@ -1932,6 +2197,335 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               PDF
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create PI Count Session Dialog */}
+      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+        <DialogContent className="w-full sm:max-w-2xl md:max-w-3xl max-h-[90vh] flex flex-col p-6 sm:p-7 overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-xs">
+                PI
+              </span>
+              Start Physical Inventory Count
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Create a new Physical Inventory count session. Select specific storage locations and bins to restrict counting, or count the entire warehouse.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleStartSessionWithBins} className="space-y-4 flex-1 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Active Warehouse
+                </label>
+                <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800">
+                  {warehouseCode || "—"}
+                </div>
+              </div>
+
+              {/* Multi-Select Storage Locations */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Storage Locations {modalSelectedSlocs.length > 0 ? `(${modalSelectedSlocs.length} Selected)` : "(All)"}
+                  </label>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllModalSlocs}
+                      className="text-blue-600 hover:underline font-medium cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={handleClearModalSlocs}
+                      className="text-slate-500 hover:underline font-medium cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsSlocDropdownOpen((prev) => !prev)}
+                    className="flex min-h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center gap-1 min-w-0 pr-2">
+                      {modalSelectedSlocs.length === 0 ? (
+                        <span className="text-slate-500">All Storage Locations (Warehouse-wide)</span>
+                      ) : (
+                        modalSelectedSlocs.map((sloc) => (
+                          <span
+                            key={sloc}
+                            className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700"
+                          >
+                            {sloc}
+                            <span
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleModalSloc(sloc);
+                              }}
+                              className="hover:text-blue-900 rounded-full cursor-pointer"
+                            >
+                              <X className="size-3" />
+                            </span>
+                          </span>
+                        ))
+                      )}
+                    </div>
+                    <ChevronDown className={cn("size-4 text-slate-400 shrink-0 transition-transform", isSlocDropdownOpen && "rotate-180")} />
+                  </button>
+
+                  {isSlocDropdownOpen ? (
+                    <div className="absolute z-50 mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 shadow-xl space-y-1 max-h-48 overflow-y-auto">
+                      {storageLocationOptions.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-slate-400">
+                          No storage locations found for {warehouseCode}.
+                        </div>
+                      ) : (
+                        storageLocationOptions.map((opt) => {
+                          const isChecked = modalSelectedSlocs.includes(opt.value);
+                          return (
+                            <label
+                              key={opt.value}
+                              className={cn(
+                                "flex items-center gap-2 px-2 py-1.5 rounded-md text-xs cursor-pointer hover:bg-slate-50 transition-colors select-none",
+                                isChecked && "bg-blue-50 font-semibold text-blue-900"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggleModalSloc(opt.value)}
+                                className="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                              />
+                              <span className="font-mono">{opt.value}</span>
+                              {opt.label && opt.label !== opt.value ? (
+                                <span className="text-slate-500 font-sans font-normal truncate">
+                                  {opt.label.replace(opt.value, "").trim()}
+                                </span>
+                              ) : null}
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Count Scope (Bin Selection)
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setModalBinMode("specific")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                    modalBinMode === "specific"
+                      ? "bg-white text-blue-700 shadow-xs border border-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <ListChecks className="size-4 text-blue-600" />
+                  Select Specific Bins ({modalSelectedBins.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalBinMode("all")}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                    modalBinMode === "all"
+                      ? "bg-white text-blue-700 shadow-xs border border-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <Layers className="size-4 text-slate-600" />
+                  All Bins in Scope
+                </button>
+              </div>
+            </div>
+
+            {modalBinMode === "specific" ? (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[14rem]">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+                    <Input
+                      value={modalBinSearch}
+                      onChange={(e) => setModalBinSearch(e.target.value)}
+                      placeholder="Search bins by code or location..."
+                      className="pl-8 h-8 text-xs bg-white"
+                    />
+                    {modalBinSearch ? (
+                      <button
+                        type="button"
+                        onClick={() => setModalBinSearch("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allCodes = filteredModalBins.map((b) => b.bin_code);
+                        setModalSelectedBins((prev) => Array.from(new Set([...prev, ...allCodes])));
+                      }}
+                      className="text-[11px] font-semibold text-blue-600 hover:underline px-1.5 py-1 cursor-pointer"
+                    >
+                      Select All ({filteredModalBins.length})
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setModalSelectedBins([])}
+                      className="text-[11px] font-semibold text-slate-500 hover:underline px-1.5 py-1 cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bins Checkbox List */}
+                <div className="max-h-56 overflow-y-auto space-y-1 rounded-lg border border-slate-200 bg-white p-1.5 divide-y divide-slate-100">
+                  {modalBinsLoading ? (
+                    <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                      <RefreshCw className="size-4 animate-spin text-blue-600" />
+                      Loading bins for warehouse {warehouseCode}...
+                    </div>
+                  ) : filteredModalBins.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
+                      No bins with inventory found for the selected storage location(s).
+                    </div>
+                  ) : (
+                    filteredModalBins.map((b) => {
+                      const isSelected = modalSelectedBins.includes(b.bin_code);
+                      return (
+                        <div
+                          key={b.bin_code}
+                          onClick={() => {
+                            setModalSelectedBins((prev) =>
+                              prev.includes(b.bin_code)
+                                ? prev.filter((code) => code !== b.bin_code)
+                                : [...prev, b.bin_code]
+                            );
+                          }}
+                          className={cn(
+                            "flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors text-xs select-none",
+                            isSelected
+                              ? "bg-blue-50/90 border border-blue-200 text-blue-950 font-medium"
+                              : "hover:bg-slate-50 text-slate-700"
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {}}
+                              className="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 pointer-events-none"
+                            />
+                            <div className="min-w-0 font-mono font-bold text-xs truncate">
+                              {b.bin_code}
+                            </div>
+                            {b.storage_location_code ? (
+                              <span className="text-[10px] font-sans font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                                {b.storage_location_code}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="shrink-0 text-right text-[11px] text-slate-500">
+                            {b.stock_positions > 0 ? (
+                              <span className="font-semibold text-emerald-700">
+                                {b.stock_positions} mat · qty {b.available_qty}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Empty bin</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-xs text-slate-600 px-1">
+                  <span>
+                    <strong className="text-blue-700">{modalSelectedBins.length}</strong> of{" "}
+                    {modalAvailableBins.length} bins selected
+                  </span>
+                  {modalSelectedBins.length === 0 ? (
+                    <span className="text-amber-600 text-[11px] font-medium">
+                      Select at least 1 bin to continue
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+                <p className="font-semibold text-slate-800">Count all bins</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  This count session will allow counting all stocked and empty bins across{" "}
+                  {modalSelectedSlocs.length > 0
+                    ? `storage location${modalSelectedSlocs.length > 1 ? "s" : ""} ${modalSelectedSlocs.join(", ")}`
+                    : `warehouse ${warehouseCode}`}.
+                </p>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Remarks / Count Note (Optional)
+              </label>
+              <Input
+                value={modalRemarks}
+                onChange={(e) => setModalRemarks(e.target.value)}
+                placeholder="e.g. Q3 cold storage audit"
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCreateModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  working === "start" ||
+                  (modalBinMode === "specific" && modalSelectedBins.length === 0)
+                }
+                className="bg-blue-600 hover:bg-blue-700 font-semibold gap-1.5"
+              >
+                {working === "start" ? (
+                  <RefreshCw className="size-3.5 animate-spin mr-1" />
+                ) : (
+                  <Plus className="size-3.5 mr-1" />
+                )}
+                Start PI Count
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 

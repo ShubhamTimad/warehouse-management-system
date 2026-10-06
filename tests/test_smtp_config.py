@@ -34,7 +34,7 @@ def test_env_override_enables_delivery_even_without_db_settings(monkeypatch: pyt
     monkeypatch.setenv("SMTP_USERNAME", "noreply@example.com")
     monkeypatch.setenv("SMTP_PASSWORD", "app-password")
     monkeypatch.setenv("SMTP_FROM_EMAIL", "noreply@example.com")
-    monkeypatch.setenv("SMTP_FROM_NAME", "Ultra Workspace")
+    monkeypatch.setenv("SMTP_FROM_NAME", "WMS Workspace")
 
     assert is_email_delivery_enabled() is True
 
@@ -55,7 +55,7 @@ def test_settings_service_reports_env_backed_email_config(
     monkeypatch.setenv("SMTP_PASSWORD", "app-password")
     monkeypatch.setenv("SMTP_USE_TLS", "true")
     monkeypatch.setenv("SMTP_FROM_EMAIL", "noreply@example.com")
-    monkeypatch.setenv("SMTP_FROM_NAME", "Ultra Workspace")
+    monkeypatch.setenv("SMTP_FROM_NAME", "WMS Workspace")
 
     settings = SettingsService(db).get_email_delivery()
 
@@ -66,4 +66,4 @@ def test_settings_service_reports_env_backed_email_config(
     assert settings.password_configured is True
     assert settings.smtp_use_tls is True
     assert settings.smtp_from_email == "noreply@example.com"
-    assert settings.smtp_from_name == "Ultra Workspace"
+    assert settings.smtp_from_name == "WMS Workspace"

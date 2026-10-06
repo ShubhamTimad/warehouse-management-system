@@ -127,7 +127,7 @@ def variables_for_event(event_code: str) -> EmailVariablesResponse:
     # Start minimal: engine enforces variables based on the chosen template at send-time.
     # Admin UI uses this as a hint list for each event.
     vars_by_event: dict[str, list[str]] = {
-        "USER_CREATED": ["user_name", "username", "email", "company_name", "temp_password", "setup_link", "login_link"],
+        "USER_CREATED": ["user_name", "username", "email", "company_name", "temp_password", "reset_link", "setup_link", "login_link"],
         "FORGOT_PASSWORD": ["user_name", "username", "email", "reset_link", "login_link", "company_name", "expiry_minutes"],
         "PASSWORD_RESET": ["user_name", "username", "email", "login_link", "company_name"],
         "TASK_ASSIGNED": ["user_name", "email", "task_name", "entity_name", "task_link"],

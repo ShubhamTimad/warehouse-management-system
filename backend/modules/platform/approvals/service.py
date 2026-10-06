@@ -893,9 +893,19 @@ class ApprovalEngineService:
                     "company_name": company_name(),
                     # Always include keys used by templates; values may be blank.
                     "temp_password": "",
+                    "reset_link": "",
                     "setup_link": "",
                     "login_link": f"{login_base}/workspace/login",
                 }
+                try:
+                    from modules.platform.auth.service import create_password_reset_token
+
+                    _, reset_link = create_password_reset_token(self._db, int(user.id))
+                    self._db.commit()
+                    payload["reset_link"] = reset_link
+                except Exception:
+                    pass
+
                 # If the user was created with an auto-generated password, it is stored in the approval payload.
                 try:
                     if isinstance(req.payload, dict) and req.payload.get("temp_password"):

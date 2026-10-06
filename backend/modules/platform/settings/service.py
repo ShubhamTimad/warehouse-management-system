@@ -370,7 +370,7 @@ class SettingsService:
         sender = EmailSender()
         sender.send_email(
             to_email=recipient,
-            subject="Test email — Ultra Workspace",
+            subject="Test email — WMS Workspace",
             body=(
                 "<p>This is a test message from your workspace email settings.</p>"
                 "<p>If you received this, SMTP is configured correctly.</p>"

@@ -45,6 +45,20 @@ async def lifespan(_: FastAPI):
         except Exception as exc:
             print(f"WARN: Failed to sync MovementTypes at startup: {exc}")
             db.rollback()
+        try:
+            from sqlalchemy import inspect as sa_inspect, text as sa_text
+            inspector = sa_inspect(db.bind)
+            if "physical_scan_sessions" in inspector.get_table_names():
+                cols = [c["name"] for c in inspector.get_columns("physical_scan_sessions")]
+                if "storage_location_code" not in cols:
+                    db.execute(sa_text("ALTER TABLE physical_scan_sessions ADD COLUMN storage_location_code VARCHAR(64)"))
+                    db.commit()
+                if "assigned_bins" not in cols:
+                    db.execute(sa_text("ALTER TABLE physical_scan_sessions ADD COLUMN assigned_bins TEXT"))
+                    db.commit()
+        except Exception as exc:
+            print(f"WARN: Failed to ensure physical_scan_sessions columns at startup: {exc}")
+            db.rollback()
     finally:
         db.close()
     yield

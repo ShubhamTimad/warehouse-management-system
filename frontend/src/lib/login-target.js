@@ -23,8 +23,8 @@ export function resolveAppRouteForUser(user, preferredTarget) {
     return "/workspace";
   }
 
-  const canWorkspace = canAccessWarehouse(user.permissions, user.is_superuser, user);
-  const canAdmin = canAccessAdmin(user.permissions, user.is_superuser);
+  const canWorkspace = canAccessWarehouse(user?.permissions, user?.is_superuser, user);
+  const canAdmin = canAccessAdmin(user?.permissions, user?.is_superuser, user);
 
   if (canWorkspace) {
     return "/workspace";

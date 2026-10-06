@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -80,6 +81,18 @@ def _serialize_line(line: PhysicalScanLine) -> PhysicalScanLinePublic:
     )
 
 
+def _parse_assigned_bins(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(b).strip().upper() for b in parsed if str(b).strip()]
+        return []
+    except Exception:
+        return []
+
+
 def _serialize_session(session: PhysicalScanSession, *, include_lines: bool = False) -> PhysicalScanSessionPublic:
     lines = list(session.lines or [])
     return PhysicalScanSessionPublic(
@@ -87,6 +100,8 @@ def _serialize_session(session: PhysicalScanSession, *, include_lines: bool = Fa
         session_no=session.session_no,
         warehouse_code=session.warehouse_code,
         plant_code=session.plant_code,
+        storage_location_code=getattr(session, "storage_location_code", None),
+        assigned_bins=_parse_assigned_bins(getattr(session, "assigned_bins", None)),
         status=_normalize_session_status(session.status),
         remarks=session.remarks,
         started_at=session.started_at,
@@ -131,11 +146,19 @@ def create_session(
         except Exception:
             plant_code = None
 
+    assigned_bins_json = None
+    if payload.bin_codes:
+        cleaned_bins = list(dict.fromkeys([str(b).strip().upper() for b in payload.bin_codes if str(b).strip()]))
+        if cleaned_bins:
+            assigned_bins_json = json.dumps(cleaned_bins)
+
     session = PhysicalScanSession(
         id=uuid.uuid4(),
         session_no=_next_session_no(svc),
         warehouse_code=warehouse_code,
         plant_code=(str(plant_code).strip().upper() if plant_code else None),
+        storage_location_code=(str(payload.storage_location_code).strip().upper() if payload.storage_location_code else None),
+        assigned_bins=assigned_bins_json,
         status="DRAFT",
         remarks=payload.remarks,
         started_at=_utcnow(),
@@ -211,6 +234,14 @@ def add_line(
         raise ConflictError("Only Draft sessions can accept new scan lines")
     if session.status == "OPEN":
         session.status = "DRAFT"
+
+    target_bin = (payload.bin_code or "").strip().upper()
+    allowed_bins = _parse_assigned_bins(getattr(session, "assigned_bins", None))
+    if allowed_bins and target_bin not in allowed_bins:
+        raise ConflictError(
+            f"Bin '{target_bin}' is not part of this Physical Inventory count session ({session.session_no}). "
+            f"Allowed bins: {', '.join(allowed_bins)}"
+        )
 
     serial = payload.serial_number
     material = svc._db.scalar(

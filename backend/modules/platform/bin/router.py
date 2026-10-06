@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.permissions import require_permission, require_superuser
+from core.permissions import require_any_permission, require_permission, require_superuser
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
@@ -93,7 +93,19 @@ def list_bins(
     ],
     _: Annotated[
         None,
-        Depends(require_permission("bin.view")),
+        Depends(
+            require_any_permission(
+                "bin.view",
+                "bins.view",
+                "masters.view",
+                "warehouse_ops.inventory.view",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.tasks.view",
+                "warehouse_ops.physical_inventory.view",
+                "warehouse_ops.transfers.view",
+                "warehouse_ops.transfers.create",
+            )
+        ),
     ],
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=5000),

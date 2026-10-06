@@ -37,6 +37,10 @@ class AdminLoginRequiredError(Exception):
     """Superusers must sign in through the admin login page."""
 
 
+class AdminAccessDeniedError(Exception):
+    """Non-admin users cannot sign in through the admin login page."""
+
+
 class PasswordLoginDisabledError(Exception):
     """Company policy turned off password sign-in."""
 

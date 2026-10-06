@@ -883,6 +883,8 @@ class PhysicalScanSession(Base):
     session_no: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     warehouse_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     plant_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    storage_location_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    assigned_bins: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="DRAFT", index=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

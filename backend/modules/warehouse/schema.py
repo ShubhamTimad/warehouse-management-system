@@ -1797,6 +1797,8 @@ class PhysicalScanSessionPublic(BaseModel):
     session_no: str
     warehouse_code: str
     plant_code: str | None = None
+    storage_location_code: str | None = None
+    assigned_bins: list[str] = Field(default_factory=list)
     status: str
     remarks: str | None = None
     started_at: datetime
@@ -1811,9 +1813,11 @@ class PhysicalScanSessionPublic(BaseModel):
 class PhysicalScanSessionCreateRequest(BaseModel):
     warehouse_code: str = Field(min_length=1, max_length=64)
     plant_code: str | None = Field(default=None, max_length=64)
+    storage_location_code: str | None = Field(default=None, max_length=64)
+    bin_codes: list[str] | None = None
     remarks: str | None = Field(default=None, max_length=2_000)
 
-    @field_validator("warehouse_code", "plant_code")
+    @field_validator("warehouse_code", "plant_code", "storage_location_code")
     @classmethod
     def normalize_codes(cls, value: str | None) -> str | None:
         if value is None:

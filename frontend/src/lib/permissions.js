@@ -6,10 +6,30 @@ export function hasAnyPermission(permissions, required) {
   return required.some((permission) => permissions.includes(permission));
 }
 
-export function canAccessAdmin(permissions = [], isSuperuser = false) {
-  if (isSuperuser) return true;
-  const safePermissions = Array.isArray(permissions) ? permissions : [];
-  return safePermissions.length > 0;
+export function canAccessAdmin(permissions = [], isSuperuser = false, user = null) {
+  if (isSuperuser || user?.is_superuser || user?.is_superadmin) return true;
+
+  const roleType = getUserRoleType(user || { permissions, is_superuser: isSuperuser });
+  if (roleType === "SUPERADMIN" || roleType === "ADMIN") {
+    return true;
+  }
+
+  const safePermissions = Array.isArray(permissions) ? permissions : (user?.permissions || []);
+  const ADMIN_PERMISSION_PREFIXES = [
+    "users.",
+    "roles.",
+    "permissions.",
+    "settings.",
+    "audit.",
+    "org_units.",
+    "approval_workflows.",
+    "features.",
+    "dashboard.",
+  ];
+
+  return safePermissions.some((p) =>
+    ADMIN_PERMISSION_PREFIXES.some((prefix) => p.startsWith(prefix))
+  );
 }
 
 export function getUserRoleType(user) {
@@ -29,14 +49,30 @@ export function getUserRoleType(user) {
 
   const allRoleStrings = [rawRole, ...roleList].filter(Boolean);
 
-  // 1. Warehouse Manager / Warehouse Operations (Must never see Admin)
+  // 1. Superadmin (superuser flag or explicit superadmin role)
+  if (
+    user.is_superuser ||
+    user.is_superadmin ||
+    allRoleStrings.some((r) =>
+      r === "SUPERADMIN" ||
+      r === "SUPER_ADMIN" ||
+      r === "SUPER ADMIN" ||
+      r.includes("SUPERADMIN") ||
+      r.includes("SUPER ADMIN")
+    )
+  ) {
+    return "SUPERADMIN";
+  }
+
+  // 2. Warehouse Operator / Manager / Staff (Always Warehouse Operations, never Admin)
   const isWarehouseRole = allRoleStrings.some((r) =>
     r.includes("WAREHOUSE") ||
-    r.includes("MANAGER") ||
     r.includes("OPERATOR") ||
+    r.includes("MANAGER") ||
     r.includes("STORE") ||
     r.includes("SUPERVISOR") ||
     r.includes("STAFF") ||
+    r.includes("WH") ||
     (r.includes("USER") && !r.includes("ADMIN"))
   );
 
@@ -44,35 +80,33 @@ export function getUserRoleType(user) {
     return "WAREHOUSE_MANAGER";
   }
 
-  // 2. Explicit Superadmin
-  const isExplicitSuper =
-    allRoleStrings.some((r) =>
-      r === "SUPERADMIN" ||
-      r === "SUPER_ADMIN" ||
-      r === "SUPER ADMIN" ||
-      r.includes("SUPERADMIN") ||
-      r.includes("SUPER ADMIN")
-    ) ||
-    Boolean(user.is_superadmin);
-
-  if (isExplicitSuper) {
-    return "SUPERADMIN";
-  }
-
   // 3. Admin (Administration only)
   const isExplicitAdmin = allRoleStrings.some((r) =>
     r === "ADMIN" ||
     r === "ADMINISTRATOR" ||
-    r.includes("ADMIN")
+    (r.includes("ADMIN") && !r.includes("WAREHOUSE"))
   );
 
   if (isExplicitAdmin) {
     return "ADMIN";
   }
 
-  // 4. If user.is_superuser is true and role is not a warehouse role, classify as superadmin
-  if (user.is_superuser) {
-    return "SUPERADMIN";
+  // 4. Admin permissions check
+  const permissions = Array.isArray(user.permissions) ? user.permissions : [];
+  const hasAdminPerm = permissions.some((p) =>
+    [
+      "users.",
+      "roles.",
+      "permissions.",
+      "settings.",
+      "audit.",
+      "org_units.",
+      "approval_workflows.",
+      "features.",
+    ].some((prefix) => p.startsWith(prefix))
+  );
+  if (hasAdminPerm) {
+    return "ADMIN";
   }
 
   return "WAREHOUSE_MANAGER";
