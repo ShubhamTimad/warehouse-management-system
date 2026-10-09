@@ -114,7 +114,7 @@ export function MaterialMasterCreateView({
         <div className="space-y-4 p-5">
           <MasterStepCard step="1" title="Identification & Media">
             <MasterFormGrid>
-              <MasterField label="Material Code" className="md:col-span-1">
+              <MasterField label="Material Code" required className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_code}
@@ -130,7 +130,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
 
-              <MasterField label="Material Description" className="md:col-span-1">
+              <MasterField label="Material Description" required className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_name}
@@ -230,7 +230,7 @@ export function MaterialMasterCreateView({
 
           <MasterStepCard step="2" title="Units and classification">
             <MasterFormGrid>
-              <MasterField label="Base Unit of Measure">
+              <MasterField label="Base Unit of Measure" required>
                 <MasterFieldSelect
                   value={materialForm.base_uom}
                   onValueChange={(base_uom) =>
