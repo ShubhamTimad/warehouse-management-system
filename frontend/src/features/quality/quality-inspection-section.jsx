@@ -119,7 +119,7 @@ export function QualityInspectionSection({
 
   function exportList() {
     downloadCsv("quality-inspections.csv",
-      ["Inspection No","GR Document","PO No","Material Code","Material Name","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
+      ["Inspection No","GR Document","PO No","Material Code","Material Description","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
       ],
       filteredInspections.map((item) => [
         item.inspection_no,

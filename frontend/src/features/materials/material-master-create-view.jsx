@@ -130,7 +130,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
 
-              <MasterField label="Material Name" className="md:col-span-1">
+              <MasterField label="Material Description" className="md:col-span-1">
                 <Input
                   className={masterInputClass}
                   value={materialForm.material_name}
@@ -144,7 +144,7 @@ export function MaterialMasterCreateView({
                 />
               </MasterField>
 
-              <MasterField label="Description" className="md:col-span-2">
+              <MasterField label="Detailed Description / Notes" className="md:col-span-2">
                 <textarea
                   className={cn(adminTextareaClass,"min-h-[88px]")}
                   value={materialForm.material_description}

@@ -1306,7 +1306,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const detail = await api.get(`/warehouse/physical-scan/sessions/${sessionId}/report`, {
         auth: true,
       });
-      const header = ["Sr No","Session No","Warehouse","Plant","Status","Bin","Material","Material Name","Serial Number","Quantity","UOM","Verified At",
+      const header = ["Sr No","Session No","Warehouse","Plant","Status","Bin","Material Code","Material Description","Serial Number","Quantity","UOM","Verified At",
       ];
       const rows = (detail.lines || []).map((line, index) =>
         [

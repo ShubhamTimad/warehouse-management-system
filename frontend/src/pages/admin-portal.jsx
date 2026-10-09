@@ -958,7 +958,7 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Material number, description, and base unit of measure are required.",
+        text: "Material code, description, and base unit of measure are required.",
       });
       return;
     }
@@ -1058,7 +1058,7 @@ export function AdminPortalPage({
   function handleExportMaterials() {
     const rows = [
       [
-        "Material Number",
+        "Material Code",
         "Material Description",
         "Base Unit of Measure",
         "Inventory",

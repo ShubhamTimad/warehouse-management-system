@@ -79,7 +79,7 @@ function MaterialToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search material no., name, group, or UOM"
+          placeholder="Search material code, description, group, or UOM"
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -266,13 +266,13 @@ export function MaterialMasterSection({
             <AdminTableHeadCell
               className={cn(compactHeadClass, materialColClass)}
             >
-              Material no.
+              Material Code
             </AdminTableHeadCell>
 
             <AdminTableHeadCell
               className={cn(compactHeadClass, descriptionColClass)}
             >
-              Description
+              Material Description
             </AdminTableHeadCell>
 
             <AdminTableHeadCell

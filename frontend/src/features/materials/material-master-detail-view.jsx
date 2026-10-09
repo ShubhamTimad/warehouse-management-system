@@ -211,19 +211,19 @@ export function MaterialMasterDetailView({
           {/* Left Column */}
           <div className="space-y-4 md:pr-8">
             <div className="grid grid-cols-[150px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Material Number</span>
+              <span className="font-bold text-foreground">Material Code</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">{material.material_code}</span>
             </div>
 
             <div className="grid grid-cols-[150px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Description</span>
+              <span className="font-bold text-foreground">Material Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">{material.material_name}</span>
             </div>
 
             <div className="grid grid-cols-[150px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Extended Description</span>
+              <span className="font-bold text-foreground">Detailed Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
                 {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}

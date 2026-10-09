@@ -30,8 +30,8 @@ export const REPORT_TYPES = {
         fields: [
           { key: "line_no", label: "Line / Item No.", default: true, align: "center" },
           { key: "material_code", label: "Material Code", default: true, mono: true },
-          { key: "material_name", label: "Material Name" },
-          { key: "material_description", label: "Material Description", default: true },
+          { key: "material_name", label: "Material Description" },
+          { key: "material_description", label: "Detailed Description", default: true },
           { key: "batch_no", label: "Batch No.", default: true, mono: true },
           { key: "quantity", label: "Quantity", default: true, align: "right", type: "number" },
           { key: "uom", label: "UOM", default: true, align: "center" },
@@ -99,8 +99,8 @@ export const REPORT_TYPES = {
         fields: [
           { key: "line_no", label: "Line / Item No.", default: true, align: "center" },
           { key: "material_code", label: "Material Code", default: true, mono: true },
-          { key: "material_name", label: "Material Name" },
-          { key: "material_description", label: "Material Description", default: true },
+          { key: "material_name", label: "Material Description" },
+          { key: "material_description", label: "Detailed Description", default: true },
           { key: "batch_no", label: "Batch No.", mono: true },
           { key: "issued_qty", label: "Issued Qty", default: true, align: "right", type: "number" },
           { key: "remaining", label: "Balance Qty", default: true, align: "right", type: "number" },
@@ -166,7 +166,7 @@ export const REPORT_TYPES = {
         label: "Material Fields",
         fields: [
           { key: "material_code", label: "Material Code", default: true, mono: true },
-          { key: "material_name", label: "Material Name", default: true },
+          { key: "material_name", label: "Material Description", default: true },
           { key: "batch_no", label: "Batch No.", default: true, mono: true },
           { key: "book_qty", label: "Book Qty", default: true, align: "right", type: "number" },
           { key: "counted_qty", label: "Counted Qty", default: true, align: "right", type: "number" },

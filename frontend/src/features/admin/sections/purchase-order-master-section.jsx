@@ -385,7 +385,7 @@ export function PurchaseOrderMasterSection({
                   </div>
 
                   <MasterFormGrid className="lg:grid-cols-3">
-                    <MasterField label="Material code">
+                    <MasterField label="Material Code">
                       <input
                         list="admin-po-material-codes"
                         className={masterInputClass}
@@ -399,7 +399,7 @@ export function PurchaseOrderMasterSection({
                         placeholder="WMSD-MAT-001"
                       />
                     </MasterField>
-                    <MasterField label="Material Name">
+                    <MasterField label="Material Description">
                       <input
                         className={masterInputClass}
                         value={item.material_name}
