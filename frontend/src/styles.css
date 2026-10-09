@@ -2247,63 +2247,96 @@ button {
 }
 
 @media print {
+  @page {
+    size: auto;
+    margin: 6mm;
+  }
+
+  html,
   body {
-    background: #ffffff;
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   body * {
     visibility: hidden !important;
   }
 
+  .modal-overlay,
+  .modal-overlay *,
   .label-preview-print-area,
   .label-preview-print-area * {
     visibility: visible !important;
   }
 
   .modal-overlay {
-    position: absolute;
-    inset: 0;
-    display: block;
-    padding: 0;
-    background: transparent;
-    backdrop-filter: none;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    z-index: 999999 !important;
   }
 
-  .modal-card {
-    width: 100%;
-    max-height: none;
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 0;
+  .modal-card,
+  .label-preview-modal {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .panel-head,
   .modal-actions,
-  .label-size-toolbar {
+  .label-size-toolbar,
+  .label-preview-modal .panel-head,
+  .label-preview-modal .action-row,
+  .label-preview-modal > div:not(.label-preview-print-area):not(.modal-card) {
     display: none !important;
   }
 
   .label-preview-print-area {
-    margin: 0;
-  }
-
-  .label-preview-sheet {
-    width: 100%;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    display: block !important;
   }
 
   .label-preview-sheet-print {
-    break-after: page;
-    page-break-after: always;
+    box-sizing: border-box !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    -webkit-column-break-inside: avoid !important;
+    margin: 0 auto 6mm auto !important;
+    box-shadow: none !important;
+    display: block !important;
   }
 
-  .label-preview-sheet-print:last-child {
-    break-after: auto;
-    page-break-after: auto;
+  .label-preview-sheet-print * {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }
 

@@ -1373,6 +1373,11 @@ export function WarehouseWorkspacePage() {
       return;
     }
 
+    if (goodsReceiptForm.remarks && goodsReceiptForm.remarks.trim().length > 500) {
+      toast.error("Remarks cannot exceed 500 characters.");
+      return;
+    }
+
     if (!goodsReceiptForm.items || goodsReceiptForm.items.length === 0) {
       toast.error("At least one line item is required.");
       return;
@@ -1385,6 +1390,14 @@ export function WarehouseWorkspacePage() {
       }
       if (!item.quantity || Number(item.quantity) <= 0) {
         toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
+      if (item.item_text && item.item_text.trim().length > 500) {
+        toast.error(`Description on Line ${idx + 1} cannot exceed 500 characters.`);
+        return;
+      }
+      if (item.material_description && item.material_description.trim().length > 500) {
+        toast.error(`Material description on Line ${idx + 1} cannot exceed 500 characters.`);
         return;
       }
       if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
@@ -1421,6 +1434,8 @@ export function WarehouseWorkspacePage() {
           is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
           uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
+          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : "CASE",
+          unit_per_pack: item.unit_per_pack ? Number(item.unit_per_pack) : null,
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
           manufacturing_date: item.manufacturing_date || null,
           su_no: item.su_no ? item.su_no.trim().toUpperCase() : null,

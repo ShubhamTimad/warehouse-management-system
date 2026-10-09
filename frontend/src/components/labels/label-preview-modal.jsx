@@ -42,19 +42,24 @@ export function LabelPreviewModal({
     onSelectCodeType?.(type);
   }
 
+  const packageLabels = printTarget?.packageLabels;
   const serialLabels = printTarget?.serialLabels;
-  const hasMultipleSerials = Boolean(serialLabels && serialLabels.length > 1);
+  const isPackagingMulti = Boolean(packageLabels && packageLabels.length > 0);
+  const isSerialMulti = Boolean(!isPackagingMulti && serialLabels && serialLabels.length > 0);
+  const multiLabels = packageLabels || serialLabels;
+  const hasMultipleItems = Boolean(multiLabels && multiLabels.length > 1);
   const currentTarget =
-    hasMultipleSerials
-      ? serialLabels[activeUnitIndex] ?? printTarget
+    hasMultipleItems
+      ? multiLabels[activeUnitIndex] ?? printTarget
       : printTarget;
 
-  const totalSerialsCount = serialLabels?.length ?? 1;
+  const totalItemsCount = multiLabels?.length ?? 1;
+  const packTypeLabel = currentTarget?.packType || "Package";
   const previewTargets =
-    hasMultipleSerials
+    hasMultipleItems
       ? viewMode === "single"
         ? [currentTarget]
-        : serialLabels
+        : multiLabels
       : currentTarget
         ? [currentTarget]
         : [];
@@ -642,8 +647,15 @@ export function LabelPreviewModal({
 
           <div className="grid grid-cols-2">
             <div className="border-r-2 border-black p-3.5">
-              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[10px] uppercase font-bold text-black tracking-wider">
+                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                </span>
+                {target.packageRef ? (
+                  <span className="rounded bg-black/10 px-1.5 py-0.2 text-[10px] font-bold text-black font-mono">
+                    {target.packageRef}
+                  </span>
+                ) : null}
               </div>
               <div className="text-sm font-bold text-black font-mono truncate">
                 {target.serialNumber || target.batchCode || "-"}
@@ -721,8 +733,15 @@ export function LabelPreviewModal({
 
         <div className="grid grid-cols-[160px_1fr_1fr]">
           <div className="border-r-2 border-black p-4">
-            <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-              {target.serialNumber ? "SERIAL NO." : "BATCH"}
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[11px] uppercase font-bold text-black tracking-wider">
+                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+              </span>
+              {target.packageRef ? (
+                <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold text-black font-mono">
+                  {target.packageRef}
+                </span>
+              ) : null}
             </div>
 
             <div className="text-lg font-normal text-black font-mono">
@@ -775,16 +794,20 @@ export function LabelPreviewModal({
             <h3 id="label-preview-title">
               {labelPreviewAction === "reprint"
                 ? "Label Reprint Preview"
-                : hasMultipleSerials
-                  ? `Serial Labels Preview (${totalSerialsCount} Unit Labels)`
-                  : "Label Preview"}
+                : isPackagingMulti
+                  ? `Packaging Labels Preview (${totalItemsCount} ${packTypeLabel} Labels)`
+                  : isSerialMulti
+                    ? `Serial Labels Preview (${totalItemsCount} Unit Labels)`
+                    : "Label Preview"}
             </h3>
             <p className="muted-copy">
               {labelPreviewAction === "reprint"
                 ? "Review the label and send it to the printer after saving the reprint."
-                : hasMultipleSerials
-                  ? `Generating ${totalSerialsCount} unit QR labels (1 label per item). Preview unit ${activeUnitIndex + 1} of ${totalSerialsCount}.`
-                  : "Receipt-style preview before final print."}
+                : isPackagingMulti
+                  ? `Generating ${totalItemsCount} ${packTypeLabel} labels (${currentTarget.quantity} ${currentTarget.uom || "PCS"} per ${packTypeLabel}). Previewing ${activeUnitIndex + 1} of ${totalItemsCount}.`
+                  : isSerialMulti
+                    ? `Generating ${totalItemsCount} unit QR labels (1 label per item). Preview unit ${activeUnitIndex + 1} of ${totalItemsCount}.`
+                    : "Receipt-style preview before final print."}
             </p>
           </div>
           <div className="action-row modal-actions">
@@ -815,9 +838,11 @@ export function LabelPreviewModal({
                   : "Reprint label"
                 : working === "print-labels"
                   ? "Printing..."
-                  : hasMultipleSerials
-                    ? `Print All ${totalSerialsCount} Label`
-                    : "Print label"}
+                  : isPackagingMulti
+                    ? `Print All ${totalItemsCount} ${packTypeLabel} Labels`
+                    : isSerialMulti
+                      ? `Print All ${totalItemsCount} Labels`
+                      : "Print label"}
             </button>
           </div>
         </div>
@@ -882,7 +907,7 @@ export function LabelPreviewModal({
           </div>
         </div>
 
-        {hasMultipleSerials ? (
+        {hasMultipleItems ? (
           <div className="flex items-center justify-between border-b border-border/50 bg-muted/20 px-6 py-2 text-xs font-medium text-foreground">
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
@@ -894,7 +919,7 @@ export function LabelPreviewModal({
                     }`}
                   onClick={() => setViewMode("all")}
                 >
-                  Show All {totalSerialsCount} Label
+                  Show All {totalItemsCount} {isPackagingMulti ? `${packTypeLabel} Labels` : "Labels"}
                 </button>
                 <button
                   type="button"
@@ -904,13 +929,13 @@ export function LabelPreviewModal({
                     }`}
                   onClick={() => setViewMode("single")}
                 >
-                  Single Unit View
+                  Single {isPackagingMulti ? packTypeLabel : "Unit"} View
                 </button>
               </div>
 
               {viewMode === "single" ? (
                 <span className="inline-flex items-center rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                  Serial Unit {activeUnitIndex + 1} of {totalSerialsCount}
+                  {isPackagingMulti ? `${packTypeLabel} ${activeUnitIndex + 1} of ${totalItemsCount}` : `Serial Unit ${activeUnitIndex + 1} of ${totalItemsCount}`}
                 </span>
               ) : null}
             </div>
@@ -923,20 +948,20 @@ export function LabelPreviewModal({
                   onClick={() => setActiveUnitIndex((prev) => Math.max(0, prev - 1))}
                   disabled={activeUnitIndex === 0}
                 >
-                  <ChevronLeft className="size-3.5" /> Prev Unit
+                  <ChevronLeft className="size-3.5" /> Prev {isPackagingMulti ? packTypeLabel : "Unit"}
                 </button>
                 <button
                   type="button"
                   className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium hover:bg-muted disabled:opacity-40"
-                  onClick={() => setActiveUnitIndex((prev) => Math.min(totalSerialsCount - 1, prev + 1))}
-                  disabled={activeUnitIndex === totalSerialsCount - 1}
+                  onClick={() => setActiveUnitIndex((prev) => Math.min(totalItemsCount - 1, prev + 1))}
+                  disabled={activeUnitIndex === totalItemsCount - 1}
                 >
-                  Next Unit <ChevronRight className="size-3.5" />
+                  Next {isPackagingMulti ? packTypeLabel : "Unit"} <ChevronRight className="size-3.5" />
                 </button>
               </div>
             ) : (
               <span className="font-mono text-xs text-muted-foreground">
-                Displaying all {totalSerialsCount} serial unit QR labels
+                Displaying all {totalItemsCount} {isPackagingMulti ? `${packTypeLabel.toLowerCase()} packaging QR labels` : "serial unit QR labels"}
               </span>
             )}
           </div>

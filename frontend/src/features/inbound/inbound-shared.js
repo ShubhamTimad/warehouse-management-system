@@ -4,6 +4,7 @@ import {
   parseQuantityValue,
 } from "@/pages/workspace/workspace-shared";
 import { displayLineNo } from "@/lib/utils";
+import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 
 export function buildMaterialLabelQrPayload(material) {
   if (!material) return "";
@@ -112,6 +113,9 @@ export function buildLabelPrintTarget(item, document, options) {
     } else if (t.batchCode) {
       lines.push(`BATCH: ${t.batchCode}`);
     }
+    if (t.packageRef) {
+      lines.push(`PACKAGE: ${t.packageRef}`);
+    }
     lines.push(`DATE: ${t.labelDate || "-"}`);
     lines.push(`TIME: ${t.labelTime || "-"}`);
     return lines.join("\n");
@@ -121,10 +125,51 @@ export function buildLabelPrintTarget(item, document, options) {
 
   const printMode = options?.printMode ?? options?.copies;
   const isExplicitGroup = printMode === "group";
-  const isExplicitIndividual = printMode === "individual";
-  const shouldSplitUnits = !isExplicitGroup && (isExplicitIndividual || (isSerialManaged && numQty > 1));
 
-  if (shouldSplitUnits && !serialNumber && numQty > 1) {
+  // 1. Handle Batch-wise Packaging Breakdown (Pack Type & Unit per Pack) FIRST
+  const unitPerPack =
+    item.unit_per_pack ||
+    item.unitInCase ||
+    item.meta_json?.unit_per_pack ||
+    options?.unitPerPack;
+  const packType =
+    item.pack_type ||
+    item.packaging_type ||
+    item.meta_json?.pack_type ||
+    "CASE";
+  if (!isExplicitGroup && !isSerialManaged && unitPerPack && parseFloat(unitPerPack) > 0 && numQty > 0) {
+    const breakdown = calculatePackagingBreakdown(numQty, unitPerPack);
+    if (breakdown.totalCopies > 0) {
+      const packageLabels = breakdown.packages.map((pkg) => {
+        const pkgTarget = {
+          ...baseTarget,
+          packType,
+          packIndex: pkg.packNumber,
+          totalPacks: pkg.totalPacks,
+          quantity: pkg.quantity,
+          isPartialPack: pkg.isPartial,
+          packageRef: `${packType} ${pkg.packNumber} of ${pkg.totalPacks}`,
+          serialNumber: null, // Batch-managed items DO NOT have serial numbers
+          isSerialManaged: false,
+        };
+        pkgTarget.qrPayload = buildRichQr(pkgTarget);
+        return pkgTarget;
+      });
+
+      return {
+        ...baseTarget,
+        packType,
+        totalPacks: breakdown.totalCopies,
+        packageLabels,
+        packageRef: `${packType} 1 of ${breakdown.totalCopies}`,
+        serialNumber: null,
+        isSerialManaged: false,
+      };
+    }
+  }
+
+  // 2. Handle STRICT Serial Managed Entity ONLY
+  if (isSerialManaged && !isExplicitGroup && !serialNumber && numQty > 1) {
     const totalUnits = Math.max(1, Math.round(numQty));
     const existingLabels = (options?.labels || []).filter(
       (l) => l.document_item_id === item.id || (l.document_no === documentNo && l.material_code === item.material_code)
@@ -142,11 +187,7 @@ export function buildLabelPrintTarget(item, document, options) {
       serialLabels = Array.from({ length: totalUnits }, (_, idx) => {
         const unitIdx = idx + 1;
         const seqNum = startSeq + idx;
-        const unitSerialNo = isSerialManaged
-          ? `SN-${String(seqNum).padStart(6, "0")}`
-          : item.batch_code
-            ? `${item.batch_code}-${String(unitIdx).padStart(3, "0")}`
-            : `UNIT-${String(unitIdx).padStart(3, "0")}`;
+        const unitSerialNo = `SN-${String(seqNum).padStart(6, "0")}`;
         const unitTarget = {
           ...baseTarget,
           unitIndex: unitIdx,

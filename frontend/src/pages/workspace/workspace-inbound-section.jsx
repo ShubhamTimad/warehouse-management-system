@@ -26,6 +26,7 @@ import {
   getPutawayRemainingQuantity,
   nextOpenPutawayTask,
 } from "@/features/inbound/inbound-shared";
+import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import {
   getSuggestedPutawayConfirmQty,
   getTaskRemainingQuantity,
@@ -868,13 +869,18 @@ export function WorkspaceInboundSection({
       for (const id of itemIds) {
         const itemPrinter = (lineItemPrinters[id] ?? currentPrinterName ?? "").trim() || null;
         const rawCopies = lineItemCopies[id] ?? currentPrintCopies;
+        const lineItem = goodsReceiptItems.find((i) => i.id === id) || (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
+        const qty = Number(lineItem?.open_quantity ?? lineItem?.quantity ?? 1);
+        const packSize = Number(lineItem?.unit_per_pack ?? lineItem?.unitInCase ?? lineItem?.meta_json?.unit_per_pack ?? 0);
+
         let itemCopies = 1;
-        if (rawCopies === "individual") {
-          const lineItem = goodsReceiptItems.find((i) => i.id === id) || (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
-          const qty = Number(lineItem?.open_quantity ?? lineItem?.quantity ?? 1);
-          itemCopies = Math.max(1, Math.round(qty));
-        } else if (rawCopies === "group") {
+        if (rawCopies === "group") {
           itemCopies = 1;
+        } else if (rawCopies === "individual") {
+          itemCopies = Math.max(1, Math.round(qty));
+        } else if (packSize > 0 && qty > 0) {
+          const breakdown = calculatePackagingBreakdown(qty, packSize);
+          itemCopies = breakdown.totalCopies;
         } else {
           itemCopies = Number(rawCopies) || 1;
         }

@@ -16,6 +16,10 @@ import {
   normalizeUomForForm,
 } from "@/pages/workspace/workspace-shared";
 import { getTodayDateString } from "./goods-receipt-types";
+import {
+  PACKAGING_OPTIONS,
+  calculatePackagingBreakdown,
+} from "./packaging-utils";
 
 const dateInputClass = cn(
   masterInputClass,
@@ -291,14 +295,20 @@ export function GoodsReceiptFormView({
               </MasterField>
 
               <MasterField label="Remark" className="md:col-span-2">
-                <textarea
-                  className={cn(adminTextareaClass, "min-h-[88px]")}
-                  placeholder="Optional GR remarks"
-                  value={form.remarks}
-                  onChange={(event) =>
-                    onUpdateForm("remarks", event.target.value)
-                  }
-                />
+                <div className="space-y-1">
+                  <textarea
+                    maxLength={500}
+                    className={cn(adminTextareaClass, "min-h-[88px]")}
+                    placeholder="Optional GR remarks (max 500 characters)"
+                    value={form.remarks}
+                    onChange={(event) =>
+                      onUpdateForm("remarks", event.target.value.slice(0, 500))
+                    }
+                  />
+                  <div className="flex justify-end text-[11px] text-muted-foreground">
+                    {(form.remarks || "").length} / 500 characters
+                  </div>
+                </div>
               </MasterField>
               </MasterFormGrid>
             </div>
@@ -511,19 +521,90 @@ export function GoodsReceiptFormView({
                         </div>
                       ) : null}
 
+                      {/* Packaging & Label Print Breakdown */}
+                      {(() => {
+                        const breakdown = calculatePackagingBreakdown(
+                          item.quantity,
+                          item.unit_per_pack,
+                        );
+                        return (
+                          <div className="rounded-lg border border-border/70 bg-muted/20 p-3.5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                                Packaging & Label Copies
+                              </span>
+                              {item.quantity && item.unit_per_pack ? (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                                  <span>Labels to print:</span>
+                                  <strong>{breakdown.totalCopies} copies</strong>
+                                  {breakdown.partialQty > 0 ? (
+                                    <span className="text-[11px] text-muted-foreground">
+                                      ({breakdown.fullPacks} full + 1 partial of {breakdown.partialQty})
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <MasterField label="Packing Type">
+                                <MasterFieldSelect
+                                  value={item.pack_type || "CASE"}
+                                  onValueChange={(val) =>
+                                    onUpdateLine(item.rowKey, "pack_type", val)
+                                  }
+                                  options={PACKAGING_OPTIONS}
+                                  placeholder="Select packaging"
+                                />
+                              </MasterField>
+
+                              <MasterField
+                                label={
+                                  <span className="flex items-center gap-1">
+                                    Unit in Pack / Case
+                                  </span>
+                                }
+                              >
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  step="1"
+                                  className={masterInputClass}
+                                  value={item.unit_per_pack || ""}
+                                  placeholder="e.g. 100"
+                                  onChange={(event) =>
+                                    onUpdateLine(
+                                      item.rowKey,
+                                      "unit_per_pack",
+                                      event.target.value,
+                                    )
+                                  }
+                                />
+                              </MasterField>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <MasterField label="Description">
-                        <textarea
-                          className={cn(adminTextareaClass, "min-h-[72px]")}
-                          placeholder="Enter item description..."
-                          value={item.item_text}
-                          onChange={(event) =>
-                            onUpdateLine(
-                              item.rowKey,
-                              "item_text",
-                              event.target.value,
-                            )
-                          }
-                        />
+                        <div className="space-y-1">
+                          <textarea
+                            maxLength={500}
+                            className={cn(adminTextareaClass, "min-h-[72px]")}
+                            placeholder="Enter item description (max 500 characters)..."
+                            value={item.item_text}
+                            onChange={(event) =>
+                              onUpdateLine(
+                                item.rowKey,
+                                "item_text",
+                                event.target.value.slice(0, 500),
+                              )
+                            }
+                          />
+                          <div className="flex justify-end text-[11px] text-muted-foreground">
+                            {(item.item_text || "").length} / 500 characters
+                          </div>
+                        </div>
                       </MasterField>
                     </div>
                   </div>

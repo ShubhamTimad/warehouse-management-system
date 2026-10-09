@@ -115,7 +115,7 @@ class MaterialMovementHistoryPublic(BaseModel):
 class MaterialCreateRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str = Field(min_length=1, max_length=255)
-    material_description: str | None = Field(default=None, max_length=2_000)
+    material_description: str | None = Field(default=None, max_length=500)
     base_uom: str = Field(min_length=1, max_length=32)
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool = False
@@ -156,7 +156,7 @@ class MaterialCreateRequest(BaseModel):
 
 class MaterialUpdateRequest(BaseModel):
     material_name: str = Field(min_length=1, max_length=255)
-    material_description: str | None = Field(default=None, max_length=2_000)
+    material_description: str | None = Field(default=None, max_length=500)
     base_uom: str = Field(min_length=1, max_length=32)
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool = False
@@ -379,6 +379,8 @@ class WarehouseDocumentItemPublic(BaseModel):
     movement_name: str | None = None
     external_item_ref: str | None = None
     item_text: str | None = None
+    pack_type: str | None = None
+    unit_per_pack: Decimal | None = None
     status: str
     qr_payload: dict | None = None
     created_at: datetime
@@ -438,7 +440,7 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     po_item_id: uuid.UUID | None = None
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str | None = Field(default=None, max_length=255)
-    material_description: str | None = Field(default=None, max_length=2_000)
+    material_description: str | None = Field(default=None, max_length=500)
     base_uom: str | None = Field(default=None, max_length=32)
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool | None = None
@@ -449,10 +451,12 @@ class GoodsReceiptItemCreateRequest(BaseModel):
     from_bin_code: str | None = Field(default=None, max_length=64)
     quantity: Decimal = Field(gt=0)
     uom: str = Field(min_length=1, max_length=32)
+    pack_type: str | None = Field(default=None, max_length=32)
+    unit_per_pack: Decimal | None = Field(default=None, gt=0)
     movement_code: str | None = Field(default="WMSD-101", min_length=1, max_length=16)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None, max_length=500)
 
-    @field_validator("material_code", "base_uom", "material_group", "batch_code", "su_no", "from_bin_code", "movement_code")
+    @field_validator("material_code", "base_uom", "material_group", "batch_code", "su_no", "from_bin_code", "movement_code", "pack_type")
     @classmethod
     def normalize_optional_code_fields(cls, value: str | None, info) -> str | None:
         if value is None:
@@ -486,7 +490,7 @@ class GoodsReceiptCreateRequest(BaseModel):
     po_no: str | None = Field(default=None, max_length=64)
     reference_no: str | None = Field(default=None, max_length=64)
     po_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None, max_length=500)
     items: list[GoodsReceiptItemCreateRequest] = Field(min_length=1)
 
     @field_validator("posting_date", "document_date")
@@ -650,7 +654,7 @@ class LabelPrintRequest(BaseModel):
 
 class LabelReprintRequest(BaseModel):
     label_no: str = Field(min_length=1, max_length=64)
-    reason: str = Field(min_length=1, max_length=2_000)
+    reason: str = Field(min_length=1)
     copies: int = Field(default=1, ge=1, le=100)
     reprint_policy: str | None = Field(default=None, max_length=64)
 
@@ -679,7 +683,7 @@ class LabelReprintRequest(BaseModel):
 
 class LabelCancelRequest(BaseModel):
     label_no: str = Field(min_length=1, max_length=64)
-    reason: str = Field(min_length=1, max_length=2_000)
+    reason: str = Field(min_length=1)
 
     @field_validator("label_no")
     @classmethod
@@ -885,7 +889,7 @@ class BinTransferItemCreateRequest(BaseModel):
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
 
     @field_validator("material_code", "from_bin_code", "to_bin_code", "batch_code", "su_no")
     @classmethod
@@ -915,7 +919,7 @@ class BinTransferCreateRequest(BaseModel):
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     items: list[BinTransferItemCreateRequest] = Field(min_length=1)
 
     @field_validator("document_no", "warehouse_code", "movement_code")
@@ -936,7 +940,7 @@ class BinTransferCreateRequest(BaseModel):
 
 class BinTransferConfirmRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -959,7 +963,7 @@ class BinTransferExecuteRequest(BaseModel):
     serial_number: str | None = Field(default=None, max_length=128)
     serial_numbers: list[str] | None = Field(default=None)
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("from_bin_code", "to_bin_code", "material_code", "batch_code", "su_no", "movement_code")
     @classmethod
@@ -1008,14 +1012,14 @@ class BinTransferBatchItemRequest(BaseModel):
     quant_id: uuid.UUID | None = Field(default=None)
     serial_number: str | None = Field(default=None, max_length=128)
     serial_numbers: list[str] | None = Field(default=None)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
 
 
 class BinTransferBatchExecuteRequest(BaseModel):
     from_bin_code: str = Field(min_length=1, max_length=64)
     to_bin_code: str = Field(min_length=1, max_length=64)
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     items: list[BinTransferBatchItemRequest] = Field(min_length=1)
 
 
@@ -1037,7 +1041,7 @@ class PlantTransferItemCreateRequest(BaseModel):
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
     serial_number: str | None = Field(default=None, max_length=128)
     serial_numbers: list[str] | None = Field(default=None)
 
@@ -1094,7 +1098,7 @@ class PlantTransferCreateRequest(BaseModel):
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-351", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     # Mobile / WH UI send scanned SNs at document level
     serial_numbers: list[str] | None = Field(default=None)
     items: list[PlantTransferItemCreateRequest] = Field(min_length=1)
@@ -1133,7 +1137,7 @@ class PlantTransferCreateRequest(BaseModel):
 class PlantTransferConfirmRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
     to_bin_code: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("to_bin_code")
     @classmethod
@@ -1190,7 +1194,7 @@ class StorageLocationTransferCreateRequest(BaseModel):
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-311", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     serial_numbers: list[str] | None = Field(default=None)
     items: list[StorageLocationTransferItemCreateRequest] = Field(min_length=1)
 
@@ -1234,7 +1238,7 @@ class StorageLocationTransferCreateRequest(BaseModel):
 
 class StorageLocationTransferConfirmRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -1252,7 +1256,7 @@ class ReturnItemCreateRequest(BaseModel):
     to_bin_code: str = Field(min_length=1, max_length=64)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
 
     @field_validator("material_code", "to_bin_code", "batch_code", "su_no")
     @classmethod
@@ -1283,7 +1287,7 @@ class ReturnDocumentCreateRequest(BaseModel):
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-122", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     items: list[ReturnItemCreateRequest] = Field(min_length=1)
 
     @field_validator("document_no", "plant_code", "warehouse_code", "movement_code")
@@ -1304,7 +1308,7 @@ class ReturnDocumentCreateRequest(BaseModel):
 
 class ReturnConfirmRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -1322,7 +1326,7 @@ class SupplierReturnItemCreateRequest(BaseModel):
     from_bin_code: str = Field(min_length=1, max_length=64)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
 
     @field_validator("material_code", "from_bin_code", "batch_code", "su_no")
     @classmethod
@@ -1354,7 +1358,7 @@ class SupplierReturnCreateRequest(BaseModel):
     document_date: date | None = None
     movement_code: str | None = Field(default="WMSD-122", min_length=1, max_length=16)
     external_reference_no: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     items: list[SupplierReturnItemCreateRequest] = Field(min_length=1)
 
     @field_validator("document_no", "plant_code", "warehouse_code", "supplier_code", "movement_code")
@@ -1375,7 +1379,7 @@ class SupplierReturnCreateRequest(BaseModel):
 
 class SupplierReturnDispatchRequest(BaseModel):
     item_ids: list[uuid.UUID] = Field(default_factory=list)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -1576,7 +1580,7 @@ class PhysicalInventoryDocumentCreateRequest(BaseModel):
     storage_location_id: uuid.UUID | None = None
     freeze_book_qty: bool = True
     count_due_date: date | None = None
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("pi_no", "remarks")
     @classmethod
@@ -1589,7 +1593,7 @@ class PhysicalInventoryDocumentCreateRequest(BaseModel):
 
 class PhysicalInventoryCountRequest(BaseModel):
     counted_qty: Decimal = Field(ge=0)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -1604,7 +1608,7 @@ class PhysicalInventoryItemCountEntry(BaseModel):
     item_id: uuid.UUID
     first_physical_quantity: Decimal = Field(ge=0)
     counted_serials: list[str] | None = None
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
 
 class PhysicalInventorySaveCountsRequest(BaseModel):
@@ -1632,7 +1636,7 @@ class PhysicalInventoryRecountSaveRequest(BaseModel):
     item_id: uuid.UUID
     recount_quantity: Decimal = Field(ge=0)
     counted_serials: list[str] | None = None
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
 
 class PhysicalInventoryRecountCompleteBinRequest(BaseModel):
@@ -1644,23 +1648,23 @@ class PhysicalInventoryDiscrepancyRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     physical_quantity: Decimal = Field(gt=0)
     batch_code: str | None = Field(default=None, max_length=64)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
 
 class PhysicalInventoryApproveRequest(BaseModel):
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
 
 class PhysicalInventoryRejectRequest(BaseModel):
-    rejection_reason: str = Field(min_length=2, max_length=2_000)
+    rejection_reason: str = Field(min_length=2)
 
 
 class PhysicalInventoryCancelRequest(BaseModel):
-    reason: str | None = Field(default=None, max_length=2_000)
+    reason: str | None = Field(default=None)
 
 
 class PhysicalInventoryVerifyRequest(BaseModel):
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("remarks")
     @classmethod
@@ -1734,7 +1738,7 @@ class QualityInspectionSubmitRequest(BaseModel):
     rejection_reason: str | None = Field(default=None, max_length=255)
     rejection_bin_code: str | None = Field(default=None, max_length=64)
     auto_create_supplier_return: bool = True
-    remarks: str | None = Field(default=None, max_length=2000)
+    remarks: str | None = Field(default=None)
     checklist: list[dict] | None = None
     certificate_of_analysis: bool = False
 
@@ -1815,7 +1819,7 @@ class PhysicalScanSessionCreateRequest(BaseModel):
     plant_code: str | None = Field(default=None, max_length=64)
     storage_location_code: str | None = Field(default=None, max_length=64)
     bin_codes: list[str] | None = None
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
 
     @field_validator("warehouse_code", "plant_code", "storage_location_code")
     @classmethod

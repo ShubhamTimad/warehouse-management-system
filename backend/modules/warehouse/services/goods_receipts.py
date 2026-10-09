@@ -338,6 +338,8 @@ def _replace_goods_receipt_items(
                 "is_serial_managed": bool(row.is_serial_managed or material.is_serial_managed),
                 "is_batch_managed": bool(row.is_batch_managed or material.is_batch_managed),
                 "manufacturing_date": row.manufacturing_date.isoformat() if row.manufacturing_date else None,
+                "pack_type": row.pack_type,
+                "unit_per_pack": float(row.unit_per_pack) if row.unit_per_pack is not None else None,
             },
         )
         service._db.add(item)

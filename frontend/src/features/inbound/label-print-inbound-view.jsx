@@ -13,6 +13,7 @@ import {
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
 } from "@/features/inbound/inbound-shared";
+import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -136,6 +137,28 @@ export function LabelPrintInboundView({
     }
     return lineItems[0] ?? null;
   }, [lineItems, selectedGoodsReceiptItem]);
+
+  const packagingBreakdown = useMemo(() => {
+    if (!activeLineItem) return null;
+    const qty = activeLineItem.open_quantity ?? activeLineItem.quantity ?? 1;
+    const unitPerPack =
+      activeLineItem.unit_per_pack ??
+      activeLineItem.unitInCase ??
+      activeLineItem.meta_json?.unit_per_pack;
+    const packType =
+      activeLineItem.pack_type ||
+      activeLineItem.packaging_type ||
+      activeLineItem.meta_json?.pack_type ||
+      "CASE";
+    if (unitPerPack && parseFloat(unitPerPack) > 0) {
+      return {
+        ...calculatePackagingBreakdown(qty, unitPerPack),
+        packType,
+        unitPerPack,
+      };
+    }
+    return null;
+  }, [activeLineItem]);
 
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
@@ -370,15 +393,22 @@ export function LabelPrintInboundView({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
-                      Copies
+                      Print Copies Mode
                     </span>
                     <select
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
-                      value={printCopies === "group" ? "group" : "individual"}
+                      value={printCopies || "packaging"}
                       onChange={(event) => onSelectPrintCopies(event.target.value)}
                     >
-                      <option value="individual">Individual</option>
-                      <option value="group">Group</option>
+                      {packagingBreakdown ? (
+                        <option value="packaging">
+                          By Packaging ({packagingBreakdown.totalCopies} {packagingBreakdown.totalCopies === 1 ? "copy" : "copies"} · {packagingBreakdown.unitPerPack} {activeLineItem?.uom || "PCS"}/{packagingBreakdown.packType})
+                        </option>
+                      ) : (
+                        <option value="packaging">By Packaging (Auto)</option>
+                      )}
+                      <option value="group">1 Label (Group / Total Qty)</option>
+                      <option value="individual">1 Label Per Unit (Individual 1:1)</option>
                     </select>
                   </label>
                   <label className="space-y-1.5 text-xs">
@@ -394,6 +424,23 @@ export function LabelPrintInboundView({
                     />
                   </label>
                 </div>
+
+                {packagingBreakdown ? (
+                  <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between font-semibold text-foreground">
+                      <span className="text-xs font-bold text-foreground">Packaging Breakdown:</span>
+                      <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
+                        {packagingBreakdown.totalCopies} {packagingBreakdown.packType} Labels
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Package size: <strong>{packagingBreakdown.unitPerPack} {activeLineItem?.uom || "PCS"}</strong> / {packagingBreakdown.packType}
+                      {packagingBreakdown.partialQty > 0
+                        ? ` (${packagingBreakdown.fullPacks} full + 1 partial of ${packagingBreakdown.partialQty})`
+                        : " (All full packages)"}
+                    </p>
+                  </div>
+                ) : null}
 
                 {/* <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
                   <div className="flex items-center justify-between">

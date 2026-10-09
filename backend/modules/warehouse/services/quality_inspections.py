@@ -259,7 +259,7 @@ def list_quality_inspections(
             Warehouse.is_quality_inspection_enabled.is_(True),
             QualityInspection.document_item_id.not_in(printed_item_ids),
         )
-        .order_by(QualityInspection.inspection_no.asc(), QualityInspection.created_at.asc())
+        .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
         .limit(limit)
     )
 

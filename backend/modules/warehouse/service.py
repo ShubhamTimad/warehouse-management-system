@@ -1748,6 +1748,8 @@ class WarehouseOpsService:
             movement_name=item.movement_type.movement_name if item.movement_type else None,
             external_item_ref=item.external_item_ref,
             item_text=item.item_text,
+            pack_type=str(meta.get("pack_type")) if meta.get("pack_type") else None,
+            unit_per_pack=Decimal(str(meta.get("unit_per_pack"))) if meta.get("unit_per_pack") is not None else None,
             status=item.status,
             meta_json=item.meta_json,
             created_at=item.created_at,

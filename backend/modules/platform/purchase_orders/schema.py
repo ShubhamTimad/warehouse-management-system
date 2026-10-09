@@ -17,14 +17,14 @@ def _required_text(value: str, field_name: str) -> str:
 class PurchaseOrderItemCreate(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     material_name: str | None = Field(default=None, max_length=255)
-    material_description: str | None = Field(default=None, max_length=2_000)
+    material_description: str | None = Field(default=None)
     base_uom: str | None = Field(default=None, max_length=32)
     material_group: str | None = Field(default=None, max_length=64)
     is_batch_managed: bool | None = None
     is_serial_managed: bool | None = None
     quantity: Decimal = Field(gt=0)
     uom: str = Field(min_length=1, max_length=32)
-    item_text: str | None = Field(default=None, max_length=2_000)
+    item_text: str | None = Field(default=None)
 
     @field_validator("material_code", "base_uom", "material_group")
     @classmethod
@@ -54,7 +54,7 @@ class PurchaseOrderCreate(BaseModel):
     warehouse_id: uuid.UUID | None = None
     supplier_code: str = Field(min_length=1, max_length=64)
     supplier_name: str | None = Field(default=None, max_length=255)
-    remarks: str | None = Field(default=None, max_length=2_000)
+    remarks: str | None = Field(default=None)
     items: list[PurchaseOrderItemCreate] = Field(min_length=1)
 
     @field_validator("po_number", "supplier_code")
