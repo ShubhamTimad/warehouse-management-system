@@ -19,35 +19,27 @@ export function MobileNavDrawer({
       if (event.key === "Escape") onOpenChange(false);
     };
     document.addEventListener("keydown", onKeyDown);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prev;
     };
   }, [open, onOpenChange]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden" role="presentation">
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/45 supports-backdrop-filter:backdrop-blur-sm"
-        aria-label="Close navigation menu"
-        onClick={() => onOpenChange(false)}
-      />
-
+    <div
+      className="fixed inset-y-0 left-0 z-40 flex pointer-events-none lg:hidden"
+      role="presentation"
+    >
       <aside
         role="dialog"
-        aria-modal="true"
         aria-label={ariaLabel}
         className={cn(
-          "absolute inset-y-0 left-0 flex w-[min(18rem,85vw)] max-w-full flex-col border-r border-border/80 bg-card shadow-xl",
+          "relative flex h-full w-[min(18rem,80vw)] max-w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-2xl pointer-events-auto",
           className,
         )}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-3 bg-sidebar">
           <div className="min-w-0 flex-1">{header}</div>
           <Button
             type="button"
@@ -63,7 +55,7 @@ export function MobileNavDrawer({
           {children}
         </div>
         {footer ? (
-          <div className="mt-auto shrink-0 border-t border-border/70">
+          <div className="mt-auto shrink-0 border-t border-sidebar-border bg-sidebar">
             {footer}
           </div>
         ) : null}

@@ -166,8 +166,8 @@ export function WmsAdminLayout({
             variant="ghost"
             size="icon-sm"
             className="shrink-0 lg:hidden"
-            onClick={() => setMobileNavOpen(true)}
-            aria-label="Open navigation menu"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+            aria-label="Toggle navigation menu"
           >
             <Menu className="size-4 opacity-80" aria-hidden />
           </Button>
