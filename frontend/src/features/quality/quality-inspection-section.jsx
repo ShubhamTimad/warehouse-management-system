@@ -287,13 +287,13 @@ export function QualityInspectionSection({
                 Material
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] !text-left">
-                Received
+                Received Qty
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] !text-left">
-                Accepted
+                Accepted Qty
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] !text-left">
-                Rejected
+                Rejected Qty
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] text-center">
                 Status
@@ -501,7 +501,7 @@ export function QualityInspectionSection({
                 {/* Accepted Qty */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground block">
-                    Accepted Quantity ({selectedInspection.uom})
+                    Accepted Qty ({selectedInspection.uom})
                   </label>
                   <Input
                     type="number"
@@ -518,7 +518,7 @@ export function QualityInspectionSection({
                 {/* Rejected Qty */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground block">
-                    Rejected Quantity ({selectedInspection.uom})
+                    Rejected Qty ({selectedInspection.uom})
                   </label>
                   <Input
                     type="number"
@@ -667,19 +667,19 @@ export function QualityInspectionSection({
 
               <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
                 <div>
-                  <p className="text-2xs text-muted-foreground">Received</p>
+                  <p className="text-2xs text-muted-foreground">Received Qty</p>
                   <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.received_qty, selectedInspection.uom)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xs text-muted-foreground">Accepted</p>
+                  <p className="text-2xs text-muted-foreground">Accepted Qty</p>
                   <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xs text-muted-foreground">Rejected</p>
+                  <p className="text-2xs text-muted-foreground">Rejected Qty</p>
                   <p className="text-sm font-bold text-foreground">
                     {formatQuantityWithUom(selectedInspection.rejected_qty, selectedInspection.uom)}
                   </p>
