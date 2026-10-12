@@ -2,4 +2,4 @@
 export const APP_VERSION =
   typeof __APP_VERSION__ !== "undefined" && __APP_VERSION__
     ? __APP_VERSION__
-    : "v1.0.0";
+    : "v1.0.0.1";

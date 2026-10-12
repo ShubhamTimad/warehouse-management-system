@@ -17,7 +17,7 @@ function getGitVersion() {
   } catch {
     // fallback
   }
-  return "v1.0.0";
+  return "v1.0.0.1";
 }
 
 function normalizeBaseUrl(raw) {

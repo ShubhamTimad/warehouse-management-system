@@ -146,5 +146,5 @@ else:
             "status": "online",
             "service": "Warehouse Management System Backend API",
             "docs": "/docs",
-            "version": "1.0.0",
+            "version": "1.0.0.1",
         }
