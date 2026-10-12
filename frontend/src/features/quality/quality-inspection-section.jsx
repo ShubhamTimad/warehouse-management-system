@@ -411,7 +411,7 @@ export function QualityInspectionSection({
             <div className="flex items-start justify-between border-b border-border/70 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-600 dark:text-blue-400">
+                  <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-bold text-foreground">
                     {selectedInspection.inspection_no}
                   </span>
                   <h3 className="text-base font-semibold text-foreground">
@@ -443,8 +443,8 @@ export function QualityInspectionSection({
               </div>
               <div>
                 <span className="text-muted-foreground block">PO Number:</span>
-                <span className="font-semibold text-blue-600 dark:text-blue-400">
-                  {selectedInspection.po_no || selectedInspection.reference_no ||"—"}
+                <span className="font-semibold text-foreground">
+                  {selectedInspection.po_no || selectedInspection.reference_no || "—"}
                 </span>
               </div>
               <div>
@@ -632,7 +632,7 @@ export function QualityInspectionSection({
           <div className="h-full w-full max-w-lg bg-card p-6 shadow-2xl border-l border-border space-y-5 animate-in slide-in-from-right overflow-y-auto">
             <div className="flex items-start justify-between border-b border-border/70 pb-3">
               <div>
-                <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-bold text-blue-600 dark:text-blue-400">
+                <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-bold text-foreground">
                   {selectedInspection.inspection_no}
                 </span>
                 <h3 className="text-base font-semibold text-foreground mt-1">
@@ -698,7 +698,7 @@ export function QualityInspectionSection({
                 {selectedInspection.po_no ? (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">PO Number:</span>
-                    <span className="font-medium text-blue-600 dark:text-blue-400">
+                    <span className="font-medium text-foreground">
                       {selectedInspection.po_no}
                     </span>
                   </div>
