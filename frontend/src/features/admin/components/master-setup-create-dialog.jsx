@@ -193,7 +193,7 @@ export function MasterSetupCreateDialog({
     >
       {activeDialog === "plants" ? (
         <div className="space-y-4">
-          <MasterField label="Plant Code">
+          <MasterField label="Plant Code" required>
             <Input
               value={plantForm.code}
               onChange={(event) =>
@@ -206,7 +206,7 @@ export function MasterSetupCreateDialog({
               autoFocus
             />
           </MasterField>
-          <MasterField label="Plant Name">
+          <MasterField label="Plant Name" required>
             <Input
               value={plantForm.name}
               onChange={(event) =>
@@ -227,7 +227,7 @@ export function MasterSetupCreateDialog({
             title=""
             description=""
           >
-            <MasterField label="Plant">
+            <MasterField label="Plant" required>
               <MasterFieldSelect
                 showLabelOnly
                 value={warehouseForm.plant_id}
@@ -243,7 +243,7 @@ export function MasterSetupCreateDialog({
           </MasterDialogSection>
           <MasterDialogSection title="Warehouse Details">
             <MasterFormGrid>
-              <MasterField label="Warehouse Code">
+              <MasterField label="Warehouse Code" required>
                 <Input
                   value={warehouseForm.warehouse_code}
                   onChange={(event) =>
@@ -255,7 +255,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMS-01"
                 />
               </MasterField>
-              <MasterField label="Warehouse Name">
+              <MasterField label="Warehouse Name" required>
                 <Input
                   value={warehouseForm.warehouse_name}
                   onChange={(event) =>
@@ -325,7 +325,7 @@ export function MasterSetupCreateDialog({
             description=""
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <MasterField label="Plant">
+              <MasterField label="Plant" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={storageLocationForm.plant_id}
@@ -339,7 +339,7 @@ export function MasterSetupCreateDialog({
                   options={plantSelectOptions(sortedPlants)}
                 />
               </MasterField>
-              <MasterField label="Warehouse">
+              <MasterField label="Warehouse" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={storageLocationForm.warehouse_id}
@@ -357,7 +357,7 @@ export function MasterSetupCreateDialog({
           </MasterDialogSection>
           <MasterDialogSection title="Storage Location Detail">
             <MasterFormGrid>
-              <MasterField label="Storage Location Code">
+              <MasterField label="Storage Location Code" required>
                 <Input
                   value={storageLocationForm.storage_location_code}
                   onChange={(event) =>
@@ -369,7 +369,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMSD-SL1"
                 />
               </MasterField>
-              <MasterField label="Storage Location Name">
+              <MasterField label="Storage Location Name" required>
                 <Input
                   value={storageLocationForm.storage_location_name}
                   onChange={(event) =>
@@ -405,7 +405,7 @@ export function MasterSetupCreateDialog({
             description=""
           >
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
-              <MasterField label="Plant">
+              <MasterField label="Plant" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={rackForm.plant_id}
@@ -420,7 +420,7 @@ export function MasterSetupCreateDialog({
                   options={plantSelectOptions(sortedPlants)}
                 />
               </MasterField>
-              <MasterField label="Warehouse">
+              <MasterField label="Warehouse" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={rackForm.warehouse_id}
@@ -435,7 +435,7 @@ export function MasterSetupCreateDialog({
                   disabled={!rackForm.plant_id}
                 />
               </MasterField>
-              <MasterField label="Storage Location">
+              <MasterField label="Storage Location" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={rackForm.storage_location_id}
@@ -453,7 +453,7 @@ export function MasterSetupCreateDialog({
           </MasterDialogSection>
           <MasterDialogSection title="Rack Detail">
             <MasterFormGrid>
-              <MasterField label="Rack Code">
+              <MasterField label="Rack Code" required>
                 <Input
                   value={rackForm.rack_code}
                   onChange={(event) =>
@@ -465,7 +465,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. RACK-A01"
                 />
               </MasterField>
-              <MasterField label="Rack Name">
+              <MasterField label="Rack Name" required>
                 <Input
                   value={rackForm.rack_name}
                   onChange={(event) =>
@@ -501,7 +501,7 @@ export function MasterSetupCreateDialog({
             description=""
           >
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
-              <MasterField label="Plant">
+              <MasterField label="Plant" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.plant_id}
@@ -517,7 +517,7 @@ export function MasterSetupCreateDialog({
                   options={plantSelectOptions(sortedPlants)}
                 />
               </MasterField>
-              <MasterField label="Warehouse">
+              <MasterField label="Warehouse" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.warehouse_id}
@@ -533,7 +533,7 @@ export function MasterSetupCreateDialog({
                   disabled={!binForm.plant_id}
                 />
               </MasterField>
-              <MasterField label="Storage Location">
+              <MasterField label="Storage Location" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.storage_location_id}
@@ -566,7 +566,7 @@ export function MasterSetupCreateDialog({
           </MasterDialogSection>
           <MasterDialogSection title="Bin Detail">
             <MasterFormGrid>
-              <MasterField label="Bin Code">
+              <MasterField label="Bin Code" required>
                 <Input
                   value={binForm.bin_code}
                   onChange={(event) =>
@@ -578,7 +578,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. WMSD-PICK-01"
                 />
               </MasterField>
-              <MasterField label="Bin Name">
+              <MasterField label="Bin Name" required>
                 <Input
                   value={binForm.bin_name}
                   onChange={(event) =>
@@ -609,7 +609,7 @@ export function MasterSetupCreateDialog({
         <MasterDialogForm>
           <MasterDialogSection title="Supplier Detail">
             <MasterFormGrid>
-              <MasterField label="Supplier Code">
+              <MasterField label="Supplier Code" required>
                 <Input
                   value={supplierForm.supplier_code || ""}
                   onChange={(event) =>
@@ -621,7 +621,7 @@ export function MasterSetupCreateDialog({
                   placeholder="e.g. SUP-101"
                 />
               </MasterField>
-              <MasterField label="Supplier Name">
+              <MasterField label="Supplier Name" required>
                 <Input
                   value={supplierForm.supplier_name || ""}
                   onChange={(event) =>
