@@ -4,7 +4,21 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 
+import { execSync } from "node:child_process";
+
 const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
+
+function getGitVersion() {
+  try {
+    const rawTag = execSync("git describe --tags --always", { encoding: "utf8" }).trim();
+    if (rawTag) {
+      return rawTag.startsWith("v") ? rawTag : `v${rawTag}`;
+    }
+  } catch {
+    // fallback
+  }
+  return "v1.0.0";
+}
 
 function normalizeBaseUrl(raw) {
   return raw.trim().replace(/\/$/, "");
@@ -30,9 +44,13 @@ function resolveBackendTarget(mode) {
 
 export default defineConfig(({ mode }) => {
   const backendTarget = resolveBackendTarget(mode);
+  const appVersion = getGitVersion();
 
   return {
     appType: "spa",
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+    },
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

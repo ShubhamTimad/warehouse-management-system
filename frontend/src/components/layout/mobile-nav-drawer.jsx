@@ -9,6 +9,7 @@ export function MobileNavDrawer({
   onOpenChange,
   children,
   header,
+  footer,
   className,
   ariaLabel = "Navigation menu",
 }) {
@@ -61,6 +62,11 @@ export function MobileNavDrawer({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {children}
         </div>
+        {footer ? (
+          <div className="mt-auto shrink-0 border-t border-border/70">
+            {footer}
+          </div>
+        ) : null}
       </aside>
     </div>
   );
