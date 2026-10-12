@@ -55,7 +55,7 @@ export function WmsAppShellLayout({
   return (
     <div
       className={cn(
-        "workspace-shell admin-shell flex h-svh min-h-0 w-full bg-background text-foreground",
+        "workspace-shell admin-shell flex h-svh min-h-0 w-full overflow-hidden bg-background text-foreground",
         className,
       )}
     >
