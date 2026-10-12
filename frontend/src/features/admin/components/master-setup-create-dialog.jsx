@@ -548,7 +548,7 @@ export function MasterSetupCreateDialog({
                   disabled={!binForm.warehouse_id}
                 />
               </MasterField>
-              <MasterField label="Rack">
+              <MasterField label="Rack" required>
                 <MasterFieldSelect
                   showLabelOnly
                   value={binForm.rack_id || ""}

@@ -816,12 +816,13 @@ export function AdminPortalPage({
   async function handleSaveBin() {
     if (
       !binForm.storage_location_id ||
+      !binForm.rack_id ||
       !binForm.bin_code.trim() ||
       !binForm.bin_name.trim()
     ) {
       setFlash({
         type: "error",
-        text: "Storage location, bin code, and bin name are required.",
+        text: "Storage location, rack, bin code, and bin name are required.",
       });
       return false;
     }
