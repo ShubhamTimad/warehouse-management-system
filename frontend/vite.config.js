@@ -10,14 +10,30 @@ const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
 
 function getGitVersion() {
   try {
-    const rawTag = execSync("git describe --tags --abbrev=0", { encoding: "utf8" }).trim();
-    if (rawTag) {
-      return rawTag.startsWith("v") ? rawTag : `v${rawTag}`;
+    // 1. Find the latest 3-part base tag (e.g. v1.0.0)
+    let baseTag = "v1.0.0";
+    try {
+      const tags = execSync("git tag -l 'v*.*.*' --sort=-creatordate", { encoding: "utf8" })
+        .split("\n")
+        .map((t) => t.trim())
+        .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+      if (tags.length > 0) {
+        baseTag = tags[0];
+      }
+    } catch {
+      // fallback
     }
+
+    // 2. Automatically compute 4th digit from commit count since base tag
+    const commitCount = parseInt(
+      execSync(`git rev-list --count ${baseTag}..HEAD`, { encoding: "utf8" }).trim(),
+      10,
+    ) || 0;
+
+    return `${baseTag}.${commitCount}`;
   } catch {
-    // fallback
+    return "v1.0.0.1";
   }
-  return "v1.0.0.1";
 }
 
 function normalizeBaseUrl(raw) {
