@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   BarChart3,
   Boxes,
-  Calendar,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,6 +22,13 @@ import {
   TrendingUp,
   Warehouse,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 function isoDay(value) {
@@ -436,25 +442,58 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
           </div>
         </div>
 
-        {/* Dropdown with Calendar Icon inside rounded pill */}
-        <div className="relative flex h-7 items-center rounded-lg border border-slate-200 bg-white pl-2 pr-7 shadow-2xs transition-colors hover:border-slate-300">
-          <Calendar className="size-3.5 shrink-0 text-slate-700" />
-          <select
-            value={timeframe}
-            onChange={(e) => {
-              setTimeframe(e.target.value);
-              setActivePoint(null);
-            }}
-            aria-label="Select goods receipt trend timeframe"
-            className="h-full cursor-pointer appearance-none bg-transparent pl-2 text-xs font-semibold text-slate-800 focus:outline-none"
-          >
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-            <option value="month">Month</option>
-            <option value="year">Year</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-slate-500" />
-        </div>
+        {/* Clean Dropdown with V Down Arrow (Day, Week, Month) */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
+            >
+              <span>{timeframe === "day" ? "Day" : timeframe === "week" ? "Week" : "Month"}</span>
+              <ChevronDown className="size-3.5 text-slate-500" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-28 p-1">
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "day" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("day");
+                setActivePoint(null);
+              }}
+            >
+              Day
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "week" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("week");
+                setActivePoint(null);
+              }}
+            >
+              Week
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "month" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("month");
+                setActivePoint(null);
+              }}
+            >
+              Month
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* SVG Bar Chart with Y-Axis scale, grid lines & X-Axis labels */}
