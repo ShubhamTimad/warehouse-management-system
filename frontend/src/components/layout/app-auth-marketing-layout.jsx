@@ -1,4 +1,5 @@
 import { Boxes, ClipboardCheck, BarChart3 } from "lucide-react";
+import { APP_VERSION } from "@/config/version";
 import { cn } from "@/lib/utils";
 
 export function AppAuthMarketingLayout({ children }) {
@@ -84,17 +85,23 @@ export function AppAuthMarketingLayout({ children }) {
             </div> */}
           </div>
 
-          {/* Footer Copyright */}
-          <div className="relative z-10">
-            <p className="text-xs text-slate-400 font-medium">
+          {/* Footer Copyright & Version */}
+          <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 font-medium">
+            <p>
               © {new Date().getFullYear()} TIMAD. All rights reserved.
             </p>
+            <span className="rounded bg-white/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 border border-blue-100 shadow-2xs">
+              {APP_VERSION}
+            </span>
           </div>
         </div>
 
         {/* Right Side: Sign-In Card Container - Fully Centered & Responsive */}
         <main className="relative flex flex-1 flex-col items-center justify-center p-4 sm:p-6 lg:p-12 xl:p-16 min-h-svh w-full">
           <div className="w-full max-w-[380px]">{children}</div>
+          <p className="mt-4 text-center font-mono text-xs text-slate-400 lg:hidden">
+            {APP_VERSION}
+          </p>
         </main>
       </div>
     </div>
