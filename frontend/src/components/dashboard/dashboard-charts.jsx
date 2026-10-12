@@ -571,21 +571,11 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
             return (
               <g
                 key={idx}
-                className="group cursor-pointer focus:outline-none"
-                role="button"
-                tabIndex={0}
-                style={{ pointerEvents: "all" }}
+                className="group focus:outline-none"
                 onMouseEnter={() => setActivePoint(idx)}
                 onMouseLeave={() => setActivePoint(null)}
-                onClick={() => onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
-                  }
-                }}
               >
-                {/* Full-height invisible hover capture zone */}
+                {/* Full-height invisible hover capture zone (for tooltip triggering only) */}
                 <rect
                   x={chartLeft + idx * barContainerWidth}
                   y="0"
@@ -593,11 +583,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   height={240}
                   fill="#000000"
                   fillOpacity="0.0001"
-                  style={{ pointerEvents: "all", cursor: "pointer" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
-                  }}
+                  className="pointer-events-auto"
                 />
 
                 {/* Value Label above bar */}
@@ -608,17 +594,12 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="font-mono text-[11px] font-bold tabular-nums select-none fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
-                  style={{ pointerEvents: "all", cursor: "pointer" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
-                  }}
+                  className="pointer-events-none font-mono text-[11px] font-bold tabular-nums select-none fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
                 >
                   {d.value}
                 </text>
 
-                {/* Bar */}
+                {/* Bar — Only clicking directly on the bar redirects */}
                 <rect
                   x={x}
                   y={y}
@@ -627,11 +608,21 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   rx={cornerRadius}
                   ry={cornerRadius}
                   fill={isHovered ? "url(#barGradientHover)" : "url(#barGradient)"}
-                  className="transition-all duration-200 group-hover:brightness-110"
-                  style={{ pointerEvents: "all", cursor: "pointer" }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Goods receipts for ${d.label}: ${d.value} units`}
+                  className="cursor-pointer transition-all duration-200 hover:brightness-110 focus:outline-none"
+                  style={{ pointerEvents: "all" }}
                   onClick={(e) => {
                     e.stopPropagation();
                     onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
+                    }
                   }}
                 />
 
@@ -643,12 +634,10 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   fill="#0f172a"
                   fontSize={xAxisFontSize}
                   fontWeight="600"
-                  className="select-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
-                  style={{ pointerEvents: "all", cursor: "pointer" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateToPage?.("goods-receipts", { fromDate: d.fromDate, toDate: d.toDate });
-                  }}
+                  className={cn(
+                    "pointer-events-none select-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100 transition-colors",
+                    isHovered && "fill-blue-600 dark:fill-blue-400"
+                  )}
                 >
                   {d.label}
                 </text>
@@ -657,7 +646,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
           })}
         </svg>
 
-        {/* Floating Tooltip — clean count display */}
+        {/* Floating Tooltip — informational count display */}
         {activePoint !== null && trendData[activePoint] ? (() => {
           const current = trendData[activePoint];
           const count = Number(current.value) || 0;
@@ -669,20 +658,8 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
 
           return (
             <div
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigateToPage?.("goods-receipts", { fromDate: current.fromDate, toDate: current.toDate });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onNavigateToPage?.("goods-receipts", { fromDate: current.fromDate, toDate: current.toDate });
-                }
-              }}
               className={cn(
-                "absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md cursor-pointer transition-transform hover:scale-105 -translate-x-1/2",
+                "pointer-events-none absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-transform -translate-x-1/2",
                 isHighBar ? "top-2" : "-translate-y-full"
               )}
               style={{
@@ -693,7 +670,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-blue-400">{current.label}:</span>
                 <span className="tabular-nums font-bold text-white">
-                  {count} {count === 1 ? "GR Unit" : "GR Units"} · Open ↗
+                  {count} {count === 1 ? "GR Unit" : "GR Units"}
                 </span>
               </div>
 
