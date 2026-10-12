@@ -10,7 +10,7 @@ const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
 
 function getGitVersion() {
   try {
-    const rawTag = execSync("git describe --tags --always", { encoding: "utf8" }).trim();
+    const rawTag = execSync("git describe --tags --abbrev=0", { encoding: "utf8" }).trim();
     if (rawTag) {
       return rawTag.startsWith("v") ? rawTag : `v${rawTag}`;
     }
