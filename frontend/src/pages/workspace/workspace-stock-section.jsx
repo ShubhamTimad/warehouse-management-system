@@ -391,14 +391,14 @@ export function WorkspaceStockSection({
 
   function exportBinStock() {
     downloadCsv("bin-stock.csv",
-      ["Bin","Warehouse","Plant","Rack","Material","Material Count","Positions",
-      ],
+      ["Bin", "Warehouse", "SL", "Plant", "Rack", "Material", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
         summary.warehouseCode,
+        summary.storageLocationCode ?? "",
         summary.plantCode,
-        summary.rackCode ??"",
-        summary.materialCodeDisplay ??"",
+        summary.rackCode ?? "",
+        summary.materialCodeDisplay ?? "",
         String(summary.materialCount),
         String(summary.positionCount),
       ]),
@@ -447,7 +447,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredBinSummaries.length}
           totalCount={binSummaries.length}
-          placeholder="Search bin, warehouse, plant, or material"
+          placeholder="Search bin, warehouse, SL, plant, or material"
           onExport={exportBinStock}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -462,6 +462,7 @@ export function WorkspaceStockSection({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>SL</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Material</AdminTableHeadCell>
@@ -476,13 +477,16 @@ export function WorkspaceStockSection({
                   key={summary.binId}
                   interactive={false}
                 >
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.storageLocationCode ?? "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.plantCode}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
@@ -519,7 +523,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No stock in bins yet."}

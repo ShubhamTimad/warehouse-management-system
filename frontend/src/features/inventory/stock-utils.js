@@ -67,8 +67,13 @@ export function buildBinStockSummaries(quants) {
         warehouseCode: first.warehouse_code ?? "—",
         plantCode: first.plant_code ?? "—",
         rackCode,
-        storageTypeCode: first.storage_type_code,
-        storageLocationCode: first.storage_location_code,
+        storageLocationCode:
+          first.storage_location_code ??
+          first.storageLocationCode ??
+          first.sl_code ??
+          rows.find((r) => r.storage_location_code || r.storageLocationCode)?.storage_location_code ??
+          rows.find((r) => r.storageLocationCode)?.storageLocationCode ??
+          null,
         materialsList,
         materialCodeDisplay: materialsList.length > 0 ? materialsList.join(", ") : "—",
         materialNamesList,
