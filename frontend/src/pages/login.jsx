@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { PageLoader } from "@/components/ui/page-loader";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/context/auth-context";
+import { APP_VERSION } from "@/config/version";
 import { getLoginRoute, resolveAppRouteForUser } from "@/lib/login-target";
 
 const LOGIN_COPY = {
@@ -165,6 +166,12 @@ function LoginFormPage({ target }) {
           >
             {submitting ? "Signing in..." : copy.submitLabel}
           </Button>
+
+          <div className="flex items-center justify-center pt-2">
+            <span className="rounded-md border border-slate-200/80 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 shadow-2xs">
+              {APP_VERSION}
+            </span>
+          </div>
         </form>
       </AuthFormShell>
     </AppAuthMarketingLayout>
@@ -217,6 +224,12 @@ export function LoginChooserPage() {
             </div>
             <ArrowRight className="size-4 shrink-0 text-primary" />
           </Link>
+        </div>
+
+        <div className="flex items-center justify-center pt-2">
+          <span className="rounded-md border border-slate-200/80 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 shadow-2xs">
+            {APP_VERSION}
+          </span>
         </div>
       </AuthFormShell>
     </AppAuthMarketingLayout>
