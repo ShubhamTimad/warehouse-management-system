@@ -254,7 +254,7 @@ export function IssueAgainstMasterSection({
             <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Description</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>

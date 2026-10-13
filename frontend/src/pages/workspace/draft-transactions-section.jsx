@@ -18,7 +18,7 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
             <tr>
               <th className="px-4 py-3 font-medium">Transaction Type</th>
               <th className="px-4 py-3 font-medium">Reference Number</th>
-              <th className="px-4 py-3 font-medium">Material</th>
+              <th className="px-4 py-3 font-medium">Material Code</th>
               <th className="px-4 py-3 font-medium">Current Step</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Last Updated</th>

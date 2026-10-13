@@ -251,7 +251,7 @@ export function LabelPrintInboundView({
 
   function exportList() {
     downloadCsv("label-print-gr-list.csv",
-      ["GR No","GR Date","Supplier","Pending items","Pending qty"],
+      ["GR No.","Posting Date","Supplier","Pending items","Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
         formatDateTime(summary.createdAt || summary.postingDate),
@@ -547,7 +547,7 @@ export function LabelPrintInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="!text-[13px]">
-                GR Number
+                GR No.
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="!text-[13px]">

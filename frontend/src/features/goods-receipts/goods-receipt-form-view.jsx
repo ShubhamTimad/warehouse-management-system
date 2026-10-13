@@ -72,10 +72,10 @@ export function GoodsReceiptFormView({
 
   const dateError = useMemo(() => {
     if (isPoDateLaterThanGrDate) {
-      return "GR Date must always be on or after PO Date (PO Date cannot be later than GR Date).";
+      return "Posting Date must always be on or after PO Date (PO Date cannot be later than Posting Date).";
     }
     if (form.posting_date && form.posting_date > today) {
-      return "GR Date cannot be later than today.";
+      return "Posting Date cannot be later than today.";
     }
     if (form.document_date && form.document_date > today) {
       return "PO Date cannot be later than today.";
@@ -156,7 +156,7 @@ export function GoodsReceiptFormView({
           <MasterStepCard step={1} title="Header Details">
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.2fr)_10rem]">
-                <MasterField label="GR NO.">
+                <MasterField label="GR No.">
                   <Input
                     className={masterInputClass}
                     value={form.document_no}
@@ -171,7 +171,7 @@ export function GoodsReceiptFormView({
                 <MasterField
                   label={
                     <span className="flex items-center gap-1">
-                      GR DATE <span className="text-rose-500 font-bold">*</span>
+                      Posting Date <span className="text-rose-500 font-bold">*</span>
                     </span>
                   }
                   className="w-fit"

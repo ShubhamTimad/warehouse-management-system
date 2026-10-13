@@ -488,7 +488,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                   <div className="grid grid-cols-12 gap-2 bg-muted/40 px-4 py-2 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                     <span className="col-span-5 sm:col-span-4">Serial Number (SR No.)</span>
                     <span className="col-span-3 sm:col-span-3">Status</span>
-                    <span className="hidden sm:block sm:col-span-3">GR Document</span>
+                    <span className="hidden sm:block sm:col-span-3">GR No.</span>
                     <span className="col-span-4 sm:col-span-2 text-right">Action</span>
                   </div>
 

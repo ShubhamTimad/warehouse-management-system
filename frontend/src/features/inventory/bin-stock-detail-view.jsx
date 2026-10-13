@@ -281,8 +281,8 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
-                {/* <AdminTableHeadCell>GR no.</AdminTableHeadCell> */}
+                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                {/* <AdminTableHeadCell>GR No.</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Putaway date</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">
                   Quantity

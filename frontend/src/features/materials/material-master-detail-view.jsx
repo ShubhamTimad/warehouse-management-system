@@ -290,7 +290,7 @@ export function MaterialMasterDetailView({
               <AdminTableHeadCell>SL</AdminTableHeadCell>
               <AdminTableHeadCell>RACK</AdminTableHeadCell>
               <AdminTableHeadCell>BIN</AdminTableHeadCell>
-              <AdminTableHeadCell>GR NO.</AdminTableHeadCell>
+              <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>BATCH</AdminTableHeadCell>
               <AdminTableHeadCell>MFG</AdminTableHeadCell>
               <AdminTableHeadCell>EXPIRY</AdminTableHeadCell>

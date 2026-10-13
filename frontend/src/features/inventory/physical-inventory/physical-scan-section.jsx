@@ -1813,7 +1813,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                       <Table>
                         <TableHeader>
                           <AdminTableHeaderRow>
-                            <AdminTableHeadCell>Material</AdminTableHeadCell>
+                            <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                             <AdminTableHeadCell>Name</AdminTableHeadCell>
                             <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
                             <AdminTableHeadCell className="w-24">Select</AdminTableHeadCell>
@@ -2020,7 +2020,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>#</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
+                  <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">Counted</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">Diff</AdminTableHeadCell>

@@ -199,7 +199,7 @@ export function SupplierReturnSection({
               <TableHeader>
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
-                  <AdminTableHeadCell>Material</AdminTableHeadCell>
+                  <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                   <AdminTableHeadCell>From bin</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">
                     Quantity

@@ -1563,7 +1563,7 @@ export function WarehouseTransferInboundView({
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
-                    <AdminTableHeadCell>Material</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Description</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>

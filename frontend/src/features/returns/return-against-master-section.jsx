@@ -230,7 +230,7 @@ export function ReturnAgainstMasterSection({
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Issued</AdminTableHeadCell>
                 <AdminTableHeadCell>Returned</AdminTableHeadCell>
                 <AdminTableHeadCell>Returnable</AdminTableHeadCell>

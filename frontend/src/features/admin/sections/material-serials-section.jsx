@@ -140,7 +140,7 @@ export function MaterialSerialsSection() {
               <AdminTableHeadCell>Serial Number</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code & Name</AdminTableHeadCell>
               <AdminTableHeadCell>Current Bin Location</AdminTableHeadCell>
-              <AdminTableHeadCell>GR Document No.</AdminTableHeadCell>
+              <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell>Created Date</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left w-[110px]">QR Code</AdminTableHeadCell>

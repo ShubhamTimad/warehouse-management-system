@@ -124,7 +124,7 @@ def _build_label_payload(
         f"MATERIAL DESCRIPTION: {material_name or '-'}",
         f"QUANTITY: {qty_str}",
         "SUPPLIER: -",
-        "GR DATE: -",
+        "POSTING DATE: -",
     ]
     if serial_no:
         qr_lines.append(f"SERIAL NO: {serial_no.strip()}")

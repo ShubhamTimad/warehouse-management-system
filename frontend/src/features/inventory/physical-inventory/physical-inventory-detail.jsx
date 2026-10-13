@@ -619,7 +619,7 @@ export function PhysicalInventoryDetail({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-100/70 text-xs font-bold uppercase text-black dark:text-white">
                 <tr>
-                  <th className="px-5 py-3">Material</th>
+                  <th className="px-5 py-3">Material Code</th>
                   <th className="px-4 py-3">Bin</th>
                   <th className="px-4 py-3 text-right">System Qty</th>
                   <th className="px-4 py-3 text-right">1st Count</th>

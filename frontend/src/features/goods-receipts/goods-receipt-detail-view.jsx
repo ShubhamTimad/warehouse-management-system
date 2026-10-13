@@ -115,7 +115,7 @@ export function GoodsReceiptDetailView({
           {/* Left Column */}
           <div className="space-y-4 md:pr-8">
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">GR Number</span>
+              <span className="font-bold text-foreground">GR No.</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">{displayDocumentNo}</span>
             </div>

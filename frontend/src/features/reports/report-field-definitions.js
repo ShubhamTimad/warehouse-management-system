@@ -18,7 +18,7 @@ export const REPORT_TYPES = {
         label: "Header Fields",
         fields: [
           { key: "gr_no", label: "GR No.", default: true },
-          { key: "gr_date", label: "GR Date", default: true, type: "date" },
+          { key: "gr_date", label: "Posting Date", default: true, type: "date" },
           { key: "po_no", label: "PO No.", default: true },
           { key: "po_date", label: "PO Date", default: true, type: "date" },
           { key: "reference_no", label: "Reference / Challan No." },

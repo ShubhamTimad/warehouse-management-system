@@ -117,7 +117,7 @@ export function LabelReprintInboundView({
 
   function exportList() {
     downloadCsv("label-reprint-list.csv",
-      ["Label No.","GR no.","Material","SR no. / Batch no.","Printed","Last printed","Status",
+      ["Label No.","GR No.","Material Code","SR no. / Batch no.","Printed","Last printed","Status",
       ],
       filteredLabels.map((label) => [
         label.label_no,
@@ -144,7 +144,7 @@ export function LabelReprintInboundView({
               {[
                 ["Label No.", activeLabel.label_no],
                 ["GR No.", activeLabel.document_no ??"—"],
-                ["Material", activeLabel.material_code],
+                ["Material Code", activeLabel.material_code],
                 ["Description", activeLabel.material_name],
                 ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
@@ -262,8 +262,8 @@ export function LabelReprintInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Label no.</AdminTableHeadCell>
-              <AdminTableHeadCell>GR no.</AdminTableHeadCell>
-              <AdminTableHeadCell>Material</AdminTableHeadCell>
+              <AdminTableHeadCell>GR No.</AdminTableHeadCell>
+              <AdminTableHeadCell>Material Code</AdminTableHeadCell>
               <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed

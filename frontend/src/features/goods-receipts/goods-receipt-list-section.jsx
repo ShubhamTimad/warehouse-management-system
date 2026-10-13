@@ -388,7 +388,7 @@ export function GoodsReceiptListSection({
   );
 
   function exportGoodsReceipts() {
-    const headers = ["GR No","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
+    const headers = ["GR No.","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
@@ -498,7 +498,7 @@ export function GoodsReceiptListSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="!text-[13px]">
-              GR no.
+              GR No.
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">

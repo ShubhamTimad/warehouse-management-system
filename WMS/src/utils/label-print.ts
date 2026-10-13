@@ -135,7 +135,7 @@ export function buildLabelQrPayload(item: PendingLabelPrintItem): string {
     `MATERIAL DESCRIPTION: ${item.material_name || '-'}`,
     `QUANTITY: ${formatLabelQuantity(quantity, item.uom)}`,
     `SUPPLIER: -`,
-    `GR DATE: ${dateStr}`,
+    `POSTING DATE: ${dateStr}`,
   ];
 
   if (isSerial && serial) {
@@ -169,8 +169,8 @@ export function buildLabelQrPayloadFromLabel(label: WarehouseLabelItem): string 
     `MATERIAL DESCRIPTION: ${label.material_name || '-'}`,
     `QUANTITY: ${formatLabelQuantity(label.quantity, label.uom)}`,
     `SUPPLIER: -`,
-    `GR DATE: -`,
-    `GR NO: ${label.document_no || '-'}`,
+    `POSTING DATE: -`,
+    `GR No.: ${label.document_no || '-'}`,
   ];
 
   if (isSerial && serial) {

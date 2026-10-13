@@ -820,7 +820,7 @@ function BinTransferCreateForm({
                           ) : null}
                         </p>
                         <p className="text-[10px] text-muted-foreground">
-                          Material: {srLookupResult.material_code} {srLookupResult.batch_code !== "—" ? `| Batch: ${srLookupResult.batch_code}` : ""}
+                          Material Code: {srLookupResult.material_code} {srLookupResult.batch_code !== "—" ? `| Batch: ${srLookupResult.batch_code}` : ""}
                         </p>
                       </div>
                     ) : (

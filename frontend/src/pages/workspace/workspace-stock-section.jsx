@@ -391,7 +391,7 @@ export function WorkspaceStockSection({
 
   function exportBinStock() {
     downloadCsv("bin-stock.csv",
-      ["Bin", "Warehouse", "SL", "Plant", "Rack", "Material", "Material Count", "Positions"],
+      ["Bin", "Warehouse", "SL", "Plant", "Rack", "Material Code", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
         summary.warehouseCode,
@@ -465,7 +465,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>SL</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
-              <AdminTableHeadCell>Material</AdminTableHeadCell>
+              <AdminTableHeadCell>Material Code</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">Bin Items</AdminTableHeadCell>
               <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>

@@ -78,8 +78,8 @@ GR_DEFAULT_KEYS = ["po_no", "po_date", "gr_no", "gr_date", "line_no", "material_
 GR_COLUMN_DEFS: dict[str, tuple[str, Callable[[GoodsReceiptReportRowPublic], str]]] = {
     "po_no": ("PO No", lambda r: r.po_no or ""),
     "po_date": ("PO Date", lambda r: _fmt_date(r.po_date)),
-    "gr_no": ("GR No", lambda r: r.gr_no or ""),
-    "gr_date": ("GR Date", lambda r: _fmt_date(r.gr_date)),
+    "gr_no": ("GR No.", lambda r: r.gr_no or ""),
+    "gr_date": ("Posting Date", lambda r: _fmt_date(r.gr_date)),
     "line_no": ("Item", lambda r: str(r.line_no)),
     "material_code": ("Material Code", lambda r: r.material_code or ""),
     "material_name": ("Material Name", lambda r: r.material_name or ""),

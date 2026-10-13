@@ -174,7 +174,7 @@ export function IssuePickConfirmPanel({
           {[
             ["Task", task.task_no],
             ["Document", task.document_no ?? "—"],
-            ["Material", task.material_code ?? "—"],
+            ["Material Code", task.material_code ?? "—"],
             ["Warehouse", task.warehouse_code ?? "—"],
             ["Source bin", task.from_bin_code ?? "—"],
             ["Planned qty", `${task.planned_qty} ${task.uom}`],

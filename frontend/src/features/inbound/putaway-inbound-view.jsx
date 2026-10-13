@@ -458,7 +458,7 @@ export function PutawayInboundView({
 
   function exportList() {
     downloadCsv("putaway-gr-list.csv",
-      ["GR no.","GR date","Supplier","Warehouse","Plant","Lines","Pending qty","Status"],
+      ["GR No.","Posting Date","Supplier","Warehouse","Plant","Lines","Pending qty","Status"],
       filteredSummaries.map((summary) => [
         summary.documentNo,
         formatDate(summary.postingDate),
@@ -604,8 +604,8 @@ export function PutawayInboundView({
 
           <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
             <div className="space-y-2">
-              <DetailRow label="GR Number" value={selectedDocument.documentNo} />
-              <DetailRow label="GR Date" value={formatDate(selectedDocument.postingDate)} />
+              <DetailRow label="GR No." value={selectedDocument.documentNo} />
+              <DetailRow label="Posting Date" value={formatDate(selectedDocument.postingDate)} />
               <DetailRow label="Supplier" value={selectedDocument.supplierName || selectedDocument.supplierCode ||"—"} />
             </div>
             <div className="space-y-2">
@@ -631,7 +631,7 @@ export function PutawayInboundView({
             <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
               <div className="space-y-2">
                 <DetailRow
-                  label="Material"
+                  label="Material Code"
                   value={
                     activePutawayTask.material_name
                       ? `${activePutawayTask.material_code} — ${activePutawayTask.material_name}`
@@ -954,7 +954,7 @@ export function PutawayInboundView({
                           </div>
 
                           <p className="text-xs font-medium text-muted-foreground">
-                            Verified Material:{" "}
+                            Verified Material Code:{" "}
                             <span className="font-bold text-foreground">
                               {isMaterialValidated ? (activePutawayTask?.material_code || "—") : "—"}
                             </span>
@@ -1151,11 +1151,11 @@ export function PutawayInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="text-[15px]">
-                GR number
+                GR No.
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="text-[15px]">
-                GR date
+                Posting Date
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="text-[15px]">

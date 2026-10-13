@@ -1349,7 +1349,7 @@ export function WarehouseWorkspacePage() {
     }
     const today = getTodayDateString();
     if (!goodsReceiptForm.posting_date) {
-      toast.error("GR date is required.");
+      toast.error("Posting Date is required.");
       return;
     }
     if (!goodsReceiptForm.document_date) {
@@ -1357,7 +1357,7 @@ export function WarehouseWorkspacePage() {
       return;
     }
     if (goodsReceiptForm.posting_date > today) {
-      toast.error("GR date cannot be later than the current date.");
+      toast.error("Posting Date cannot be later than the current date.");
       return;
     }
     if (goodsReceiptForm.document_date > today) {
@@ -1369,7 +1369,7 @@ export function WarehouseWorkspacePage() {
       goodsReceiptForm.posting_date &&
       goodsReceiptForm.document_date > goodsReceiptForm.posting_date
     ) {
-      toast.error("PO date cannot be later than the GR date.");
+      toast.error("PO date cannot be later than the Posting Date.");
       return;
     }
 

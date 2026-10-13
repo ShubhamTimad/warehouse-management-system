@@ -119,7 +119,7 @@ export function QualityInspectionSection({
 
   function exportList() {
     downloadCsv("quality-inspections.csv",
-      ["Inspection No","GR Document","PO No","Material Code","Material Description","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
+      ["Inspection No","GR No.","PO No","Material Code","Material Description","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
       ],
       filteredInspections.map((item) => [
         item.inspection_no,
@@ -281,10 +281,10 @@ export function QualityInspectionSection({
                 Inspection No.
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
-                GR Number
+                GR No.
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
-                Material
+                Material Code
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] !text-left">
                 Received Qty
@@ -436,7 +436,7 @@ export function QualityInspectionSection({
             {/* Lot Summary Box */}
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/20 p-3.5 text-xs sm:grid-cols-4">
               <div>
-                <span className="text-muted-foreground block">GR Number:</span>
+                <span className="text-muted-foreground block">GR No.:</span>
                 <span className="font-semibold text-foreground">
                   {selectedInspection.document_no}
                 </span>
@@ -448,7 +448,7 @@ export function QualityInspectionSection({
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Material:</span>
+                <span className="text-muted-foreground block">Material Code:</span>
                 <span className="font-semibold text-foreground truncate block">
                   {selectedInspection.material_code}
                 </span>
@@ -692,7 +692,7 @@ export function QualityInspectionSection({
               <h4 className="font-semibold text-foreground">Traceability</h4>
               <div className="space-y-1.5 rounded-xl border border-border/70 p-3">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">GR Document:</span>
+                  <span className="text-muted-foreground">GR No.:</span>
                   <span className="font-medium text-foreground">{selectedInspection.document_no}</span>
                 </div>
                 {selectedInspection.po_no ? (
@@ -704,7 +704,7 @@ export function QualityInspectionSection({
                   </div>
                 ) : null}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Material:</span>
+                  <span className="text-muted-foreground">Material Code:</span>
                   <span className="font-medium text-foreground">
                     {selectedInspection.material_code} - {selectedInspection.material_name}
                   </span>

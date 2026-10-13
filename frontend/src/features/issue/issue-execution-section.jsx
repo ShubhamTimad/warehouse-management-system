@@ -120,7 +120,7 @@ export function IssueExecutionSection({
           <AdminTableHeaderRow>
             <AdminTableHeadCell>Task</AdminTableHeadCell>
             <AdminTableHeadCell>Document</AdminTableHeadCell>
-            <AdminTableHeadCell>Material</AdminTableHeadCell>
+            <AdminTableHeadCell>Material Code</AdminTableHeadCell>
             <AdminTableHeadCell>Source bin</AdminTableHeadCell>
             <AdminTableHeadCell>Qty</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>

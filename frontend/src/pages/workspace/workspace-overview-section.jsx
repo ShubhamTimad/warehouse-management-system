@@ -660,7 +660,7 @@ export function WorkspaceOverviewSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
-                  <AdminTableHeadCell className="w-[30%]">MATERIAL(S)</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-[30%]">MATERIAL CODE(S)</AdminTableHeadCell>
                   <AdminTableHeadCell>ACTION</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
@@ -725,9 +725,9 @@ export function WorkspaceOverviewSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
-              <AdminTableHeadCell>GR NO.</AdminTableHeadCell>
+              <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>SUPPLIER</AdminTableHeadCell>
-              <AdminTableHeadCell>RECEIPT DATE</AdminTableHeadCell>
+              <AdminTableHeadCell>POSTING DATE</AdminTableHeadCell>
               <AdminTableHeadCell>ITEMS (SU)</AdminTableHeadCell>
               <AdminTableHeadCell>STATUS</AdminTableHeadCell>
               <AdminTableHeadCell>ACTION</AdminTableHeadCell>
