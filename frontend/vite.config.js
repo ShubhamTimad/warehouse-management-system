@@ -8,31 +8,13 @@ import { execSync } from "node:child_process";
 
 const frontendRoot = fileURLToPath(new URL(".", import.meta.url));
 
+import { computeVersion, syncVersion } from "./scripts/generate-version.js";
+
 function getGitVersion() {
   try {
-    // 1. Find the latest 3-part base tag (e.g. v1.0.0)
-    let baseTag = "v1.0.0";
-    try {
-      const tags = execSync("git tag -l 'v*.*.*' --sort=-creatordate", { encoding: "utf8" })
-        .split("\n")
-        .map((t) => t.trim())
-        .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
-      if (tags.length > 0) {
-        baseTag = tags[0];
-      }
-    } catch {
-      // fallback
-    }
-
-    // 2. Automatically compute 4th digit from commit count since base tag
-    const commitCount = parseInt(
-      execSync(`git rev-list --count ${baseTag}..HEAD`, { encoding: "utf8" }).trim(),
-      10,
-    ) || 0;
-
-    return `${baseTag}.${commitCount}`;
+    return syncVersion();
   } catch {
-    return "v1.0.0.1";
+    return computeVersion();
   }
 }
 
