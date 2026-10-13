@@ -391,13 +391,13 @@ export function WorkspaceStockSection({
 
   function exportBinStock() {
     downloadCsv("bin-stock.csv",
-      ["Bin", "Warehouse", "SL", "Plant", "Rack", "Material Code", "Material Count", "Positions"],
+      ["Bin", "Rack", "SL", "Warehouse", "Plant", "Material Code", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
-        summary.warehouseCode,
-        summary.storageLocationCode ?? "",
-        summary.plantCode,
         summary.rackCode ?? "",
+        summary.storageLocationCode ?? "",
+        summary.warehouseCode,
+        summary.plantCode,
         summary.materialCodeDisplay ?? "",
         String(summary.materialCount),
         String(summary.positionCount),
@@ -461,10 +461,10 @@ export function WorkspaceStockSection({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
-              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-              <AdminTableHeadCell>SL</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
+              <AdminTableHeadCell>SL</AdminTableHeadCell>
+              <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+              <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">Bin Items</AdminTableHeadCell>
               <AdminTableHeadCell>Action</AdminTableHeadCell>
@@ -480,17 +480,17 @@ export function WorkspaceStockSection({
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.warehouseCode}
+                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.rackCode ??"—"}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.storageLocationCode ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.plantCode}
+                    {summary.warehouseCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.rackCode ??"—"}
+                  <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.plantCode}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.materialsList?.length
