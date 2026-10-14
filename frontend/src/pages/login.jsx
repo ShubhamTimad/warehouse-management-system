@@ -99,12 +99,14 @@ function LoginFormPage({ target }) {
         title={copy.panelTitle}
         description={copy.panelDescription}
         footer={
-          <Link
-            to={copy.helperHref}
-            className="font-medium text-primary underline-offset-2 hover:underline"
-          >
-            {copy.helperLabel}
-          </Link>
+          copy.helperHref && copy.helperLabel ? (
+            <Link
+              to={copy.helperHref}
+              className="font-medium text-primary underline-offset-2 hover:underline"
+            >
+              {copy.helperLabel}
+            </Link>
+          ) : null
         }
       >
         {message ? (
@@ -167,8 +169,8 @@ function LoginFormPage({ target }) {
             {submitting ? "Signing in..." : copy.submitLabel}
           </Button>
 
-          <div className="flex items-center justify-center pt-2">
-            <span className="rounded-md border border-slate-200/80 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 shadow-2xs">
+          <div className="flex items-center justify-center pt-0.5">
+            <span className="font-mono text-xs font-bold text-black">
               {APP_VERSION}
             </span>
           </div>
@@ -226,8 +228,8 @@ export function LoginChooserPage() {
           </Link>
         </div>
 
-        <div className="flex items-center justify-center pt-2">
-          <span className="rounded-md border border-slate-200/80 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500 shadow-2xs">
+        <div className="flex items-center justify-center pt-0.5">
+          <span className="font-mono text-xs font-bold text-black">
             {APP_VERSION}
           </span>
         </div>
