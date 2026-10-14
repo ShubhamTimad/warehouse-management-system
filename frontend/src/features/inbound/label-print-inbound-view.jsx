@@ -361,7 +361,7 @@ export function LabelPrintInboundView({
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-black dark:text-white">Material</p>
+                    <p className="text-xs font-bold text-black dark:text-white">Material Description</p>
                     {/* <p className="text-xs font-normal text-black dark:text-white">
                       {activePrintTarget.materialCode}
                     </p> */}

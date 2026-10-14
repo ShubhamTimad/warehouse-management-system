@@ -706,9 +706,17 @@ export function QualityInspectionSection({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Material Code:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.material_code} - {selectedInspection.material_name}
+                    {selectedInspection.material_code}
                   </span>
                 </div>
+                {selectedInspection.material_name ? (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Material Description:</span>
+                    <span className="font-medium text-foreground">
+                      {selectedInspection.material_name}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Supplier:</span>
                   <span className="font-medium text-foreground">

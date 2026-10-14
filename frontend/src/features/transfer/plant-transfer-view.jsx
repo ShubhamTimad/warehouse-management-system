@@ -1967,7 +1967,7 @@ export function PlantTransferInboundView({
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                    <AdminTableHeadCell>Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>

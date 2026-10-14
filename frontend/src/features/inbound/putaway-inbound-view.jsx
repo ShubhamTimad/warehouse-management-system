@@ -632,11 +632,11 @@ export function PutawayInboundView({
               <div className="space-y-2">
                 <DetailRow
                   label="Material Code"
-                  value={
-                    activePutawayTask.material_name
-                      ? `${activePutawayTask.material_code} — ${activePutawayTask.material_name}`
-                      : activePutawayTask.material_code ??"—"
-                  }
+                  value={activePutawayTask.material_code ??"—"}
+                />
+                <DetailRow
+                  label="Material Description"
+                  value={activePutawayTask.material_name ||"—"}
                 />
                 {activePutawayTask.is_batch_managed ? (
                   <>

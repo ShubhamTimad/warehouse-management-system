@@ -493,7 +493,7 @@ export function PurchaseOrderMasterSection({
                       <span>Serial managed</span>
                     </label>
                     <MasterField
-                      label="Description"
+                      label="Material Description"
                       className="lg:col-span-3"
                     >
                       <textarea

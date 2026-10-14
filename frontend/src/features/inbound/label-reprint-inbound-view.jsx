@@ -145,7 +145,7 @@ export function LabelReprintInboundView({
                 ["Label No.", activeLabel.label_no],
                 ["GR No.", activeLabel.document_no ??"—"],
                 ["Material Code", activeLabel.material_code],
-                ["Description", activeLabel.material_name],
+                ["Material Description", activeLabel.material_name],
                 ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],

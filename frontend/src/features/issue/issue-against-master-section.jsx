@@ -255,7 +255,7 @@ export function IssueAgainstMasterSection({
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>

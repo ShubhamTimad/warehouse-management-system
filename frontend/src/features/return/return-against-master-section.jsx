@@ -414,8 +414,12 @@ export function ReturnAgainstMasterSection({
           fields: [
             {
               label: "Material Code",
-              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+              value: matCode,
             },
+            ...(matName ? [{
+              label: "Material Description",
+              value: matName,
+            }] : []),
             {
               label:"Issued Qty",
               value: formatQuantityWithUom(issuedQty, item.uom),
@@ -444,8 +448,12 @@ export function ReturnAgainstMasterSection({
           fields: [
             {
               label: "Material Code",
-              value: `${matCode}${matName ? ` - ${matName}` : ""}`,
+              value: matCode,
             },
+            ...(matName ? [{
+              label: "Material Description",
+              value: matName,
+            }] : []),
             {
               label:"Returned Qty",
               value: formatQuantityWithUom(returnedQty, item.uom),
@@ -571,7 +579,7 @@ export function ReturnAgainstMasterSection({
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Line</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Ordered</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Gross Issued</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Returned</AdminTableHeadCell>

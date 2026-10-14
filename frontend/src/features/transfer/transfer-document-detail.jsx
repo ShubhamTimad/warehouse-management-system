@@ -104,7 +104,7 @@ export function TransferDocumentDetailPanel({
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                <AdminTableHeadCell>Description</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell>{isSl ?"Origin SLoc" :"Origin Bin"}</AdminTableHeadCell>
                 <AdminTableHeadCell>{isSl ?"Destination SLoc" :"Destination Bin"}</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
