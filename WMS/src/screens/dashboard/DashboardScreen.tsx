@@ -1,5 +1,4 @@
-// @refresh reset
-import React, { useLayoutEffect } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   FlatList,
   StatusBar,
@@ -11,11 +10,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import DashboardCard from '../../components/dashboard/DashboardCard';
 import DashboardHeader from '../../components/dashboard/DashboardHeader';
+import RfidWriteModal from '../../components/scanner/RfidWriteModal';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { Colors, DASHBOARD_MODULES, Spacing } from '../../constants';
 
 export default function DashboardScreen({ navigation }: { navigation: any }) {
   const { profile, logout } = useUserProfile();
+  const [rfidWriteModalVisible, setRfidWriteModalVisible] = useState(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -34,7 +35,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           plant={profile.plant}
           warehouseCode={profile.warehouse_code}
           onLogout={() => {
-            void logout(navigation);
+            logout(navigation);
           }}
           showSessionTimer
         />
@@ -60,12 +61,23 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                 subtitle={item.subtitle}
                 icon={item.icon}
                 accentColor={item.accentColor}
-                onPress={() => navigation.navigate(item.screen)}
+                onPress={() => {
+                  if (item.id === 'rfid-write-test') {
+                    setRfidWriteModalVisible(true);
+                  } else {
+                    navigation.navigate(item.screen);
+                  }
+                }}
               />
             )}
           />
         </View>
       </View>
+
+      <RfidWriteModal
+        visible={rfidWriteModalVisible}
+        onClose={() => setRfidWriteModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }

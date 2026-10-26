@@ -70,4 +70,12 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     icon: InventoryIcon,
     accentColor: '#C62828',
   },
+  {
+    id: 'rfid-write-test',
+    title: 'RFID Write Test',
+    subtitle: 'EPC write utility',
+    screen: 'RFID Write Test',
+    icon: LabelIcon,
+    accentColor: '#0288D1',
+  },
 ];
