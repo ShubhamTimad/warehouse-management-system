@@ -706,7 +706,7 @@ export default function StorageTransferScreen({ navigation }: any) {
         source_warehouse_code: sourceBinDetails?.warehouse_code || null,
         destination_warehouse_code: sourceBinDetails?.warehouse_code || null,
         movement_code: 'WMSD-311',
-        remarks: `Mobile Storage Location Transfer: ${validatedSourceBin} [${normalizedSourceSLoc}] -> ${validatedDestinationBin} [${destSLoc}]`,
+        remark: `Mobile Storage Location Transfer: ${validatedSourceBin} [${normalizedSourceSLoc}] -> ${validatedDestinationBin} [${destSLoc}]`,
         serial_numbers: allSerials,
         items: Array.from(aggregatedMap.values()),
       };

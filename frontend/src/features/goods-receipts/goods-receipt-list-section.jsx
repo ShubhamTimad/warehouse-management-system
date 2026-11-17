@@ -522,7 +522,7 @@ export function GoodsReceiptListSection({
             </AdminTableHeadCell> */}
 
             <AdminTableHeadCell className="!text-[13px] !text-left">
-              Line items
+              Line Item
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>

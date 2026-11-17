@@ -44,6 +44,103 @@ function isoDay(value) {
   return `${year}-${month}-${day}`;
 }
 
+function returnSourceStatus(source) {
+  const items = Array.isArray(source?.items) ? source.items : [];
+  let returned = 0;
+  let netIssued = 0;
+
+  for (const item of items) {
+    const issuedQty = Number(item?.issued_quantity ?? 0);
+    const returnedQty = Number(item?.returned_quantity ?? 0);
+    const net =
+      item?.net_issued_quantity != null
+        ? Number(item.net_issued_quantity)
+        : Math.max(0, issuedQty - returnedQty);
+
+    returned += Number.isFinite(returnedQty) ? returnedQty : 0;
+    netIssued += Number.isFinite(net) ? net : 0;
+  }
+
+  if (returned > 0 && netIssued <= 0) {
+    return "RETURNED";
+  }
+  if (returned > 0) {
+    return "RETURN";
+  }
+
+  const base = String(source?.status || "OPEN").toUpperCase();
+  return base === "PARTIAL" ? "OPEN" : base;
+}
+
+function isOpenIssueReservation(reservation) {
+  if (String(reservation?.process_type || "").trim().toUpperCase() !== "ISSUE") {
+    return false;
+  }
+  const status = String(reservation?.status || "").trim().toUpperCase();
+  return status === "OPEN" || status === "IN_PROGRESS" || status === "PARTIAL";
+}
+
+function isReturnAgainstReservation(reservation) {
+  const status = String(returnSourceStatus(reservation) || "").trim().toUpperCase();
+  if (status === "RETURN" || status === "RETURNED") return true;
+
+  const rawStatus = String(reservation?.status || "").trim().toUpperCase();
+  if (rawStatus === "RETURN" || rawStatus === "RETURNED") return true;
+
+  const items = Array.isArray(reservation?.items) ? reservation.items : [];
+  return items.some((item) => Number(item?.returned_quantity ?? item?.returned_qty ?? 0) > 0);
+}
+
+function reservationMatchesWarehouse(reservation, warehouseCode) {
+  const active = String(warehouseCode || "").trim().toUpperCase();
+  if (!active) return true;
+  return String(reservation?.warehouse_code || "").trim().toUpperCase() === active;
+}
+
+function getReservationIsoDate(reservation) {
+  if (!reservation) return "";
+  const raw = reservation.reservation_date || reservation.created_at || reservation.date;
+  if (!raw) return "";
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return raw.slice(0, 10);
+  }
+  return isoDay(raw);
+}
+
+function isReservationInTimeframe(reservation, timeframe) {
+  if (!timeframe || timeframe === "all") return true;
+  const dayStr = getReservationIsoDate(reservation);
+  if (!dayStr) return false;
+
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (timeframe === "day") {
+    return dayStr === todayIso;
+  }
+
+  if (timeframe === "week") {
+    const currentDay = now.getDay();
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+    return dayStr >= mondayIso && dayStr <= sundayIso;
+  }
+
+  if (timeframe === "month") {
+    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+    const monthStartIso = `${nowYear}-${nowMonth}-01`;
+    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
+    return dayStr >= monthStartIso && dayStr <= monthEndIso;
+  }
+
+  return true;
+}
+
 /**
  * 1. Storage Bin Capacity Donut Chart Component
  */
@@ -51,33 +148,67 @@ function isoDay(value) {
  * 1. Issued and Reservation Against Order Donut Chart Component
  */
 export function IssuedAndReservationChart({
+  warehouseReservations = [],
+  activeWarehouseCode = "",
   issueReservationCount = 0,
   returnReservationCount = 0,
   onNavigateToPage,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
-  const total = issueReservationCount + returnReservationCount;
-  const issuePct =
-    total > 0
-      ? Math.round((issueReservationCount / total) * 100)
-      : issueReservationCount > 0
-        ? 100
-        : 50;
+  const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "all"
+
+  const { issueCount, returnCount } = useMemo(() => {
+    const reservations = Array.isArray(warehouseReservations) ? warehouseReservations : [];
+    if (reservations.length === 0) {
+      if (timeframe === "all") {
+        return {
+          issueCount: Number(issueReservationCount) || 0,
+          returnCount: Number(returnReservationCount) || 0,
+        };
+      }
+      return {
+        issueCount: 0,
+        returnCount: 0,
+      };
+    }
+
+    const filtered = reservations.filter(
+      (reservation) =>
+        reservationMatchesWarehouse(reservation, activeWarehouseCode) &&
+        isReservationInTimeframe(reservation, timeframe),
+    );
+
+    const issues = filtered.filter(isOpenIssueReservation).length;
+    const returns = filtered.filter(isReturnAgainstReservation).length;
+
+    return {
+      issueCount: issues,
+      returnCount: returns,
+    };
+  }, [
+    warehouseReservations,
+    activeWarehouseCode,
+    timeframe,
+    issueReservationCount,
+    returnReservationCount,
+  ]);
+
+  const total = issueCount + returnCount;
 
   // SVG Donut Calculations — solid orange (issue) and blue (return)
   const radius = 68;
   const circumference = 2 * Math.PI * radius;
   const issueLength =
     total > 0
-      ? (issueReservationCount / total) * circumference
-      : issueReservationCount > 0
+      ? (issueCount / total) * circumference
+      : issueCount > 0
         ? circumference
         : 0;
   const returnLength =
     total > 0
-      ? (returnReservationCount / total) * circumference
-      : returnReservationCount > 0
+      ? (returnCount / total) * circumference
+      : returnCount > 0
         ? circumference
         : 0;
 
@@ -97,6 +228,83 @@ export function IssuedAndReservationChart({
             Material Reservation
           </h3>
         </div>
+
+        {/* Clean Dropdown with V Down Arrow (Day Wise, Week Wise, Month Wise, All Time) */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
+            >
+              <span>
+                {timeframe === "day"
+                  ? "Day Wise"
+                  : timeframe === "week"
+                    ? "Week Wise"
+                    : timeframe === "month"
+                      ? "Month Wise"
+                      : "All Time"}
+              </span>
+              <ChevronDown className="size-3.5 text-slate-500" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-32 p-1">
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "day" &&
+                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("day");
+                setHoveredSegment(null);
+              }}
+            >
+              Day Wise
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "week" &&
+                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("week");
+                setHoveredSegment(null);
+              }}
+            >
+              Week Wise
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "month" &&
+                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("month");
+                setHoveredSegment(null);
+              }}
+            >
+              Month Wise
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={cn(
+                "cursor-pointer text-xs font-medium",
+                timeframe === "all" &&
+                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+              )}
+              onClick={() => {
+                setTimeframe("all");
+                setHoveredSegment(null);
+              }}
+            >
+              All Time
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
@@ -149,9 +357,9 @@ export function IssuedAndReservationChart({
           <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
             <span className="text-base font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-lg">
               {hoveredSegment === "return"
-                ? returnReservationCount.toLocaleString()
+                ? returnCount.toLocaleString()
                 : hoveredSegment === "issue"
-                  ? issueReservationCount.toLocaleString()
+                  ? issueCount.toLocaleString()
                   : total.toLocaleString()}
             </span>
             <span className="text-[9px] font-bold text-slate-900 dark:text-white xl:text-[10px]">
@@ -195,7 +403,7 @@ export function IssuedAndReservationChart({
               </div>
             </div>
             <span className="text-[11px] font-bold text-orange-600 tabular-nums xl:text-xs">
-              {issueReservationCount.toLocaleString()}
+              {issueCount.toLocaleString()}
             </span>
           </div>
 
@@ -228,7 +436,7 @@ export function IssuedAndReservationChart({
               </div>
             </div>
             <span className="text-[11px] font-bold text-blue-700 tabular-nums xl:text-xs">
-              {returnReservationCount.toLocaleString()}
+              {returnCount.toLocaleString()}
             </span>
           </div>
         </div>

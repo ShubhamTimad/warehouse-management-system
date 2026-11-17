@@ -574,6 +574,8 @@ class WarehouseOpsService:
                 shelf_life_days=payload.shelf_life_days,
                 reorder_level=payload.reorder_level,
                 image_url=payload.image_url,
+                attachment_url=payload.attachment_url,
+                attachment_name=payload.attachment_name,
                 is_active=True,
             )
             for payload in payloads
@@ -599,6 +601,8 @@ class WarehouseOpsService:
         material.shelf_life_days = payload.shelf_life_days
         material.reorder_level = payload.reorder_level
         material.image_url = payload.image_url
+        material.attachment_url = payload.attachment_url
+        material.attachment_name = payload.attachment_name
         self._db.commit()
         self._db.refresh(material)
         return self._serialize_material(material)
@@ -2047,6 +2051,8 @@ class WarehouseOpsService:
             shelf_life_days=getattr(material, "shelf_life_days", None),
             reorder_level=getattr(material, "reorder_level", None),
             image_url=getattr(material, "image_url", None),
+            attachment_url=getattr(material, "attachment_url", None),
+            attachment_name=getattr(material, "attachment_name", None),
         )
 
     def _serialize_goods_receipt_form_material(

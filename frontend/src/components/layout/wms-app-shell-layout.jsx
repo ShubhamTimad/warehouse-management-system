@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, LogOut, Menu, User, ShieldCheck, Building2, Warehouse, Tag } from "lucide-react";
+import { ChevronDown, LogOut, Menu, User, ShieldCheck, Building2, Warehouse } from "lucide-react";
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { IdleTimeoutHeaderBadge } from "@/components/idle-timeout-header-badge";
@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { APP_VERSION } from "@/config/version";
 import { cn } from "@/lib/utils";
 
 function initialsFromName(value) {
@@ -43,14 +42,6 @@ export function WmsAppShellLayout({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const sidebarHeader = <AppBrandMark size="md" />;
-  const sidebarFooter = (
-    <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-2.5 text-[11px] text-sidebar-foreground/70 bg-sidebar/80">
-      <span className="font-semibold tracking-wide">WMS App</span>
-      <span className="rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sidebar-foreground border border-sidebar-border">
-        {APP_VERSION}
-      </span>
-    </div>
-  );
 
   return (
     <div
@@ -64,7 +55,6 @@ export function WmsAppShellLayout({
           {sidebarHeader}
         </div>
         <ScrollArea className="min-h-0 flex-1">{sidebar}</ScrollArea>
-        {sidebarFooter}
       </aside>
 
       <MobileNavDrawer
@@ -72,7 +62,6 @@ export function WmsAppShellLayout({
         onOpenChange={setMobileNavOpen}
         className="bg-sidebar text-sidebar-foreground"
         header={sidebarHeader}
-        footer={sidebarFooter}
         ariaLabel="Warehouse navigation menu"
       >
         {sidebar}
@@ -105,11 +94,11 @@ export function WmsAppShellLayout({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-8 gap-1.5 rounded-full border-blue-200 bg-blue-50/70 px-2.5 font-semibold text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                    className="h-8 gap-1.5 rounded-full border-border bg-card px-2.5 font-semibold text-xs text-foreground hover:bg-muted/60"
                   >
-                    <Warehouse className="size-3.5 text-blue-600 dark:text-blue-400" />
-                    <span className="hidden sm:inline font-medium text-slate-500">WH:</span>
-                    <span className="font-bold">{activeWarehouseCode || "Select WH"}</span>
+                    <Warehouse className="size-3.5 text-muted-foreground" />
+                    <span className="hidden sm:inline font-medium text-muted-foreground">WH:</span>
+                    <span className="font-bold text-foreground">{activeWarehouseCode || "Select WH"}</span>
                     <ChevronDown className="size-3 opacity-60" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -143,10 +132,10 @@ export function WmsAppShellLayout({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : availableWarehouses && availableWarehouses.length === 1 ? (
-              <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-2.5 text-xs font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-                <Warehouse className="size-3.5 text-blue-600 dark:text-blue-400" />
-                <span className="hidden sm:inline font-medium text-slate-500">WH:</span>
-                <span className="font-bold">
+              <div className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-foreground">
+                <Warehouse className="size-3.5 text-muted-foreground" />
+                <span className="hidden sm:inline font-medium text-muted-foreground">WH:</span>
+                <span className="font-bold text-foreground">
                   {activeWarehouseCode || availableWarehouses[0].warehouse_code || availableWarehouses[0].code}
                 </span>
               </div>
@@ -225,7 +214,7 @@ export function WmsAppShellLayout({
                   {userContact ? (
                     <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
                       <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
-                        <Building2 className="size-3.5 text-primary" />
+                        <Building2 className="size-3.5 text-muted-foreground" />
                         Plant:
                       </span>
                       <span
@@ -240,27 +229,17 @@ export function WmsAppShellLayout({
                   {activeWarehouseCode ? (
                     <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
                       <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
-                        <Warehouse className="size-3.5 text-primary" />
+                        <Warehouse className="size-3.5 text-muted-foreground" />
                         Mapped WH:
                       </span>
                       <span
-                        className="font-bold text-blue-600 dark:text-blue-400 text-right truncate max-w-[160px]"
+                        className="font-semibold text-foreground text-right truncate max-w-[160px]"
                         title={activeWarehouseCode}
                       >
                         {activeWarehouseCode}
                       </span>
                     </div>
                   ) : null}
-
-                  <div className="flex items-start justify-between gap-2 pt-1 border-t border-border/40">
-                    <span className="flex items-center gap-1.5 font-medium text-muted-foreground shrink-0">
-                      <Tag className="size-3.5 text-primary" />
-                      Version:
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-foreground text-right truncate">
-                      {APP_VERSION}
-                    </span>
-                  </div>
                 </div>
 
                 {/* Sign Out Button */}

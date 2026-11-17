@@ -8,10 +8,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.oauth2_m2m import authenticate_client, create_m2m_token, decode_and_validate_m2m_token
 from modules.warehouse.routers.sap_router import (
+    BinStockItem,
+    BinStockSyncResponse,
     SAPGoodsReceiptPayload,
     SAPGoodsReceiptItem,
     SAPWarehouseOrderPayload,
     SAPWarehouseOrderItem,
+    StockMovementEvent,
+    StockMovementsSyncResponse,
 )
 
 
@@ -53,3 +57,107 @@ def test_sap_material_order_payload_validation():
     assert payload.AUFNR == "ORD-SAP-99881"
     assert payload.ITEMS[0].MENGE == Decimal("150.0")
     assert payload.PROCESS_TYPE == "ISSUE"
+
+
+def test_oauth_m2m_token_generation_for_stock_sync():
+    client = authenticate_client("sap_client_s4h", "sap_secret_998877")
+    assert client is not None
+    assert "warehouse.inventory.read" in client["scopes"]
+    assert "warehouse.stock.read" in client["scopes"]
+    assert "warehouse.stock.sync" in client["scopes"]
+
+    token, expires_in = create_m2m_token("sap_client_s4h", ["warehouse.inventory.read", "warehouse.stock.read"])
+    assert token is not None
+    assert expires_in > 0
+
+    payload = decode_and_validate_m2m_token(token)
+    assert payload.sub == "sap_client_s4h"
+    assert "warehouse.inventory.read" in payload.scope
+    assert "warehouse.stock.read" in payload.scope
+
+
+def test_stock_movement_models_validation():
+    import uuid
+    from datetime import datetime, timezone
+
+    event = StockMovementEvent(
+        event_id=uuid.uuid4(),
+        transaction_no="WHTXN-20261117-0001",
+        movement_category="STOCK_ADDED",
+        transaction_type="PUTAWAY_CONFIRM",
+        movement_code="WMSD-101",
+        document_no="GR-20261117-0001",
+        external_reference_no="PO-99001",
+        plant_code="PLANT-NY",
+        warehouse_code="WH-COLD",
+        material_code="MAT-001",
+        material_name="Standard Gear",
+        batch_code="B202611",
+        su_no=None,
+        from_bin_code=None,
+        to_bin_code="BIN-A-01",
+        from_storage_location_code=None,
+        to_storage_location_code="SL-01",
+        quantity=Decimal("50.0"),
+        uom="UNIT",
+        posted_at=datetime.now(timezone.utc),
+        status="POSTED",
+        remarks="Received from SAP",
+    )
+    assert event.movement_category == "STOCK_ADDED"
+    assert event.quantity == Decimal("50.0")
+
+    response = StockMovementsSyncResponse(
+        synced_at=datetime.now(timezone.utc),
+        total_count=1,
+        count=1,
+        offset=0,
+        limit=100,
+        has_more=False,
+        events=[event],
+    )
+    assert response.total_count == 1
+    assert len(response.events) == 1
+
+
+def test_bin_stock_models_validation():
+    import uuid
+    from datetime import datetime, timezone
+
+    item = BinStockItem(
+        quant_id=uuid.uuid4(),
+        plant_code="PLANT-NY",
+        plant_name="New York Plant",
+        warehouse_code="WH-COLD",
+        warehouse_name="Cold Storage",
+        storage_location_code="SL-01",
+        bin_code="BIN-A-01",
+        material_code="MAT-001",
+        material_name="Standard Gear",
+        is_batch_managed=True,
+        is_serial_managed=False,
+        batch_code="B202611",
+        su_no=None,
+        available_qty=Decimal("40.0"),
+        allocated_qty=Decimal("10.0"),
+        blocked_qty=Decimal("0.0"),
+        total_qty=Decimal("50.0"),
+        uom="UNIT",
+        last_inventory_date=None,
+        expiry_date=None,
+        updated_at=datetime.now(timezone.utc),
+    )
+    assert item.available_qty == Decimal("40.0")
+    assert item.total_qty == Decimal("50.0")
+
+    response = BinStockSyncResponse(
+        synced_at=datetime.now(timezone.utc),
+        total_count=1,
+        count=1,
+        offset=0,
+        limit=200,
+        has_more=False,
+        items=[item],
+    )
+    assert response.total_count == 1
+    assert response.items[0].material_code == "MAT-001"

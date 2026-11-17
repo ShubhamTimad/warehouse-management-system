@@ -487,6 +487,8 @@ export function WorkspaceOverviewSection({
       {/* Charts — large cards, contained so they don’t overlap the list */}
       <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         <IssuedAndReservationChart
+          warehouseReservations={warehouseReservations}
+          activeWarehouseCode={activeWarehouseCode}
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
           onNavigateToPage={onNavigateToPage}

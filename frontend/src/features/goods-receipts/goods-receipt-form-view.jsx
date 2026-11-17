@@ -314,7 +314,7 @@ export function GoodsReceiptFormView({
             </div>
           </MasterStepCard>
 
-          <MasterStepCard step={2} title="Line Items">
+          <MasterStepCard step={2} title="Line Item">
             <div className="space-y-4">
               {form.items.map((item, index) => {
                 const matchedMaterial =

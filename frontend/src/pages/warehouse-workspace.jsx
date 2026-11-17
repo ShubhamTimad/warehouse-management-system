@@ -287,7 +287,7 @@ const WORKSPACE_PAGE_META = {
   },
   reports: {
     groupKey: "reports",
-    title: "Reports",
+    title: "Report",
     description: "Goods receipt, issue against reservation, and physical inventory reports.",
   },
   "physical-documents": {
@@ -1758,7 +1758,7 @@ export function WarehouseWorkspacePage() {
       },
       {
         key: "reports",
-        label: "Reports",
+        label: "Report",
         hint: "GR, issued, and physical inventory reports",
         pageKey: "reports",
         visible: canViewReports,
@@ -1888,7 +1888,7 @@ export function WarehouseWorkspacePage() {
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
-    if (activePage === "reports") return "Reports";
+    if (activePage === "reports") return "Report";
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
 

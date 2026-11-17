@@ -14,6 +14,8 @@ export function materialToFormState(material) {
     shelf_life_days: material.shelf_life_days != null ? String(material.shelf_life_days) : "",
     reorder_level: material.reorder_level != null ? String(material.reorder_level) : "",
     image_url: material.image_url ?? "",
+    attachment_url: material.attachment_url ?? "",
+    attachment_name: material.attachment_name ?? "",
   };
 }
 
@@ -36,6 +38,8 @@ export async function createMaterial(form) {
     shelf_life_days: form.shelf_life_days !== "" && form.shelf_life_days != null ? parseInt(form.shelf_life_days, 10) : null,
     reorder_level: form.reorder_level !== "" && form.reorder_level != null ? parseFloat(form.reorder_level) : null,
     image_url: form.image_url?.trim() || null,
+    attachment_url: form.attachment_url?.trim() || null,
+    attachment_name: form.attachment_name?.trim() || null,
   };
   return api.post("/warehouse/materials", payload, { auth: true });
 }
@@ -51,6 +55,8 @@ function buildMaterialUpdatePayload(form) {
     shelf_life_days: form.shelf_life_days !== "" && form.shelf_life_days != null ? parseInt(form.shelf_life_days, 10) : null,
     reorder_level: form.reorder_level !== "" && form.reorder_level != null ? parseFloat(form.reorder_level) : null,
     image_url: form.image_url?.trim() || null,
+    attachment_url: form.attachment_url?.trim() || null,
+    attachment_name: form.attachment_name?.trim() || null,
   };
 }
 

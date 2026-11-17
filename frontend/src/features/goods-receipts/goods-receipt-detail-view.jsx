@@ -192,7 +192,7 @@ export function GoodsReceiptDetailView({
             </div>
             <div>
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                Line Items
+                Line Item
               </h2>
               {/* <p className="text-xs text-muted-foreground">List of materials received in this GR</p> */}
             </div>
@@ -254,7 +254,7 @@ export function GoodsReceiptDetailView({
                 ))
               ) : (
                 <AdminTableEmptyRow colSpan={5}>
-                  {search ?"No matching line items found." :"No line items recorded on this goods receipt."}
+                  {search ?"No matching line item found." :"No line items recorded on this goods receipt."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>

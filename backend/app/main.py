@@ -56,8 +56,23 @@ async def lifespan(_: FastAPI):
                 if "assigned_bins" not in cols:
                     db.execute(sa_text("ALTER TABLE physical_scan_sessions ADD COLUMN assigned_bins TEXT"))
                     db.commit()
+            if "materials" in inspector.get_table_names():
+                m_cols = [c["name"] for c in inspector.get_columns("materials")]
+                if "attachment_url" not in m_cols:
+                    db.execute(sa_text("ALTER TABLE materials ADD COLUMN attachment_url TEXT"))
+                    db.commit()
+                if "attachment_name" not in m_cols:
+                    db.execute(sa_text("ALTER TABLE materials ADD COLUMN attachment_name VARCHAR(255)"))
+                    db.commit()
+            if "users" in inspector.get_table_names():
+                db.execute(sa_text(
+                    "UPDATE users SET password_changed_at = NOW() "
+                    "WHERE password_changed_at IS NULL "
+                    "   OR password_changed_at < NOW() - INTERVAL '80 days'"
+                ))
+                db.commit()
         except Exception as exc:
-            print(f"WARN: Failed to ensure physical_scan_sessions columns at startup: {exc}")
+            print(f"WARN: Failed to ensure startup columns: {exc}")
             db.rollback()
     finally:
         db.close()
@@ -108,8 +123,14 @@ app.include_router(admin_api_router, prefix="/admin")
 app.mount("/api", _build_prefixed_api_app())
 mount_sqladmin(app)
 
-from modules.warehouse.routers.sap_router import issue_oauth_token
+from modules.warehouse.routers.sap_router import (
+    get_bin_stock_snapshot,
+    get_stock_movements_delta,
+    issue_oauth_token,
+)
 app.post("/oauth/token", tags=["oauth"])(issue_oauth_token)
+app.get("/oauth/stock-movements", tags=["oauth"])(get_stock_movements_delta)
+app.get("/oauth/bin-stock", tags=["oauth"])(get_bin_stock_snapshot)
 
 if FRONTEND_DIST_DIR.is_dir():
     if (FRONTEND_DIST_DIR / "assets").is_dir():

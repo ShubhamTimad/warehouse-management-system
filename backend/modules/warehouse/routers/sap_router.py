@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
+import uuid
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, joinedload
 
 from core.auth import CurrentUser
 from core.oauth2_m2m import (
@@ -15,10 +17,24 @@ from core.oauth2_m2m import (
     OAuthTokenResponse,
     authenticate_client,
     create_m2m_token,
+    require_oauth_any_scope,
     require_oauth_scope,
 )
 from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
+from modules.platform.bin.model import Bin
+from modules.platform.org_units.model import OrgUnit
+from modules.platform.storage_location.model import StorageLocation
+from modules.platform.warehouse.model import Warehouse
+from modules.warehouse.model import (
+    InventoryQuant,
+    InventoryTransaction,
+    Material,
+    MaterialBatch,
+    MovementType,
+    StorageUnit,
+    WarehouseDocument,
+)
 from modules.warehouse.orders.schema import (
     WarehouseOrderCreate,
     WarehouseOrderItemCreate,
@@ -345,4 +361,416 @@ def receive_sap_material_order(
         if isinstance(exc, ValueError):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+
+# ==========================================
+# Stock Movement Delta & Bin Stock Schemas
+# ==========================================
+
+def _storage_location_code(bin_obj: Bin | None) -> str | None:
+    if bin_obj is None or bin_obj.storage_location is None:
+        return None
+    return bin_obj.storage_location.storage_location_code
+
+
+def _categorize_movement(txn: InventoryTransaction) -> str:
+    """Categorizes movement into STOCK_ADDED, STOCK_ISSUED, or STOCK_TRANSFERRED."""
+    if txn.transaction_type in ("PUTAWAY_CONFIRM", "RETURN_CONFIRM", "GOODS_RECEIPT"):
+        return "STOCK_ADDED"
+    if txn.transaction_type in ("PICK_CONFIRM", "WAREHOUSE_TRANSFER_DISPATCH", "GOODS_ISSUE", "SUPPLIER_RETURN"):
+        return "STOCK_ISSUED"
+    if txn.transaction_type in ("BIN_TRANSFER", "STORAGE_LOC_TRANSFER_CONFIRM", "PLANT_TRANSFER_CONFIRM"):
+        return "STOCK_TRANSFERRED"
+    if txn.from_bin_id is None and txn.to_bin_id is not None:
+        return "STOCK_ADDED"
+    if txn.from_bin_id is not None and txn.to_bin_id is None:
+        return "STOCK_ISSUED"
+    if txn.from_bin_id is not None and txn.to_bin_id is not None:
+        return "STOCK_TRANSFERRED"
+    return "STOCK_ADDED" if (txn.quantity or 0) > 0 else "STOCK_ISSUED"
+
+
+class StockMovementEvent(BaseModel):
+    event_id: uuid.UUID
+    transaction_no: str
+    movement_category: str  # "STOCK_ADDED" | "STOCK_ISSUED" | "STOCK_TRANSFERRED"
+    transaction_type: str
+    movement_code: str | None = None
+    document_no: str | None = None
+    external_reference_no: str | None = None
+    plant_code: str
+    warehouse_code: str
+    material_code: str
+    material_name: str
+    batch_code: str | None = None
+    su_no: str | None = None
+    from_bin_code: str | None = None
+    to_bin_code: str | None = None
+    from_storage_location_code: str | None = None
+    to_storage_location_code: str | None = None
+    quantity: Decimal
+    uom: str
+    posted_at: datetime
+    status: str
+    remarks: str | None = None
+
+
+class StockMovementsSyncResponse(BaseModel):
+    synced_at: datetime
+    total_count: int
+    count: int
+    offset: int
+    limit: int
+    has_more: bool
+    events: list[StockMovementEvent]
+
+
+class BinStockItem(BaseModel):
+    quant_id: uuid.UUID
+    plant_code: str
+    plant_name: str | None = None
+    warehouse_code: str
+    warehouse_name: str | None = None
+    storage_location_code: str | None = None
+    bin_code: str | None = None
+    material_code: str
+    material_name: str
+    is_batch_managed: bool = False
+    is_serial_managed: bool = False
+    batch_code: str | None = None
+    su_no: str | None = None
+    available_qty: Decimal
+    allocated_qty: Decimal
+    blocked_qty: Decimal
+    total_qty: Decimal
+    uom: str
+    last_inventory_date: date | None = None
+    expiry_date: date | None = None
+    updated_at: datetime
+
+
+class BinStockSyncResponse(BaseModel):
+    synced_at: datetime
+    total_count: int
+    count: int
+    offset: int
+    limit: int
+    has_more: bool
+    items: list[BinStockItem]
+
+
+# ==========================================
+# Protected Stock Movement Delta Endpoint
+# ==========================================
+
+@router.get(
+    "/integration/sap/stock-movements",
+    response_model=StockMovementsSyncResponse,
+    summary="Get Stock Movements Delta (Newly Added & Issued Stock)",
+    description="Returns chronological stream of newly added, issued, and transferred stock movements. Protected by OAuth 2.0 requiring 'warehouse.inventory.read' or 'warehouse.stock.read' scope.",
+)
+@router.get(
+    "/oauth/stock-movements",
+    response_model=StockMovementsSyncResponse,
+    summary="Get Stock Movements Delta (Newly Added & Issued Stock)",
+    include_in_schema=False,
+)
+def get_stock_movements_delta(
+    db: Session = Depends(get_db),
+    token_payload: OAuthTokenPayload = Depends(
+        require_oauth_any_scope(
+            "warehouse.inventory.read",
+            "warehouse.stock.read",
+            "warehouse.stock.sync",
+        )
+    ),
+    since: datetime | None = Query(default=None, description="Filter movements posted on or after this timestamp (ISO 8601)."),
+    until: datetime | None = Query(default=None, description="Filter movements posted on or before this timestamp (ISO 8601)."),
+    movement_category: Literal["ALL", "ADDED", "ISSUED", "TRANSFERRED"] = Query(
+        default="ALL",
+        description="Filter by delta category: ALL, ADDED (newly received stock), ISSUED (picked/dispatched stock), or TRANSFERRED.",
+    ),
+    plant_code: str | None = Query(default=None, description="Optional plant filter code (e.g. PLANT-NY)."),
+    warehouse_code: str | None = Query(default=None, description="Optional warehouse filter code (e.g. WH-COLD)."),
+    material_code: str | None = Query(default=None, description="Optional material code filter."),
+    bin_code: str | None = Query(default=None, description="Optional bin code filter."),
+    batch_code: str | None = Query(default=None, description="Optional batch code filter."),
+    limit: int = Query(default=100, ge=1, le=1000, description="Max records to return."),
+    offset: int = Query(default=0, ge=0, description="Record offset for pagination."),
+) -> StockMovementsSyncResponse:
+    """
+    Returns delta stream of stock movements for external ERP / SAP synchronization.
+    Supports delta polling via `since` timestamp and pagination.
+    """
+    stmt = (
+        select(InventoryTransaction)
+        .options(
+            joinedload(InventoryTransaction.material),
+            joinedload(InventoryTransaction.batch),
+            joinedload(InventoryTransaction.movement_type),
+            joinedload(InventoryTransaction.plant),
+            joinedload(InventoryTransaction.warehouse),
+            joinedload(InventoryTransaction.from_bin).joinedload(Bin.storage_location),
+            joinedload(InventoryTransaction.to_bin).joinedload(Bin.storage_location),
+            joinedload(InventoryTransaction.from_storage_unit),
+            joinedload(InventoryTransaction.to_storage_unit),
+        )
+    )
+
+    if since is not None:
+        stmt = stmt.where(InventoryTransaction.posting_date >= since)
+    if until is not None:
+        stmt = stmt.where(InventoryTransaction.posting_date <= until)
+
+    if plant_code:
+        stmt = stmt.join(InventoryTransaction.plant).where(
+            func.upper(OrgUnit.code) == plant_code.strip().upper()
+        )
+    if warehouse_code:
+        stmt = stmt.join(InventoryTransaction.warehouse).where(
+            func.upper(Warehouse.warehouse_code) == warehouse_code.strip().upper()
+        )
+    if material_code:
+        stmt = stmt.join(InventoryTransaction.material).where(
+            func.upper(Material.material_code) == material_code.strip().upper()
+        )
+    if batch_code:
+        stmt = stmt.join(InventoryTransaction.batch).where(
+            func.upper(MaterialBatch.batch_code) == batch_code.strip().upper()
+        )
+    if bin_code:
+        norm_bin = bin_code.strip().upper()
+        stmt = stmt.where(
+            or_(
+                InventoryTransaction.from_bin.has(func.upper(Bin.bin_code) == norm_bin),
+                InventoryTransaction.to_bin.has(func.upper(Bin.bin_code) == norm_bin),
+            )
+        )
+
+    if movement_category == "ADDED":
+        stmt = stmt.where(
+            or_(
+                InventoryTransaction.transaction_type.in_(("PUTAWAY_CONFIRM", "RETURN_CONFIRM", "GOODS_RECEIPT")),
+                (InventoryTransaction.from_bin_id.is_(None) & InventoryTransaction.to_bin_id.is_not(None)),
+            )
+        )
+    elif movement_category == "ISSUED":
+        stmt = stmt.where(
+            or_(
+                InventoryTransaction.transaction_type.in_(("PICK_CONFIRM", "WAREHOUSE_TRANSFER_DISPATCH", "GOODS_ISSUE", "SUPPLIER_RETURN")),
+                (InventoryTransaction.to_bin_id.is_(None) & InventoryTransaction.from_bin_id.is_not(None)),
+            )
+        )
+    elif movement_category == "TRANSFERRED":
+        stmt = stmt.where(
+            InventoryTransaction.from_bin_id.is_not(None),
+            InventoryTransaction.to_bin_id.is_not(None),
+            InventoryTransaction.transaction_type.not_in_(("PUTAWAY_CONFIRM", "RETURN_CONFIRM")),
+        )
+
+    # Count total
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    total_count = db.scalar(count_stmt) or 0
+
+    # Order chronologically
+    stmt = (
+        stmt.order_by(InventoryTransaction.posting_date.asc(), InventoryTransaction.id.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    transactions = db.scalars(stmt).unique().all()
+
+    # Pre-fetch WarehouseDocument external references for any referenced documents
+    ref_nos = {
+        t.reference_document_no.strip()
+        for t in transactions
+        if t.reference_document_no and t.reference_document_no.strip()
+    }
+    doc_lookup: dict[str, str | None] = {}
+    if ref_nos:
+        docs = db.execute(
+            select(WarehouseDocument.document_no, WarehouseDocument.external_reference_no).where(
+                WarehouseDocument.document_no.in_(ref_nos)
+            )
+        ).all()
+        doc_lookup = {d_no: ext_ref for d_no, ext_ref in docs}
+
+    events: list[StockMovementEvent] = []
+    for t in transactions:
+        ref_doc = (t.reference_document_no or "").strip()
+        ext_ref = doc_lookup.get(ref_doc)
+        category = _categorize_movement(t)
+
+        events.append(
+            StockMovementEvent(
+                event_id=t.id,
+                transaction_no=t.transaction_no,
+                movement_category=category,
+                transaction_type=t.transaction_type,
+                movement_code=t.movement_type.movement_code if t.movement_type else None,
+                document_no=t.reference_document_no,
+                external_reference_no=ext_ref,
+                plant_code=t.plant.code if t.plant else "",
+                warehouse_code=t.warehouse.warehouse_code if t.warehouse else "",
+                material_code=t.material.material_code if t.material else "",
+                material_name=t.material.material_name if t.material else "",
+                batch_code=t.batch.batch_code if t.batch else None,
+                su_no=t.from_storage_unit.su_no if t.from_storage_unit else (t.to_storage_unit.su_no if t.to_storage_unit else None),
+                from_bin_code=t.from_bin.bin_code if t.from_bin else None,
+                to_bin_code=t.to_bin.bin_code if t.to_bin else None,
+                from_storage_location_code=_storage_location_code(t.from_bin),
+                to_storage_location_code=_storage_location_code(t.to_bin),
+                quantity=t.quantity,
+                uom=t.uom,
+                posted_at=t.posting_date,
+                status=t.status,
+                remarks=t.remarks,
+            )
+        )
+
+    has_more = (offset + len(events)) < total_count
+
+    return StockMovementsSyncResponse(
+        synced_at=datetime.now(timezone.utc),
+        total_count=total_count,
+        count=len(events),
+        offset=offset,
+        limit=limit,
+        has_more=has_more,
+        events=events,
+    )
+
+
+# ==========================================
+# Protected Bin Stock Snapshot Endpoint
+# ==========================================
+
+@router.get(
+    "/integration/sap/bin-stock",
+    response_model=BinStockSyncResponse,
+    summary="Get Current Bin Stock Snapshot (Active Quants per Bin)",
+    description="Returns current active stock balances per bin, batch, and material. Protected by OAuth 2.0 requiring 'warehouse.inventory.read' or 'warehouse.stock.read' scope.",
+)
+@router.get(
+    "/oauth/bin-stock",
+    response_model=BinStockSyncResponse,
+    summary="Get Current Bin Stock Snapshot (Active Quants per Bin)",
+    include_in_schema=False,
+)
+def get_bin_stock_snapshot(
+    db: Session = Depends(get_db),
+    token_payload: OAuthTokenPayload = Depends(
+        require_oauth_any_scope(
+            "warehouse.inventory.read",
+            "warehouse.stock.read",
+            "warehouse.stock.sync",
+        )
+    ),
+    plant_code: str | None = Query(default=None, description="Optional plant filter code (e.g. PLANT-NY)."),
+    warehouse_code: str | None = Query(default=None, description="Optional warehouse filter code (e.g. WH-COLD)."),
+    storage_location_code: str | None = Query(default=None, description="Optional storage location code."),
+    bin_code: str | None = Query(default=None, description="Optional bin code filter."),
+    material_code: str | None = Query(default=None, description="Optional material code filter."),
+    batch_code: str | None = Query(default=None, description="Optional batch code filter."),
+    only_positive: bool = Query(default=True, description="Only return quants with available quantity > 0."),
+    limit: int = Query(default=200, ge=1, le=2000, description="Max records to return."),
+    offset: int = Query(default=0, ge=0, description="Record offset for pagination."),
+) -> BinStockSyncResponse:
+    """
+    Returns snapshot of active bin inventory balances (quants) for reconciliation.
+    """
+    stmt = (
+        select(InventoryQuant)
+        .options(
+            joinedload(InventoryQuant.plant),
+            joinedload(InventoryQuant.warehouse),
+            joinedload(InventoryQuant.storage_location),
+            joinedload(InventoryQuant.bin),
+            joinedload(InventoryQuant.material),
+            joinedload(InventoryQuant.batch),
+            joinedload(InventoryQuant.storage_unit),
+        )
+    )
+
+    if plant_code:
+        stmt = stmt.join(InventoryQuant.plant).where(
+            func.upper(OrgUnit.code) == plant_code.strip().upper()
+        )
+    if warehouse_code:
+        stmt = stmt.join(InventoryQuant.warehouse).where(
+            func.upper(Warehouse.warehouse_code) == warehouse_code.strip().upper()
+        )
+    if storage_location_code:
+        stmt = stmt.join(InventoryQuant.storage_location).where(
+            func.upper(StorageLocation.storage_location_code) == storage_location_code.strip().upper()
+        )
+    if bin_code:
+        stmt = stmt.join(InventoryQuant.bin).where(
+            func.upper(Bin.bin_code) == bin_code.strip().upper()
+        )
+    if material_code:
+        stmt = stmt.join(InventoryQuant.material).where(
+            func.upper(Material.material_code) == material_code.strip().upper()
+        )
+    if batch_code:
+        stmt = stmt.join(InventoryQuant.batch).where(
+            func.upper(MaterialBatch.batch_code) == batch_code.strip().upper()
+        )
+    if only_positive:
+        stmt = stmt.where(InventoryQuant.available_qty > 0)
+
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    total_count = db.scalar(count_stmt) or 0
+
+    stmt = (
+        stmt.order_by(InventoryQuant.updated_at.desc(), InventoryQuant.id.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    quants = db.scalars(stmt).unique().all()
+
+    items: list[BinStockItem] = []
+    for q in quants:
+        avail = q.available_qty or Decimal("0")
+        alloc = q.allocated_qty or Decimal("0")
+        blocked = q.blocked_qty or Decimal("0")
+        total = avail + alloc + blocked
+
+        items.append(
+            BinStockItem(
+                quant_id=q.id,
+                plant_code=q.plant.code if q.plant else "",
+                plant_name=q.plant.name if q.plant else None,
+                warehouse_code=q.warehouse.warehouse_code if q.warehouse else "",
+                warehouse_name=q.warehouse.warehouse_name if q.warehouse else None,
+                storage_location_code=q.storage_location.storage_location_code if q.storage_location else None,
+                bin_code=q.bin.bin_code if q.bin else None,
+                material_code=q.material.material_code if q.material else "",
+                material_name=q.material.material_name if q.material else "",
+                is_batch_managed=bool(q.material.is_batch_managed) if q.material else False,
+                is_serial_managed=bool(q.material.is_serial_managed) if q.material else False,
+                batch_code=q.batch.batch_code if q.batch else None,
+                su_no=q.storage_unit.su_no if q.storage_unit else None,
+                available_qty=avail,
+                allocated_qty=alloc,
+                blocked_qty=blocked,
+                total_qty=total,
+                uom=q.uom,
+                last_inventory_date=q.last_inventory_date,
+                expiry_date=None,
+                updated_at=q.updated_at,
+            )
+        )
+
+    has_more = (offset + len(items)) < total_count
+
+    return BinStockSyncResponse(
+        synced_at=datetime.now(timezone.utc),
+        total_count=total_count,
+        count=len(items),
+        offset=offset,
+        limit=limit,
+        has_more=has_more,
+        items=items,
+    )
 

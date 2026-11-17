@@ -336,7 +336,7 @@ export function PurchaseOrderMasterSection({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-foreground">
-                PO line items
+                PO line item
               </h4>
               <p className="text-xs text-muted-foreground">
                 Use existing materials or create new ones directly from the PO

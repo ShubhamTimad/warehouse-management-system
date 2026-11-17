@@ -38,8 +38,8 @@ export function TransferDocumentDetailPanel({
             <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5 text-foreground hover:text-foreground" />
             <div>
               <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
-              <p className="mt-1 text-sm font-semibold text-primary">
-                {document?.document_no ||"—"}
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {document?.document_no || "—"}
               </p>
             </div>
           </div>
@@ -64,7 +64,7 @@ export function TransferDocumentDetailPanel({
             </div>
           </div>
           <div>
-            <div className="font-medium text-muted-foreground">Line items</div>
+            <div className="font-medium text-muted-foreground">Line item</div>
             <div className="mt-0.5 font-semibold tabular-nums text-foreground">
               {document?.item_count ?? items.length ?? 0}
             </div>

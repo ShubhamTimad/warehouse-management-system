@@ -38,6 +38,8 @@ class MaterialPublic(BaseModel):
     shelf_life_days: int | None = None
     reorder_level: Decimal | None = None
     image_url: str | None = None
+    attachment_url: str | None = None
+    attachment_name: str | None = None
 
 
 class MaterialGoodsReceiptHistoryPublic(BaseModel):
@@ -123,6 +125,8 @@ class MaterialCreateRequest(BaseModel):
     shelf_life_days: int | None = Field(default=None, ge=0)
     reorder_level: Decimal | None = Field(default=None, ge=0)
     image_url: str | None = Field(default=None, max_length=5_000_000)
+    attachment_url: str | None = Field(default=None, max_length=15_000_000)
+    attachment_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("material_code", "base_uom")
     @classmethod
@@ -164,6 +168,8 @@ class MaterialUpdateRequest(BaseModel):
     shelf_life_days: int | None = Field(default=None, ge=0)
     reorder_level: Decimal | None = Field(default=None, ge=0)
     image_url: str | None = Field(default=None, max_length=5_000_000)
+    attachment_url: str | None = Field(default=None, max_length=15_000_000)
+    attachment_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("base_uom")
     @classmethod
