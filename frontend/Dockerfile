@@ -1,11 +1,11 @@
-FROM node:22-alpine AS build
+FROM node:22-bookworm-slim AS build
 
 WORKDIR /app/frontend
 
-ENV NODE_OPTIONS="--max-old-space-size=2048"
+ENV NODE_OPTIONS="--max-old-space-size=1536"
 
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit
+RUN npm ci --no-audit --prefer-offline
 
 COPY . .
 
