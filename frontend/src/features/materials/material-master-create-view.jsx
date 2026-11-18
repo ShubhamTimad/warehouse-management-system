@@ -195,7 +195,7 @@ export function MaterialMasterCreateView({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 pb-8">
+    <div className="flex w-full min-h-0 flex-1 flex-col gap-4 pb-8">
       {/* Top Header: Back Arrow + Page Title */}
       <div className="flex items-center gap-2.5 pt-1">
         <button
@@ -212,7 +212,7 @@ export function MaterialMasterCreateView({
       </div>
 
       {/* Main Form Container Card */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6 lg:p-7">
+      <div className="w-full flex-1 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-7 lg:p-8">
         {/* Section 1: Material Image */}
         <div className="mb-6">
           <label className="mb-2 block text-xs font-bold text-slate-800">
