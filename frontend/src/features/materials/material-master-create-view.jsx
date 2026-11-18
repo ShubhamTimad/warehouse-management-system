@@ -1,15 +1,15 @@
-import { FileText, Image as ImageIcon, Loader2, Upload, X, ZoomIn } from "lucide-react";
-import { DetailBackButton } from "@/components/layout/admin-ui";
-import { useRef, useState } from "react";
 import {
-  MasterField,
-  MasterFieldSelect,
-  MasterFormGrid,
-  MasterStepCard,
-  masterInputClass,
-} from "@/features/admin/components/master-setup-ui";
-
-import { adminTextareaClass } from "@/components/layout/admin-ui";
+  ArrowLeft,
+  ChevronDown,
+  CloudUpload,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Upload,
+  X,
+  ZoomIn,
+} from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,37 +17,48 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 const UOM_OPTIONS = [
-  { value: "UNIT", label: "Unit" },
-  { value: "NOS", label: "NOS" },
-  { value: "KG", label: "Kilogram" },
-  { value: "G", label: "Gram" },
-  { value: "L", label: "Liter" },
-  { value: "ML", label: "Milliliter" },
-  { value: "M", label: "Meter" },
-  { value: "BOX", label: "Box" },
-  { value: "PAL", label: "Pallet" },
-  { value: "ROLL", label: "Roll" },
+  { value: "UNIT", label: "UNIT - Unit" },
+  { value: "NOS", label: "NOS - Numbers" },
+  { value: "KG", label: "KG - Kilogram" },
+  { value: "G", label: "G - Gram" },
+  { value: "L", label: "L - Liter" },
+  { value: "ML", label: "ML - Milliliter" },
+  { value: "M", label: "M - Meter" },
+  { value: "BOX", label: "BOX - Box" },
+  { value: "PAL", label: "PAL - Pallet" },
+  { value: "ROLL", label: "ROLL - Roll" },
+  { value: "SET", label: "SET - Set" },
+  { value: "PAIR", label: "PAIR - Pair" },
 ];
 
 const GROUP_OPTIONS = [
-  { value: "", label: "Not classified" },
-  { value: "RAW", label: "Raw material" },
-  { value: "FG", label: "Finished goods" },
-  { value: "PKG", label: "Packaging" },
-  { value: "SEM", label: "Semi-finished" },
-  { value: "CON", label: "Consumable" },
-  { value: "SPARE", label: "Spare parts" },
+  { value: "", label: "Select Material Group" },
+  { value: "SPARE", label: "SPARE - Spare parts" },
+  { value: "RAW", label: "RAW - Raw material" },
+  { value: "FG", label: "FG - Finished goods" },
+  { value: "PKG", label: "PKG - Packaging" },
+  { value: "SEM", label: "SEM - Semi-finished" },
+  { value: "CON", label: "CON - Consumable" },
 ];
 
-function ToggleRow({ label, description, checked, onCheckedChange }) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/10 px-4 py-3.5">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">{label}</p>
-      </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
-  );
+function daysToDateStr(days) {
+  if (!days || isNaN(days)) return "";
+  const d = new Date();
+  d.setDate(d.getDate() + Number(days));
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function dateStrToDays(dateStr) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const target = new Date(y, m - 1, d, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return diffDays > 0 ? String(diffDays) : "0";
 }
 
 export function MaterialMasterCreateView({
@@ -59,19 +70,34 @@ export function MaterialMasterCreateView({
   onSubmit,
 }) {
   const [isImageOpen, setIsImageOpen] = useState(false);
-  const [selectedFileName, setSelectedFileName] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
+
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
   const attachmentInputRef = useRef(null);
+
   const isEdit = mode === "edit";
-  const title = isEdit ? "Edit Material" : "New Material";
-  const description = isEdit ? "" : "";
+  const title = isEdit ? "Edit Material" : "Create Material";
   const saveLabel = working
     ? "Saving…"
     : isEdit
       ? "Save Changes"
-      : "Save Material";
+      : "Create Material";
+
+  // Expiry date representation synced with shelf_life_days
+  const expiryDateValue = useMemo(() => {
+    return daysToDateStr(materialForm.shelf_life_days);
+  }, [materialForm.shelf_life_days]);
+
+  function handleExpiryDateChange(e) {
+    const val = e.target.value;
+    const computedDays = dateStrToDays(val);
+    setMaterialForm((current) => ({
+      ...current,
+      shelf_life_days: computedDays,
+    }));
+  }
 
   function handleImageFileChange(e) {
     const file = e.target.files?.[0];
@@ -79,7 +105,6 @@ export function MaterialMasterCreateView({
     if (!file.type.startsWith("image/")) {
       return;
     }
-    setSelectedFileName(file.name);
     setIsUploadingImage(true);
 
     const reader = new FileReader();
@@ -104,7 +129,6 @@ export function MaterialMasterCreateView({
       e.preventDefault();
       e.stopPropagation();
     }
-    setSelectedFileName("");
     setIsUploadingImage(false);
     setMaterialForm((current) => ({
       ...current,
@@ -115,11 +139,10 @@ export function MaterialMasterCreateView({
     }
   }
 
-  function handleAttachmentFileChange(e) {
-    const file = e.target.files?.[0];
+  function processAttachmentFile(file) {
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) {
-      alert("Attachment size exceeds 15MB limit.");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Attachment size exceeds 10MB limit.");
       return;
     }
     setIsUploadingAttachment(true);
@@ -142,6 +165,19 @@ export function MaterialMasterCreateView({
     reader.readAsDataURL(file);
   }
 
+  function handleAttachmentFileChange(e) {
+    const file = e.target.files?.[0];
+    processAttachmentFile(file);
+  }
+
+  function handleAttachmentDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingAttachment(false);
+    const file = e.dataTransfer.files?.[0];
+    processAttachmentFile(file);
+  }
+
   function handleRemoveAttachment(e) {
     if (e) {
       e.preventDefault();
@@ -159,432 +195,395 @@ export function MaterialMasterCreateView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="app-data-table-card overflow-hidden">
-        <div className="flex items-start gap-2 border-b border-border/60 px-5 py-4">
-          <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5" />
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              {title}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 pb-8">
+      {/* Top Header: Back Arrow + Page Title */}
+      <div className="flex items-center gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex size-8 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          title="Back"
+        >
+          <ArrowLeft className="size-5" />
+        </button>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+          {title}
+        </h1>
+      </div>
+
+      {/* Main Form Container Card */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6 lg:p-7">
+        {/* Section 1: Material Image */}
+        <div className="mb-6">
+          <label className="mb-2 block text-xs font-bold text-slate-800">
+            Material Image
+          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleImageFileChange}
+          />
+
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Image Thumbnail Box */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                if (materialForm.image_url) setIsImageOpen(true);
+                else fileInputRef.current?.click();
+              }}
+              className="group relative flex size-24 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-2xs transition-all hover:ring-2 hover:ring-blue-400"
+              title={materialForm.image_url ? "Click to view full image" : "Click to upload image"}
+            >
+              {materialForm.image_url ? (
+                <>
+                  <img
+                    src={materialForm.image_url}
+                    alt="Material preview"
+                    className="size-full rounded-lg object-cover"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                    <ZoomIn className="size-5 text-white drop-shadow-md" />
+                  </div>
+                </>
+              ) : (
+                <div className="flex size-full flex-col items-center justify-center rounded-lg bg-slate-50 text-slate-300">
+                  <ImageIcon className="size-8" />
+                </div>
+              )}
+            </div>
+
+            {/* Image Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isUploadingImage}
+                className="h-9 gap-1.5 rounded-xl border-blue-500/80 bg-white px-4 text-xs font-semibold text-blue-600 shadow-2xs hover:bg-blue-50 hover:text-blue-700"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {isUploadingImage ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Uploading…
+                  </>
+                ) : (
+                  <>
+                    <Upload className="size-3.5" />
+                    {materialForm.image_url ? "Replace Image" : "Upload Image"}
+                  </>
+                )}
+              </Button>
+
+              {materialForm.image_url ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isUploadingImage}
+                  className="h-9 gap-1.5 rounded-xl border-rose-300 bg-white px-4 text-xs font-semibold text-rose-600 shadow-2xs hover:bg-rose-50 hover:text-rose-700"
+                  onClick={handleRemoveImage}
+                >
+                  <X className="size-3.5" />
+                  Remove
+                </Button>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="space-y-4 p-5">
-          <MasterStepCard step="1" title="Identification & Media">
-            <MasterFormGrid>
-              <MasterField label="Material Code" required className="md:col-span-1">
-                <Input
-                  className={masterInputClass}
-                  value={materialForm.material_code}
-                  placeholder="MAT-1001"
-                  autoFocus={!isEdit}
-                  disabled={isEdit}
-                  onChange={(event) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      material_code: event.target.value.toUpperCase(),
-                    }))
-                  }
-                />
-              </MasterField>
+        {/* Section 2: Material Code & Material Description */}
+        <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Material Code */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Material Code <span className="text-rose-500">*</span>
+            </label>
+            <Input
+              value={materialForm.material_code || ""}
+              placeholder="e.g. EP1011"
+              autoFocus={!isEdit}
+              disabled={isEdit}
+              onChange={(e) =>
+                setMaterialForm((current) => ({
+                  ...current,
+                  material_code: e.target.value.toUpperCase(),
+                }))
+              }
+              className="h-10 rounded-xl border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+            />
+          </div>
 
-              <MasterField label="Material Description" required className="md:col-span-1">
-                <Input
-                  className={masterInputClass}
-                  value={materialForm.material_name}
-                  placeholder="e.g. Standard Gear Assembly"
-                  onChange={(event) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      material_name: event.target.value,
-                    }))
-                  }
-                />
-              </MasterField>
+          {/* Material Description */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Material Description <span className="text-rose-500">*</span>
+            </label>
+            <Input
+              value={materialForm.material_name || ""}
+              placeholder="e.g. Heavy-duty gear coupling for motor connection."
+              onChange={(e) =>
+                setMaterialForm((current) => ({
+                  ...current,
+                  material_name: e.target.value,
+                  material_description: current.material_description || e.target.value,
+                }))
+              }
+              className="h-10 rounded-xl border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
 
-              <MasterField label="Detailed Description / Notes" className="md:col-span-2">
-                <textarea
-                  className={cn(adminTextareaClass, "min-h-[88px]")}
-                  value={materialForm.material_description}
-                  placeholder="Optional technical or commercial description"
-                  onChange={(event) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      material_description: event.target.value,
-                    }))
-                  }
-                />
-              </MasterField>
+        {/* Section 3: UOM, Material Group, Expiry, Reorder Value */}
+        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Unit of Measure */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Unit of Measure <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative">
+              <select
+                value={materialForm.base_uom || ""}
+                onChange={(e) =>
+                  setMaterialForm((current) => ({
+                    ...current,
+                    base_uom: e.target.value,
+                  }))
+                }
+                className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="" disabled>
+                  Select Unit
+                </option>
+                {UOM_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            </div>
+          </div>
 
-              <div className="md:col-span-1 grid gap-2">
-                <span className="text-sm font-medium text-foreground">
-                  Material Image
-                </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleImageFileChange}
-                />
+          {/* Material Group */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Material Group
+            </label>
+            <div className="relative">
+              <select
+                value={materialForm.material_group || ""}
+                onChange={(e) =>
+                  setMaterialForm((current) => ({
+                    ...current,
+                    material_group: e.target.value,
+                  }))
+                }
+                className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+              >
+                {GROUP_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            </div>
+          </div>
 
-                {materialForm.image_url ? (
-                  <div className="flex items-center gap-4 pt-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setIsImageOpen(true);
-                      }}
-                      disabled={isUploadingImage}
-                      title="Click to enlarge image"
-                      className="group relative size-24 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-muted/20 cursor-pointer shadow-xs transition-all hover:ring-2 hover:ring-primary/50"
-                    >
-                      <img
-                        src={materialForm.image_url}
-                        alt="Material preview"
-                        className={cn(
-                          "size-full object-cover transition-transform duration-200 group-hover:scale-105",
-                          isUploadingImage && "opacity-40"
-                        )}
-                      />
-                      {isUploadingImage ? (
-                        <div className="absolute inset-0 flex items-center justify-center bg-background/60">
-                          <Loader2 className="size-5 animate-spin text-primary" />
-                        </div>
-                      ) : (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
-                          <ZoomIn className="size-5 text-white drop-shadow-md" />
-                        </div>
-                      )}
-                    </button>
-                    <div className="flex flex-col items-start gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isUploadingImage}
-                        className="h-8 min-w-[125px] justify-center text-xs font-medium gap-1.5"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          fileInputRef.current?.click();
-                        }}
-                      >
-                        {isUploadingImage ? (
-                          <>
-                            <Loader2 className="size-3.5 animate-spin text-primary" />
-                            Uploading...
-                          </>
-                        ) : (
-                          "Replace Image"
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isUploadingImage}
-                        className="h-8 min-w-[125px] justify-center text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleRemoveImage(e);
-                        }}
-                      >
-                        <X className="mr-1.5 size-3.5" />
-                        Remove
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      className={cn(
-                        masterInputClass,
-                        isUploadingImage
-                          ? "cursor-wait opacity-80"
-                          : "cursor-pointer bg-background"
-                      )}
-                      placeholder={isUploadingImage ? "Uploading..." : "No file chosen"}
-                      value={isUploadingImage ? "Uploading..." : selectedFileName || ""}
-                      readOnly
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (!isUploadingImage) fileInputRef.current?.click();
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isUploadingImage}
-                      className="h-9 shrink-0 gap-1.5 px-4 font-medium"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        fileInputRef.current?.click();
-                      }}
-                    >
-                      {isUploadingImage ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin text-primary" />
-                          Uploading...
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="size-4" />
-                          Upload
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
+          {/* Material Expiry */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Material Expiry
+            </label>
+            <Input
+              type="date"
+              value={expiryDateValue}
+              onChange={handleExpiryDateChange}
+              className="h-10 rounded-xl border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Reorder Value */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-800">
+              Reorder Value
+            </label>
+            <Input
+              type="number"
+              min={0}
+              step="0.001"
+              value={materialForm.reorder_level ?? ""}
+              placeholder="e.g. 35.000"
+              onChange={(e) =>
+                setMaterialForm((current) => ({
+                  ...current,
+                  reorder_level: e.target.value,
+                }))
+              }
+              className="h-10 rounded-xl border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        {/* Section 4: File Attachment Drag & Drop Zone */}
+        <div className="mb-5 space-y-1.5">
+          <label className="text-xs font-bold text-slate-800">
+            File Attachment
+          </label>
+          <input
+            ref={attachmentInputRef}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={handleAttachmentFileChange}
+          />
+
+          {materialForm.attachment_url ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/40 p-4 shadow-2xs">
+              <a
+                href={materialForm.attachment_url}
+                download={materialForm.attachment_name || "material-attachment"}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-3 text-blue-700 hover:text-blue-900"
+              >
+                <div className="flex size-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+                  <FileText className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900 hover:underline">
+                    {materialForm.attachment_name || "Attached File"}
+                  </p>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Click to view / download
+                  </p>
+                </div>
+              </a>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 rounded-lg border-blue-300 bg-white text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                  onClick={() => attachmentInputRef.current?.click()}
+                >
+                  <Upload className="size-3" />
+                  Replace File
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 rounded-lg border-rose-300 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  onClick={handleRemoveAttachment}
+                >
+                  <X className="size-3" />
+                  Remove
+                </Button>
               </div>
-
-              <div className="md:col-span-1 grid gap-2">
-                <span className="text-sm font-medium text-foreground">
-                  File Attachment
-                </span>
-                <input
-                  ref={attachmentInputRef}
-                  type="file"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/*"
-                  className="hidden"
-                  onChange={handleAttachmentFileChange}
-                />
-
-                {materialForm.attachment_url ? (
-                  <div className="flex items-center gap-4 pt-1">
-                    <a
-                      href={materialForm.attachment_url}
-                      download={materialForm.attachment_name || "material-attachment"}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Click to download/view attachment"
-                      className="group relative size-24 shrink-0 flex flex-col items-center justify-center rounded-xl border border-border/80 bg-muted/20 p-2 text-center shadow-xs transition-all hover:ring-2 hover:ring-primary/50 cursor-pointer"
-                    >
-                      <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
-                        <FileText className="size-5" />
-                      </div>
-                      <span
-                        className="mt-1 max-w-full truncate text-[10px] font-medium text-foreground px-1"
-                        title={materialForm.attachment_name || "Attachment"}
-                      >
-                        {materialForm.attachment_name || "Attachment"}
-                      </span>
-                    </a>
-                    <div className="flex flex-col items-start gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isUploadingAttachment}
-                        className="h-8 min-w-[125px] justify-center text-xs font-medium gap-1.5"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          attachmentInputRef.current?.click();
-                        }}
-                      >
-                        {isUploadingAttachment ? (
-                          <>
-                            <Loader2 className="size-3.5 animate-spin text-primary" />
-                            Uploading...
-                          </>
-                        ) : (
-                          "Replace File"
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isUploadingAttachment}
-                        className="h-8 min-w-[125px] justify-center text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleRemoveAttachment(e);
-                        }}
-                      >
-                        <X className="mr-1.5 size-3.5" />
-                        Remove
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      className={cn(
-                        masterInputClass,
-                        isUploadingAttachment
-                          ? "cursor-wait opacity-80"
-                          : "cursor-pointer bg-background"
-                      )}
-                      placeholder={isUploadingAttachment ? "Uploading..." : "No file chosen"}
-                      value={isUploadingAttachment ? "Uploading..." : materialForm.attachment_name || ""}
-                      readOnly
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (!isUploadingAttachment) attachmentInputRef.current?.click();
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isUploadingAttachment}
-                      className="h-9 shrink-0 gap-1.5 px-4 font-medium"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        attachmentInputRef.current?.click();
-                      }}
-                    >
-                      {isUploadingAttachment ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin text-primary" />
-                          Uploading...
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="size-4" />
-                          Upload
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
+            </div>
+          ) : (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => attachmentInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingAttachment(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setIsDraggingAttachment(false);
+              }}
+              onDrop={handleAttachmentDrop}
+              className={cn(
+                "group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-7 text-center transition-all cursor-pointer",
+                isDraggingAttachment
+                  ? "border-blue-500 bg-blue-50/80 shadow-md"
+                  : "border-blue-200/90 bg-blue-50/20 hover:border-blue-400 hover:bg-blue-50/40"
+              )}
+            >
+              <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-blue-100/60 text-blue-600 transition-transform group-hover:scale-110">
+                <CloudUpload className="size-6" />
               </div>
-            </MasterFormGrid>
-          </MasterStepCard>
+              <p className="text-sm font-semibold text-blue-600 group-hover:underline">
+                Drag & drop a file here, or click to upload
+              </p>
+              <p className="mt-1 text-xs text-slate-400 font-medium">
+                Supported formats: PDF, JPG, PNG (Max 10MB)
+              </p>
+            </div>
+          )}
+        </div>
 
-          <MasterStepCard step="2" title="Unit and Classification">
-            <MasterFormGrid>
-              <MasterField label="Base Unit of Measure" required>
-                <MasterFieldSelect
-                  value={materialForm.base_uom}
-                  onValueChange={(base_uom) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      base_uom,
-                    }))
-                  }
-                  options={UOM_OPTIONS}
-                  placeholder="Select unit of measure"
-                />
-              </MasterField>
-
-              <MasterField label="Material Group">
-                <MasterFieldSelect
-                  value={materialForm.material_group}
-                  onValueChange={(material_group) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      material_group,
-                    }))
-                  }
-                  options={GROUP_OPTIONS}
-                  placeholder="Select material Group"
-                />
-              </MasterField>
-            </MasterFormGrid>
-          </MasterStepCard>
-
-          <MasterStepCard step="3" title="Stock Planning Details">
-            <MasterFormGrid>
-              <MasterField label="Material Expiry">
-                <Input
-                  type="number"
-                  min={0}
-                  step={1}
-                  className={masterInputClass}
-                  value={materialForm.shelf_life_days ?? ""}
-                  placeholder="e.g. 365 (Days)"
-                  onChange={(event) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      shelf_life_days: event.target.value,
-                    }))
-                  }
-                />
-              </MasterField>
-
-              <MasterField label="Reorder Value">
-                <Input
-                  type="number"
-                  min={0}
-                  step="0.001"
-                  className={masterInputClass}
-                  value={materialForm.reorder_level ?? ""}
-                  placeholder="e.g. 50"
-                  onChange={(event) =>
-                    setMaterialForm((current) => ({
-                      ...current,
-                      reorder_level: event.target.value,
-                    }))
-                  }
-                />
-              </MasterField>
-            </MasterFormGrid>
-          </MasterStepCard>
-
-          <MasterStepCard step="4" title="Warehouse tracking">
-            <div className="grid gap-3 md:grid-cols-2">
-              <ToggleRow
-                label="Batch Managed"
-                description="Require batch number on GR, putaway, and issue."
+        {/* Section 5: Batch Managed & Serial Managed Toggles Row */}
+        <div className="mb-6 rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+            {/* Batch Managed */}
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-800">
+                Batch Managed
+              </span>
+              <Switch
                 checked={materialForm.is_batch_managed}
                 onCheckedChange={(checked) =>
                   setMaterialForm((current) => ({
                     ...current,
                     is_batch_managed: checked,
-                    // Batch and serial are mutually exclusive; both off = qty-only.
                     ...(checked ? { is_serial_managed: false } : {}),
                   }))
                 }
               />
+            </div>
 
-              <ToggleRow
-                label="Serial Managed"
-                description="Track individual serial numbers or storage units."
+            {/* Serial Managed */}
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-800">
+                Serial Managed
+              </span>
+              <Switch
                 checked={materialForm.is_serial_managed}
                 onCheckedChange={(checked) =>
                   setMaterialForm((current) => ({
                     ...current,
                     is_serial_managed: checked,
-                    // Batch and serial are mutually exclusive; both off = qty-only.
                     ...(checked ? { is_batch_managed: false } : {}),
                   }))
                 }
               />
             </div>
-          </MasterStepCard>
+          </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border/60 bg-muted/10 px-5 py-4">
+        {/* Section 6: Action Footer Buttons */}
+        <div className="flex items-center justify-end gap-3 pt-2">
           <Button
             type="button"
             variant="outline"
             onClick={onBack}
             disabled={working}
+            className="h-10 rounded-xl border-slate-200 bg-white px-6 text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
           >
             Cancel
           </Button>
+
           <Button
             type="button"
             onClick={() => void onSubmit()}
             disabled={working}
+            className="h-10 rounded-xl bg-blue-600 px-6 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 active:bg-blue-800"
           >
+            {working ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
             {saveLabel}
           </Button>
         </div>
       </div>
 
+      {/* Image Full-Size Lightbox Modal */}
       <ImageLightboxModal
         isOpen={isImageOpen}
         onClose={() => setIsImageOpen(false)}
