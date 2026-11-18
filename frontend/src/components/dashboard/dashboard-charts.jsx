@@ -229,7 +229,7 @@ export function IssuedAndReservationChart({
           </h3>
         </div>
 
-        {/* Clean Dropdown with V Down Arrow (Day Wise, Week Wise, Month Wise, Overall) */}
+        {/* Clean Dropdown with V Down Arrow (Day, Week, Month, Overall) */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -240,11 +240,11 @@ export function IssuedAndReservationChart({
             >
               <span>
                 {timeframe === "day"
-                  ? "Day Wise"
+                  ? "Day"
                   : timeframe === "week"
-                    ? "Week Wise"
+                    ? "Week"
                     : timeframe === "month"
-                      ? "Month Wise"
+                      ? "Month"
                       : "Overall"}
               </span>
               <ChevronDown className="size-3.5 text-slate-500" />
@@ -262,7 +262,7 @@ export function IssuedAndReservationChart({
                 setHoveredSegment(null);
               }}
             >
-              Day Wise
+              Day
             </DropdownMenuItem>
             <DropdownMenuItem
               className={cn(
@@ -275,7 +275,7 @@ export function IssuedAndReservationChart({
                 setHoveredSegment(null);
               }}
             >
-              Week Wise
+              Week
             </DropdownMenuItem>
             <DropdownMenuItem
               className={cn(
@@ -288,7 +288,7 @@ export function IssuedAndReservationChart({
                 setHoveredSegment(null);
               }}
             >
-              Month Wise
+              Month
             </DropdownMenuItem>
             <DropdownMenuItem
               className={cn(
