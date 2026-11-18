@@ -33,8 +33,8 @@ import {
 } from '../../constants';
 
 export default function LoginScreen({ navigation }: any) {
-  const [username, setUsername] = useState('operator');
-  const [password, setPassword] = useState('Timad@123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   useLayoutEffect(() => {
