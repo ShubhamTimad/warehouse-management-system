@@ -33,8 +33,8 @@ import {
 } from '../../constants';
 
 export default function LoginScreen({ navigation }: any) {
-  const [username, setUsername] = useState('operator@wms.com');
-  const [password, setPassword] = useState('operator123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   useLayoutEffect(() => {
@@ -114,7 +114,7 @@ export default function LoginScreen({ navigation }: any) {
         : Array.isArray(detail)
           ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
           : error?.message || 'Invalid username or password.';
-      
+
       // Clear password and email/username on incorrect login
       setUsername('');
       setPassword('');
