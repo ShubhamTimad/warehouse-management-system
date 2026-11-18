@@ -446,8 +446,55 @@ export function MaterialMasterCreateView({
           />
         </div>
 
-        {/* Section 5: File Attachment Drag & Drop Zone */}
-        <div className="mb-5 space-y-1.5">
+        {/* Section 5: Batch Managed & Serial Managed (Separate Cards) */}
+        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Card 1: Batch Managed */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs transition-colors hover:border-slate-300">
+            <div>
+              <span className="text-sm font-semibold text-slate-800">
+                Batch Managed
+              </span>
+              <p className="text-xs text-slate-400 font-medium">
+                Track lots and batch numbers
+              </p>
+            </div>
+            <Switch
+              checked={materialForm.is_batch_managed}
+              onCheckedChange={(checked) =>
+                setMaterialForm((current) => ({
+                  ...current,
+                  is_batch_managed: checked,
+                  ...(checked ? { is_serial_managed: false } : {}),
+                }))
+              }
+            />
+          </div>
+
+          {/* Card 2: Serial Managed */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs transition-colors hover:border-slate-300">
+            <div>
+              <span className="text-sm font-semibold text-slate-800">
+                Serial Managed
+              </span>
+              <p className="text-xs text-slate-400 font-medium">
+                Track unique serial numbers
+              </p>
+            </div>
+            <Switch
+              checked={materialForm.is_serial_managed}
+              onCheckedChange={(checked) =>
+                setMaterialForm((current) => ({
+                  ...current,
+                  is_serial_managed: checked,
+                  ...(checked ? { is_batch_managed: false } : {}),
+                }))
+              }
+            />
+          </div>
+        </div>
+
+        {/* Section 6: File Attachment Drag & Drop Zone */}
+        <div className="mb-6 space-y-1.5">
           <label className="text-xs font-bold text-slate-800">
             File Attachment
           </label>
@@ -536,53 +583,6 @@ export function MaterialMasterCreateView({
               </p>
             </div>
           )}
-        </div>
-
-        {/* Section 6: Batch Managed & Serial Managed (Separate Cards) */}
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {/* Card 1: Batch Managed */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs transition-colors hover:border-slate-300">
-            <div>
-              <span className="text-sm font-semibold text-slate-800">
-                Batch Managed
-              </span>
-              <p className="text-xs text-slate-400 font-medium">
-                Track lots and batch numbers
-              </p>
-            </div>
-            <Switch
-              checked={materialForm.is_batch_managed}
-              onCheckedChange={(checked) =>
-                setMaterialForm((current) => ({
-                  ...current,
-                  is_batch_managed: checked,
-                  ...(checked ? { is_serial_managed: false } : {}),
-                }))
-              }
-            />
-          </div>
-
-          {/* Card 2: Serial Managed */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs transition-colors hover:border-slate-300">
-            <div>
-              <span className="text-sm font-semibold text-slate-800">
-                Serial Managed
-              </span>
-              <p className="text-xs text-slate-400 font-medium">
-                Track unique serial numbers
-              </p>
-            </div>
-            <Switch
-              checked={materialForm.is_serial_managed}
-              onCheckedChange={(checked) =>
-                setMaterialForm((current) => ({
-                  ...current,
-                  is_serial_managed: checked,
-                  ...(checked ? { is_batch_managed: false } : {}),
-                }))
-              }
-            />
-          </div>
         </div>
 
         {/* Section 6: Action Footer Buttons */}
