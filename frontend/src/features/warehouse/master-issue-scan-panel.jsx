@@ -475,6 +475,45 @@ export function MasterIssueScanPanel({
       .slice(0, 8);
   }, [inventoryQuants, isReservationSource, lineCandidates.length, selectedLine, suggestionWarehouse]);
 
+  const suggestedBins = useMemo(() => {
+    const source = lineCandidates.length ? lineCandidates : fallbackStockBins;
+    if (!source.length) return [];
+
+    const seenBins = new Set();
+    const result = [];
+
+    for (const item of source) {
+      const binCode = String(item.bin_code || "").trim();
+      const upperBin = binCode.toUpperCase();
+      if (!upperBin || seenBins.has(upperBin)) continue;
+      seenBins.add(upperBin);
+
+      const physicalInBin = (inventoryQuants || [])
+        .filter(
+          (quant) =>
+            quant.material_code === selectedLine?.material_code &&
+            String(quant.bin_code || "").toUpperCase() === upperBin,
+        )
+        .reduce(
+          (sum, quant) => sum + Math.max(0, Number(quant.available_qty) || 0),
+          0,
+        );
+
+      const qty =
+        physicalInBin > 0
+          ? physicalInBin
+          : (item.available_qty ?? item.physicalQty);
+
+      result.push({
+        ...item,
+        bin_code: binCode,
+        displayQty: qty,
+      });
+    }
+
+    return result;
+  }, [lineCandidates, fallbackStockBins, inventoryQuants, selectedLine]);
+
   const maxAvailableInBin = useMemo(() => {
     if (!selectedLine || !validatedBinCode) return null;
     if (stockAtSelectedBin?.physicalQty > 0) {
@@ -1340,49 +1379,33 @@ export function MasterIssueScanPanel({
                 Suggested bins
                 {fifoSuggestedCandidate?.bin_code ? " — oldest stock first" : ""}
               </p>
-              {lineCandidates.length || fallbackStockBins.length ? (
+              {suggestedBins.length ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {(lineCandidates.length ? lineCandidates : fallbackStockBins).map(
-                    (item, index) => {
-                      const binCode = String(item.bin_code || "").trim();
-                      const physicalInBin = (inventoryQuants || [])
-                        .filter(
-                          (quant) =>
-                            quant.material_code === selectedLine?.material_code &&
-                            String(quant.bin_code || "").toUpperCase() ===
-                            binCode.toUpperCase(),
-                        )
-                        .reduce(
-                          (sum, quant) => sum + Math.max(0, Number(quant.available_qty) || 0),
-                          0,
-                        );
-                      const qty =
-                        physicalInBin > 0
-                          ? physicalInBin
-                          : (item.available_qty ?? item.physicalQty);
-                      const selected =
-                        validatedBinCode?.toUpperCase() === binCode.toUpperCase();
-                      return (
-                        <button
-                          key={`${item.bin_id || item.id || binCode}-${index}`}
-                          type="button"
-                          className={cn(
-                            "rounded-md border px-2 py-1 font-mono text-xs",
-                            selected
-                              ? "border-foreground/40 bg-muted text-foreground"
-                              : "border-border/70 bg-white text-foreground hover:bg-muted/40",
-                          )}
-                          onClick={() => {
-                            setBinScanInput(binCode.toUpperCase());
-                            validateSourceBin(binCode);
-                          }}
-                        >
-                          {binCode}
-                          {qty != null ? ` · ${qty}` : ""}
-                        </button>
-                      );
-                    },
-                  )}
+                  {suggestedBins.map((item, index) => {
+                    const binCode = item.bin_code;
+                    const qty = item.displayQty;
+                    const selected =
+                      validatedBinCode?.toUpperCase() === binCode.toUpperCase();
+                    return (
+                      <button
+                        key={`${item.bin_id || item.id || binCode}-${index}`}
+                        type="button"
+                        className={cn(
+                          "rounded-md border px-2 py-1 font-mono text-xs",
+                          selected
+                            ? "border-foreground/40 bg-muted text-foreground"
+                            : "border-border/70 bg-white text-foreground hover:bg-muted/40",
+                        )}
+                        onClick={() => {
+                          setBinScanInput(binCode.toUpperCase());
+                          validateSourceBin(binCode);
+                        }}
+                      >
+                        {binCode}
+                        {qty != null ? ` · ${qty}` : ""}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs font-medium text-amber-700">
