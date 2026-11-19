@@ -25,7 +25,8 @@ engin/
 
 # Node / frontend
 node_modules/
-dist/
+/dist/
+!frontend/dist/**
 dist-ssr/
 .turbo/
 .vite/

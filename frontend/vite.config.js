@@ -88,6 +88,27 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    build: {
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        maxParallelFileOps: 2,
+        output: {
+          manualChunks(id) {
+            if (id.includes("node_modules")) {
+              if (id.includes("pdfjs-dist")) return "pdf";
+              if (
+                id.includes("html5-qrcode") ||
+                id.includes("jsbarcode") ||
+                id.includes("qrcode.react")
+              ) {
+                return "scanner";
+              }
+              return "vendor";
+            }
+          },
+        },
+      },
+    },
     preview: {
       host: "0.0.0.0",
       port: 3111,
