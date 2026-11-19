@@ -221,7 +221,7 @@ export function IssuedAndReservationChart({
     >
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <ClipboardList className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
@@ -640,7 +640,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
       {/* Header section with icon, title, subtitle and pill select dropdown */}
       <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/80 text-blue-600 shadow-2xs xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <BarChart3 className="size-3.5" />
           </div>
           <div>
@@ -1100,7 +1100,7 @@ export function StockStatusOverviewChart({
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <Boxes className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
@@ -1659,7 +1659,7 @@ export function MovementCountChart({
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-600 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <BarChart3 className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
@@ -1874,7 +1874,7 @@ export function OperationsTaskBacklogChart({
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
+          <div className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700">
             <BarChart3 className="size-4" />
           </div>
           <div>

@@ -566,8 +566,8 @@ export function WarehouseWorkspacePage() {
 
   async function prefetchOverview(warehouseCode) {
     const seq = ++overviewLoadSeq.current;
-    // Don't blank out the screen if data is already loaded in state (stale-while-revalidate)
-    setOverviewReady((prev) => prev && (inventoryQuants.length > 0 || emptyBins.length > 0));
+    // Don't blank out the screen if data is already loaded in state (stale-while-revalidate, prevents screen blinking)
+    setOverviewReady((prev) => prev);
     const wh = String(warehouseCode || "").trim().toUpperCase();
     try {
       // PHASE 1: CORE DASHBOARD DATA (Fast, parallel, only what's visible on the overview)

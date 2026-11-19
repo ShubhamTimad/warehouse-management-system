@@ -105,44 +105,44 @@ function DashboardOverviewSkeleton() {
         {/* KPI 1: Empty Bin */}
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
-            <div className="size-6 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            <div className="h-3.5 w-20 rounded bg-slate-200" />
+            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
           </div>
           <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
+            <div className="h-5 w-10 rounded bg-slate-200" />
           </div>
         </div>
 
         {/* KPI 2: Bin in Use */}
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
-            <div className="size-6 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            <div className="h-3.5 w-20 rounded bg-slate-200" />
+            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
           </div>
           <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
+            <div className="h-5 w-10 rounded bg-slate-200" />
           </div>
         </div>
 
         {/* KPI 3: Pending Label Print */}
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <div className="h-3.5 w-32 animate-pulse rounded bg-slate-200" />
-            <div className="size-6 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            <div className="h-3.5 w-32 rounded bg-slate-200" />
+            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
           </div>
           <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
+            <div className="h-5 w-10 rounded bg-slate-200" />
           </div>
         </div>
 
         {/* KPI 4: Pending Putaway */}
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <div className="h-3.5 w-28 animate-pulse rounded bg-slate-200" />
-            <div className="size-6 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            <div className="h-3.5 w-28 rounded bg-slate-200" />
+            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
           </div>
           <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
+            <div className="h-5 w-10 rounded bg-slate-200" />
           </div>
         </div>
       </div>
@@ -153,35 +153,35 @@ function DashboardOverviewSkeleton() {
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg border border-amber-100 bg-amber-50/70 xl:size-7" />
-              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-36 rounded bg-slate-200" />
             </div>
             {/* Dropdown Button Skeleton */}
-            <div className="h-7 w-24 animate-pulse rounded-lg border border-slate-200 bg-slate-50" />
+            <div className="h-7 w-24 rounded-lg border border-slate-200 bg-slate-50" />
           </div>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
             {/* Donut ring */}
             <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
               <div className="flex flex-col items-center gap-0.5">
-                <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
-                <div className="h-2.5 w-8 animate-pulse rounded bg-slate-100" />
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-8 rounded bg-slate-100" />
               </div>
             </div>
             {/* 2 Breakdown Cards: Issue Against Reservation & Return Against Reservation */}
             <div className="flex w-full max-w-md flex-col gap-1.5">
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-slate-300" />
-                  <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-36 rounded bg-slate-200" />
                 </div>
-                <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-slate-300" />
-                  <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-36 rounded bg-slate-200" />
                 </div>
-                <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
             </div>
           </div>
@@ -191,20 +191,20 @@ function DashboardOverviewSkeleton() {
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg border border-blue-100 bg-blue-50/70 xl:size-7" />
-              <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
             </div>
             {/* Single Dropdown Button */}
-            <div className="h-7 w-20 animate-pulse rounded-lg border border-slate-200 bg-slate-50" />
+            <div className="h-7 w-20 rounded-lg border border-slate-200 bg-slate-50" />
           </div>
           {/* SVG-like Bar Chart with Y-axis and grid lines */}
           <div className="flex min-h-0 flex-1 flex-col justify-end pt-3 pb-1">
             <div className="relative flex flex-1 items-end justify-between gap-2 border-b border-slate-100 px-3 pb-1">
               {/* Y Axis ticks */}
               <div className="absolute left-1 top-2 bottom-6 flex flex-col justify-between text-[9px]">
-                <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
-                <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
-                <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
+                <div className="h-2 w-3 rounded bg-slate-200" />
+                <div className="h-2 w-3 rounded bg-slate-200" />
+                <div className="h-2 w-3 rounded bg-slate-200" />
               </div>
               {/* 7 Bars */}
               <div className="ml-5 flex flex-1 items-end justify-between gap-2 h-full pb-1">
@@ -212,7 +212,7 @@ function DashboardOverviewSkeleton() {
                   <div key={idx} className="flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
                     <div
                       style={{ height: `${heightPct}%` }}
-                      className="w-full max-w-[28px] animate-pulse rounded-t bg-blue-100"
+                      className="w-full max-w-[28px] rounded-t bg-slate-200"
                     />
                   </div>
                 ))}
@@ -221,7 +221,7 @@ function DashboardOverviewSkeleton() {
             {/* X Axis Day Labels */}
             <div className="ml-5 mt-2 flex justify-between px-2">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, idx) => (
-                <div key={idx} className="h-2.5 w-6 animate-pulse rounded bg-slate-100" />
+                <div key={idx} className="h-2.5 w-6 rounded bg-slate-100" />
               ))}
             </div>
           </div>
@@ -231,8 +231,8 @@ function DashboardOverviewSkeleton() {
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg border border-amber-100 bg-amber-50/70 xl:size-7" />
-              <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
             </div>
             {/* Real component has no right button */}
           </div>
@@ -240,25 +240,25 @@ function DashboardOverviewSkeleton() {
             {/* Donut ring */}
             <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
               <div className="flex flex-col items-center gap-0.5">
-                <div className="h-5 w-10 animate-pulse rounded bg-slate-200" />
-                <div className="h-2.5 w-14 animate-pulse rounded bg-slate-100" />
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-14 rounded bg-slate-100" />
               </div>
             </div>
             {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
             <div className="flex w-full max-w-md flex-col gap-1.5">
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-slate-300" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-20 rounded bg-slate-200" />
                 </div>
-                <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-slate-300" />
-                  <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-24 rounded bg-slate-200" />
                 </div>
-                <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
             </div>
           </div>
@@ -268,30 +268,30 @@ function DashboardOverviewSkeleton() {
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg border border-blue-100 bg-blue-50/70 xl:size-7" />
-              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-36 rounded bg-slate-200" />
             </div>
             {/* Date Inputs Skeleton */}
             <div className="flex items-center gap-2">
-              <div className="h-6 w-20 animate-pulse rounded-md border border-slate-200 bg-slate-50" />
-              <div className="h-6 w-20 animate-pulse rounded-md border border-slate-200 bg-slate-50" />
+              <div className="h-6 w-20 rounded-md border border-slate-200 bg-slate-50" />
+              <div className="h-6 w-20 rounded-md border border-slate-200 bg-slate-50" />
             </div>
           </div>
           {/* 6 Category Legend Chips at top */}
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
             {["Putaway", "Goods Receipt", "Bin Transfer", "Storage Location", "Warehouse", "Plant"].map((_, idx) => (
               <div key={idx} className="flex items-center gap-1 py-0.5">
-                <div className="size-2 animate-pulse rounded-full bg-slate-300" />
-                <div className="h-2.5 w-12 animate-pulse rounded bg-slate-100" />
+                <div className="size-2 rounded-full bg-slate-300" />
+                <div className="h-2.5 w-12 rounded bg-slate-100" />
               </div>
             ))}
           </div>
           {/* Bar Chart Canvas with Y-axis & 6 vertical bars */}
           <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
             <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4">
-              <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
-              <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
-              <div className="h-2 w-3 animate-pulse rounded bg-slate-200" />
+              <div className="h-2 w-3 rounded bg-slate-200" />
+              <div className="h-2 w-3 rounded bg-slate-200" />
+              <div className="h-2 w-3 rounded bg-slate-200" />
             </div>
             <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
               <div className="flex h-full items-end justify-evenly gap-2 px-1 pb-0 pt-4 xl:gap-3 xl:px-2">
@@ -299,7 +299,7 @@ function DashboardOverviewSkeleton() {
                   <div key={idx} className="flex flex-col items-center h-full justify-end w-full max-w-[28px]">
                     <div
                       style={{ height: `${hPct}%` }}
-                      className="w-full animate-pulse rounded-t bg-slate-200"
+                      className="w-full rounded-t bg-slate-200"
                     />
                   </div>
                 ))}
@@ -314,14 +314,14 @@ function DashboardOverviewSkeleton() {
         {/* Table Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="h-4 w-52 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 w-52 rounded bg-slate-200" />
             <div className="flex items-center gap-1.5">
-              <div className="h-6 w-16 animate-pulse rounded-md bg-slate-200" />
-              <div className="h-6 w-24 animate-pulse rounded-md bg-slate-100" />
-              <div className="h-6 w-28 animate-pulse rounded-md bg-slate-100" />
+              <div className="h-6 w-16 rounded-md bg-slate-200" />
+              <div className="h-6 w-24 rounded-md bg-slate-100" />
+              <div className="h-6 w-28 rounded-md bg-slate-100" />
             </div>
           </div>
-          <div className="h-4 w-36 animate-pulse rounded bg-slate-100" />
+          <div className="h-4 w-36 rounded bg-slate-100" />
         </div>
 
         {/* Real Table Structure */}
@@ -329,28 +329,28 @@ function DashboardOverviewSkeleton() {
           <table className="w-full text-left text-sm text-slate-800">
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/90">
-                <th className="px-5 py-3.5"><div className="h-3 w-20 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-18 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-10 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-20 animate-pulse rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-14 animate-pulse rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-32 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-18 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-10 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
+                <th className="px-5 py-3.5"><div className="h-3 w-14 rounded bg-slate-200" /></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {Array.from({ length: 5 }).map((_, idx) => (
                 <tr key={idx}>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-16 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-40 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-8 animate-pulse rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 animate-pulse rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 animate-pulse rounded bg-slate-100" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-16 rounded bg-slate-200" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-40 rounded bg-slate-200" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-20 rounded bg-slate-100" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-200" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-8 rounded bg-slate-100" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
+                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
                   <td className="px-5 py-3.5">
-                    <div className="h-5 w-20 animate-pulse rounded-md bg-rose-100" />
+                    <div className="h-5 w-20 rounded-md bg-slate-100" />
                   </td>
                 </tr>
               ))}
@@ -360,10 +360,10 @@ function DashboardOverviewSkeleton() {
 
         {/* Table Pagination Skeleton */}
         <div className="flex items-center justify-between pt-2">
-          <div className="h-3 w-36 animate-pulse rounded bg-slate-100" />
+          <div className="h-3 w-36 rounded bg-slate-100" />
           <div className="flex gap-1.5">
-            <div className="h-6 w-14 animate-pulse rounded-md border border-slate-200 bg-slate-50" />
-            <div className="h-6 w-14 animate-pulse rounded-md border border-slate-200 bg-slate-50" />
+            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
+            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
           </div>
         </div>
       </div>
@@ -550,15 +550,15 @@ export function WorkspaceOverviewSection({
           role="button"
           tabIndex={0}
           onClick={() => onNavigateToPage?.("putaway")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-amber-400 hover:shadow-md focus:outline-hidden"
+          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-slate-300 hover:shadow-md focus:outline-hidden"
           title="Click to view Putaway"
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-amber-600">
+            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-slate-800">
               Pending Putaway
             </span>
 
-            <div className="flex size-6 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600 transition-transform group-hover:scale-110">
+            <div className="flex size-6 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-700 transition-transform group-hover:scale-110">
               <ClipboardList className="size-3.5" />
             </div>
           </div>
