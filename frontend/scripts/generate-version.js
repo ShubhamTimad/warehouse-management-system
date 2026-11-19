@@ -17,7 +17,10 @@ export function computeVersion() {
   try {
     let baseTag = "V1.0.0";
     try {
-      const tags = execSync("git tag -l '[vV]*.*.*' --sort=-creatordate", { encoding: "utf8" })
+      const tags = execSync("git tag -l '[vV]*.*.*' --sort=-creatordate", {
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "ignore"],
+      })
         .split("\n")
         .map((t) => t.trim())
         .filter((t) => /^[vV]\d+\.\d+\.\d+$/.test(t));
@@ -30,12 +33,18 @@ export function computeVersion() {
 
     let commitCount =
       parseInt(
-        execSync(`git rev-list --count ${baseTag}..HEAD`, { encoding: "utf8" }).trim(),
+        execSync(`git rev-list --count ${baseTag}..HEAD`, {
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "ignore"],
+        }).trim(),
         10
       ) || 0;
 
     try {
-      const statusOutput = execSync("git status --porcelain", { encoding: "utf8" }).trim();
+      const statusOutput = execSync("git status --porcelain", {
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "ignore"],
+      }).trim();
       if (statusOutput.length > 0) {
         commitCount += 1;
       }

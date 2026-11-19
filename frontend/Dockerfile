@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS build
 
 WORKDIR /app/frontend
 
-ENV NODE_OPTIONS="--max-old-space-size=1536"
+ENV NODE_OPTIONS="--max-old-space-size=1024"
 
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --prefer-offline --ignore-scripts
