@@ -55,7 +55,10 @@ def create_warehouse_reservation(
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
 ) -> WarehouseReservationPublic:
     try:
-        return svc.create_warehouse_reservation(payload)
+        from core import redis_cache
+        res = svc.create_warehouse_reservation(payload)
+        redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:reservations:")
+        return res
     except (ConflictError, NotFoundError, ValueError) as exc:
         raise _translate_reservation_error(exc) from exc
 
@@ -71,6 +74,21 @@ def list_warehouse_reservations(
     status_filter: str | None = Query(default=None, alias="status"),
     search: str | None = Query(default=None),
 ) -> WarehouseReservationListResponse:
+    from core import redis_cache
+
+    cache_k = redis_cache.cache_key(
+        "reservations",
+        skip=skip,
+        limit=limit,
+        plant_id=plant_id,
+        warehouse_id=str(warehouse_id) if warehouse_id else None,
+        status=status_filter,
+        search=search,
+    )
+    cached = redis_cache.get_json(cache_k)
+    if cached is not None:
+        return WarehouseReservationListResponse(**cached)
+
     items, total = svc.list_warehouse_reservations(
         skip=skip,
         limit=limit,
@@ -79,7 +97,9 @@ def list_warehouse_reservations(
         status=status_filter,
         search=search,
     )
-    return WarehouseReservationListResponse(items=items, total=total, skip=skip, limit=limit)
+    res = WarehouseReservationListResponse(items=items, total=total, skip=skip, limit=limit)
+    redis_cache.set_json(cache_k, res.model_dump(mode="json"), ttl_seconds=60)
+    return res
 
 
 @router.get("/reservations/{reservation_id}", response_model=WarehouseReservationPublic)

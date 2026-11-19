@@ -26,7 +26,16 @@ def list_materials(
     search: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[MaterialPublic]:
-    return svc.list_materials(search=search, limit=limit)
+    from core import redis_cache
+
+    key = redis_cache.cache_key("materials", search=search, limit=limit)
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return cached
+
+    rows = svc.list_materials(search=search, limit=limit)
+    redis_cache.set_json(key, redis_cache.dump_models(rows), ttl_seconds=300)
+    return rows
 
 
 @router.post("/materials", response_model=MaterialPublic, status_code=status.HTTP_201_CREATED)
@@ -36,7 +45,10 @@ def create_material(
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> MaterialPublic:
     try:
-        return svc.create_material(payload)
+        from core import redis_cache
+        res = svc.create_material(payload)
+        redis_cache.invalidate_master_caches()
+        return res
     except (ConflictError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -48,6 +60,12 @@ def create_material_list(
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> list[MaterialPublic]:
     try:
+        from core import redis_cache
+        res = svc.create_materials(payload)
+        redis_cache.invalidate_master_caches()
+        return res
+    except (ConflictError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
         return svc.create_materials(payload)
     except (ConflictError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
@@ -93,6 +111,9 @@ def update_material(
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.create"))],
 ) -> MaterialPublic:
     try:
-        return svc.update_material(material_code, payload)
+        from core import redis_cache
+        res = svc.update_material(material_code, payload)
+        redis_cache.invalidate_master_caches()
+        return res
     except (ConflictError, ValueError, NotFoundError) as exc:
         raise translate_warehouse_error(exc) from exc

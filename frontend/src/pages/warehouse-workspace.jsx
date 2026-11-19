@@ -566,75 +566,96 @@ export function WarehouseWorkspacePage() {
 
   async function prefetchOverview(warehouseCode) {
     const seq = ++overviewLoadSeq.current;
-    setOverviewReady(false);
+    // Don't blank out the screen if data is already loaded in state (stale-while-revalidate)
+    setOverviewReady((prev) => prev && (inventoryQuants.length > 0 || emptyBins.length > 0));
     const wh = String(warehouseCode || "").trim().toUpperCase();
     try {
-      const results = await Promise.allSettled([
-        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
-        api.get("/warehouse/tasks?limit=50", { auth: true }),
+      // PHASE 1: CORE DASHBOARD DATA (Fast, parallel, only what's visible on the overview)
+      const coreResults = await Promise.allSettled([
+        inventoryService.getEmptyBins({
+          limit: 1000,
+          ...(wh ? { warehouse_code: wh } : {}),
+        }),
+        inventoryService.getInventoryQuants({
+          limit: 1000,
+          only_positive: false,
+          ...(wh ? { warehouse_code: wh } : {}),
+        }),
         api.get("/warehouse/labels/pending-print?limit=50", { auth: true }),
-        api.get("/warehouse/labels?limit=100", { auth: true }),
-        api.get("/warehouse/orders?limit=50", { auth: true }),
+        api.get("/warehouse/tasks?limit=50", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
         api.get("/warehouse/reservations?limit=200", { auth: true }),
+        api.get("/warehouse/materials?limit=500", { auth: true }),
+        transferService.getBinTransfers(100).catch(() => []),
+        transferService.getStorageLocationTransfers(100).catch(() => []),
+        transferService.getPlantTransfers(50).catch(() => []),
+        api.get("/warehouse/tasks?task_type=PUTAWAY&limit=100", { auth: true }),
+      ]);
+      if (seq !== overviewLoadSeq.current) return;
+
+      const getCore = (idx) => (coreResults[idx].status === "fulfilled" ? coreResults[idx].value : null);
+
+      const emptyBinsRes = getCore(0);
+      const quantsRes = getCore(1);
+      const pendingPrintRes = getCore(2);
+      const tasksRes = getCore(3);
+      const grRes = getCore(4);
+      const reservationsRes = getCore(5);
+      const materialsRes = getCore(6);
+      const transferRows = getCore(7);
+      const slRows = getCore(8);
+      const plantRows = getCore(9);
+      const putawayTasksRes = getCore(10);
+
+      if (emptyBinsRes) setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
+      if (quantsRes) setInventoryQuants(asList(quantsRes));
+      if (pendingPrintRes) setPendingPrintItems(pendingPrintRes);
+      if (tasksRes) setTasks(tasksRes);
+      if (grRes) setGoodsReceipts(grRes);
+      if (reservationsRes) setWarehouseReservations(asList(reservationsRes));
+      if (materialsRes) setMaterials(asList(materialsRes));
+      if (transferRows) setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
+      if (slRows) setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
+      if (plantRows) {
+        const whRows = Array.isArray(plantRows) ? plantRows : asList(plantRows);
+        setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
+        setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
+      }
+      if (putawayTasksRes) {
+        const rows = asList(putawayTasksRes);
+        const byId = new Map();
+        rows.forEach((task) => {
+          if (task?.id) byId.set(String(task.id), task);
+        });
+        setPutawayDashboardTasks(Array.from(byId.values()));
+      }
+
+      // MARK DASHBOARD READY IMMEDIATELY! All 4 KPIs and 4 charts have their data.
+      setOverviewReady(true);
+
+      // PHASE 2: BACKGROUND / SECONDARY PREFETCH (NON-BLOCKING)
+      Promise.allSettled([
+        api.get("/warehouse/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
         api.get("/warehouse/returns/orders?limit=50", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/materials?limit=500", { auth: true }),
-        api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-        api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", { auth: true }),
-        transferService.getBinTransfers(200).catch(() => []),
-        transferService.getStorageLocationTransfers(200).catch(() => []),
-        transferService.getPlantTransfers(100).catch(() => []),
-        inventoryService.getInventoryQuants({
-          limit: 2000,
-          only_positive: false,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-        inventoryService.getEmptyBins({
-          limit: 2000,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-      ]);
-      if (seq !== overviewLoadSeq.current) return;
-
-      const val = (idx) => (results[idx].status === "fulfilled" ? results[idx].value : null);
-      if (val(0)) setGoodsReceiptFormOptions(val(0));
-      if (val(1)) setGoodsReceipts(val(1));
-      if (val(2)) setTasks(val(2));
-      if (val(3)) setPendingPrintItems(val(3));
-      if (val(4)) setLabels(val(4));
-      if (val(5)) setWarehouseOrders(asList(val(5)));
-      if (val(6)) setWarehouseReservations(asList(val(6)));
-      if (val(7)) setIssueOrders(val(7));
-      if (val(8)) setIssueReservations(val(8));
-      if (val(9)) setReturnOrders(val(9));
-      if (val(10)) setReturnReservations(val(10));
-      if (val(11)) setSupplierReturns(val(11));
-      if (val(12)) setMaterials(asList(val(12)));
-
-      const openPutawayRows = asList(val(13));
-      const closedPutawayRows = asList(val(14));
-      const byId = new Map();
-      [...openPutawayRows, ...closedPutawayRows].forEach((task) => {
-        if (task?.id) byId.set(String(task.id), task);
+        api.get("/warehouse/labels?limit=100", { auth: true }),
+        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
+        api.post("/warehouse/putaway/tasks/sync?limit=100", {}, { auth: true }).catch(() => []),
+      ]).then((bgResults) => {
+        if (seq !== overviewLoadSeq.current) return;
+        const getBg = (idx) => (bgResults[idx].status === "fulfilled" ? bgResults[idx].value : null);
+        if (getBg(0)) setWarehouseOrders(asList(getBg(0)));
+        if (getBg(1)) setIssueOrders(getBg(1));
+        if (getBg(2)) setIssueReservations(getBg(2));
+        if (getBg(3)) setReturnOrders(getBg(3));
+        if (getBg(4)) setReturnReservations(getBg(4));
+        if (getBg(5)) setSupplierReturns(getBg(5));
+        if (getBg(6)) setLabels(getBg(6));
+        if (getBg(7)) setGoodsReceiptFormOptions(getBg(7));
       });
-      setPutawayDashboardTasks(Array.from(byId.values()));
-
-      const transferRows = val(15);
-      setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
-      const slRows = val(16);
-      setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
-      const whRows = Array.isArray(val(17)) ? val(17) : asList(val(17));
-      setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
-      setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
-
-      const quantsRes = val(18);
-      const emptyBinsRes = val(19);
-      setInventoryQuants(asList(quantsRes));
-      setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
     } catch (e) {
       console.error("Dashboard prefetch error", e);
     } finally {
