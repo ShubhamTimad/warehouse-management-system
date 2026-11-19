@@ -167,19 +167,19 @@ function DashboardOverviewSkeleton() {
                 <div className="h-2.5 w-8 animate-pulse rounded bg-slate-100" />
               </div>
             </div>
-            {/* 2 Breakdown Cards: Material Issued & Material Reserved */}
-            <div className="flex w-full max-w-xs flex-col gap-1.5 sm:w-48 xl:w-56">
+            {/* 2 Breakdown Cards: Issue Against Reservation (Orange) & Return Against Reservation (Blue) */}
+            <div className="flex w-full max-w-md flex-col gap-1.5">
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-blue-300" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 animate-pulse rounded-full bg-orange-400" />
+                  <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
                 </div>
                 <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
               </div>
               <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
                 <div className="flex items-center gap-2">
-                  <div className="size-3 animate-pulse rounded-full bg-amber-300" />
-                  <div className="h-3 w-22 animate-pulse rounded bg-slate-200" />
+                  <div className="size-3 animate-pulse rounded-full bg-blue-400" />
+                  <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
                 </div>
                 <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
               </div>
