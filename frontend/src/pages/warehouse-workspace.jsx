@@ -1191,6 +1191,15 @@ export function WarehouseWorkspacePage() {
   }
 
   async function handleCreateMaterial() {
+    if (
+      !materialForm.material_code?.trim() ||
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material code, description, and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-create");
     try {
       const saved = await createMaterial(materialForm);
@@ -1200,6 +1209,7 @@ export function WarehouseWorkspacePage() {
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to create material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1207,6 +1217,14 @@ export function WarehouseWorkspacePage() {
 
   async function handleUpdateMaterial() {
     if (!selectedMaterial) return;
+    if (
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material description and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-update");
     try {
       const saved = await updateMaterial(
@@ -1219,6 +1237,7 @@ export function WarehouseWorkspacePage() {
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to update material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -2248,8 +2267,8 @@ export function WarehouseWorkspacePage() {
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}
             onCloseMaterial={handleCloseMaterial}
-            onCreateMaterial={() => void handleCreateMaterial()}
-            onUpdateMaterial={() => void handleUpdateMaterial()}
+            onCreateMaterial={handleCreateMaterial}
+            onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
             onViewChange={setMaterialMasterView}
           />

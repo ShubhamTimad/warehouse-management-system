@@ -10,11 +10,78 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+
+/**
+ * Compresses an image file client-side before base64 encoding.
+ * Scales down large images (e.g. 12MP phone photos) to max 1200px width/height
+ * and compresses with JPEG quality 0.82.
+ * Typically reduces a 5MB-15MB raw upload to ~80KB-160KB.
+ */
+function compressImage(file, { maxWidth = 1200, maxHeight = 1200, quality = 0.82 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("File is not an image"));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file"));
+    reader.onload = (e) => {
+      const rawDataUrl = e.target?.result;
+      if (!rawDataUrl || typeof rawDataUrl !== "string") {
+        reject(new Error("Empty image payload"));
+        return;
+      }
+
+      // Pass SVG or GIF directly to preserve vector/animation
+      if (file.type === "image/svg+xml" || file.type === "image/gif") {
+        resolve(rawDataUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => {
+        // Fallback to raw data URL if canvas cannot load it
+        resolve(rawDataUrl);
+      };
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth || height > maxHeight) {
+          const ratio = Math.min(maxWidth / width, maxHeight / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+
+        // Fill white background for transparent PNGs converted to JPEG
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressed = canvas.toDataURL("image/jpeg", quality);
+        resolve(compressed);
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const UOM_OPTIONS = [
   { value: "UNIT", label: "UNIT - Unit" },
@@ -68,6 +135,7 @@ export function MaterialMasterCreateView({
   setMaterialForm,
   onBack,
   onSubmit,
+  existingCodes = new Set(),
 }) {
   const [isImageOpen, setIsImageOpen] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -85,6 +153,9 @@ export function MaterialMasterCreateView({
       ? "Save Changes"
       : "Create Material";
 
+  const trimmedCode = (materialForm.material_code || "").trim().toUpperCase();
+  const isDuplicateCode = !isEdit && Boolean(trimmedCode && existingCodes?.has(trimmedCode));
+
   // Expiry date representation synced with shelf_life_days
   const expiryDateValue = useMemo(() => {
     return daysToDateStr(materialForm.shelf_life_days);
@@ -99,29 +170,32 @@ export function MaterialMasterCreateView({
     }));
   }
 
-  function handleImageFileChange(e) {
+  async function handleImageFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file (JPG, PNG, WebP).");
       return;
     }
-    setIsUploadingImage(true);
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("Image file is too large (maximum 25MB).");
+      return;
+    }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result;
-      if (base64) {
+    setIsUploadingImage(true);
+    try {
+      const compressedBase64 = await compressImage(file);
+      if (compressedBase64) {
         setMaterialForm((current) => ({
           ...current,
-          image_url: String(base64),
+          image_url: String(compressedBase64),
         }));
       }
+    } catch {
+      toast.error("Failed to process image file. Please try another image.");
+    } finally {
       setIsUploadingImage(false);
-    };
-    reader.onerror = () => {
-      setIsUploadingImage(false);
-    };
-    reader.readAsDataURL(file);
+    }
   }
 
   function handleRemoveImage(e) {
@@ -142,7 +216,7 @@ export function MaterialMasterCreateView({
   function processAttachmentFile(file) {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
-      alert("Attachment size exceeds 10MB limit.");
+      toast.error("Attachment size exceeds 10MB limit. Please choose a smaller file.");
       return;
     }
     setIsUploadingAttachment(true);
@@ -161,6 +235,7 @@ export function MaterialMasterCreateView({
     };
     reader.onerror = () => {
       setIsUploadingAttachment(false);
+      toast.error("Failed to read attachment file.");
     };
     reader.readAsDataURL(file);
   }
@@ -191,6 +266,28 @@ export function MaterialMasterCreateView({
     }));
     if (attachmentInputRef.current) {
       attachmentInputRef.current.value = "";
+    }
+  }
+
+  async function handleSubmit() {
+    const code = (materialForm.material_code || "").trim().toUpperCase();
+    const name = (materialForm.material_name || "").trim();
+    const uom = (materialForm.base_uom || "").trim();
+
+    if (!code || !name || !uom) {
+      toast.error("Material Code, Description, and Unit of Measure are required.");
+      return;
+    }
+
+    if (isDuplicateCode) {
+      toast.error(`Material code '${code}' already exists. Please choose a different code.`);
+      return;
+    }
+
+    try {
+      await onSubmit();
+    } catch {
+      // Stay on create view if any submission error occurs
     }
   }
 
@@ -312,8 +409,18 @@ export function MaterialMasterCreateView({
                   material_code: e.target.value.toUpperCase(),
                 }))
               }
-              className="h-10 rounded-xl border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+              className={cn(
+                "h-10 rounded-xl bg-white px-3.5 text-sm font-medium text-slate-900 shadow-2xs transition-all disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500",
+                isDuplicateCode
+                  ? "border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                  : "border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              )}
             />
+            {isDuplicateCode ? (
+              <p className="text-xs font-semibold text-rose-500">
+                Material code &apos;{trimmedCode}&apos; already exists. Please enter a different code.
+              </p>
+            ) : null}
           </div>
 
           {/* Material Description */}
@@ -599,7 +706,7 @@ export function MaterialMasterCreateView({
 
           <Button
             type="button"
-            onClick={() => void onSubmit()}
+            onClick={handleSubmit}
             disabled={working}
             className="h-10 rounded-xl bg-blue-600 px-6 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 active:bg-blue-800"
           >

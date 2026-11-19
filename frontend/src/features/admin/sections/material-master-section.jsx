@@ -164,6 +164,14 @@ export function MaterialMasterSection({
     [materials, search],
   );
 
+  const existingCodes = useMemo(() => {
+    return new Set(
+      materials
+        .map((m) => String(m.material_code || "").trim().toUpperCase())
+        .filter(Boolean),
+    );
+  }, [materials]);
+
   function openCreatePage() {
     setMaterialForm(emptyMaterialForm);
     setIsCreating(true);
@@ -206,11 +214,12 @@ export function MaterialMasterSection({
   if (isCreating) {
     return (
       <MaterialMasterCreateView
-        working={working ==="create-material"}
+        working={working === "create-material" || working === "material-create"}
         materialForm={materialForm}
         setMaterialForm={setMaterialForm}
         onBack={closeCreatePage}
         onSubmit={handleCreate}
+        existingCodes={existingCodes}
       />
     );
   }
@@ -219,11 +228,16 @@ export function MaterialMasterSection({
     return (
       <MaterialMasterCreateView
         mode="edit"
-        working={working ==="update-material"}
+        working={
+          working === "update-material" ||
+          working === "save-material" ||
+          working === "material-update"
+        }
         materialForm={materialForm}
         setMaterialForm={setMaterialForm}
         onBack={closeEditPage}
         onSubmit={handleUpdate}
+        existingCodes={existingCodes}
       />
     );
   }

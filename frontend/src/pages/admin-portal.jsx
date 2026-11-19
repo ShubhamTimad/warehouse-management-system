@@ -961,7 +961,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Material code, description, and base unit of measure are required.",
       });
-      return;
+      throw new Error("Validation failed");
     }
 
     setWorking("create-material");
@@ -993,7 +993,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Description and base unit of measure are required.",
       });
-      return;
+      throw new Error("Validation failed");
     }
 
     setWorking("update-material");
@@ -1520,8 +1520,8 @@ export function AdminPortalPage({
           setMaterialForm={setMaterialForm}
           onOpenMaterial={(material) => void handleOpenMaterial(material)}
           onCloseMaterial={handleCloseMaterial}
-          onCreateMaterial={() => void handleCreateMaterial()}
-          onUpdateMaterial={() => void handleUpdateMaterial()}
+          onCreateMaterial={handleCreateMaterial}
+          onUpdateMaterial={handleUpdateMaterial}
           onExportMaterials={handleExportMaterials}
         />
       ) : null}

@@ -558,8 +558,12 @@ class WarehouseOpsService:
         ).all()
         if existing_materials:
             existing_codes = sorted(material.material_code for material in existing_materials)
+            if len(existing_codes) == 1:
+                raise ConflictError(
+                    f"Material code '{existing_codes[0]}' already exists. Please choose a different code."
+                )
             raise ConflictError(
-                f"Materials already exist: {', '.join(existing_codes)}."
+                f"Material codes already exist: {', '.join(existing_codes)}. Please choose different codes."
             )
 
         materials = [
