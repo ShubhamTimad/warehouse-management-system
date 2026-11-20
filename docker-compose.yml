@@ -102,6 +102,21 @@ services:
     volumes:
       - pgadmin_data:/var/lib/pgadmin
 
+  mock-erp:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: warehouse-mock-erp
+    restart: unless-stopped
+    command: ["python", "scripts/mock_erp_app.py", "--port", "8085", "--host", "0.0.0.0"]
+    environment:
+      WMS_URL: http://backend:9006
+    ports:
+      - "8085:8085"
+    depends_on:
+      backend:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   pgadmin_data:
