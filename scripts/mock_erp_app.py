@@ -668,7 +668,7 @@ async def get_webhooks():
 
 def main():
     parser = argparse.ArgumentParser(description="External ERP / SAP Integration Simulator")
-    parser.add_argument("--port", type=int, default=9002, help="Port to run simulator (default: 9002)")
+    parser.add_argument("--port", type=int, default=8085, help="Port to run simulator (default: 8085)")
     parser.add_argument("--host", type=str, default="0.0.0.0", help="Host interface (default: 0.0.0.0)")
     args = parser.parse_args()
 
