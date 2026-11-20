@@ -71,6 +71,9 @@ async def lifespan(_: FastAPI):
                     "   OR password_changed_at < NOW() - INTERVAL '80 days'"
                 ))
                 db.commit()
+            from modules.warehouse.integration.model import IntegrationInboundLog, IntegrationOutboundLog
+            IntegrationInboundLog.__table__.create(bind=db.bind, checkfirst=True)
+            IntegrationOutboundLog.__table__.create(bind=db.bind, checkfirst=True)
         except Exception as exc:
             print(f"WARN: Failed to ensure startup columns: {exc}")
             db.rollback()

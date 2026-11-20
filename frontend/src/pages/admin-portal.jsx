@@ -56,6 +56,7 @@ import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
 import { RolesSection } from "../features/admin/sections/roles-section";
 import { SettingsSection } from "../features/admin/sections/settings-section";
+import { IntegrationSection } from "../features/admin/sections/integration-section";
 import { UsersSection } from "../features/admin/sections/users-section";
 import {
   EMPTY_BIN_FORM,
@@ -188,6 +189,7 @@ export function AdminPortalPage({
         "roles",
         "permissions",
         "settings",
+        "integration",
       ].filter((tab) =>
         canAccessAdminTab(
           auth.permissions,
@@ -1594,6 +1596,10 @@ export function AdminPortalPage({
           onToggleWarehouseQI={handleToggleWarehouseQI}
           onToggleWarehouseRfid={handleToggleWarehouseRfid}
         />
+      ) : null}
+
+      {activeTab === "integration" ? (
+        <IntegrationSection />
       ) : null}
     </AdminPage>
   );

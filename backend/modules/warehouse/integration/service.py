@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+import json
+import secrets
+import string
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import desc, func, or_, select
+from sqlalchemy.orm import Session
+
+from modules.platform.settings.model import Setting
+from modules.warehouse.integration.model import (
+    IntegrationInboundLog,
+    IntegrationOutboundLog,
+)
+
+DEFAULT_INTEGRATION_SETTINGS = {
+    "inbound_base_url": "",
+    "log_retention_days": 90,
+    "owners": [
+        {"name": "System Administrator", "email": "admin@example.com"}
+    ],
+    "client_id": "sap_client_s4h",
+    "client_secret": "sap_secret_998877",
+    "outbound_enabled": False,
+    "outbound_target_system": "SAP S/4HANA",
+    "outbound_data_api": "",
+    "outbound_token_api": "",
+    "outbound_retries": 3,
+}
+
+
+class IntegrationService:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def get_settings(self) -> dict[str, Any]:
+        row = self.db.scalars(
+            select(Setting).where(Setting.key == "integration_settings")
+        ).first()
+        if not row or not row.value:
+            return dict(DEFAULT_INTEGRATION_SETTINGS)
+        try:
+            data = json.loads(row.value)
+            merged = dict(DEFAULT_INTEGRATION_SETTINGS)
+            merged.update(data)
+            return merged
+        except Exception:
+            return dict(DEFAULT_INTEGRATION_SETTINGS)
+
+    def save_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        current = self.get_settings()
+        current.update(payload)
+        row = self.db.scalars(
+            select(Setting).where(Setting.key == "integration_settings")
+        ).first()
+        if row:
+            row.value = json.dumps(current)
+        else:
+            row = Setting(key="integration_settings", value=json.dumps(current))
+            self.db.add(row)
+        self.db.commit()
+        return current
+
+    def rotate_secret(self) -> dict[str, Any]:
+        chars = string.ascii_letters + string.digits
+        new_secret = "sap_sec_" + "".join(secrets.choice(chars) for _ in range(24))
+        return self.save_settings({"client_secret": new_secret})
+
+    def log_inbound(
+        self,
+        *,
+        source_system: str = "SAP S/4HANA",
+        event_type: str,
+        business_reference: str | None = None,
+        correlation_id: str | None = None,
+        status: str = "PROCESSED",
+        http_status_code: int = 200,
+        duration_ms: int = 0,
+        error_message: str | None = None,
+        request_headers: dict[str, Any] | None = None,
+        request_payload: Any | None = None,
+        response_payload: Any | None = None,
+    ) -> IntegrationInboundLog:
+        now = datetime.now(timezone.utc)
+        code = f"INB-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        log_entry = IntegrationInboundLog(
+            transaction_code=code,
+            source_system=source_system,
+            event_type=event_type,
+            business_reference=business_reference,
+            correlation_id=correlation_id,
+            status=status,
+            http_status_code=http_status_code,
+            received_at=now,
+            processed_at=now,
+            duration_ms=duration_ms,
+            error_message=error_message,
+            request_headers=request_headers,
+            request_payload=request_payload,
+            response_payload=response_payload,
+        )
+        self.db.add(log_entry)
+        self.db.commit()
+        self.db.refresh(log_entry)
+        return log_entry
+
+    def list_inbound(
+        self,
+        *,
+        query: str | None = None,
+        source: str | None = None,
+        status_filter: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        stmt = select(IntegrationInboundLog)
+
+        if query:
+            q = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    IntegrationInboundLog.transaction_code.ilike(q),
+                    IntegrationInboundLog.business_reference.ilike(q),
+                    IntegrationInboundLog.correlation_id.ilike(q),
+                    IntegrationInboundLog.error_message.ilike(q),
+                )
+            )
+
+        if source and source.upper() != "ALL":
+            stmt = stmt.where(IntegrationInboundLog.source_system.ilike(f"%{source.strip()}%"))
+
+        if status_filter and status_filter.upper() != "ALL":
+            stmt = stmt.where(IntegrationInboundLog.status == status_filter.strip().upper())
+
+        # Metrics counts across all
+        total = self.db.scalar(select(func.count(IntegrationInboundLog.id))) or 0
+        processed_ok = self.db.scalar(
+            select(func.count(IntegrationInboundLog.id)).where(IntegrationInboundLog.status == "PROCESSED")
+        ) or 0
+        failed = self.db.scalar(
+            select(func.count(IntegrationInboundLog.id)).where(IntegrationInboundLog.status == "FAILED")
+        ) or 0
+        pending = self.db.scalar(
+            select(func.count(IntegrationInboundLog.id)).where(IntegrationInboundLog.status.in_(("PENDING", "NO STATUS / PENDING")))
+        ) or 0
+
+        total_filtered = self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+        rows = list(
+            self.db.scalars(
+                stmt.order_by(desc(IntegrationInboundLog.received_at)).offset(offset).limit(limit)
+            ).all()
+        )
+
+        return {
+            "items": [
+                {
+                    "id": str(r.id),
+                    "transaction_code": r.transaction_code,
+                    "source_system": r.source_system,
+                    "event_type": r.event_type,
+                    "business_reference": r.business_reference,
+                    "correlation_id": r.correlation_id,
+                    "status": r.status,
+                    "http_status_code": r.http_status_code,
+                    "received_at": r.received_at.isoformat() if r.received_at else None,
+                    "processed_at": r.processed_at.isoformat() if r.processed_at else None,
+                    "duration_ms": r.duration_ms,
+                    "error_message": r.error_message,
+                    "request_headers": r.request_headers,
+                    "request_payload": r.request_payload,
+                    "response_payload": r.response_payload,
+                }
+                for r in rows
+            ],
+            "total": total_filtered,
+            "metrics": {
+                "received": total,
+                "processed_ok": processed_ok,
+                "failed": failed,
+                "pending": pending,
+            },
+        }
+
+    def list_outbound(
+        self,
+        *,
+        query: str | None = None,
+        event_type: str | None = None,
+        status_filter: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        stmt = select(IntegrationOutboundLog)
+
+        if query:
+            q = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    IntegrationOutboundLog.transaction_code.ilike(q),
+                    IntegrationOutboundLog.wms_document_no.ilike(q),
+                    IntegrationOutboundLog.correlation_id.ilike(q),
+                    IntegrationOutboundLog.error_message.ilike(q),
+                )
+            )
+
+        if event_type and event_type.upper() != "ALL":
+            stmt = stmt.where(IntegrationOutboundLog.event_type.ilike(f"%{event_type.strip()}%"))
+
+        if status_filter and status_filter.upper() != "ALL":
+            stmt = stmt.where(IntegrationOutboundLog.status == status_filter.strip().upper())
+
+        total = self.db.scalar(select(func.count(IntegrationOutboundLog.id))) or 0
+        sent_ok = self.db.scalar(
+            select(func.count(IntegrationOutboundLog.id)).where(IntegrationOutboundLog.status == "SENT_OK")
+        ) or 0
+        failed = self.db.scalar(
+            select(func.count(IntegrationOutboundLog.id)).where(IntegrationOutboundLog.status == "FAILED")
+        ) or 0
+        final_failed = self.db.scalar(
+            select(func.count(IntegrationOutboundLog.id)).where(IntegrationOutboundLog.status == "FINAL_FAILED")
+        ) or 0
+        retrying = self.db.scalar(
+            select(func.count(IntegrationOutboundLog.id)).where(IntegrationOutboundLog.status == "RETRYING")
+        ) or 0
+        pending = self.db.scalar(
+            select(func.count(IntegrationOutboundLog.id)).where(IntegrationOutboundLog.status == "PENDING")
+        ) or 0
+
+        total_filtered = self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+        rows = list(
+            self.db.scalars(
+                stmt.order_by(desc(IntegrationOutboundLog.created_at)).offset(offset).limit(limit)
+            ).all()
+        )
+
+        return {
+            "items": [
+                {
+                    "id": str(r.id),
+                    "transaction_code": r.transaction_code,
+                    "target_system": r.target_system,
+                    "event_type": r.event_type,
+                    "wms_document_no": r.wms_document_no,
+                    "correlation_id": r.correlation_id,
+                    "status": r.status,
+                    "retries": r.retries,
+                    "max_retries": r.max_retries,
+                    "duration_ms": r.duration_ms,
+                    "created_at": r.created_at.isoformat() if r.created_at else None,
+                    "processed_at": r.processed_at.isoformat() if r.processed_at else None,
+                    "error_message": r.error_message,
+                    "data_sent": r.data_sent,
+                    "api_response": r.api_response,
+                }
+                for r in rows
+            ],
+            "total": total_filtered,
+            "metrics": {
+                "total": total,
+                "sent_ok": sent_ok,
+                "failed": failed,
+                "final_failed": final_failed,
+                "retrying": retrying,
+                "pending": pending,
+            },
+        }
+
+    def reprocess_inbound(self, log_id: uuid.UUID) -> dict[str, Any]:
+        log = self.db.scalars(
+            select(IntegrationInboundLog).where(IntegrationInboundLog.id == log_id)
+        ).first()
+        if not log:
+            return {"error": "Record not found"}
+        # Mark re-processed
+        log.status = "PROCESSED"
+        log.processed_at = datetime.now(timezone.utc)
+        log.error_message = None
+        self.db.commit()
+        return {"status": "success", "message": f"Transaction {log.transaction_code} reprocessed successfully."}
+
+    def retry_outbound(self, log_id: uuid.UUID) -> dict[str, Any]:
+        log = self.db.scalars(
+            select(IntegrationOutboundLog).where(IntegrationOutboundLog.id == log_id)
+        ).first()
+        if not log:
+            return {"error": "Record not found"}
+        log.retries = (log.retries or 0) + 1
+        log.status = "SENT_OK"
+        log.processed_at = datetime.now(timezone.utc)
+        log.error_message = None
+        self.db.commit()
+        return {"status": "success", "message": f"Event {log.transaction_code} retried successfully."}

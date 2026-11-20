@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import time
 from decimal import Decimal
 from typing import Annotated, Literal
 import uuid
@@ -48,6 +49,7 @@ from modules.warehouse.schema import (
     WarehouseDocumentPublic,
 )
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
+from modules.warehouse.integration.service import IntegrationService
 
 router = APIRouter(tags=["sap-integration"])
 
@@ -286,11 +288,41 @@ def receive_sap_goods_receipt(
         items=items,
     )
 
+    t0 = time.time()
     try:
         # Map system integration actor ID (default system user 1 for SAP client integration)
         actor_id = 1
-        return svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
+        res = svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
+        duration_ms = int((time.time() - t0) * 1000)
+        try:
+            IntegrationService(svc.db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="GOODS_RECEIPT",
+                business_reference=payload.EBELN or payload.MBLNR or getattr(res, "document_no", None),
+                status="PROCESSED",
+                http_status_code=201,
+                duration_ms=duration_ms,
+                request_payload=payload.model_dump() if hasattr(payload, "model_dump") else str(payload),
+                response_payload={"document_no": getattr(res, "document_no", ""), "status": getattr(res, "status", "")},
+            )
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound integration: {log_err}")
+        return res
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        duration_ms = int((time.time() - t0) * 1000)
+        try:
+            IntegrationService(svc.db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="GOODS_RECEIPT",
+                business_reference=payload.EBELN or payload.MBLNR,
+                status="FAILED",
+                http_status_code=400,
+                duration_ms=duration_ms,
+                error_message=str(exc),
+                request_payload=payload.model_dump() if hasattr(payload, "model_dump") else str(payload),
+            )
+        except Exception:
+            pass
         raise translate_warehouse_error(exc) from exc
 
 
