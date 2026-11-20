@@ -53,6 +53,9 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
       - ${BACKEND_HOST_BIND:-0.0.0.0}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
+    volumes:
+      - ./backend:/app/backend
+      - ./scripts:/app/scripts
     healthcheck:
       test:
         [
@@ -113,6 +116,9 @@ services:
       WMS_URL: http://backend:9006
     ports:
       - "8085:8085"
+    volumes:
+      - ./scripts:/app/scripts
+      - ./backend:/app/backend
     depends_on:
       backend:
         condition: service_healthy
