@@ -130,8 +130,13 @@ from modules.warehouse.routers.sap_router import (
     get_bin_stock_snapshot,
     get_stock_movements_delta,
     issue_oauth_token,
+    receive_sap_goods_receipt,
+    receive_sap_material_order,
 )
 app.post("/oauth/token", tags=["oauth"])(issue_oauth_token)
+app.post("/integration/sap/goods-receipt", tags=["sap-integration"], status_code=201)(receive_sap_goods_receipt)
+app.post("/integration/sap/order", tags=["sap-integration"], status_code=201)(receive_sap_material_order)
+app.post("/lpn/oracle/lpn/import", tags=["sap-integration"], status_code=201)(receive_sap_goods_receipt)
 app.get("/oauth/stock-movements", tags=["oauth"])(get_stock_movements_delta)
 app.get("/oauth/bin-stock", tags=["oauth"])(get_bin_stock_snapshot)
 

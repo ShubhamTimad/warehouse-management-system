@@ -522,9 +522,14 @@ HTML_PAGE = """<!DOCTYPE html>
 """
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def serve_dashboard():
     return HTML_PAGE
+
+
+@app.api_route("/healthz", methods=["GET", "HEAD"])
+async def healthz():
+    return {"status": "ok", "app": "mock-erp-simulator"}
 
 
 class TokenProxyRequest(BaseModel):
@@ -564,20 +569,26 @@ async def proxy_send_grn(req: GrnProxyRequest):
         "Content-Type": "application/json",
         "X-Correlation-ID": f"MOCK-SAP-{int(time.time())}",
     }
+    endpoints = [
+        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/lpn/oracle/lpn/import",
+    ]
     async with httpx.AsyncClient(timeout=10.0) as client:
-        try:
-            resp = await client.post(
-                f"{req.wms_url.rstrip('/')}/integration/sap/goods-receipt",
-                headers=headers,
-                json=req.payload,
-            )
+        last_resp = None
+        for ep in endpoints:
             try:
-                body = resp.json()
-            except Exception:
-                body = resp.text
-            return JSONResponse(status_code=resp.status_code, content=body)
-        except Exception as exc:
-            return JSONResponse(status_code=502, content={"error": f"Failed to send GRN: {str(exc)}"})
+                resp = await client.post(ep, headers=headers, json=req.payload)
+                if resp.status_code != 404:
+                    try:
+                        body = resp.json()
+                    except Exception:
+                        body = resp.text
+                    return JSONResponse(status_code=resp.status_code, content=body)
+                last_resp = resp
+            except Exception as exc:
+                return JSONResponse(status_code=502, content={"error": f"Failed to send GRN to {ep}: {str(exc)}"})
+        return JSONResponse(status_code=404, content={"detail": f"Goods Receipt endpoint not found at {endpoints}"})
 
 
 @app.post("/api/proxy/send-order")
@@ -587,34 +598,42 @@ async def proxy_send_order(req: GrnProxyRequest):
         "Content-Type": "application/json",
         "X-Correlation-ID": f"MOCK-SAP-{int(time.time())}",
     }
+    endpoints = [
+        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/order",
+        f"{req.wms_url.rstrip('/')}/integration/sap/order",
+    ]
     async with httpx.AsyncClient(timeout=10.0) as client:
-        try:
-            resp = await client.post(
-                f"{req.wms_url.rstrip('/')}/integration/sap/order",
-                headers=headers,
-                json=req.payload,
-            )
+        for ep in endpoints:
             try:
-                body = resp.json()
-            except Exception:
-                body = resp.text
-            return JSONResponse(status_code=resp.status_code, content=body)
-        except Exception as exc:
-            return JSONResponse(status_code=502, content={"error": f"Failed to send Order: {str(exc)}"})
+                resp = await client.post(ep, headers=headers, json=req.payload)
+                if resp.status_code != 404:
+                    try:
+                        body = resp.json()
+                    except Exception:
+                        body = resp.text
+                    return JSONResponse(status_code=resp.status_code, content=body)
+            except Exception as exc:
+                return JSONResponse(status_code=502, content={"error": f"Failed to send Order to {ep}: {str(exc)}"})
+        return JSONResponse(status_code=404, content={"detail": f"Order endpoint not found at {endpoints}"})
 
 
 @app.get("/api/proxy/stock-movements")
 async def proxy_stock_movements(wms_url: str, token: str):
     headers = {"Authorization": f"Bearer {token}"}
+    endpoints = [
+        f"{wms_url.rstrip('/')}/oauth/stock-movements?limit=10",
+        f"{wms_url.rstrip('/')}/warehouse/oauth/stock-movements?limit=10",
+        f"{wms_url.rstrip('/')}/warehouse/integration/sap/stock-movements?limit=10",
+    ]
     async with httpx.AsyncClient(timeout=10.0) as client:
-        try:
-            resp = await client.get(
-                f"{wms_url.rstrip('/')}/oauth/stock-movements?limit=10",
-                headers=headers,
-            )
-            return JSONResponse(status_code=resp.status_code, content=resp.json())
-        except Exception as exc:
-            return JSONResponse(status_code=502, content={"error": str(exc)})
+        for ep in endpoints:
+            try:
+                resp = await client.get(ep, headers=headers)
+                if resp.status_code != 404:
+                    return JSONResponse(status_code=resp.status_code, content=resp.json())
+            except Exception as exc:
+                return JSONResponse(status_code=502, content={"error": str(exc)})
+        return JSONResponse(status_code=404, content={"detail": "Stock movements endpoint not found"})
 
 
 @app.post("/webhook/wms-events")

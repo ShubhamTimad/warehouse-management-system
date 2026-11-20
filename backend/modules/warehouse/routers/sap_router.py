@@ -237,6 +237,13 @@ class SAPWarehouseOrderPayload(BaseModel):
     summary="Create Goods Receipt from SAP Integration",
     description="Protects API using OAuth 2.0 Bearer token requiring scope 'warehouse.goods_receipt.create'.",
 )
+@router.post(
+    "/lpn/oracle/lpn/import",
+    response_model=WarehouseDocumentPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Goods Receipt from Oracle LPN Import",
+    include_in_schema=False,
+)
 def receive_sap_goods_receipt(
     payload: SAPGoodsReceiptPayload,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
