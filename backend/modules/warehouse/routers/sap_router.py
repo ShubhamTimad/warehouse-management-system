@@ -424,8 +424,14 @@ def receive_sap_goods_receipt(
             items=items,
         )
 
+        # Prevent document_no collision if the same test payload is sent repeatedly
+        doc_no = payload.MBLNR
+        existing = db.scalar(select(WarehouseDocument.id).where(WarehouseDocument.document_no == doc_no))
+        if existing is not None:
+            doc_no = f"{payload.MBLNR}-{int(time.time()) % 10000}"
+
         wms_payload = GoodsReceiptCreateRequest(
-            document_no=payload.MBLNR,
+            document_no=doc_no,
             posting_date=payload.BUDAT,
             document_date=payload.BLDAT or payload.BUDAT,
             plant_code=res_plant,
@@ -438,7 +444,10 @@ def receive_sap_goods_receipt(
             items=res_items,
         )
 
-        actor_id = 1
+        from modules.platform.users.model import User
+        system_user_id = db.scalar(select(User.id).order_by(User.id.asc()))
+        actor_id = system_user_id if system_user_id is not None else 1
+
         res = svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
         duration_ms = int((time.time() - t0) * 1000)
         try:
@@ -454,6 +463,25 @@ def receive_sap_goods_receipt(
             )
         except Exception as log_err:
             print(f"WARN: Failed to log inbound integration: {log_err}")
+
+        # Dispatch outbound event to notify external ERP / simulator and populate Outbound Status
+        try:
+            IntegrationService(db).dispatch_outbound(
+                event_type="GOODS_RECEIPT_POSTED",
+                wms_document_no=getattr(res, "document_no", None) or doc_no,
+                payload={
+                    "document_no": getattr(res, "document_no", None) or doc_no,
+                    "sap_mblnr": payload.MBLNR,
+                    "po_no": payload.EBELN,
+                    "plant": res_plant,
+                    "warehouse": res_wh,
+                    "status": getattr(res, "status", "OPEN"),
+                    "items_count": len(res_items),
+                },
+            )
+        except Exception as out_err:
+            print(f"WARN: Failed to dispatch outbound event: {out_err}")
+
         return res
     except Exception as exc:
         duration_ms = int((time.time() - t0) * 1000)

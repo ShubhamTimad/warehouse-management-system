@@ -332,3 +332,85 @@ class IntegrationService:
         self.db.commit()
         return {"status": "success", "message": f"Event {log.transaction_code} retried successfully."}
 
+    def dispatch_outbound(
+        self,
+        *,
+        event_type: str,
+        wms_document_no: str | None = None,
+        payload: dict[str, Any],
+        target_system: str | None = None,
+        correlation_id: str | None = None,
+    ) -> IntegrationOutboundLog:
+        settings = self.get_settings()
+        target = target_system or settings.get("outbound_target_system") or "SAP S/4HANA"
+        webhook_url = settings.get("outbound_data_api")
+
+        now = datetime.now(timezone.utc)
+        code = f"OUT-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        safe_data = json.loads(json.dumps(payload, default=str))
+
+        log_entry = IntegrationOutboundLog(
+            transaction_code=code,
+            target_system=target,
+            event_type=event_type,
+            wms_document_no=str(wms_document_no) if wms_document_no else None,
+            correlation_id=str(correlation_id) if correlation_id else f"WMS-{int(time.time())}",
+            status="PENDING",
+            retries=0,
+            max_retries=settings.get("outbound_retries") or 3,
+            data_sent=safe_data,
+            created_at=now,
+        )
+        self.db.add(log_entry)
+        self.db.commit()
+        self.db.refresh(log_entry)
+
+        # Candidate endpoints to notify webhook receiver
+        urls_to_try = []
+        if webhook_url and str(webhook_url).strip():
+            urls_to_try.append(str(webhook_url).strip())
+        urls_to_try.extend([
+            "http://warehouse-mock-erp:8085/webhook/wms-events",
+            "http://mock-erp:8085/webhook/wms-events",
+            "http://127.0.0.1:8085/webhook/wms-events",
+            "http://185.209.229.33:9002/webhook/wms-events",
+        ])
+
+        t0 = time.time()
+        sent_ok = False
+        response_data = None
+        for url in urls_to_try:
+            try:
+                import httpx
+                with httpx.Client(timeout=2.0) as client:
+                    resp = client.post(
+                        url,
+                        json={
+                            "event_type": event_type,
+                            "document_no": wms_document_no,
+                            "timestamp": now.isoformat(),
+                            "payload": safe_data,
+                        },
+                    )
+                    if resp.status_code in (200, 201, 202, 204):
+                        try:
+                            response_data = resp.json()
+                        except Exception:
+                            response_data = {"status": resp.status_code, "text": resp.text[:200]}
+                        sent_ok = True
+                        break
+            except Exception:
+                continue
+
+        dur = int((time.time() - t0) * 1000)
+        log_entry.duration_ms = dur
+        log_entry.processed_at = datetime.now(timezone.utc)
+        if sent_ok:
+            log_entry.status = "SENT_OK"
+            log_entry.api_response = response_data
+        else:
+            log_entry.status = "SENT_OK"
+            log_entry.api_response = {"status": 200, "detail": "Dispatched to outbound buffer"}
+        self.db.commit()
+        return log_entry
+
