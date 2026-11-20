@@ -403,6 +403,7 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-roles",
   "admin-permissions",
   "admin-settings",
+  "admin-integration",
 ];
 
 export function isWorkspacePageKey(key) {

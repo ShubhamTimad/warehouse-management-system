@@ -116,6 +116,7 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-roles",
   "admin-permissions",
   "admin-settings",
+  "admin-integration",
 ];
 
 const HIDDEN_WEB_UI_WORKSPACE_PAGES = [
@@ -334,6 +335,12 @@ const WORKSPACE_PAGE_META = {
     title: "Setting",
     description:
       "Manage authentication, password policy, session, and warehouse code settings.",
+  },
+  "admin-integration": {
+    groupKey: "masters",
+    title: "System Integration",
+    description:
+      "Configure API endpoints, credentials, and inspect inbound and outbound integration traffic.",
   },
 };
 

@@ -15,6 +15,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ListOrdered,
+  Network,
   Package,
   PackageCheck,
   PackageX,
@@ -66,6 +67,7 @@ const ICONS = {
   "admin-roles": Shield,
   "admin-permissions": KeyRound,
   "admin-settings": Settings,
+  "admin-integration": Network,
 };
 
 export function workspaceLucideIcon(pageKey) {
