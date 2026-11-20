@@ -34,6 +34,7 @@ from modules.warehouse.model import (
     MaterialBatch,
     MovementType,
     StorageUnit,
+    Supplier,
     WarehouseDocument,
 )
 from modules.warehouse.orders.schema import (
@@ -230,6 +231,136 @@ class SAPWarehouseOrderPayload(BaseModel):
 # Protected SAP Goods Receipt Endpoint
 # ==========================================
 
+def _resolve_sap_master_entities(
+    db: Session,
+    plant_code: str | None,
+    warehouse_code: str | None,
+    supplier_code: str | None = None,
+    items: list[Any] | None = None,
+) -> tuple[str, str, str | None, list[Any]]:
+    """
+    Intelligently resolves external ERP entity codes (Plant, Warehouse, Supplier, Material, Bin)
+    to active WMS master records. Falls back to active entities if ERP sends external codes.
+    """
+    # 1. Resolve Plant
+    plant = None
+    if plant_code:
+        norm_plant = plant_code.strip()
+        plant = db.scalar(
+            select(OrgUnit).where(
+                OrgUnit.code == norm_plant,
+                OrgUnit.type == "PLANT",
+            )
+        )
+        if plant is None:
+            plant = db.scalar(
+                select(OrgUnit).where(
+                    OrgUnit.code.ilike(f"%{norm_plant}%"),
+                    OrgUnit.type == "PLANT",
+                )
+            )
+    if plant is None:
+        plant = db.scalar(
+            select(OrgUnit).where(OrgUnit.type == "PLANT").order_by(OrgUnit.id.asc())
+        )
+    resolved_plant_code = plant.code if plant else (plant_code or "PUNE")
+
+    # 2. Resolve Warehouse
+    warehouse = None
+    if warehouse_code and plant:
+        norm_wh = warehouse_code.strip()
+        warehouse = db.scalar(
+            select(Warehouse).where(
+                Warehouse.warehouse_code == norm_wh,
+                Warehouse.plant_id == plant.id,
+            )
+        )
+        if warehouse is None:
+            warehouse = db.scalar(
+                select(Warehouse).where(
+                    Warehouse.warehouse_code.ilike(f"%{norm_wh}%"),
+                    Warehouse.plant_id == plant.id,
+                )
+            )
+    if warehouse is None and plant:
+        warehouse = db.scalar(
+            select(Warehouse)
+            .where(Warehouse.plant_id == plant.id, Warehouse.is_active.is_(True))
+            .order_by(Warehouse.id.asc())
+        )
+    if warehouse is None:
+        warehouse = db.scalar(
+            select(Warehouse).where(Warehouse.is_active.is_(True)).order_by(Warehouse.id.asc())
+        )
+    resolved_warehouse_code = warehouse.warehouse_code if warehouse else (warehouse_code or "PUN-RM")
+
+    # 3. Resolve Supplier (if supplier_code is provided)
+    resolved_supplier_code = None
+    if supplier_code is not None:
+        norm_supp = supplier_code.strip()
+        supp = db.scalar(select(Supplier).where(Supplier.supplier_code == norm_supp))
+        if supp is None:
+            supp = db.scalar(select(Supplier).where(Supplier.supplier_code.ilike(f"%{norm_supp}%")))
+        if supp is None:
+            supp = db.scalar(select(Supplier).where(Supplier.is_active.is_(True)).order_by(Supplier.id.asc()))
+        if supp is None:
+            supp = db.scalar(select(Supplier).order_by(Supplier.id.asc()))
+        if supp is None:
+            supp = Supplier(
+                supplier_code=norm_supp or "SUP-GL",
+                supplier_name=f"Supplier {norm_supp or 'GL'}",
+                is_active=True,
+            )
+            db.add(supp)
+            db.flush()
+        resolved_supplier_code = supp.supplier_code
+
+    # 4. Resolve Items: Material master record check and bin validation
+    resolved_items = []
+    if items:
+        for itm in items:
+            mat_code = itm.material_code.strip()
+            mat = db.scalar(select(Material).where(Material.material_code == mat_code))
+            if mat is None:
+                mat = db.scalar(select(Material).where(Material.material_code.ilike(f"%{mat_code}%")))
+            if mat is None:
+                mat_name = getattr(itm, "material_name", None) or getattr(itm, "material_description", None) or mat_code
+                mat_uom = getattr(itm, "base_uom", None) or getattr(itm, "uom", None) or "UNIT"
+                mat = Material(
+                    material_code=mat_code,
+                    material_name=mat_name,
+                    material_description=getattr(itm, "material_description", None) or mat_name,
+                    material_group=getattr(itm, "material_group", None) or "GENERAL",
+                    base_uom=mat_uom,
+                    is_batch_managed=bool(getattr(itm, "batch_code", None)),
+                    is_serial_managed=False,
+                    is_active=True,
+                )
+                db.add(mat)
+                db.flush()
+
+            itm.material_code = mat.material_code
+            if hasattr(itm, "base_uom"):
+                itm.base_uom = mat.base_uom
+
+            bin_code = getattr(itm, "from_bin_code", None)
+            if bin_code and warehouse:
+                bin_obj = db.scalar(
+                    select(Bin)
+                    .join(StorageLocation, Bin.storage_location_id == StorageLocation.id)
+                    .where(
+                        Bin.bin_code == bin_code.strip(),
+                        StorageLocation.warehouse_id == warehouse.id,
+                    )
+                )
+                if bin_obj is None:
+                    itm.from_bin_code = None
+
+            resolved_items.append(itm)
+
+    return resolved_plant_code, resolved_warehouse_code, resolved_supplier_code, resolved_items
+
+
 @router.post(
     "/integration/sap/goods-receipt",
     response_model=WarehouseDocumentPublic,
@@ -281,23 +412,31 @@ def receive_sap_goods_receipt(
             )
         )
 
-    wms_payload = GoodsReceiptCreateRequest(
-        document_no=payload.MBLNR,
-        posting_date=payload.BUDAT,
-        document_date=payload.BLDAT,
+    # Resolve master data entities with safe fallback
+    res_plant, res_wh, res_supp, res_items = _resolve_sap_master_entities(
+        svc.db,
         plant_code=payload.WERKS,
         warehouse_code=payload.LGNUM,
         supplier_code=payload.LIFNR,
+        items=items,
+    )
+
+    wms_payload = GoodsReceiptCreateRequest(
+        document_no=payload.MBLNR,
+        posting_date=payload.BUDAT,
+        document_date=payload.BLDAT or payload.BUDAT,
+        plant_code=res_plant,
+        warehouse_code=res_wh,
+        supplier_code=res_supp,
         po_no=payload.EBELN,
         po_reference_no=payload.EBELN,
         reference_no=payload.XBLNR,
         remarks=payload.BKTXT,
-        items=items,
+        items=res_items,
     )
 
     t0 = time.time()
     try:
-        # Map system integration actor ID (default system user 1 for SAP client integration)
         actor_id = 1
         res = svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
         duration_ms = int((time.time() - t0) * 1000)
@@ -309,7 +448,7 @@ def receive_sap_goods_receipt(
                 status="PROCESSED",
                 http_status_code=201,
                 duration_ms=duration_ms,
-                request_payload=payload.model_dump() if hasattr(payload, "model_dump") else str(payload),
+                request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
                 response_payload={"document_no": getattr(res, "document_no", ""), "status": getattr(res, "status", "")},
             )
         except Exception as log_err:
@@ -326,7 +465,7 @@ def receive_sap_goods_receipt(
                 http_status_code=400,
                 duration_ms=duration_ms,
                 error_message=str(exc),
-                request_payload=payload.model_dump() if hasattr(payload, "model_dump") else str(payload),
+                request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
             )
         except Exception:
             pass
@@ -369,7 +508,7 @@ def receive_sap_material_order(
         items.append(
             WarehouseOrderItemCreate(
                 material_code=item.MATNR,
-                material_name=item.MAKTX,
+                material_name=item.MAKTX or item.MATNR,
                 material_description=item.MAKTX,
                 material_group=item.MATKL,
                 base_uom=item.MEINS,
@@ -379,20 +518,57 @@ def receive_sap_material_order(
             )
         )
 
-    wms_order_payload = WarehouseOrderCreate(
-        order_number=payload.AUFNR,
-        order_date=payload.ERDAT or date.today(),
+    res_plant, res_wh, _, res_items = _resolve_sap_master_entities(
+        order_svc._db,
         plant_code=payload.WERKS,
         warehouse_code=payload.LGNUM,
-        external_reference_no=payload.RSNUM,
-        process_type=payload.PROCESS_TYPE,
-        remarks=payload.KTEXT,
         items=items,
     )
 
+    wms_order_payload = WarehouseOrderCreate(
+        order_number=payload.AUFNR,
+        order_date=payload.ERDAT or date.today(),
+        plant_code=res_plant,
+        warehouse_code=res_wh,
+        external_reference_no=payload.RSNUM,
+        process_type=payload.PROCESS_TYPE,
+        remarks=payload.KTEXT,
+        items=res_items,
+    )
+
+    t0 = time.time()
     try:
-        return order_svc.create_warehouse_order(wms_order_payload)
+        res = order_svc.create_warehouse_order(wms_order_payload)
+        duration_ms = int((time.time() - t0) * 1000)
+        try:
+            IntegrationService(order_svc._db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="MATERIAL_ORDER",
+                business_reference=payload.AUFNR or payload.RSNUM or getattr(res, "order_number", None),
+                status="PROCESSED",
+                http_status_code=201,
+                duration_ms=duration_ms,
+                request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
+                response_payload={"order_number": getattr(res, "order_number", ""), "status": getattr(res, "status", "")},
+            )
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound order: {log_err}")
+        return res
     except (ConflictError, NotFoundError, ValueError) as exc:
+        duration_ms = int((time.time() - t0) * 1000)
+        try:
+            IntegrationService(order_svc._db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="MATERIAL_ORDER",
+                business_reference=payload.AUFNR or payload.RSNUM,
+                status="FAILED",
+                http_status_code=400,
+                duration_ms=duration_ms,
+                error_message=str(exc),
+                request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
+            )
+        except Exception:
+            pass
         if isinstance(exc, NotFoundError):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
         if isinstance(exc, ConflictError):

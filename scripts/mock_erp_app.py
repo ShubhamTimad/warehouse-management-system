@@ -316,22 +316,22 @@ HTML_PAGE = """<!DOCTYPE html>
         MBLNR: sapDoc,
         BUDAT: new Date().toISOString().split("T")[0],
         BLDAT: new Date().toISOString().split("T")[0],
-        WERKS: "PLANT-01",
-        LGNUM: "WH-MAIN",
-        LIFNR: "SUP-1001",
+        WERKS: "PUNE",
+        LGNUM: "PUN-RM",
+        LIFNR: "SUP-GL",
         EBELN: poNum,
         XBLNR: "CHALLAN-" + (now % 1000),
         BKTXT: "Live Demo SAP Integration Test",
         ITEMS: [
           {
-            MATNR: "EP1014",
-            MAKTX: "Heat Resistant Silicone Sealant",
-            MATKL: "ADHESIVES",
+            MATNR: "PUN-BAT-001",
+            MAKTX: "Isopropyl Alcohol (IPA)",
+            MATKL: "CHEMICALS",
             ERFMG: 25.0,
-            ERFME: "ROLL",
+            ERFME: "L",
             BWART: "101",
             CHARG: "BATCH-" + new Date().getFullYear() + "-A",
-            LGPLA: "BIN-A-01"
+            LGPLA: "PUN-RM-SL01-R01-B01"
           }
         ]
       };
@@ -403,15 +403,15 @@ HTML_PAGE = """<!DOCTYPE html>
       const orderPayload = {
         ORDER_NO: "ORD-SAP-" + (now % 10000),
         ORDER_TYPE: "STANDARD",
-        WERKS: "PLANT-01",
-        LGNUM: "WH-MAIN",
+        WERKS: "PUNE",
+        LGNUM: "PUN-RM",
         ITEMS: [
           {
             POSNR: "000010",
-            MATNR: "EP1014",
-            MAKTX: "Heat Resistant Silicone Sealant",
+            MATNR: "PUN-BAT-001",
+            MAKTX: "Isopropyl Alcohol (IPA)",
             KWMENG: 10.0,
-            VRKME: "ROLL"
+            VRKME: "L"
           }
         ]
       };
@@ -570,14 +570,13 @@ async def proxy_send_grn(req: GrnProxyRequest):
         "X-Correlation-ID": f"MOCK-SAP-{int(time.time())}",
     }
     endpoints = [
-        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/goods-receipt",
         f"{req.wms_url.rstrip('/')}/integration/sap/goods-receipt",
-        f"{req.wms_url.rstrip('/')}/lpn/oracle/lpn/import",
-        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/goods-receipt",
         f"{req.wms_url.rstrip('/')}/api/integration/sap/goods-receipt",
-        f"{req.wms_url.rstrip('/')}/api/lpn/oracle/lpn/import",
+        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/lpn/oracle/lpn/import",
     ]
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
         last_resp = None
         for ep in endpoints:
             try:
@@ -588,6 +587,14 @@ async def proxy_send_grn(req: GrnProxyRequest):
                     except Exception:
                         body = resp.text
                     return JSONResponse(status_code=resp.status_code, content=body)
+                else:
+                    try:
+                        body = resp.json()
+                        detail = body.get("detail", "")
+                        if detail != "Not Found":
+                            return JSONResponse(status_code=404, content=body)
+                    except Exception:
+                        pass
                 last_resp = resp
             except Exception as exc:
                 return JSONResponse(status_code=502, content={"error": f"Failed to send GRN to {ep}: {str(exc)}"})
@@ -602,12 +609,12 @@ async def proxy_send_order(req: GrnProxyRequest):
         "X-Correlation-ID": f"MOCK-SAP-{int(time.time())}",
     }
     endpoints = [
-        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/order",
         f"{req.wms_url.rstrip('/')}/integration/sap/order",
-        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/order",
+        f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/order",
         f"{req.wms_url.rstrip('/')}/api/integration/sap/order",
+        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/order",
     ]
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
         for ep in endpoints:
             try:
                 resp = await client.post(ep, headers=headers, json=req.payload)
@@ -617,6 +624,14 @@ async def proxy_send_order(req: GrnProxyRequest):
                     except Exception:
                         body = resp.text
                     return JSONResponse(status_code=resp.status_code, content=body)
+                else:
+                    try:
+                        body = resp.json()
+                        detail = body.get("detail", "")
+                        if detail != "Not Found":
+                            return JSONResponse(status_code=404, content=body)
+                    except Exception:
+                        pass
             except Exception as exc:
                 return JSONResponse(status_code=502, content={"error": f"Failed to send Order to {ep}: {str(exc)}"})
         return JSONResponse(status_code=404, content={"detail": f"Order endpoint not found at {endpoints}"})

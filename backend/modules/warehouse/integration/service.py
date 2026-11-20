@@ -85,27 +85,60 @@ class IntegrationService:
         request_payload: Any | None = None,
         response_payload: Any | None = None,
     ) -> IntegrationInboundLog:
+        # If previous operation caused a database rollback/aborted transaction, clear it
+        if status == "FAILED":
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+
+        # Ensure all payloads are safely converted to JSON-serializable structures
+        safe_req_payload = None
+        if request_payload is not None:
+            try:
+                safe_req_payload = json.loads(json.dumps(request_payload, default=str))
+            except Exception:
+                safe_req_payload = {"raw": str(request_payload)}
+
+        safe_res_payload = None
+        if response_payload is not None:
+            try:
+                safe_res_payload = json.loads(json.dumps(response_payload, default=str))
+            except Exception:
+                safe_res_payload = {"raw": str(response_payload)}
+
+        safe_headers = None
+        if request_headers is not None:
+            try:
+                safe_headers = json.loads(json.dumps(request_headers, default=str))
+            except Exception:
+                safe_headers = {"raw": str(request_headers)}
+
         now = datetime.now(timezone.utc)
         code = f"INB-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         log_entry = IntegrationInboundLog(
             transaction_code=code,
             source_system=source_system,
             event_type=event_type,
-            business_reference=business_reference,
-            correlation_id=correlation_id,
+            business_reference=str(business_reference) if business_reference else None,
+            correlation_id=str(correlation_id) if correlation_id else None,
             status=status,
             http_status_code=http_status_code,
             received_at=now,
             processed_at=now,
             duration_ms=duration_ms,
-            error_message=error_message,
-            request_headers=request_headers,
-            request_payload=request_payload,
-            response_payload=response_payload,
+            error_message=str(error_message) if error_message else None,
+            request_headers=safe_headers,
+            request_payload=safe_req_payload,
+            response_payload=safe_res_payload,
         )
-        self.db.add(log_entry)
-        self.db.commit()
-        self.db.refresh(log_entry)
+        try:
+            self.db.add(log_entry)
+            self.db.commit()
+            self.db.refresh(log_entry)
+        except Exception as exc:
+            self.db.rollback()
+            print(f"WARN: Failed to commit inbound log: {exc}")
         return log_entry
 
     def list_inbound(
