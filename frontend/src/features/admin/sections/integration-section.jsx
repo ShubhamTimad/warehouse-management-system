@@ -58,7 +58,7 @@ export function IntegrationSection() {
     client_secret: "sap_secret_998877",
     outbound_enabled: false,
     outbound_target_system: "SAP S/4HANA",
-    outbound_data_api: "http://185.209.229.33:8085/webhook/wms-events",
+    outbound_data_api: "http://185.209.229.33:9002/webhook/wms-events",
     outbound_token_api: "",
     outbound_retries: 3,
   });
@@ -621,7 +621,7 @@ export function IntegrationSection() {
                       <div className="space-y-1.5">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">PUBLIC BASE URL</h3>
                         <p className="text-[11px] text-slate-500">
-                          Host Oracle / SAP should call, including port when needed (e.g. <code>http://185.209.229.33:9000</code>). Leave blank to use the URL from this browser session.
+                          Host Oracle / SAP should call, including port when needed (e.g. <code>http://185.209.229.33:9001</code>). Leave blank to use the URL from this browser session.
                         </p>
                         <div className="pt-1">
                           <label className="text-[11px] font-semibold text-slate-700">Inbound API base URL</label>
@@ -629,7 +629,7 @@ export function IntegrationSection() {
                             type="text"
                             value={settings.inbound_base_url}
                             onChange={(e) => setSettings((s) => ({ ...s, inbound_base_url: e.target.value }))}
-                            placeholder="http://185.209.229.33:9000"
+                            placeholder="http://185.209.229.33:9001"
                             className="mt-1 h-8 text-xs font-mono bg-white border-slate-200"
                           />
                         </div>
@@ -913,7 +913,7 @@ export function IntegrationSection() {
                                   type="text"
                                   value={settings.outbound_data_api}
                                   onChange={(e) => setSettings((s) => ({ ...s, outbound_data_api: e.target.value }))}
-                                  placeholder="http://185.209.229.33:8085/webhook/wms-events"
+                                  placeholder="http://185.209.229.33:9002/webhook/wms-events"
                                   className="h-8 text-xs font-mono bg-white border-slate-200"
                                 />
                                 <Button
@@ -1056,7 +1056,7 @@ export function IntegrationSection() {
                         <span className="font-semibold text-slate-700">WMS Backend API</span>
                         <span className="size-2 rounded-full bg-emerald-500"></span>
                       </div>
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 9000 &middot; Healthy</p>
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 9001 &middot; Healthy</p>
                     </div>
 
                     <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
@@ -1064,7 +1064,7 @@ export function IntegrationSection() {
                         <span className="font-semibold text-slate-700">Mock ERP Simulator</span>
                         <span className="size-2 rounded-full bg-emerald-500"></span>
                       </div>
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 8085 &middot; Running</p>
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 9002 &middot; Running</p>
                     </div>
                   </div>
                 </div>

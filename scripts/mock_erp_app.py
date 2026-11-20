@@ -35,7 +35,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>External ERP / SAP Integration Simulator (Port 8085)</title>
+  <title>External ERP / SAP Integration Simulator (Port 9002)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
@@ -51,7 +51,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <div>
         <h1 class="text-base font-bold leading-tight flex items-center gap-2">
           <span>External ERP (SAP S/4HANA) Simulator</span>
-          <span class="text-[10px] font-semibold bg-blue-900 text-blue-200 px-2 py-0.5 rounded-full border border-blue-700">Port 8085</span>
+          <span class="text-[10px] font-semibold bg-blue-900 text-blue-200 px-2 py-0.5 rounded-full border border-blue-700">Port 9002</span>
         </h1>
         <p class="text-xs text-slate-400">Tester Sandbox for Inbound & Outbound Integration APIs</p>
       </div>
@@ -63,7 +63,7 @@ HTML_PAGE = """<!DOCTYPE html>
       </a>
       <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950 text-emerald-400 border border-emerald-800 text-xs font-semibold">
         <span class="size-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        Ready on Port <strong id="current-port">8085</strong>
+        Ready on Port <strong id="current-port">9002</strong>
       </span>
     </div>
   </header>
@@ -81,11 +81,11 @@ HTML_PAGE = """<!DOCTYPE html>
           <button type="button" onclick="setPresetUrl('http://backend:9006')" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded border border-slate-300">
             Internal Docker (http://backend:9006)
           </button>
-          <button type="button" onclick="setPresetUrl('http://185.209.229.33:9006')" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded border border-slate-300">
-            VPS Public (http://185.209.229.33:9006)
+          <button type="button" onclick="setPresetUrl('http://185.209.229.33:9001')" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded border border-slate-300">
+            VPS Public (http://185.209.229.33:9001)
           </button>
-          <button type="button" onclick="setPresetUrl('http://localhost:9000')" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded border border-slate-300">
-            Localhost (9000)
+          <button type="button" onclick="setPresetUrl('http://localhost:9001')" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2 py-1 rounded border border-slate-300">
+            Localhost (9001)
           </button>
         </div>
       </div>
@@ -242,7 +242,7 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
           <p class="text-[11px] text-slate-500">
             Configure this Webhook URL in WMS Settings &rarr; Integration:
-            <code class="block font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded border border-blue-200 mt-1 font-mono text-[10px]" id="webhook-url-label">http://185.209.229.33:8085/webhook/wms-events</code>
+            <code class="block font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded border border-blue-200 mt-1 font-mono text-[10px]" id="webhook-url-label">http://185.209.229.33:9002/webhook/wms-events</code>
           </p>
 
           <div id="webhook-feed" class="max-h-[140px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs space-y-2">
@@ -503,14 +503,14 @@ HTML_PAGE = """<!DOCTYPE html>
     window.addEventListener("DOMContentLoaded", () => {
       randomizeGrnPayload();
       const currentHost = window.location.hostname || "185.209.229.33";
-      const currentPort = window.location.port || "8085";
+      const currentPort = window.location.port || "9002";
 
       document.getElementById("current-port").innerText = currentPort;
       document.getElementById("webhook-url-label").innerText = `http://${currentHost}:${currentPort}/webhook/wms-events`;
 
       // Set default WMS URL
       const initialWmsUrl = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-        ? "http://localhost:9000"
+        ? "http://localhost:9001"
         : "http://backend:9006";
       document.getElementById("wms-url").value = initialWmsUrl;
 
@@ -573,6 +573,9 @@ async def proxy_send_grn(req: GrnProxyRequest):
         f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/goods-receipt",
         f"{req.wms_url.rstrip('/')}/integration/sap/goods-receipt",
         f"{req.wms_url.rstrip('/')}/lpn/oracle/lpn/import",
+        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/api/integration/sap/goods-receipt",
+        f"{req.wms_url.rstrip('/')}/api/lpn/oracle/lpn/import",
     ]
     async with httpx.AsyncClient(timeout=10.0) as client:
         last_resp = None
@@ -601,6 +604,8 @@ async def proxy_send_order(req: GrnProxyRequest):
     endpoints = [
         f"{req.wms_url.rstrip('/')}/warehouse/integration/sap/order",
         f"{req.wms_url.rstrip('/')}/integration/sap/order",
+        f"{req.wms_url.rstrip('/')}/api/warehouse/integration/sap/order",
+        f"{req.wms_url.rstrip('/')}/api/integration/sap/order",
     ]
     async with httpx.AsyncClient(timeout=10.0) as client:
         for ep in endpoints:
@@ -663,7 +668,7 @@ async def get_webhooks():
 
 def main():
     parser = argparse.ArgumentParser(description="External ERP / SAP Integration Simulator")
-    parser.add_argument("--port", type=int, default=8085, help="Port to run simulator (default: 8085)")
+    parser.add_argument("--port", type=int, default=9002, help="Port to run simulator (default: 9002)")
     parser.add_argument("--host", type=str, default="0.0.0.0", help="Host interface (default: 0.0.0.0)")
     args = parser.parse_args()
 
