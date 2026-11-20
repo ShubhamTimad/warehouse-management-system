@@ -1327,3 +1327,4 @@ export function IntegrationSection() {
     </div>
   );
 }
+

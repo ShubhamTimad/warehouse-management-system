@@ -56,3 +56,4 @@ class IntegrationOutboundLog(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_sent: Mapped[Any | None] = mapped_column(JSON, nullable=True)
     api_response: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+

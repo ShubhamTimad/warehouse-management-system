@@ -78,3 +78,4 @@ def downgrade() -> None:
         op.drop_table("integration_outbound_logs")
     if "integration_inbound_logs" in tables:
         op.drop_table("integration_inbound_logs")
+

@@ -298,3 +298,4 @@ class IntegrationService:
         log.error_message = None
         self.db.commit()
         return {"status": "success", "message": f"Event {log.transaction_code} retried successfully."}
+
