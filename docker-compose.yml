@@ -108,7 +108,7 @@ services:
       dockerfile: backend/Dockerfile
     container_name: warehouse-mock-erp
     restart: unless-stopped
-    command: ["python", "scripts/mock_erp_app.py", "--port", "8085", "--host", "0.0.0.0"]
+    entrypoint: ["python", "scripts/mock_erp_app.py", "--port", "8085", "--host", "0.0.0.0"]
     environment:
       WMS_URL: http://backend:9006
     ports:
