@@ -387,61 +387,62 @@ def receive_sap_goods_receipt(
     Receives SAP Goods Receipt payload and creates corresponding WMS Goods Receipt document.
     Requires valid OAuth 2.0 Bearer token with 'warehouse.goods_receipt.create' scope.
     """
-    items = []
-    for item in payload.ITEMS:
-        # Map SAP movement type to WMS movement code format (e.g. 101 -> WMSD-101)
-        movement_code = item.BWART
-        if movement_code and not movement_code.startswith("WMSD-"):
-            movement_code = f"WMSD-{movement_code}"
+    t0 = time.time()
+    db = getattr(svc, "db", getattr(svc, "_db", None))
+    try:
+        items = []
+        for item in payload.ITEMS:
+            # Map SAP movement type to WMS movement code format (e.g. 101 -> WMSD-101)
+            movement_code = item.BWART
+            if movement_code and not movement_code.startswith("WMSD-"):
+                movement_code = f"WMSD-{movement_code}"
 
-        items.append(
-            GoodsReceiptItemCreateRequest(
-                material_code=item.MATNR,
-                material_name=item.MAKTX,
-                material_description=item.MAKTX,
-                material_group=item.MATKL,
-                base_uom=item.MEINS or item.ERFME,
-                quantity=item.ERFMG,
-                uom=item.ERFME,
-                batch_code=item.CHARG,
-                manufacturing_date=item.HSDAT,
-                su_no=item.LENUM,
-                from_bin_code=item.LGPLA,
-                movement_code=movement_code,
-                item_text=item.BKTXT,
+            items.append(
+                GoodsReceiptItemCreateRequest(
+                    material_code=item.MATNR,
+                    material_name=item.MAKTX,
+                    material_description=item.MAKTX,
+                    material_group=item.MATKL,
+                    base_uom=item.MEINS or item.ERFME,
+                    quantity=item.ERFMG,
+                    uom=item.ERFME,
+                    batch_code=item.CHARG,
+                    manufacturing_date=item.HSDAT,
+                    su_no=item.LENUM,
+                    from_bin_code=item.LGPLA,
+                    movement_code=movement_code,
+                    item_text=item.BKTXT,
+                )
             )
+
+        # Resolve master data entities with safe fallback
+        res_plant, res_wh, res_supp, res_items = _resolve_sap_master_entities(
+            db,
+            plant_code=payload.WERKS,
+            warehouse_code=payload.LGNUM,
+            supplier_code=payload.LIFNR,
+            items=items,
         )
 
-    # Resolve master data entities with safe fallback
-    res_plant, res_wh, res_supp, res_items = _resolve_sap_master_entities(
-        svc.db,
-        plant_code=payload.WERKS,
-        warehouse_code=payload.LGNUM,
-        supplier_code=payload.LIFNR,
-        items=items,
-    )
+        wms_payload = GoodsReceiptCreateRequest(
+            document_no=payload.MBLNR,
+            posting_date=payload.BUDAT,
+            document_date=payload.BLDAT or payload.BUDAT,
+            plant_code=res_plant,
+            warehouse_code=res_wh,
+            supplier_code=res_supp,
+            po_no=payload.EBELN,
+            po_reference_no=payload.EBELN,
+            reference_no=payload.XBLNR,
+            remarks=payload.BKTXT,
+            items=res_items,
+        )
 
-    wms_payload = GoodsReceiptCreateRequest(
-        document_no=payload.MBLNR,
-        posting_date=payload.BUDAT,
-        document_date=payload.BLDAT or payload.BUDAT,
-        plant_code=res_plant,
-        warehouse_code=res_wh,
-        supplier_code=res_supp,
-        po_no=payload.EBELN,
-        po_reference_no=payload.EBELN,
-        reference_no=payload.XBLNR,
-        remarks=payload.BKTXT,
-        items=res_items,
-    )
-
-    t0 = time.time()
-    try:
         actor_id = 1
         res = svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(svc.db).log_inbound(
+            IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="GOODS_RECEIPT",
                 business_reference=payload.EBELN or payload.MBLNR or getattr(res, "document_no", None),
@@ -454,22 +455,24 @@ def receive_sap_goods_receipt(
         except Exception as log_err:
             print(f"WARN: Failed to log inbound integration: {log_err}")
         return res
-    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+    except Exception as exc:
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(svc.db).log_inbound(
+            IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="GOODS_RECEIPT",
                 business_reference=payload.EBELN or payload.MBLNR,
                 status="FAILED",
-                http_status_code=400,
+                http_status_code=400 if isinstance(exc, (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError)) else 500,
                 duration_ms=duration_ms,
                 error_message=str(exc),
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
             )
-        except Exception:
-            pass
-        raise translate_warehouse_error(exc) from exc
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound failure: {log_err}")
+        if isinstance(exc, (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError)):
+            raise translate_warehouse_error(exc) from exc
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
 
 
 # ==========================================
@@ -503,45 +506,46 @@ def receive_sap_material_order(
     and creates corresponding WMS Warehouse Order.
     Requires valid OAuth 2.0 Bearer token with 'warehouse.orders.create' scope.
     """
-    items = []
-    for item in payload.ITEMS:
-        items.append(
-            WarehouseOrderItemCreate(
-                material_code=item.MATNR,
-                material_name=item.MAKTX or item.MATNR,
-                material_description=item.MAKTX,
-                material_group=item.MATKL,
-                base_uom=item.MEINS,
-                quantity=item.MENGE,
-                uom=item.MEINS,
-                item_text=item.POSTX,
+    t0 = time.time()
+    db = getattr(order_svc, "db", getattr(order_svc, "_db", None))
+    try:
+        items = []
+        for item in payload.ITEMS:
+            items.append(
+                WarehouseOrderItemCreate(
+                    material_code=item.MATNR,
+                    material_name=item.MAKTX or item.MATNR,
+                    material_description=item.MAKTX,
+                    material_group=item.MATKL,
+                    base_uom=item.MEINS,
+                    quantity=item.MENGE,
+                    uom=item.MEINS,
+                    item_text=item.POSTX,
+                )
             )
+
+        res_plant, res_wh, _, res_items = _resolve_sap_master_entities(
+            db,
+            plant_code=payload.WERKS,
+            warehouse_code=payload.LGNUM,
+            items=items,
         )
 
-    res_plant, res_wh, _, res_items = _resolve_sap_master_entities(
-        order_svc._db,
-        plant_code=payload.WERKS,
-        warehouse_code=payload.LGNUM,
-        items=items,
-    )
+        wms_order_payload = WarehouseOrderCreate(
+            order_number=payload.AUFNR,
+            order_date=payload.ERDAT or date.today(),
+            plant_code=res_plant,
+            warehouse_code=res_wh,
+            external_reference_no=payload.RSNUM,
+            process_type=payload.PROCESS_TYPE,
+            remarks=payload.KTEXT,
+            items=res_items,
+        )
 
-    wms_order_payload = WarehouseOrderCreate(
-        order_number=payload.AUFNR,
-        order_date=payload.ERDAT or date.today(),
-        plant_code=res_plant,
-        warehouse_code=res_wh,
-        external_reference_no=payload.RSNUM,
-        process_type=payload.PROCESS_TYPE,
-        remarks=payload.KTEXT,
-        items=res_items,
-    )
-
-    t0 = time.time()
-    try:
         res = order_svc.create_warehouse_order(wms_order_payload)
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(order_svc._db).log_inbound(
+            IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="MATERIAL_ORDER",
                 business_reference=payload.AUFNR or payload.RSNUM or getattr(res, "order_number", None),
@@ -554,21 +558,21 @@ def receive_sap_material_order(
         except Exception as log_err:
             print(f"WARN: Failed to log inbound order: {log_err}")
         return res
-    except (ConflictError, NotFoundError, ValueError) as exc:
+    except Exception as exc:
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(order_svc._db).log_inbound(
+            IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="MATERIAL_ORDER",
                 business_reference=payload.AUFNR or payload.RSNUM,
                 status="FAILED",
-                http_status_code=400,
+                http_status_code=400 if isinstance(exc, (ConflictError, NotFoundError, ValueError)) else 500,
                 duration_ms=duration_ms,
                 error_message=str(exc),
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
             )
-        except Exception:
-            pass
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound order failure: {log_err}")
         if isinstance(exc, NotFoundError):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
         if isinstance(exc, ConflictError):

@@ -254,6 +254,10 @@ class WarehouseOpsService:
     def __init__(self, db: Session) -> None:
         self._db = db
 
+    @property
+    def db(self) -> Session:
+        return self._db
+
     def _generate_number(self, prefix: str) -> str:
         now = datetime.now(UTC)
         date_str = now.strftime("%Y%m%d")
