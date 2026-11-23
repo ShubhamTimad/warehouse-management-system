@@ -260,7 +260,7 @@ HTML_PAGE = """<!DOCTYPE html>
       document.getElementById("wms-url").value = url;
     }
 
-    function showResultCard(status, title, instruction, duration) {
+    function showResultCard(status, title, instruction, duration, transactionId) {
       const card = document.getElementById("latest-result-card");
       const titleEl = document.getElementById("result-status-title");
       const durEl = document.getElementById("result-duration");
@@ -269,18 +269,22 @@ HTML_PAGE = """<!DOCTYPE html>
       card.classList.remove("hidden");
       durEl.innerText = duration + "ms";
 
+      const txBadge = transactionId
+        ? `<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-slate-300 font-mono text-xs font-bold text-blue-700 shadow-2xs"><span>Transaction ID:</span> <span>${transactionId}</span></div>`
+        : "";
+
       if (status >= 200 && status < 300) {
         card.className = "rounded-xl border border-emerald-200 bg-emerald-50 p-4 shadow-xs";
         titleEl.className = "text-emerald-800 font-bold flex items-center gap-1.5";
         titleEl.innerHTML = `✓ ${title} (HTTP ${status} SUCCESS)`;
         instEl.className = "text-xs mt-2 text-emerald-900 font-medium";
-        instEl.innerHTML = `<strong>Verification:</strong> ${instruction} <a href="http://185.209.229.33:3000/admin?tab=integration" target="_blank" class="underline font-bold text-blue-700 ml-1">Open WMS System Integration ↗</a>`;
+        instEl.innerHTML = `<div><strong>Verification:</strong> ${instruction} <a href="http://185.209.229.33:3000/admin?tab=integration" target="_blank" class="underline font-bold text-blue-700 ml-1">Open WMS System Integration ↗</a></div>${txBadge}`;
       } else {
         card.className = "rounded-xl border border-rose-200 bg-rose-50 p-4 shadow-xs";
         titleEl.className = "text-rose-800 font-bold flex items-center gap-1.5";
         titleEl.innerHTML = `❌ ${title} (HTTP ${status})`;
         instEl.className = "text-xs mt-2 text-rose-900 font-medium";
-        instEl.innerHTML = `<strong>Verification:</strong> ${instruction} <a href="http://185.209.229.33:3000/admin?tab=integration" target="_blank" class="underline font-bold text-blue-700 ml-1">Check FAILED Log in WMS ↗</a>`;
+        instEl.innerHTML = `<div><strong>Verification:</strong> ${instruction} <a href="http://185.209.229.33:3000/admin?tab=integration" target="_blank" class="underline font-bold text-blue-700 ml-1">Check FAILED Log in WMS ↗</a></div>${txBadge}`;
       }
     }
 
@@ -385,10 +389,11 @@ HTML_PAGE = """<!DOCTYPE html>
         const duration = Math.round(performance.now() - t0);
         logConsole("Inbound Goods Receipt (GRN)", res.status, data);
 
+        const txId = data.transaction_id || data.transaction_code || "";
         if (res.ok) {
-          showResultCard(res.status, "Goods Receipt Created", `PO ${payload.EBELN} processed. Open WMS &rarr; System Integration &rarr; Inbound Log to see PROCESSED record.`, duration);
+          showResultCard(res.status, "Goods Receipt Created", `PO ${payload.EBELN} processed. Open WMS &rarr; System Integration &rarr; Inbound Log to see PROCESSED record.`, duration, txId);
         } else {
-          showResultCard(res.status, "Goods Receipt Error", data.detail || data.error || "WMS rejected payload", duration);
+          showResultCard(res.status, "Goods Receipt Error", data.detail || data.error || "WMS rejected payload", duration, txId);
         }
       } catch (err) {
         logConsole("Inbound GRN Error", 500, err.message);
@@ -427,10 +432,11 @@ HTML_PAGE = """<!DOCTYPE html>
         const duration = Math.round(performance.now() - t0);
         logConsole("Inbound Material Order", res.status, data);
 
+        const txId = data.transaction_id || data.transaction_code || "";
         if (res.ok) {
-          showResultCard(res.status, "Material Order Created", `Order ${orderPayload.ORDER_NO} accepted by WMS.`, duration);
+          showResultCard(res.status, "Material Order Created", `Order ${orderPayload.ORDER_NO} accepted by WMS.`, duration, txId);
         } else {
-          showResultCard(res.status, "Order Creation Error", data.detail || data.error || "Rejected", duration);
+          showResultCard(res.status, "Order Creation Error", data.detail || data.error || "Rejected", duration, txId);
         }
       } catch (err) {
         logConsole("Order Error", 500, err.message);
@@ -455,7 +461,8 @@ HTML_PAGE = """<!DOCTYPE html>
         const data = await res.json();
         const duration = Math.round(performance.now() - t0);
         logConsole("Negative Test: Invalid Payload", res.status, data);
-        showResultCard(res.status, "Negative Test Triggered", "WMS correctly logged this as FAILED. Check WMS Inbound Log to verify the failure message and error count.", duration);
+        const txId = data.transaction_id || data.transaction_code || "";
+        showResultCard(res.status, "Negative Test Triggered", "WMS correctly logged this as FAILED. Check WMS Inbound Log to verify the failure message and error count.", duration, txId);
       } catch (err) {
         logConsole("Failure Test Error", 500, err.message);
       }

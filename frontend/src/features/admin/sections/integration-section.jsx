@@ -1135,7 +1135,7 @@ export function IntegrationSection() {
                   <tr className="border-b border-slate-200 bg-slate-50/80 font-bold uppercase tracking-wider text-slate-600 text-[10px]">
                     <th className="px-3 py-2 w-16">SR. NO.</th>
                     <th className="px-3 py-2">SOURCE</th>
-                    <th className="px-3 py-2">ID</th>
+                    <th className="px-3 py-2">TRANSACTION ID</th>
                     <th className="px-3 py-2">RECEIVED AT</th>
                     <th className="px-3 py-2">STATUS</th>
                     <th className="px-3 py-2">PROCESSED AT</th>
@@ -1161,7 +1161,7 @@ export function IntegrationSection() {
                       <th className="p-1.5">
                         <input
                           type="text"
-                          placeholder="ID..."
+                          placeholder="Transaction ID..."
                           value={filterId}
                           onChange={(e) => setFilterId(e.target.value)}
                           className="w-full h-6 rounded border border-slate-200 bg-white px-1.5 text-[11px] font-normal"
@@ -1207,7 +1207,9 @@ export function IntegrationSection() {
                       <tr key={row.id || idx} className="hover:bg-slate-50/70 transition-colors">
                         <td className="px-3 py-2 font-mono text-slate-500">{row.sr_no || idx + 1}</td>
                         <td className="px-3 py-2 font-semibold text-slate-900">{row.source_system}</td>
-                        <td className="px-3 py-2 font-mono font-bold text-blue-700">{row.doc_id}</td>
+                        <td className="px-3 py-2 font-mono font-bold text-blue-700">
+                          {row.transaction_code || row.transaction_id || row.doc_id || row.business_reference || row.id}
+                        </td>
                         <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
                           {row.received_at ? new Date(row.received_at).toLocaleTimeString() : "-"}
                         </td>
@@ -1239,7 +1241,7 @@ export function IntegrationSection() {
                             onClick={() =>
                               setPayloadModal({
                                 isOpen: true,
-                                title: `Inbound Request Payload &middot; #${row.doc_id}`,
+                                title: `Inbound Request Payload &middot; #${row.transaction_code || row.transaction_id || row.doc_id || row.id}`,
                                 type: "request",
                                 data: row.request_payload,
                                 record: row,
@@ -1258,7 +1260,7 @@ export function IntegrationSection() {
                             onClick={() =>
                               setPayloadModal({
                                 isOpen: true,
-                                title: `Inbound Response Payload &middot; #${row.doc_id}`,
+                                title: `Inbound Response Payload &middot; #${row.transaction_code || row.transaction_id || row.doc_id || row.id}`,
                                 type: "response",
                                 data: row.response_payload,
                                 record: row,
@@ -1315,7 +1317,7 @@ export function IntegrationSection() {
                   <th className="px-3 py-2 w-16">SR. NO.</th>
                   <th className="px-3 py-2">TARGET SYSTEM</th>
                   <th className="px-3 py-2">EVENT TYPE</th>
-                  <th className="px-3 py-2">ENTITY ID</th>
+                  <th className="px-3 py-2">TRANSACTION ID</th>
                   <th className="px-3 py-2">STATUS</th>
                   <th className="px-3 py-2">SENT AT</th>
                   <th className="px-3 py-2">PAYLOAD</th>
@@ -1334,21 +1336,34 @@ export function IntegrationSection() {
                       <td className="px-3 py-2 font-mono text-slate-500">{row.sr_no || idx + 1}</td>
                       <td className="px-3 py-2 font-semibold text-slate-900">{row.target_system}</td>
                       <td className="px-3 py-2 font-mono font-bold text-slate-700">{row.event_type}</td>
-                      <td className="px-3 py-2 font-mono text-blue-700">{row.entity_id}</td>
+                      <td className="px-3 py-2 font-mono">
+                        <div className="font-bold text-blue-700">
+                          {row.transaction_code || row.transaction_id || row.entity_id || row.id}
+                        </div>
+                        {row.wms_document_no && (
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            Doc: {row.wms_document_no}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <span
                           className={cn(
                             "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase",
-                            row.status === "SENT"
+                            row.status === "SENT" || row.status === "SENT_OK"
                               ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              : "bg-rose-50 text-rose-800 border border-rose-200"
+                              : row.status === "FAILED" || row.status === "FINAL_FAILED"
+                              ? "bg-rose-50 text-rose-800 border border-rose-200"
+                              : "bg-amber-50 text-amber-800 border border-amber-200"
                           )}
                         >
                           {row.status}
                         </span>
                       </td>
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
-                        {row.sent_at ? new Date(row.sent_at).toLocaleTimeString() : "-"}
+                        {row.sent_at || row.processed_at || row.created_at
+                          ? new Date(row.sent_at || row.processed_at || row.created_at).toLocaleTimeString()
+                          : "-"}
                       </td>
                       <td className="px-3 py-2">
                         <Button
@@ -1358,9 +1373,9 @@ export function IntegrationSection() {
                           onClick={() =>
                             setPayloadModal({
                               isOpen: true,
-                              title: `Outbound Webhook Payload &middot; #${row.entity_id}`,
+                              title: `Outbound Webhook Payload &middot; #${row.transaction_code || row.transaction_id || row.entity_id || row.wms_document_no}`,
                               type: "request",
-                              data: row.payload,
+                              data: row.payload || row.data_sent,
                               record: row,
                             })
                           }

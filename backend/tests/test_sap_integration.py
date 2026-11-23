@@ -161,3 +161,48 @@ def test_bin_stock_models_validation():
     )
     assert response.total_count == 1
     assert response.items[0].material_code == "MAT-001"
+
+
+def test_warehouse_schemas_include_transaction_id():
+    from modules.warehouse.schema import WarehouseDocumentPublic
+    from modules.warehouse.orders.schema import WarehouseOrderPublic
+
+    doc_fields = WarehouseDocumentPublic.model_fields
+    assert "transaction_id" in doc_fields
+    assert "transaction_code" in doc_fields
+
+    order_fields = WarehouseOrderPublic.model_fields
+    assert "transaction_id" in order_fields
+    assert "transaction_code" in order_fields
+
+
+def test_integration_service_inbound_and_outbound_models():
+    from modules.warehouse.integration.model import IntegrationInboundLog, IntegrationOutboundLog
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    inb = IntegrationInboundLog(
+        transaction_code="INB-20261123-A1B2C3",
+        source_system="SAP S/4HANA",
+        event_type="GOODS_RECEIPT",
+        business_reference="PO-45001",
+        status="FAILED",
+        http_status_code=422,
+        error_message="Validation failed: BUDAT: Field required",
+        received_at=now,
+        processed_at=now,
+    )
+    assert inb.transaction_code.startswith("INB-")
+    assert inb.status == "FAILED"
+
+    outb = IntegrationOutboundLog(
+        transaction_code="OUT-20261123-D4E5F6",
+        target_system="SAP S/4HANA",
+        event_type="GOODS_RECEIPT_POSTED",
+        wms_document_no="500064368",
+        status="SENT_OK",
+        created_at=now,
+        processed_at=now,
+    )
+    assert outb.transaction_code.startswith("OUT-")
+    assert outb.status == "SENT_OK"

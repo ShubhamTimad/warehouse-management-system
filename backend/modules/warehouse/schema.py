@@ -412,6 +412,8 @@ class WarehouseDocumentPublic(BaseModel):
     document_no: str
     document_type: str
     status: str
+    transaction_id: str | None = None
+    transaction_code: str | None = None
     plant_id: int
     plant_code: str | None = None
     plant_name: str | None = None

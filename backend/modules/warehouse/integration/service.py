@@ -147,6 +147,7 @@ class IntegrationService:
         query: str | None = None,
         source: str | None = None,
         status_filter: str | None = None,
+        error_filter: str | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
         limit: int = 20,
@@ -170,6 +171,9 @@ class IntegrationService:
 
         if status_filter and status_filter.upper() != "ALL":
             stmt = stmt.where(IntegrationInboundLog.status == status_filter.strip().upper())
+
+        if error_filter and error_filter.strip():
+            stmt = stmt.where(IntegrationInboundLog.error_message.ilike(f"%{error_filter.strip()}%"))
 
         # Metrics counts across all
         total = self.db.scalar(select(func.count(IntegrationInboundLog.id))) or 0
@@ -196,6 +200,8 @@ class IntegrationService:
                 {
                     "id": str(r.id),
                     "transaction_code": r.transaction_code,
+                    "transaction_id": r.transaction_code,
+                    "doc_id": r.transaction_code,
                     "source_system": r.source_system,
                     "event_type": r.event_type,
                     "business_reference": r.business_reference,
@@ -279,6 +285,8 @@ class IntegrationService:
                 {
                     "id": str(r.id),
                     "transaction_code": r.transaction_code,
+                    "transaction_id": r.transaction_code,
+                    "entity_id": r.transaction_code,
                     "target_system": r.target_system,
                     "event_type": r.event_type,
                     "wms_document_no": r.wms_document_no,
@@ -289,8 +297,10 @@ class IntegrationService:
                     "duration_ms": r.duration_ms,
                     "created_at": r.created_at.isoformat() if r.created_at else None,
                     "processed_at": r.processed_at.isoformat() if r.processed_at else None,
+                    "sent_at": r.processed_at.isoformat() if r.processed_at else (r.created_at.isoformat() if r.created_at else None),
                     "error_message": r.error_message,
                     "data_sent": r.data_sent,
+                    "payload": r.data_sent,
                     "api_response": r.api_response,
                 }
                 for r in rows

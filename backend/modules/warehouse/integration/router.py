@@ -35,21 +35,30 @@ class IntegrationSettingsPayload(BaseModel):
 def get_inbound_logs(
     svc: Annotated[IntegrationService, Depends(get_integration_service)],
     query: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    doc_id: str | None = Query(default=None),
+    error: str | None = Query(default=None),
     source: str | None = Query(default=None),
     status: str | None = Query(default=None),
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
+    page: int | None = Query(default=None),
+    page_size: int | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
+    effective_limit = page_size if page_size and page_size > 0 else limit
+    effective_offset = ((page - 1) * effective_limit) if page and page > 0 else offset
+    effective_query = search or query or doc_id
     return svc.list_inbound(
-        query=query,
+        query=effective_query,
         source=source,
         status_filter=status,
+        error_filter=error,
         date_from=date_from,
         date_to=date_to,
-        limit=limit,
-        offset=offset,
+        limit=effective_limit,
+        offset=effective_offset,
     )
 
 
@@ -57,17 +66,23 @@ def get_inbound_logs(
 def get_outbound_logs(
     svc: Annotated[IntegrationService, Depends(get_integration_service)],
     query: str | None = Query(default=None),
+    search: str | None = Query(default=None),
     event_type: str | None = Query(default=None),
     status: str | None = Query(default=None),
+    page: int | None = Query(default=None),
+    page_size: int | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
+    effective_limit = page_size if page_size and page_size > 0 else limit
+    effective_offset = ((page - 1) * effective_limit) if page and page > 0 else offset
+    effective_query = search or query
     return svc.list_outbound(
-        query=query,
+        query=effective_query,
         event_type=event_type,
         status_filter=status,
-        limit=limit,
-        offset=offset,
+        limit=effective_limit,
+        offset=effective_offset,
     )
 
 

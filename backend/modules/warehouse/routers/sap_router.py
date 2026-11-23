@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 import uuid
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -451,7 +452,7 @@ def receive_sap_goods_receipt(
         res = svc.create_goods_receipt(wms_payload, actor_user_id=actor_id)
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(db).log_inbound(
+            log_entry = IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="GOODS_RECEIPT",
                 business_reference=payload.EBELN or payload.MBLNR or getattr(res, "document_no", None),
@@ -461,6 +462,10 @@ def receive_sap_goods_receipt(
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
                 response_payload={"document_no": getattr(res, "document_no", ""), "status": getattr(res, "status", "")},
             )
+            if hasattr(res, "transaction_id"):
+                res.transaction_id = log_entry.transaction_code
+            if hasattr(res, "transaction_code"):
+                res.transaction_code = log_entry.transaction_code
         except Exception as log_err:
             print(f"WARN: Failed to log inbound integration: {log_err}")
 
@@ -485,8 +490,9 @@ def receive_sap_goods_receipt(
         return res
     except Exception as exc:
         duration_ms = int((time.time() - t0) * 1000)
+        tx_code = None
         try:
-            IntegrationService(db).log_inbound(
+            log_entry = IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="GOODS_RECEIPT",
                 business_reference=payload.EBELN or payload.MBLNR,
@@ -495,12 +501,24 @@ def receive_sap_goods_receipt(
                 duration_ms=duration_ms,
                 error_message=str(exc),
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
+                response_payload={"detail": str(exc), "status": "FAILED"},
             )
+            tx_code = log_entry.transaction_code
         except Exception as log_err:
             print(f"WARN: Failed to log inbound failure: {log_err}")
-        if isinstance(exc, (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError)):
-            raise translate_warehouse_error(exc) from exc
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+        status_code = 400 if isinstance(exc, (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError)) else 500
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "detail": str(exc),
+                "error": str(exc),
+                "transaction_id": tx_code,
+                "transaction_code": tx_code,
+                "status": "FAILED",
+            },
+            headers={"X-Transaction-ID": tx_code} if tx_code else {},
+        )
 
 
 # ==========================================
@@ -573,7 +591,7 @@ def receive_sap_material_order(
         res = order_svc.create_warehouse_order(wms_order_payload)
         duration_ms = int((time.time() - t0) * 1000)
         try:
-            IntegrationService(db).log_inbound(
+            log_entry = IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="MATERIAL_ORDER",
                 business_reference=payload.AUFNR or payload.RSNUM or getattr(res, "order_number", None),
@@ -583,13 +601,18 @@ def receive_sap_material_order(
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
                 response_payload={"order_number": getattr(res, "order_number", ""), "status": getattr(res, "status", "")},
             )
+            if hasattr(res, "transaction_id"):
+                res.transaction_id = log_entry.transaction_code
+            if hasattr(res, "transaction_code"):
+                res.transaction_code = log_entry.transaction_code
         except Exception as log_err:
             print(f"WARN: Failed to log inbound order: {log_err}")
         return res
     except Exception as exc:
         duration_ms = int((time.time() - t0) * 1000)
+        tx_code = None
         try:
-            IntegrationService(db).log_inbound(
+            log_entry = IntegrationService(db).log_inbound(
                 source_system="SAP S/4HANA",
                 event_type="MATERIAL_ORDER",
                 business_reference=payload.AUFNR or payload.RSNUM,
@@ -598,16 +621,24 @@ def receive_sap_material_order(
                 duration_ms=duration_ms,
                 error_message=str(exc),
                 request_payload=payload.model_dump(mode="json") if hasattr(payload, "model_dump") else str(payload),
+                response_payload={"detail": str(exc), "status": "FAILED"},
             )
+            tx_code = log_entry.transaction_code
         except Exception as log_err:
             print(f"WARN: Failed to log inbound order failure: {log_err}")
-        if isinstance(exc, NotFoundError):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-        if isinstance(exc, ConflictError):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-        if isinstance(exc, ValueError):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+        status_code = 400 if isinstance(exc, (ConflictError, NotFoundError, ValueError)) else 500
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "detail": str(exc),
+                "error": str(exc),
+                "transaction_id": tx_code,
+                "transaction_code": tx_code,
+                "status": "FAILED",
+            },
+            headers={"X-Transaction-ID": tx_code} if tx_code else {},
+        )
 
 
 # ==========================================
