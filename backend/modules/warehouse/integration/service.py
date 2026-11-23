@@ -199,9 +199,9 @@ class IntegrationService:
             "items": [
                 {
                     "id": str(r.id),
-                    "transaction_code": r.transaction_code,
-                    "transaction_id": r.transaction_code,
-                    "doc_id": r.transaction_code,
+                    "transaction_code": r.transaction_code or r.business_reference or str(r.id),
+                    "transaction_id": r.transaction_code or r.business_reference or str(r.id),
+                    "doc_id": r.transaction_code or r.business_reference or str(r.id),
                     "source_system": r.source_system,
                     "event_type": r.event_type,
                     "business_reference": r.business_reference,
@@ -284,9 +284,9 @@ class IntegrationService:
             "items": [
                 {
                     "id": str(r.id),
-                    "transaction_code": r.transaction_code,
-                    "transaction_id": r.transaction_code,
-                    "entity_id": r.transaction_code,
+                    "transaction_code": r.transaction_code or r.wms_document_no or str(r.id),
+                    "transaction_id": r.transaction_code or r.wms_document_no or str(r.id),
+                    "entity_id": r.transaction_code or r.wms_document_no or str(r.id),
                     "target_system": r.target_system,
                     "event_type": r.event_type,
                     "wms_document_no": r.wms_document_no,
