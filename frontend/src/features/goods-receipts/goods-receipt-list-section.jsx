@@ -484,13 +484,20 @@ export function GoodsReceiptListSection({
       />
 
       {importResult ? (
-        <div className="border-b border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-          Import result: {importResult.summary.success_count} succeeded,{""}
-          {importResult.summary.failed_count} failed out of{""}
+        <div className={cn(
+          "border-b px-4 py-2 text-xs",
+          importResult.summary.failed_count > 0
+            ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200"
+            : "border-border/60 bg-muted/20 text-muted-foreground"
+        )}>
+          Import result: {importResult.summary.success_count} succeeded,{" "}
+          {importResult.summary.failed_count} failed out of{" "}
           {importResult.summary.total_rows} rows.
-          {importResult.summary.failed_count
-            ?" The error file has those columns in red on the errors sheet."
-            :""}
+          {importResult.summary.failed_count > 0 && importResult.errors?.[0]
+            ? ` (${importResult.errors[0].message})`
+            : importResult.summary.failed_count
+            ? " The error file has those columns in red on the errors sheet."
+            : ""}
         </div>
       ) : null}
 

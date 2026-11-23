@@ -1556,13 +1556,17 @@ export function WarehouseWorkspacePage() {
       const failed = Number(result?.summary?.failed_count || 0);
       const succeeded = Number(result?.summary?.success_count || 0);
       if (failed > 0) {
+        const firstError = result?.errors?.[0]?.message;
         toast.error(
-          `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          firstError
+            ? `Import failed: ${firstError}${result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : ""}`
+            : `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          { duration: 8000 }
         );
       } else {
         toast.success(
           succeeded
-            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported.`
+            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported successfully.`
             : "No rows were imported.",
         );
       }
