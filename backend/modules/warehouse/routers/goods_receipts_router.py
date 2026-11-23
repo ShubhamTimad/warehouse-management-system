@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from core.auth import CurrentUser, get_current_user
 from core.permissions import (
     get_user_permitted_warehouse_ids,
+    require_any_permission,
     require_permission,
     validate_user_warehouse_access,
 )
@@ -185,24 +186,43 @@ def import_goods_receipts(
     file: UploadFile = File(...),
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
     current: Annotated[CurrentUser, Depends(get_current_user)] = None,
-    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))] = None,
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.labels.print",
+                "warehouse_ops.labels.create",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.documents.create",
+                "warehouse_ops.documents.view",
+            )
+        ),
+    ] = None,
 ) -> ImportResult:
-    if not (file.filename or "").lower().endswith(".xlsx"):
+    filename_lower = (file.filename or "").lower()
+    if not (filename_lower.endswith(".xlsx") or filename_lower.endswith(".csv")):
         raise translate_warehouse_error(
-            ValueError("Upload an .xlsx file generated from the GR import template.")
+            ValueError("Upload an .xlsx or .csv file generated from the GR import template.")
         )
 
-    tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
-    try:
-        content = file.file.read()
-        tmp.write(content)
-        tmp.close()
-        rows = read_excel(tmp.name)
-    except Exception as exc:
-        raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
-    finally:
-        if os.path.exists(tmp.name):
-            os.remove(tmp.name)
+    content = file.file.read()
+    if filename_lower.endswith(".csv"):
+        import csv
+        from io import StringIO
+        text_content = content.decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(StringIO(text_content))
+        rows = [dict(r) for r in reader]
+    else:
+        tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+        try:
+            tmp.write(content)
+            tmp.close()
+            rows = read_excel(tmp.name)
+        except Exception as exc:
+            raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
+        finally:
+            if os.path.exists(tmp.name):
+                os.remove(tmp.name)
 
     try:
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))

@@ -169,7 +169,7 @@ function GoodsReceiptToolbar({
         key={importInputKey}
         ref={importInputRef}
         type="file"
-        accept=".xlsx"
+        accept=".xlsx,.csv"
         className="hidden"
         onChange={(event) =>
           onImportFileChange(event.target.files?.[0] ?? null)
