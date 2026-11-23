@@ -8,7 +8,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -175,32 +175,168 @@ async def issue_oauth_token(
 # ==========================================
 
 class SAPGoodsReceiptItem(BaseModel):
-    MATNR: str = Field(min_length=1, max_length=64, example="MAT-CB-10")
-    MAKTX: str | None = Field(default=None, max_length=255, example="Corrugated Box 10x10x10")
-    MATKL: str | None = Field(default=None, max_length=64, example="PACKAGING")
-    ERFMG: Decimal = Field(gt=0, example=100.0)
-    ERFME: str = Field(min_length=1, max_length=32, example="PC")
-    MEINS: str | None = Field(default=None, max_length=32, example="PC")
-    CHARG: str | None = Field(default=None, max_length=64, example="BATCH-202607")
-    HSDAT: date | None = Field(default=None, example="2026-07-27")
-    LENUM: str | None = Field(default=None, max_length=64, example="SU-9001")
-    LGPLA: str | None = Field(default=None, max_length=64, example="BIN-REC-01")
-    BWART: str | None = Field(default="101", min_length=1, max_length=16, example="101")
-    EBELP: str | None = Field(default=None, max_length=10, example="00010")
-    BKTXT: str | None = Field(default=None, max_length=2000, example="SAP Inbound Item Note")
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    MATNR: str = Field(
+        validation_alias=AliasChoices("MATNR", "material_code", "material_sku", "sku"),
+        min_length=1,
+        max_length=64,
+        description="Material Code / SKU (SAP: MATNR)",
+        json_schema_extra={"example": "MAT-CB-10"},
+    )
+    MAKTX: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MAKTX", "material_name", "description"),
+        max_length=255,
+        description="Material Description / Name (SAP: MAKTX)",
+        json_schema_extra={"example": "Corrugated Box 10x10x10"},
+    )
+    MATKL: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MATKL", "material_group", "category"),
+        max_length=64,
+        description="Material Group / Category (SAP: MATKL)",
+        json_schema_extra={"example": "PACKAGING"},
+    )
+    ERFMG: Decimal = Field(
+        validation_alias=AliasChoices("ERFMG", "quantity", "qty"),
+        gt=0,
+        description="Quantity Received (SAP: ERFMG)",
+        json_schema_extra={"example": 100.0},
+    )
+    ERFME: str = Field(
+        validation_alias=AliasChoices("ERFME", "uom", "unit"),
+        min_length=1,
+        max_length=32,
+        description="Unit of Measure (SAP: ERFME)",
+        json_schema_extra={"example": "PC"},
+    )
+    MEINS: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MEINS", "base_uom"),
+        max_length=32,
+        description="Base Unit of Measure (SAP: MEINS)",
+        json_schema_extra={"example": "PC"},
+    )
+    CHARG: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("CHARG", "batch_code", "batch_no", "batch"),
+        max_length=64,
+        description="Batch Number (SAP: CHARG)",
+        json_schema_extra={"example": "BATCH-202607"},
+    )
+    HSDAT: date | None = Field(
+        default=None,
+        validation_alias=AliasChoices("HSDAT", "manufacturing_date", "mfg_date"),
+        description="Manufacturing Date (SAP: HSDAT)",
+        json_schema_extra={"example": "2026-07-27"},
+    )
+    LENUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LENUM", "su_no", "storage_unit", "pallet_no"),
+        max_length=64,
+        description="Storage Unit / Pallet Number (SAP: LENUM)",
+        json_schema_extra={"example": "SU-9001"},
+    )
+    LGPLA: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LGPLA", "bin_code", "storage_bin", "bin"),
+        max_length=64,
+        description="Storage Bin (SAP: LGPLA)",
+        json_schema_extra={"example": "BIN-REC-01"},
+    )
+    BWART: str | None = Field(
+        default="101",
+        validation_alias=AliasChoices("BWART", "movement_type", "movement_code"),
+        min_length=1,
+        max_length=16,
+        description="Movement Type, e.g. 101 (SAP: BWART)",
+        json_schema_extra={"example": "101"},
+    )
+    EBELP: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EBELP", "po_item", "line_item", "item_no"),
+        max_length=10,
+        description="PO Line Item Number (SAP: EBELP)",
+        json_schema_extra={"example": "00010"},
+    )
+    BKTXT: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BKTXT", "item_text", "remarks", "note"),
+        max_length=2000,
+        description="Item Note / Text (SAP: BKTXT)",
+        json_schema_extra={"example": "SAP Inbound Item Note"},
+    )
 
 
 class SAPGoodsReceiptPayload(BaseModel):
-    MBLNR: str = Field(min_length=1, max_length=64, example="5000001234")
-    BUDAT: date = Field(..., example="2026-07-27")
-    BLDAT: date | None = Field(default=None, example="2026-07-27")
-    LIFNR: str = Field(min_length=1, max_length=64, example="SUP-ACME")
-    WERKS: str = Field(min_length=1, max_length=64, example="PLANT-NY")
-    LGNUM: str = Field(min_length=1, max_length=64, example="WH-COLD")
-    EBELN: str | None = Field(default=None, max_length=64, example="4500009876")
-    XBLNR: str | None = Field(default=None, max_length=64, example="DN-9008812")
-    BKTXT: str | None = Field(default=None, max_length=2000, example="Goods receipt created via SAP Integration")
-    ITEMS: list[SAPGoodsReceiptItem] = Field(min_length=1)
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    MBLNR: str = Field(
+        validation_alias=AliasChoices("MBLNR", "document_no", "doc_no", "grn_no"),
+        min_length=1,
+        max_length=64,
+        description="Material Document Number (SAP: MBLNR)",
+        json_schema_extra={"example": "5000001234"},
+    )
+    BUDAT: date = Field(
+        validation_alias=AliasChoices("BUDAT", "posting_date", "date"),
+        description="Posting Date YYYY-MM-DD (SAP: BUDAT)",
+        json_schema_extra={"example": "2026-07-27"},
+    )
+    BLDAT: date | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BLDAT", "document_date"),
+        description="Document Date YYYY-MM-DD (SAP: BLDAT)",
+        json_schema_extra={"example": "2026-07-27"},
+    )
+    LIFNR: str = Field(
+        validation_alias=AliasChoices("LIFNR", "supplier_code", "vendor_code", "supplier"),
+        min_length=1,
+        max_length=64,
+        description="Vendor / Supplier Code (SAP: LIFNR)",
+        json_schema_extra={"example": "SUP-ACME"},
+    )
+    WERKS: str = Field(
+        validation_alias=AliasChoices("WERKS", "plant_code", "plant"),
+        min_length=1,
+        max_length=64,
+        description="Plant Code (SAP: WERKS)",
+        json_schema_extra={"example": "PLANT-NY"},
+    )
+    LGNUM: str = Field(
+        validation_alias=AliasChoices("LGNUM", "warehouse_code", "warehouse"),
+        min_length=1,
+        max_length=64,
+        description="Warehouse Code (SAP: LGNUM)",
+        json_schema_extra={"example": "WH-COLD"},
+    )
+    EBELN: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EBELN", "po_no", "purchase_order"),
+        max_length=64,
+        description="Purchase Order Number (SAP: EBELN)",
+        json_schema_extra={"example": "4500009876"},
+    )
+    XBLNR: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("XBLNR", "reference_no", "delivery_note", "challan_no"),
+        max_length=64,
+        description="Delivery Note / Challan Reference (SAP: XBLNR)",
+        json_schema_extra={"example": "DN-9008812"},
+    )
+    BKTXT: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BKTXT", "header_text", "remarks", "note"),
+        max_length=2000,
+        description="Document Header Remarks (SAP: BKTXT)",
+        json_schema_extra={"example": "Goods receipt created via SAP Integration"},
+    )
+    ITEMS: list[SAPGoodsReceiptItem] = Field(
+        validation_alias=AliasChoices("ITEMS", "items", "line_items"),
+        min_length=1,
+        description="List of Line Items",
+    )
 
 
 # ==========================================
@@ -208,24 +344,113 @@ class SAPGoodsReceiptPayload(BaseModel):
 # ==========================================
 
 class SAPWarehouseOrderItem(BaseModel):
-    MATNR: str = Field(min_length=1, max_length=64, example="MAT-CB-10")
-    MAKTX: str | None = Field(default=None, max_length=255, example="Corrugated Box 10x10x10")
-    MATKL: str | None = Field(default=None, max_length=64, example="PACKAGING")
-    MEINS: str = Field(min_length=1, max_length=32, example="PC")
-    MENGE: Decimal = Field(gt=0, example=50.0)
-    POSNR: str | None = Field(default=None, max_length=10, example="00010")
-    POSTX: str | None = Field(default=None, max_length=2000, example="Item requirement note")
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    MATNR: str = Field(
+        validation_alias=AliasChoices("MATNR", "material_code", "material_sku", "sku"),
+        min_length=1,
+        max_length=64,
+        description="Material Code / SKU (SAP: MATNR)",
+        json_schema_extra={"example": "MAT-CB-10"},
+    )
+    MAKTX: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MAKTX", "material_name", "description"),
+        max_length=255,
+        description="Material Description / Name (SAP: MAKTX)",
+        json_schema_extra={"example": "Corrugated Box 10x10x10"},
+    )
+    MATKL: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MATKL", "material_group", "category"),
+        max_length=64,
+        description="Material Group / Category (SAP: MATKL)",
+        json_schema_extra={"example": "PACKAGING"},
+    )
+    MEINS: str = Field(
+        validation_alias=AliasChoices("MEINS", "uom", "unit", "base_uom"),
+        min_length=1,
+        max_length=32,
+        description="Unit of Measure (SAP: MEINS)",
+        json_schema_extra={"example": "PC"},
+    )
+    MENGE: Decimal = Field(
+        validation_alias=AliasChoices("MENGE", "quantity", "qty"),
+        gt=0,
+        description="Quantity Ordered (SAP: MENGE)",
+        json_schema_extra={"example": 50.0},
+    )
+    POSNR: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("POSNR", "item_no", "line_item", "pos_no"),
+        max_length=10,
+        description="Item / Line Number (SAP: POSNR)",
+        json_schema_extra={"example": "00010"},
+    )
+    POSTX: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("POSTX", "item_text", "remarks", "note"),
+        max_length=2000,
+        description="Item Requirement Note (SAP: POSTX)",
+        json_schema_extra={"example": "Item requirement note"},
+    )
 
 
 class SAPWarehouseOrderPayload(BaseModel):
-    AUFNR: str | None = Field(default=None, max_length=64, example="ORD-SAP-100234")
-    ERDAT: date | None = Field(default=None, example="2026-07-27")
-    WERKS: str = Field(min_length=1, max_length=64, example="PLANT-NY")
-    LGNUM: str | None = Field(default=None, max_length=64, example="WH-COLD")
-    RSNUM: str | None = Field(default=None, max_length=128, example="RES-9008812")
-    PROCESS_TYPE: Literal["ISSUE", "RETURN"] = Field(default="ISSUE", example="ISSUE")
-    KTEXT: str | None = Field(default=None, max_length=2000, example="Material Order from SAP S/4HANA")
-    ITEMS: list[SAPWarehouseOrderItem] = Field(min_length=1)
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    AUFNR: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("AUFNR", "order_no", "order_number"),
+        max_length=64,
+        description="Order Number (SAP: AUFNR)",
+        json_schema_extra={"example": "ORD-SAP-100234"},
+    )
+    ERDAT: date | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ERDAT", "order_date", "date"),
+        description="Order Creation Date (SAP: ERDAT)",
+        json_schema_extra={"example": "2026-07-27"},
+    )
+    WERKS: str = Field(
+        validation_alias=AliasChoices("WERKS", "plant_code", "plant"),
+        min_length=1,
+        max_length=64,
+        description="Plant Code (SAP: WERKS)",
+        json_schema_extra={"example": "PLANT-NY"},
+    )
+    LGNUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LGNUM", "warehouse_code", "warehouse"),
+        max_length=64,
+        description="Warehouse Code (SAP: LGNUM)",
+        json_schema_extra={"example": "WH-COLD"},
+    )
+    RSNUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("RSNUM", "reservation_no", "reference_no"),
+        max_length=128,
+        description="Reservation / Reference Number (SAP: RSNUM)",
+        json_schema_extra={"example": "RES-9008812"},
+    )
+    PROCESS_TYPE: Literal["ISSUE", "RETURN"] = Field(
+        default="ISSUE",
+        validation_alias=AliasChoices("PROCESS_TYPE", "process_type", "type"),
+        description="Process Type: ISSUE or RETURN (SAP: PROCESS_TYPE)",
+        json_schema_extra={"example": "ISSUE"},
+    )
+    KTEXT: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("KTEXT", "order_text", "description", "remarks"),
+        max_length=2000,
+        description="Order Description (SAP: KTEXT)",
+        json_schema_extra={"example": "Material Order from SAP S/4HANA"},
+    )
+    ITEMS: list[SAPWarehouseOrderItem] = Field(
+        validation_alias=AliasChoices("ITEMS", "items", "line_items"),
+        min_length=1,
+        description="List of Order Items",
+    )
 
 
 # ==========================================

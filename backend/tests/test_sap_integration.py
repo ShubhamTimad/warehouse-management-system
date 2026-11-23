@@ -206,3 +206,49 @@ def test_integration_service_inbound_and_outbound_models():
     )
     assert outb.transaction_code.startswith("OUT-")
     assert outb.status == "SENT_OK"
+
+
+def test_sap_goods_receipt_supports_both_german_and_english_field_names():
+    # 1. Traditional SAP German payload
+    sap_payload = SAPGoodsReceiptPayload.model_validate({
+        "MBLNR": "5000001234",
+        "BUDAT": "2026-11-23",
+        "LIFNR": "SUP-ACME",
+        "WERKS": "PUNE",
+        "LGNUM": "PUN-RM",
+        "EBELN": "4500009876",
+        "ITEMS": [
+            {
+                "MATNR": "MAT-CB-10",
+                "MAKTX": "Corrugated Box 10x10x10",
+                "ERFMG": 100.0,
+                "ERFME": "PC",
+            }
+        ]
+    })
+
+    # 2. Friendly English payload
+    english_payload = SAPGoodsReceiptPayload.model_validate({
+        "document_no": "5000001234",
+        "posting_date": "2026-11-23",
+        "supplier_code": "SUP-ACME",
+        "plant": "PUNE",
+        "warehouse": "PUN-RM",
+        "po_no": "4500009876",
+        "items": [
+            {
+                "material_code": "MAT-CB-10",
+                "material_name": "Corrugated Box 10x10x10",
+                "quantity": 100.0,
+                "uom": "PC",
+            }
+        ]
+    })
+
+    assert sap_payload.MBLNR == english_payload.MBLNR == "5000001234"
+    assert sap_payload.BUDAT == english_payload.BUDAT
+    assert sap_payload.WERKS == english_payload.WERKS == "PUNE"
+    assert sap_payload.LGNUM == english_payload.LGNUM == "PUN-RM"
+    assert sap_payload.ITEMS[0].MATNR == english_payload.ITEMS[0].MATNR == "MAT-CB-10"
+    assert sap_payload.ITEMS[0].ERFMG == english_payload.ITEMS[0].ERFMG == Decimal("100.0")
+    assert sap_payload.ITEMS[0].ERFME == english_payload.ITEMS[0].ERFME == "PC"

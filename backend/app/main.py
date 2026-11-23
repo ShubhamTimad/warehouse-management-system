@@ -149,6 +149,10 @@ def _register_integration_routes_and_handlers(target_app: FastAPI) -> None:
                     or body_json.get("ORDER_NO")
                     or body_json.get("AUFNR")
                     or body_json.get("RSNUM")
+                    or body_json.get("document_no")
+                    or body_json.get("doc_no")
+                    or body_json.get("po_no")
+                    or body_json.get("order_no")
                 )
 
             errors = exc.errors()
