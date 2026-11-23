@@ -12,10 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-const DEFAULT_API_BASE =
-  typeof window !== "undefined" && window.location.hostname
-    ? `http://${window.location.hostname}:9006`
-    : "http://127.0.0.1:9006";
+const DEFAULT_API_BASE = "/api";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, "");
 
@@ -26,7 +23,13 @@ function buildUrl(path) {
     return path;
   }
 
-  return `${API_BASE_URL}${path}`;
+  const cleanBase = API_BASE_URL.replace(/\/$/, "");
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  if (cleanBase.endsWith("/api") && cleanPath.startsWith("/api/")) {
+    return cleanPath;
+  }
+
+  return `${cleanBase}${cleanPath}`;
 }
 
 async function parseResponse(response) {

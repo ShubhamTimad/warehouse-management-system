@@ -48,6 +48,7 @@ export default defineConfig(({ mode }) => {
     appType: "spa",
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
+      "import.meta.env.VITE_API_URL": JSON.stringify(process.env.VITE_API_URL || "/api"),
     },
     plugins: [react(), tailwindcss()],
     resolve: {
