@@ -1467,7 +1467,7 @@ export function WarehouseWorkspacePage() {
     setWorking(isEditing ? "goods-receipt-update" : "goods-receipt-create");
     try {
       const payload = {
-        document_no: goodsReceiptForm.document_no.trim() || null,
+        document_no: isEditing ? (goodsReceiptForm.document_no?.trim() || null) : null,
         posting_date: goodsReceiptForm.posting_date,
         document_date: goodsReceiptForm.document_date,
         plant_code: goodsReceiptForm.plant_code,

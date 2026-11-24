@@ -295,3 +295,4 @@ def export_materials(service: WarehouseOpsService) -> bytes:
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
