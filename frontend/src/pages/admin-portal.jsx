@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Network, ShieldCheck } from "lucide-react";
+import { Mail, Network, ShieldCheck } from "lucide-react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
@@ -63,6 +63,7 @@ import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
 import { RolesSection } from "../features/admin/sections/roles-section";
 import { SettingsSection } from "../features/admin/sections/settings-section";
+import { EmailSettingsSection } from "../features/admin/sections/email-settings-section";
 import { IntegrationSection } from "../features/admin/sections/integration-section";
 import { UsersSection } from "../features/admin/sections/users-section";
 import {
@@ -1598,6 +1599,13 @@ export function AdminPortalPage({
                 <span>Integration</span>
               </WorkspaceTabsTrigger>
               <WorkspaceTabsTrigger
+                value="email"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <Mail className="size-4" />
+                <span>Email Configuration</span>
+              </WorkspaceTabsTrigger>
+              <WorkspaceTabsTrigger
                 value="policies"
                 className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
               >
@@ -1608,6 +1616,10 @@ export function AdminPortalPage({
 
             <WorkspaceTabsContent value="integration" className="mt-4">
               <IntegrationSection mode="settings" />
+            </WorkspaceTabsContent>
+
+            <WorkspaceTabsContent value="email" className="mt-4">
+              <EmailSettingsSection userEmail={auth.user?.email || ""} />
             </WorkspaceTabsContent>
 
             <WorkspaceTabsContent value="policies" className="mt-4">

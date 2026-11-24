@@ -249,6 +249,32 @@ export function saveWarehouseCodeSettings(warehouseCodeSettings) {
   });
 }
 
+export function loadEmailDelivery() {
+  return safeGet("/admin/settings/email-delivery", {
+    delivery_enabled: false,
+    smtp_host: "",
+    smtp_port: 587,
+    smtp_username: "",
+    smtp_password: "",
+    password_configured: false,
+    smtp_use_tls: true,
+    smtp_from_email: "",
+    smtp_from_name: "",
+  });
+}
+
+export function saveEmailDelivery(payload) {
+  return api.put("/admin/settings/email-delivery", payload, { auth: true });
+}
+
+export function testEmailDelivery(to_email, config) {
+  return api.post(
+    "/admin/settings/email-delivery/test",
+    { to_email, config },
+    { auth: true },
+  );
+}
+
 export function createPlant(plantForm) {
   return api.post(
     "/admin/org-units",
