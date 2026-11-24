@@ -415,6 +415,13 @@ export function IntegrationSection({ mode = "logs" }) {
     }
   };
 
+  const activeBaseUrl = useMemo(() => {
+    if (settings.inbound_base_url && settings.inbound_base_url.trim()) {
+      return settings.inbound_base_url.trim().replace(/\/$/, "");
+    }
+    return typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3111";
+  }, [settings.inbound_base_url]);
+
   const renderCredentialModal = () => (
     <Dialog open={credentialModalOpen} onOpenChange={setCredentialModalOpen}>
       <DialogContent className="max-w-lg p-6">
