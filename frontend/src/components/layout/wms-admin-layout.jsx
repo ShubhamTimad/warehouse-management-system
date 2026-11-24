@@ -8,7 +8,6 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
-  Network,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
@@ -46,7 +45,6 @@ const NAV_GROUPS = [
       { id: "roles", label: "Role", icon: ShieldCheck },
       { id: "permissions", label: "Permission", icon: LockKeyhole },
       { id: "settings", label: "Setting", icon: SlidersHorizontal },
-      { id: "integration", label: "System Integration", icon: Network },
     ],
   },
 ];

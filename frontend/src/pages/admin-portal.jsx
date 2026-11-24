@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { Network, ShieldCheck } from "lucide-react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
+import {
+  WorkspaceTabs,
+  WorkspaceTabsContent,
+  WorkspaceTabsList,
+  WorkspaceTabsTrigger,
+} from "@/components/layout/list-page-ui";
 import { useAuth } from "@/context/auth-context";
 import {
   createBin,
@@ -177,6 +184,9 @@ export function AdminPortalPage({
     scanner_reprint_policy: "KEEP_SAME_CODE",
     rfid_reprint_policy: "REPLACE_WITH_NEW_CODE",
   });
+  const [settingsSubTab, setSettingsSubTab] = useState(
+    searchParams.get("subtab") || "integration",
+  );
 
   const visibleAdminTabs = useMemo(
     () =>
@@ -208,6 +218,16 @@ export function AdminPortalPage({
 
   useEffect(() => {
     if (embedded) {
+      if (forcedTab === "integration") {
+        setActiveTab("settings");
+        setSettingsSubTab("integration");
+      }
+      return;
+    }
+
+    if (tabParam === "integration") {
+      setActiveTab("settings");
+      setSettingsSubTab("integration");
       return;
     }
 
@@ -1572,30 +1592,57 @@ export function AdminPortalPage({
         />
       ) : null}
 
-      {activeTab === "settings" ? (
-        <SettingsSection
-          working={working}
-          authPolicy={authPolicy}
-          passwordPolicy={passwordPolicy}
-          sessionIdle={sessionIdle}
-          financialYear={financialYear}
-          warehouses={warehouses}
-          plants={plants}
-          setAuthPolicy={setAuthPolicy}
-          setPasswordPolicy={setPasswordPolicy}
-          setSessionIdle={setSessionIdle}
-          setFinancialYear={setFinancialYear}
-          onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
-          onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
-          onSaveSessionIdle={() => void handleSaveSessionIdle()}
-          onSaveFinancialYear={() => void handleSaveFinancialYear()}
-          onToggleWarehouseQI={handleToggleWarehouseQI}
-          onToggleWarehouseRfid={handleToggleWarehouseRfid}
-        />
-      ) : null}
+      {activeTab === "settings" || activeTab === "integration" ? (
+        <div className="space-y-4">
+          <WorkspaceTabs
+            value={activeTab === "integration" ? "integration" : settingsSubTab}
+            onValueChange={setSettingsSubTab}
+            className="w-full"
+          >
+            <WorkspaceTabsList className="bg-slate-100/90 p-1">
+              <WorkspaceTabsTrigger
+                value="integration"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <Network className="size-4" />
+                <span>Integration</span>
+              </WorkspaceTabsTrigger>
+              <WorkspaceTabsTrigger
+                value="policies"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <ShieldCheck className="size-4" />
+                <span>Policies & Security</span>
+              </WorkspaceTabsTrigger>
+            </WorkspaceTabsList>
 
-      {activeTab === "integration" ? (
-        <IntegrationSection />
+            <WorkspaceTabsContent value="integration" className="mt-4">
+              <IntegrationSection />
+            </WorkspaceTabsContent>
+
+            <WorkspaceTabsContent value="policies" className="mt-4">
+              <SettingsSection
+                working={working}
+                authPolicy={authPolicy}
+                passwordPolicy={passwordPolicy}
+                sessionIdle={sessionIdle}
+                financialYear={financialYear}
+                warehouses={warehouses}
+                plants={plants}
+                setAuthPolicy={setAuthPolicy}
+                setPasswordPolicy={setPasswordPolicy}
+                setSessionIdle={setSessionIdle}
+                setFinancialYear={setFinancialYear}
+                onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
+                onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
+                onSaveSessionIdle={() => void handleSaveSessionIdle()}
+                onSaveFinancialYear={() => void handleSaveFinancialYear()}
+                onToggleWarehouseQI={handleToggleWarehouseQI}
+                onToggleWarehouseRfid={handleToggleWarehouseRfid}
+              />
+            </WorkspaceTabsContent>
+          </WorkspaceTabs>
+        </div>
       ) : null}
     </AdminPage>
   );
