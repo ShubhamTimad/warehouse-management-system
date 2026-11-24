@@ -69,6 +69,26 @@ def upgrade() -> None:
 <p>Hello {{user_name}},</p>
 <p>Your account has been created and is now active.</p>
 <p>You can sign in with your registered email: <strong>{{email}}</strong>.</p>
+{% if temp_password %}
+<p><strong>Temporary password:</strong> {{temp_password}}</p>
+<p>Please change your password after you sign in.</p>
+{% endif %}
+{% if reset_link %}
+<p>To choose or reset your password, click the button below:</p>
+<p>
+  <a
+    href="{{reset_link}}"
+    style="display:inline-block;padding:10px 18px;background:#d71920;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;"
+  >
+    Set / Reset Password
+  </a>
+</p>
+<p>If the button does not work, copy and paste this URL into your browser:</p>
+<p><a href="{{reset_link}}">{{reset_link}}</a></p>
+{% endif %}
+{% if setup_link %}
+<p><strong>MFA setup:</strong> <a href="{{setup_link}}">Set up your authenticator app</a></p>
+{% endif %}
 """.strip(),
     )
 

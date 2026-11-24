@@ -16,6 +16,22 @@ from modules.platform.settings.smtp_config import SmtpConfig, get_smtp_config, i
 
 _VAR_RE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
 
+_RESET_LINK_FALLBACK_BLOCK = """
+{% if reset_link %}
+<p>To choose or reset your password, click the button below:</p>
+<p>
+  <a
+    href="{{reset_link}}"
+    style="display:inline-block;padding:10px 18px;background:#d71920;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;"
+  >
+    Set / Reset Password
+  </a>
+</p>
+<p>If the button does not work, copy and paste this URL into your browser:</p>
+<p><a href="{{reset_link}}">{{reset_link}}</a></p>
+{% endif %}
+""".strip()
+
 
 def extract_variables(content: str) -> list[str]:
     if not content:
@@ -107,7 +123,11 @@ class EmailNotificationService:
             if template is None or not bool(template.is_active):
                 return TriggerResult(status="skipped", missing_variables=[], error=None)
 
-        required = sorted(set(extract_variables(template.subject) + extract_variables(template.body_html)))
+        body_html = template.body_html
+        if code == "USER_CREATED" and "reset_link" not in body_html and payload and payload.get("reset_link"):
+            body_html = body_html + "\n\n" + _RESET_LINK_FALLBACK_BLOCK
+
+        required = sorted(set(extract_variables(template.subject) + extract_variables(body_html)))
         missing = _missing_vars(required, payload or {})
         if missing:
             return self._log(
@@ -115,14 +135,14 @@ class EmailNotificationService:
                 payload,
                 status="failed",
                 subject=template.subject,
-                body=template.body_html,
+                body=body_html,
                 error_message=f"Missing variables: {', '.join(missing)}",
                 missing_variables=missing,
             )
 
         try:
             rendered_subject = render_template(template.subject, payload)
-            rendered_body = render_template(template.body_html, payload)
+            rendered_body = render_template(body_html, payload)
         except TemplateError as exc:
             return self._log(
                 code,

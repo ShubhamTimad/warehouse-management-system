@@ -900,7 +900,7 @@ class ApprovalEngineService:
                 try:
                     from modules.platform.auth.service import create_password_reset_token
 
-                    _, reset_link = create_password_reset_token(self._db, int(user.id))
+                    _, reset_link = create_password_reset_token(self._db, int(user.id), frontend_base=login_base)
                     self._db.commit()
                     payload["reset_link"] = reset_link
                 except Exception:

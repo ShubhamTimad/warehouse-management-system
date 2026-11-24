@@ -59,7 +59,13 @@ class UserService:
         alphabet = string.ascii_letters + string.digits + "!@#$%^&*()-_=+[]{}"
         return "".join(secrets.choice(alphabet) for _ in range(20))
 
-    def create_user(self, data: UserCreate, *, actor_user_id: int | None = None) -> User:
+    def create_user(
+        self,
+        data: UserCreate,
+        *,
+        actor_user_id: int | None = None,
+        frontend_base: str | None = None,
+    ) -> User:
         phone = self._normalize_phone(data.phone)
         existing_phone = self._db.scalar(select(User.id).where(User.phone == phone))
         if existing_phone is not None:
@@ -159,12 +165,13 @@ class UserService:
         assert reloaded is not None
         if reloaded.is_active:
             setup_link = ""
+            login_base = (frontend_base or frontend_base_url()).rstrip("/")
             if reloaded.email:
                 reset_link = ""
                 try:
                     from modules.platform.auth.service import create_password_reset_token
 
-                    _, reset_link = create_password_reset_token(self._db, int(reloaded.id))
+                    _, reset_link = create_password_reset_token(self._db, int(reloaded.id), frontend_base=login_base)
                     self._db.commit()
                 except Exception:
                     reset_link = ""
@@ -178,7 +185,6 @@ class UserService:
                 except Exception:
                     setup_link = ""
 
-                login_base = frontend_base_url().rstrip("/")
                 EmailNotificationService(self._db).trigger_event(
                     event_code="USER_CREATED",
                     payload={
@@ -530,7 +536,7 @@ class UserService:
             raise ValueError("User creation approval is still pending")
         trigger_mfa_setup_email(self._db, user, "MFA_SETUP_REMINDER")
 
-    def resend_welcome_email(self, user_id: int) -> None:
+    def resend_welcome_email(self, user_id: int, *, frontend_base: str | None = None) -> None:
         """
         Re-send the final welcome email (USER_CREATED) for an already-approved user.
 
@@ -552,16 +558,16 @@ class UserService:
         if not user.email:
             raise ValueError("User has no email address")
 
+        login_base = (frontend_base or frontend_base_url()).rstrip("/")
         reset_link = ""
         try:
             from modules.platform.auth.service import create_password_reset_token
 
-            _, reset_link = create_password_reset_token(self._db, int(user.id))
+            _, reset_link = create_password_reset_token(self._db, int(user.id), frontend_base=login_base)
             self._db.commit()
         except Exception:
             reset_link = ""
 
-        login_base = frontend_base_url().rstrip("/")
         payload: dict[str, object] = {
             "user_name": user.full_name,
             "username": user.username,
