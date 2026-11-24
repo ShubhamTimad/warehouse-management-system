@@ -1579,21 +1579,16 @@ export function AdminPortalPage({
           passwordPolicy={passwordPolicy}
           sessionIdle={sessionIdle}
           financialYear={financialYear}
-          warehouseCodeSettings={warehouseCodeSettings}
           warehouses={warehouses}
           plants={plants}
           setAuthPolicy={setAuthPolicy}
           setPasswordPolicy={setPasswordPolicy}
           setSessionIdle={setSessionIdle}
           setFinancialYear={setFinancialYear}
-          setWarehouseCodeSettings={setWarehouseCodeSettings}
           onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
           onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
           onSaveSessionIdle={() => void handleSaveSessionIdle()}
           onSaveFinancialYear={() => void handleSaveFinancialYear()}
-          onSaveWarehouseCodeSettings={() =>
-            void handleSaveWarehouseCodeSettings()
-          }
           onToggleWarehouseQI={handleToggleWarehouseQI}
           onToggleWarehouseRfid={handleToggleWarehouseRfid}
         />
