@@ -37,6 +37,12 @@ export const ADMIN_NAV_ITEMS = [
     label: "Setting",
     pageKey: "admin-settings",
   },
+  {
+    key: "admin-integration",
+    tab: "integration",
+    label: "System Integration",
+    pageKey: "admin-integration",
+  },
 ];
 
 export const WORKSPACE_ADMIN_EMBED_PAGE_KEYS = ADMIN_NAV_ITEMS.filter((item) =>
@@ -69,7 +75,6 @@ export function getVisibleAdminNavItems(permissions, isSuperuser, user) {
 }
 
 export function adminTabForWorkspacePage(pageKey) {
-  if (pageKey === "admin-integration") return "settings";
   return ADMIN_NAV_ITEMS.find((item) => item.pageKey === pageKey)?.tab ?? null;
 }
 

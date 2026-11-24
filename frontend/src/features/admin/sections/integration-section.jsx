@@ -39,9 +39,17 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export function IntegrationSection() {
-  // Top-level View Mode: "settings" (Customisation) | "inbound_logs" | "outbound_logs"
-  const [viewMode, setViewMode] = useState("settings");
+export function IntegrationSection({ mode = "logs" }) {
+  // Top-level View Mode: "settings" | "inbound_logs" | "outbound_logs"
+  const [viewMode, setViewMode] = useState(mode === "settings" ? "settings" : "inbound_logs");
+
+  useEffect(() => {
+    if (mode === "settings") {
+      setViewMode("settings");
+    } else if (viewMode === "settings") {
+      setViewMode("inbound_logs");
+    }
+  }, [mode]);
 
   // Application Settings Customisation State
   const [settingsSidebarTab, setSettingsSidebarTab] = useState("integration");
@@ -407,45 +415,496 @@ export function IntegrationSection() {
     }
   };
 
-  const activeBaseUrl = useMemo(() => {
-    if (settings.inbound_base_url && settings.inbound_base_url.trim()) {
-      return settings.inbound_base_url.trim().replace(/\/$/, "");
-    }
-    return window.location.origin;
-  }, [settings.inbound_base_url]);
+  const renderCredentialModal = () => (
+    <Dialog open={credentialModalOpen} onOpenChange={setCredentialModalOpen}>
+      <DialogContent className="max-w-lg p-6">
+        <DialogHeader className="border-b border-slate-200 pb-3">
+          <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <KeyRound className="size-4 text-blue-600" />
+            <span>OAuth 2.0 Client Credentials</span>
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 pt-3 text-xs">
+          <div>
+            <label className="text-[11px] font-bold uppercase text-slate-600">Client ID</label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input type="text" readOnly value={settings.client_id} className="h-8 font-mono bg-slate-50" />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleCopy(settings.client_id, "cred_id")}
+                className="h-8 text-xs font-semibold"
+              >
+                {copiedField === "cred_id" ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold uppercase text-slate-600">Client Secret</label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input type="text" readOnly value={settings.client_secret} className="h-8 font-mono bg-slate-50" />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleCopy(settings.client_secret, "cred_sec")}
+                className="h-8 text-xs font-semibold"
+              >
+                {copiedField === "cred_sec" ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold uppercase text-slate-600">Token Endpoint</label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input type="text" readOnly value={`${activeBaseUrl}/oauth/token`} className="h-8 font-mono bg-slate-50" />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleCopy(`${activeBaseUrl}/oauth/token`, "cred_token")}
+                className="h-8 text-xs font-semibold"
+              >
+                {copiedField === "cred_token" ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold uppercase text-slate-600">Sample cURL Command</label>
+            <pre className="mt-1 p-3 rounded-lg bg-slate-950 text-slate-50 font-mono text-[11px] overflow-x-auto leading-relaxed">
+{`curl -X POST ${activeBaseUrl}/oauth/token \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "grant_type": "client_credentials",
+    "client_id": "${settings.client_id}",
+    "client_secret": "${settings.client_secret}"
+  }'`}
+            </pre>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const renderInboundSettings = () => (
+    <div className="space-y-6">
+      {/* 1. PUBLIC BASE URL */}
+      <div className="space-y-1.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">PUBLIC BASE URL</h3>
+        <p className="text-[11px] text-slate-500">
+          Host Oracle / SAP should call, including port when needed (e.g. <code>http://185.209.229.33:9001</code>). Leave blank to use the URL from this browser session.
+        </p>
+        <div className="pt-1">
+          <label className="text-[11px] font-semibold text-slate-700">Inbound API base URL</label>
+          <Input
+            type="text"
+            value={settings.inbound_base_url}
+            onChange={(e) => setSettings((s) => ({ ...s, inbound_base_url: e.target.value }))}
+            placeholder="http://185.209.229.33:9001"
+            className="mt-1 h-8 text-xs font-mono bg-white border-slate-200"
+          />
+        </div>
+      </div>
+
+      {/* 2. OPERATION */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OPERATION</span>
+          <span className="rounded-full bg-blue-50 text-blue-800 border border-blue-200/80 px-2.5 py-0.5 text-[10px] font-bold tracking-wider">
+            OPERATION &middot; LPN Import / Goods Receipt
+          </span>
+        </div>
+
+        {/* IMPORT API */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <span>IMPORT API</span>
+              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
+                POST
+              </span>
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Input
+              type="text"
+              readOnly
+              value={`${activeBaseUrl}/lpn/oracle/lpn/import`}
+              className="h-8 text-xs font-mono bg-slate-50 border-slate-200"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleCopy(`${activeBaseUrl}/lpn/oracle/lpn/import`, "import_api")}
+              className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+            >
+              {copiedField === "import_api" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+              <span>{copiedField === "import_api" ? "Copied" : "Copy"}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* TOKEN API */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <span>TOKEN API</span>
+              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
+                POST
+              </span>
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Input
+              type="text"
+              readOnly
+              value={`${activeBaseUrl}/oauth/token`}
+              className="h-8 text-xs font-mono bg-slate-50 border-slate-200"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleCopy(`${activeBaseUrl}/oauth/token`, "token_api")}
+              className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+            >
+              {copiedField === "token_api" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+              <span>{copiedField === "token_api" ? "Copied" : "Copy"}</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. OWNER */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OWNER</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                owners: [...s.owners, { name: "", email: "" }],
+              }))
+            }
+            className="h-7 gap-1 border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Plus className="size-3 text-blue-600" />
+            <span>Add Owner</span>
+          </Button>
+        </div>
+
+        {settings.owners.map((owner, idx) => (
+          <div key={idx} className="flex items-center gap-2">
+            <Input
+              type="text"
+              placeholder="Owner name"
+              value={owner.name}
+              onChange={(e) => {
+                const next = [...settings.owners];
+                next[idx].name = e.target.value;
+                setSettings((s) => ({ ...s, owners: next }));
+              }}
+              className="h-8 text-xs border-slate-200"
+            />
+            <Input
+              type="email"
+              placeholder="owner@example.com"
+              value={owner.email}
+              onChange={(e) => {
+                const next = [...settings.owners];
+                next[idx].email = e.target.value;
+                setSettings((s) => ({ ...s, owners: next }));
+              }}
+              className="h-8 text-xs border-slate-200"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = settings.owners.filter((_, i) => i !== idx);
+                setSettings((s) => ({ ...s, owners: next }));
+              }}
+              className="h-8 px-2 border-slate-200 text-xs text-rose-600 hover:bg-rose-50"
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      {/* 4. CREDENTIAL */}
+      <div className="space-y-3">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">CREDENTIAL</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-[11px] font-semibold text-slate-700">Client ID</label>
+            <Input
+              type="text"
+              value={settings.client_id}
+              onChange={(e) => setSettings((s) => ({ ...s, client_id: e.target.value }))}
+              placeholder="oracle-import"
+              className="mt-1 h-8 text-xs font-mono border-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-slate-700">Client Secret</label>
+            <div className="relative mt-1">
+              <Input
+                type={showSecret ? "text" : "password"}
+                value={settings.client_secret}
+                onChange={(e) => setSettings((s) => ({ ...s, client_secret: e.target.value }))}
+                placeholder="Auto-generate if blank"
+                className="h-8 pr-16 text-xs font-mono border-slate-200"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSecret(!showSecret)}
+                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Credential Action Buttons in Blue Theme */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSaveSettings}
+            disabled={savingSettings}
+            className="h-8 bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white px-4 shadow-2xs"
+          >
+            {savingSettings ? "Saving..." : "Save"}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setCredentialModalOpen(true)}
+            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
+          >
+            <KeyRound className="size-3 text-blue-600 mr-1.5" />
+            <span>View Credential</span>
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleRotateSecret}
+            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
+          >
+            <RotateCw className="size-3 text-amber-600 mr-1.5" />
+            <span>Rotate Secret</span>
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleEmailCredential}
+            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
+          >
+            <Mail className="size-3 text-emerald-600 mr-1.5" />
+            <span>Email Credential</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* 5. LOG RETENTION */}
+      <div className="space-y-1.5">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
+        <div className="flex items-center gap-2 pt-1">
+          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
+          <Input
+            type="number"
+            value={settings.log_retention_days}
+            onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
+            className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
+          />
+          <span className="text-xs text-slate-600">days</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderOutboundSettings = () => (
+    <div className="space-y-6">
+      {/* Enable Integration Switch */}
+      <div className="flex items-center gap-3 pt-1">
+        <Switch
+          checked={settings.outbound_enabled}
+          onCheckedChange={(checked) => setSettings((s) => ({ ...s, outbound_enabled: checked }))}
+        />
+        <span className="text-xs font-semibold text-slate-800">Enable Integration</span>
+      </div>
+
+      {/* OPERATION */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OPERATION</span>
+          <span className="rounded-full bg-blue-50 text-blue-800 border border-blue-200/80 px-2.5 py-0.5 text-[10px] font-bold tracking-wider">
+            OPERATION &middot; LPN Scan / Status Update
+          </span>
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          Fired after an RFID gate scan, mobility scan, or subinventory / status change.
+        </p>
+
+        <div className="space-y-1 pt-1">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <span>DATA API</span>
+              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
+                POST
+              </span>
+            </label>
+          </div>
+
+          {!settings.outbound_enabled ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-500">
+              Enable the Integration and set a Data URL to activate this endpoint.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  value={settings.outbound_data_api}
+                  onChange={(e) => setSettings((s) => ({ ...s, outbound_data_api: e.target.value }))}
+                  placeholder="http://185.209.229.33:9002/webhook/wms-events"
+                  className="h-8 text-xs font-mono bg-white border-slate-200"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleTestConnection}
+                  disabled={testingWebhook}
+                  className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+                >
+                  <Zap className="size-3 text-amber-500" />
+                  <span>{testingWebhook ? "Testing..." : "Test Connection"}</span>
+                </Button>
+              </div>
+
+              {testResult === "success" && (
+                <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                  <CheckCircle2 className="size-3.5" />
+                  <span>Connected successfully to receiver at {settings.outbound_data_api} (HTTP 200 OK)</span>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Credential Action Buttons for Outbound */}
+      <div className="flex items-center gap-2 pt-1">
+        <Button
+          type="button"
+          size="sm"
+          onClick={handleSaveSettings}
+          disabled={savingSettings}
+          className="h-8 bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white px-4 shadow-2xs"
+        >
+          {savingSettings ? "Saving..." : "Save"}
+        </Button>
+      </div>
+
+      {/* LOG RETENTION */}
+      <div className="space-y-1.5">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
+        <div className="flex items-center gap-2 pt-1">
+          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
+          <Input
+            type="number"
+            value={settings.log_retention_days}
+            onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
+            className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
+          />
+          <span className="text-xs text-slate-600">days</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  // If rendered in Setting menu
+  if (mode === "settings") {
+    return (
+      <div className="rounded-xl border border-slate-200/90 bg-white shadow-2xs p-6 space-y-6">
+        {/* Header & Sub-Tabs: [Inbound] [Outbound] */}
+        <div className="border-b border-slate-200">
+          <h2 className="text-lg font-bold text-slate-900 mb-2">Integration</h2>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              onClick={() => setSettingsTab("inbound")}
+              className={cn(
+                "pb-2 text-xs font-bold transition-all cursor-pointer border-b-2",
+                settingsTab === "inbound"
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              )}
+            >
+              Inbound
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsTab("outbound")}
+              className={cn(
+                "pb-2 text-xs font-bold transition-all cursor-pointer border-b-2",
+                settingsTab === "outbound"
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              )}
+            >
+              Outbound
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Views */}
+        {settingsTab === "inbound" && renderInboundSettings()}
+        {settingsTab === "outbound" && renderOutboundSettings()}
+
+        {/* Modal 1: View Credential Details */}
+        {renderCredentialModal()}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 pb-12">
-      {/* Top Navigation Bar: Switch between Settings Customisation and Live Logs */}
+      {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Application Settings</h1>
-            <Badge variant="outline" className="text-[10px] font-mono bg-blue-50 text-blue-700 border-blue-200">
-              Blue Theme
-            </Badge>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">System Integration</h1>
           </div>
           <p className="text-xs text-slate-500">
-            Configure system integrations, public endpoints, credentials, and inspect live transaction traffic.
+            Monitor real-time inbound ERP transaction logs and outbound webhook dispatch events.
           </p>
         </div>
 
-        {/* View Mode Switcher */}
+        {/* View Mode Switcher with EXACTLY THOSE TWO TABS */}
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setViewMode("settings")}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-all cursor-pointer",
-                viewMode === "settings"
-                  ? "bg-white text-blue-700 font-bold shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <Settings2 className="size-3.5 text-blue-600" />
-              <span>Customisation</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -502,577 +961,6 @@ export function IntegrationSection() {
           </Button>
         </div>
       </div>
-
-      {/* ============================================================== */}
-      {/* VIEW 1: CUSTOMISATION / APPLICATION SETTINGS (FROM SCREENSHOT) */}
-      {/* ============================================================== */}
-      {viewMode === "settings" && (
-        <div className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
-          {/* Top Bar with Application Settings & Save / Reset in Blue Theme */}
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-3.5">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Application Settings</h2>
-              <p className="text-[11px] text-slate-500">
-                Manage system-wide configuration, endpoints, and credentials.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  fetchSettings();
-                  toast.info("Settings reset to current configuration.");
-                }}
-                className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 shadow-2xs"
-              >
-                Reset
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleSaveSettings}
-                disabled={savingSettings}
-                className="h-8 bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-2xs"
-              >
-                {savingSettings ? "Saving..." : "Save"}
-              </Button>
-            </div>
-          </div>
-
-          {/* Two-Column Layout: Sidebar Navigation + Content Pane */}
-          <div className="flex flex-col md:flex-row min-h-[580px]">
-            {/* Left Sidebar Navigation */}
-            <div className="w-full md:w-56 border-r border-slate-200 bg-slate-50/50 p-3 space-y-1">
-              {[
-                { id: "general", label: "General", icon: SlidersHorizontal },
-                { id: "appearance", label: "Appearance", icon: Sun },
-                { id: "security", label: "Security", icon: ShieldCheck },
-                { id: "email", label: "Email", icon: Mail },
-                { id: "alert", label: "Alert", icon: Bell },
-                { id: "status", label: "Status", icon: Activity },
-                { id: "integration", label: "Integration", icon: Network },
-              ].map((item) => {
-                const Icon = item.icon;
-                const isActive = settingsSidebarTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSettingsSidebarTab(item.id)}
-                    className={cn(
-                      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-left",
-                      isActive
-                        ? "bg-blue-50 text-blue-700 font-bold border-l-4 border-blue-600 shadow-2xs"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    )}
-                  >
-                    <Icon className={cn("size-4", isActive ? "text-blue-600" : "text-slate-400")} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Right Content Pane */}
-            <div className="flex-1 p-6 overflow-y-auto">
-              {/* TAB: INTEGRATION (PIXEL-PERFECT FROM USER SCREENSHOTS) */}
-              {settingsSidebarTab === "integration" && (
-                <div className="space-y-6">
-                  {/* Header & Sub-Tabs: [Inbound] [Outbound] */}
-                  <div className="border-b border-slate-200">
-                    <h2 className="text-lg font-bold text-slate-900 mb-2">Integration</h2>
-                    <div className="flex gap-4">
-                      <button
-                        type="button"
-                        onClick={() => setSettingsTab("inbound")}
-                        className={cn(
-                          "pb-2 text-xs font-bold transition-all cursor-pointer border-b-2",
-                          settingsTab === "inbound"
-                            ? "border-blue-600 text-blue-600"
-                            : "border-transparent text-slate-500 hover:text-slate-800"
-                        )}
-                      >
-                        Inbound
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSettingsTab("outbound")}
-                        className={cn(
-                          "pb-2 text-xs font-bold transition-all cursor-pointer border-b-2",
-                          settingsTab === "outbound"
-                            ? "border-blue-600 text-blue-600"
-                            : "border-transparent text-slate-500 hover:text-slate-800"
-                        )}
-                      >
-                        Outbound
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* -------------------------------------------------------- */}
-                  {/* SUB-VIEW 1: INBOUND TAB (media_1795154218559_a861aff2.jpg) */}
-                  {/* -------------------------------------------------------- */}
-                  {settingsTab === "inbound" && (
-                    <div className="space-y-6">
-                      {/* 1. PUBLIC BASE URL */}
-                      <div className="space-y-1.5">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">PUBLIC BASE URL</h3>
-                        <p className="text-[11px] text-slate-500">
-                          Host Oracle / SAP should call, including port when needed (e.g. <code>http://185.209.229.33:9001</code>). Leave blank to use the URL from this browser session.
-                        </p>
-                        <div className="pt-1">
-                          <label className="text-[11px] font-semibold text-slate-700">Inbound API base URL</label>
-                          <Input
-                            type="text"
-                            value={settings.inbound_base_url}
-                            onChange={(e) => setSettings((s) => ({ ...s, inbound_base_url: e.target.value }))}
-                            placeholder="http://185.209.229.33:9001"
-                            className="mt-1 h-8 text-xs font-mono bg-white border-slate-200"
-                          />
-                        </div>
-                      </div>
-
-                      {/* 2. OPERATION */}
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OPERATION</span>
-                          <span className="rounded-full bg-blue-50 text-blue-800 border border-blue-200/80 px-2.5 py-0.5 text-[10px] font-bold tracking-wider">
-                            OPERATION &middot; LPN Import / Goods Receipt
-                          </span>
-                        </div>
-
-                        {/* IMPORT API */}
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                              <span>IMPORT API</span>
-                              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
-                                POST
-                              </span>
-                            </label>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="text"
-                              readOnly
-                              value={`${activeBaseUrl}/lpn/oracle/lpn/import`}
-                              className="h-8 text-xs font-mono bg-slate-50 border-slate-200"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleCopy(`${activeBaseUrl}/lpn/oracle/lpn/import`, "import_api")}
-                              className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
-                            >
-                              {copiedField === "import_api" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                              <span>{copiedField === "import_api" ? "Copied" : "Copy"}</span>
-                            </Button>
-                          </div>
-                        </div>
-
-                        {/* TOKEN API */}
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                              <span>TOKEN API</span>
-                              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
-                                POST
-                              </span>
-                            </label>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="text"
-                              readOnly
-                              value={`${activeBaseUrl}/oauth/token`}
-                              className="h-8 text-xs font-mono bg-slate-50 border-slate-200"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleCopy(`${activeBaseUrl}/oauth/token`, "token_api")}
-                              className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
-                            >
-                              {copiedField === "token_api" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                              <span>{copiedField === "token_api" ? "Copied" : "Copy"}</span>
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 3. OWNER */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OWNER</span>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setSettings((s) => ({
-                                ...s,
-                                owners: [...s.owners, { name: "", email: "" }],
-                              }))
-                            }
-                            className="h-7 gap-1 border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            <Plus className="size-3 text-blue-600" />
-                            <span>Add Owner</span>
-                          </Button>
-                        </div>
-
-                        {settings.owners.map((owner, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
-                            <Input
-                              type="text"
-                              placeholder="Owner name"
-                              value={owner.name}
-                              onChange={(e) => {
-                                const next = [...settings.owners];
-                                next[idx].name = e.target.value;
-                                setSettings((s) => ({ ...s, owners: next }));
-                              }}
-                              className="h-8 text-xs border-slate-200"
-                            />
-                            <Input
-                              type="email"
-                              placeholder="owner@example.com"
-                              value={owner.email}
-                              onChange={(e) => {
-                                const next = [...settings.owners];
-                                next[idx].email = e.target.value;
-                                setSettings((s) => ({ ...s, owners: next }));
-                              }}
-                              className="h-8 text-xs border-slate-200"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                const next = settings.owners.filter((_, i) => i !== idx);
-                                setSettings((s) => ({ ...s, owners: next }));
-                              }}
-                              className="h-8 px-2 border-slate-200 text-xs text-rose-600 hover:bg-rose-50"
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* 4. CREDENTIAL */}
-                      <div className="space-y-3">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">CREDENTIAL</span>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-[11px] font-semibold text-slate-700">Client ID</label>
-                            <Input
-                              type="text"
-                              value={settings.client_id}
-                              onChange={(e) => setSettings((s) => ({ ...s, client_id: e.target.value }))}
-                              placeholder="oracle-import"
-                              className="mt-1 h-8 text-xs font-mono border-slate-200"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="text-[11px] font-semibold text-slate-700">Client Secret</label>
-                            <div className="relative mt-1">
-                              <Input
-                                type={showSecret ? "text" : "password"}
-                                value={settings.client_secret}
-                                onChange={(e) => setSettings((s) => ({ ...s, client_secret: e.target.value }))}
-                                placeholder="Auto-generate if blank"
-                                className="h-8 pr-16 text-xs font-mono border-slate-200"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setShowSecret(!showSecret)}
-                                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                              >
-                                {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Credential Action Buttons in Blue Theme */}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={handleSaveSettings}
-                            className="h-8 bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white px-4 shadow-2xs"
-                          >
-                            Save
-                          </Button>
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setCredentialModalOpen(true)}
-                            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
-                          >
-                            <KeyRound className="size-3 text-blue-600 mr-1.5" />
-                            <span>View Credential</span>
-                          </Button>
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={handleRotateSecret}
-                            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
-                          >
-                            <RotateCw className="size-3 text-amber-600 mr-1.5" />
-                            <span>Rotate Secret</span>
-                          </Button>
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={handleEmailCredential}
-                            className="h-8 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
-                          >
-                            <Mail className="size-3 text-emerald-600 mr-1.5" />
-                            <span>Email Credential</span>
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* 5. LOG RETENTION */}
-                      <div className="space-y-1.5">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
-                        <div className="flex items-center gap-2 pt-1">
-                          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
-                          <Input
-                            type="number"
-                            value={settings.log_retention_days}
-                            onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
-                            className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
-                          />
-                          <span className="text-xs text-slate-600">days</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* --------------------------------------------------------- */}
-                  {/* SUB-VIEW 2: OUTBOUND TAB (media_1795154230478_6152509a.jpg) */}
-                  {/* --------------------------------------------------------- */}
-                  {settingsTab === "outbound" && (
-                    <div className="space-y-6">
-                      {/* Enable Integration Switch */}
-                      <div className="flex items-center gap-3 pt-1">
-                        <Switch
-                          checked={settings.outbound_enabled}
-                          onCheckedChange={(checked) => setSettings((s) => ({ ...s, outbound_enabled: checked }))}
-                        />
-                        <span className="text-xs font-semibold text-slate-800">Enable Integration</span>
-                      </div>
-
-                      {/* OPERATION */}
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-800">OPERATION</span>
-                          <span className="rounded-full bg-blue-50 text-blue-800 border border-blue-200/80 px-2.5 py-0.5 text-[10px] font-bold tracking-wider">
-                            OPERATION &middot; LPN Scan / Status Update
-                          </span>
-                        </div>
-
-                        <p className="text-[11px] text-slate-500">
-                          Fired after an RFID gate scan, mobility scan, or subinventory / status change.
-                        </p>
-
-                        <div className="space-y-1 pt-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                              <span>DATA API</span>
-                              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black px-1.5 py-0.2 rounded">
-                                POST
-                              </span>
-                            </label>
-                          </div>
-
-                          {!settings.outbound_enabled ? (
-                            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-500">
-                              Enable the Integration and set a Data URL to activate this endpoint.
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2">
-                                <Input
-                                  type="text"
-                                  value={settings.outbound_data_api}
-                                  onChange={(e) => setSettings((s) => ({ ...s, outbound_data_api: e.target.value }))}
-                                  placeholder="http://185.209.229.33:9002/webhook/wms-events"
-                                  className="h-8 text-xs font-mono bg-white border-slate-200"
-                                />
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={handleTestConnection}
-                                  disabled={testingWebhook}
-                                  className="h-8 gap-1 border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
-                                >
-                                  <Zap className="size-3 text-amber-500" />
-                                  <span>{testingWebhook ? "Testing..." : "Test Connection"}</span>
-                                </Button>
-                              </div>
-
-                              {testResult === "success" && (
-                                <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                                  <CheckCircle2 className="size-3.5" />
-                                  <span>Connected successfully to receiver at {settings.outbound_data_api} (HTTP 200 OK)</span>
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* LOG RETENTION */}
-                      <div className="space-y-1.5">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
-                        <div className="flex items-center gap-2 pt-1">
-                          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
-                          <Input
-                            type="number"
-                            value={settings.log_retention_days}
-                            onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
-                            className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
-                          />
-                          <span className="text-xs text-slate-600">days</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* OTHER SETTINGS TABS (General, Appearance, Security, Email, Alert, Status) */}
-              {settingsSidebarTab === "general" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">General Settings</h2>
-                  <div className="space-y-3 text-xs">
-                    <div>
-                      <label className="font-semibold text-slate-700">Organization / Facility Name</label>
-                      <Input defaultValue="Main Warehouse Facility #1" className="mt-1 h-8 text-xs" />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-slate-700">Default Warehouse Timezone</label>
-                      <Input defaultValue="Asia/Kolkata (IST +05:30)" className="mt-1 h-8 text-xs" />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {settingsSidebarTab === "appearance" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">Appearance & Theme</h2>
-                  <div className="space-y-3 text-xs">
-                    <p className="text-slate-500">Current Theme: <span className="font-bold text-blue-600">Native Blue Theme (#2563eb)</span></p>
-                    <div className="flex items-center gap-3">
-                      <div className="size-8 rounded-lg bg-blue-600 border-2 border-blue-900 shadow-sm flex items-center justify-center text-white font-bold text-[10px]">
-                        ✓
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-800">WMS Primary Blue</p>
-                        <p className="text-[11px] text-slate-500">Hex #2563eb / Tailwind blue-600</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {settingsSidebarTab === "security" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">Security & Policies</h2>
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50">
-                      <div>
-                        <p className="font-bold text-slate-800">M2M OAuth 2.0 Enforcement</p>
-                        <p className="text-[11px] text-slate-500">Requires Bearer tokens for all integration API calls.</p>
-                      </div>
-                      <Switch checked={true} disabled />
-                    </div>
-                    <div className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50">
-                      <div>
-                        <p className="font-bold text-slate-800">Token Expiration</p>
-                        <p className="text-[11px] text-slate-500">Default access token TTL is 3600 seconds (1 hour).</p>
-                      </div>
-                      <span className="font-mono font-bold text-slate-700">3600s</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {settingsSidebarTab === "email" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">Email Notifications</h2>
-                  <div className="space-y-3 text-xs">
-                    <div>
-                      <label className="font-semibold text-slate-700">SMTP Server Host</label>
-                      <Input defaultValue="smtp.internal.wms:587" className="mt-1 h-8 text-xs font-mono" />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-slate-700">Sender Address</label>
-                      <Input defaultValue="integration-alerts@wms.internal" className="mt-1 h-8 text-xs" />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {settingsSidebarTab === "alert" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">Alert Thresholds</h2>
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50">
-                      <div>
-                        <p className="font-bold text-slate-800">Alert on Inbound Transaction Failure</p>
-                        <p className="text-[11px] text-slate-500">Trigger email notification when ERP sends malformed SKU or missing bin.</p>
-                      </div>
-                      <Switch checked={true} />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {settingsSidebarTab === "status" && (
-                <div className="space-y-4">
-                  <h2 className="text-base font-bold text-slate-900 border-b border-slate-200 pb-2">System Status</h2>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-700">WMS Backend API</span>
-                        <span className="size-2 rounded-full bg-emerald-500"></span>
-                      </div>
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 9001 &middot; Healthy</p>
-                    </div>
-
-                    <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-700">Mock ERP Simulator</span>
-                        <span className="size-2 rounded-full bg-emerald-500"></span>
-                      </div>
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">Port 9002 &middot; Running</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ============================================================== */}
       {/* VIEW 2: LIVE INBOUND LOGS & TRANSACTION TRAFFIC                */}
@@ -1393,82 +1281,6 @@ export function IntegrationSection() {
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* MODAL 1: VIEW CREDENTIAL DETAILS DIALOG                         */}
-      {/* ============================================================== */}
-      <Dialog open={credentialModalOpen} onOpenChange={setCredentialModalOpen}>
-        <DialogContent className="max-w-lg p-6">
-          <DialogHeader className="border-b border-slate-200 pb-3">
-            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <KeyRound className="size-4 text-blue-600" />
-              <span>OAuth 2.0 Client Credentials</span>
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-3 text-xs">
-            <div>
-              <label className="text-[11px] font-bold uppercase text-slate-600">Client ID</label>
-              <div className="flex items-center gap-2 mt-1">
-                <Input type="text" readOnly value={settings.client_id} className="h-8 font-mono bg-slate-50" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopy(settings.client_id, "cred_id")}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {copiedField === "cred_id" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold uppercase text-slate-600">Client Secret</label>
-              <div className="flex items-center gap-2 mt-1">
-                <Input type="text" readOnly value={settings.client_secret} className="h-8 font-mono bg-slate-50" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopy(settings.client_secret, "cred_sec")}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {copiedField === "cred_sec" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold uppercase text-slate-600">Token Endpoint</label>
-              <div className="flex items-center gap-2 mt-1">
-                <Input type="text" readOnly value={`${activeBaseUrl}/oauth/token`} className="h-8 font-mono bg-slate-50" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopy(`${activeBaseUrl}/oauth/token`, "cred_token")}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {copiedField === "cred_token" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold uppercase text-slate-600">Sample cURL Command</label>
-              <pre className="mt-1 p-3 rounded-lg bg-slate-950 text-slate-50 font-mono text-[11px] overflow-x-auto leading-relaxed">
-{`curl -X POST ${activeBaseUrl}/oauth/token \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "grant_type": "client_credentials",
-    "client_id": "${settings.client_id}",
-    "client_secret": "${settings.client_secret}"
-  }'`}
-              </pre>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* ============================================================== */}
       {/* MODAL 2: PAYLOAD JSON INSPECTION DIALOG                        */}

@@ -218,16 +218,6 @@ export function AdminPortalPage({
 
   useEffect(() => {
     if (embedded) {
-      if (forcedTab === "integration") {
-        setActiveTab("settings");
-        setSettingsSubTab("integration");
-      }
-      return;
-    }
-
-    if (tabParam === "integration") {
-      setActiveTab("settings");
-      setSettingsSubTab("integration");
       return;
     }
 
@@ -1592,10 +1582,10 @@ export function AdminPortalPage({
         />
       ) : null}
 
-      {activeTab === "settings" || activeTab === "integration" ? (
+      {activeTab === "settings" ? (
         <div className="space-y-4">
           <WorkspaceTabs
-            value={activeTab === "integration" ? "integration" : settingsSubTab}
+            value={settingsSubTab}
             onValueChange={setSettingsSubTab}
             className="w-full"
           >
@@ -1617,7 +1607,7 @@ export function AdminPortalPage({
             </WorkspaceTabsList>
 
             <WorkspaceTabsContent value="integration" className="mt-4">
-              <IntegrationSection />
+              <IntegrationSection mode="settings" />
             </WorkspaceTabsContent>
 
             <WorkspaceTabsContent value="policies" className="mt-4">
@@ -1643,6 +1633,10 @@ export function AdminPortalPage({
             </WorkspaceTabsContent>
           </WorkspaceTabs>
         </div>
+      ) : null}
+
+      {activeTab === "integration" ? (
+        <IntegrationSection mode="logs" />
       ) : null}
     </AdminPage>
   );
