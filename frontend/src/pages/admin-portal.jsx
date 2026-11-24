@@ -1525,6 +1525,7 @@ export function AdminPortalPage({
           onCreateMaterial={handleCreateMaterial}
           onUpdateMaterial={handleUpdateMaterial}
           onExportMaterials={handleExportMaterials}
+          onReloadMaterials={loadAdminData}
         />
       ) : null}
 

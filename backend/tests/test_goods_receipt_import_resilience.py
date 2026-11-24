@@ -25,3 +25,4 @@ def test_field_from_message_semantic_mapping():
 if __name__ == "__main__":
     test_field_from_message_semantic_mapping()
     print("✓ All import resilience tests passed!")
+

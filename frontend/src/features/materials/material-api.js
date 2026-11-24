@@ -95,3 +95,18 @@ export async function loadAllInventoryQuants() {
     auth: true,
   });
 }
+
+export async function downloadMaterialImportTemplate() {
+  return api.download("/warehouse/materials/import-template", { auth: true });
+}
+
+export async function importMaterials(formData) {
+  return api.post("/warehouse/materials/import", formData, {
+    auth: true,
+    headers: {},
+  });
+}
+
+export async function downloadMaterialExport() {
+  return api.download("/warehouse/materials/export", { auth: true });
+}

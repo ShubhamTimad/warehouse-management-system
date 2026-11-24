@@ -40,6 +40,7 @@ import {
 import { EMPTY_MATERIAL_FORM } from "@/features/admin/types";
 import {
   createMaterial,
+  downloadMaterialExport,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,
@@ -1250,10 +1251,15 @@ export function WarehouseWorkspacePage() {
     }
   }
 
-  function handleExportMaterials() {
-    // Basic CSV download
-    const csvContent = materials.map((m) => `${m.material_code},${m.material_name},${m.base_uom}`).join("\n");
-    downloadBlob(new Blob([csvContent], { type: "text/csv" }), "materials.csv");
+  async function handleExportMaterials() {
+    try {
+      const blob = await downloadMaterialExport();
+      downloadBlob(blob, `materials-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      // Basic CSV fallback
+      const csvContent = materials.map((m) => `${m.material_code},${m.material_name},${m.base_uom}`).join("\n");
+      downloadBlob(new Blob([csvContent], { type: "text/csv" }), "materials.csv");
+    }
   }
 
   // Goods Receipt Handlers
@@ -2281,6 +2287,7 @@ export function WarehouseWorkspacePage() {
             onCreateMaterial={handleCreateMaterial}
             onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
+            onReloadMaterials={() => void loadInitialData()}
             onViewChange={setMaterialMasterView}
           />
         ) : null}

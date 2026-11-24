@@ -1,26 +1,51 @@
-import { useEffect, useMemo, useState } from"react";
-import { ChevronRight, Download, Plus, Search } from"lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  FileUp,
+  Plus,
+  Search,
+  Sheet,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   ListPageHeader,
-} from"@/components/layout/list-page-ui";
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { MaterialMasterCreateView } from"@/features/materials/material-master-create-view";
-import { MaterialMasterDetailView } from"@/features/materials/material-master-detail-view";
-import { materialToFormState } from"@/features/materials/material-api";
-import { Button } from"@/components/ui/button";
-import { Input } from"@/components/ui/input";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { ImageLightboxModal } from"@/components/ui/image-lightbox-modal";
-import { cn } from"@/lib/utils";
-import { formatUomDisplay } from"@/pages/workspace/workspace-shared";
+} from "@/components/layout/admin-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MaterialMasterCreateView } from "@/features/materials/material-master-create-view";
+import { MaterialMasterDetailView } from "@/features/materials/material-master-detail-view";
+import {
+  downloadMaterialImportTemplate,
+  importMaterials,
+  downloadMaterialExport,
+  materialToFormState,
+} from "@/features/materials/material-api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
+import { formatUomDisplay } from "@/pages/workspace/workspace-shared";
 
 const compactCellClass ="!h-auto !min-h-0 !py-2.5 !align-middle";
 const compactHeadClass ="!h-auto !py-2.5 !align-middle !text-[13px] !tracking-[0.04em]";
@@ -64,6 +89,13 @@ function MaterialToolbar({
   filteredCount,
   totalCount,
   canCreate,
+  importFile,
+  importInputRef,
+  importInputKey,
+  onImportFileChange,
+  onImport,
+  isImporting,
+  onDownloadTemplate,
   onExport,
   onCreate,
 }) {
@@ -88,28 +120,91 @@ function MaterialToolbar({
           ? `${totalCount} records`
           : `${filteredCount} / ${totalCount}`}
       </span>
-      {onExport || (canCreate && onCreate) ? (
-        <div className="flex items-center gap-2">
-          {onExport ? (
+
+      <input
+        key={importInputKey}
+        ref={importInputRef}
+        type="file"
+        accept=".xlsx,.csv"
+        className="hidden"
+        onChange={(event) =>
+          onImportFileChange(event.target.files?.[0] ?? null)
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {importFile ? (
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 shadow-2xs">
+            <FileSpreadsheet className="size-3.5 text-amber-700 shrink-0" />
+            <span className="max-w-[150px] truncate" title={importFile.name}>
+              {importFile.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => onImportFileChange(null)}
+              className="ml-0.5 rounded p-0.5 hover:bg-amber-200/80 text-amber-700"
+              title="Cancel file selection"
+            >
+              <X className="size-3" />
+            </button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-none ml-1"
+              onClick={onImport}
+              disabled={!canCreate || isImporting}
+            >
+              {isImporting ? "Importing…" : "Run import"}
+            </Button>
+          </div>
+        ) : null}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9"
-              onClick={onExport}
+              className="h-9 gap-1.5 font-medium"
             >
-              <Download className="size-4" aria-hidden />
-              Export
+              <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
+              <span>Actions</span>
+              <ChevronDown className="size-3.5 text-muted-foreground opacity-70" aria-hidden />
             </Button>
-          ) : null}
-          {canCreate && onCreate ? (
-            <Button type="button" size="sm" className="h-9" onClick={onCreate}>
-              <Plus className="size-4" aria-hidden />
-              Create
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem
+              onClick={onDownloadTemplate}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <Sheet className="size-4 text-emerald-600" />
+              <span>Download Template</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => importInputRef.current?.click()}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <FileUp className="size-4 text-blue-600" />
+              <span>Import Excel</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={onExport}
+              className="cursor-pointer gap-2 py-2 text-xs font-medium"
+            >
+              <Download className="size-4 text-purple-600" />
+              <span>Export Records</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {canCreate && onCreate ? (
+          <Button type="button" size="sm" className="h-9" onClick={onCreate}>
+            <Plus className="size-4" aria-hidden />
+            Create
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -135,12 +230,92 @@ export function MaterialMasterSection({
   onCreateMaterial,
   onUpdateMaterial,
   onExportMaterials,
+  onReloadMaterials,
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
+
+  const importInputRef = useRef(null);
+  const [importFile, setImportFile] = useState(null);
+  const [importInputKey, setImportInputKey] = useState(0);
+  const [importResult, setImportResult] = useState(null);
+  const [isImporting, setIsImporting] = useState(false);
+
+  async function handleDownloadTemplate() {
+    try {
+      const blob = await downloadMaterialImportTemplate();
+      downloadBlob(blob, "material_import_template.xlsx");
+    } catch (err) {
+      toast.error(renderError(err, "Failed to download material import template."));
+    }
+  }
+
+  async function handleImport() {
+    if (!importFile) return;
+    setIsImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", importFile);
+      const result = await importMaterials(formData);
+      setImportResult(result);
+
+      if (result?.error_workbook_base64) {
+        const binary = atob(result.error_workbook_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        downloadBlob(
+          new Blob([bytes], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+          "material_import_errors.xlsx",
+        );
+      }
+
+      const failed = Number(result?.summary?.failed_count || 0);
+      const succeeded = Number(result?.summary?.success_count || 0);
+      if (failed > 0) {
+        const firstError = result?.errors?.[0]?.message;
+        toast.error(
+          firstError
+            ? `Import failed: ${firstError}${result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : ""}`
+            : `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          { duration: 8000 },
+        );
+      } else {
+        toast.success(
+          succeeded
+            ? `${succeeded} material${succeeded === 1 ? "" : "s"} imported successfully.`
+            : "No materials were imported.",
+        );
+      }
+
+      onReloadMaterials?.();
+      setImportFile(null);
+      setImportInputKey((c) => c + 1);
+    } catch (err) {
+      toast.error(renderError(err, "Import failed."));
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
+  async function handleExport() {
+    try {
+      const blob = await downloadMaterialExport();
+      downloadBlob(blob, `materials-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err) {
+      if (onExportMaterials) {
+        onExportMaterials();
+      } else {
+        toast.error(renderError(err, "Failed to export materials."));
+      }
+    }
+  }
 
   const activeView = isCreating
     ?"create"
@@ -269,10 +444,37 @@ export function MaterialMasterSection({
         onSearchChange={setSearch}
         filteredCount={filteredMaterials.length}
         totalCount={materials.length}
-        canCreate={embedded ? canCreate : false}
-        onExport={embedded ? onExportMaterials : undefined}
-        onCreate={embedded ? openCreatePage : undefined}
+        canCreate={canCreate}
+        importFile={importFile}
+        importInputRef={importInputRef}
+        importInputKey={importInputKey}
+        onImportFileChange={setImportFile}
+        onImport={handleImport}
+        isImporting={isImporting}
+        onDownloadTemplate={handleDownloadTemplate}
+        onExport={handleExport}
+        onCreate={openCreatePage}
       />
+
+      {importResult ? (
+        <div
+          className={cn(
+            "border-b px-4 py-2 text-xs",
+            importResult.summary?.failed_count > 0
+              ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200"
+              : "border-border/60 bg-muted/20 text-muted-foreground",
+          )}
+        >
+          Import result: {importResult.summary?.success_count ?? 0} succeeded,{" "}
+          {importResult.summary?.failed_count ?? 0} failed out of{" "}
+          {importResult.summary?.total_rows ?? 0} rows.
+          {importResult.summary?.failed_count > 0 && importResult.errors?.[0]
+            ? ` (${importResult.errors[0].message})`
+            : importResult.summary?.failed_count
+            ? " The error file has those columns in red on the errors sheet."
+            : ""}
+        </div>
+      ) : null}
 
       <Table>
         <TableHeader>
@@ -449,23 +651,12 @@ export function MaterialMasterSection({
         <ListPageHeader
           title="Materials"
           actions={
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onExportMaterials}
-              >
-                <Download className="size-4" aria-hidden />
-                Export
+            canCreate ? (
+              <Button type="button" size="sm" onClick={openCreatePage}>
+                <Plus className="size-4" aria-hidden />
+                Create
               </Button>
-              {canCreate ? (
-                <Button type="button" size="sm" onClick={openCreatePage}>
-                  <Plus className="size-4" aria-hidden />
-                  Create
-                </Button>
-              ) : null}
-            </>
+            ) : null
           }
         />
       ) : null}

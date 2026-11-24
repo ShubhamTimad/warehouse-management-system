@@ -1,12 +1,23 @@
 from __future__ import annotations
 
+import os
+import tempfile
+from io import BytesIO, StringIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 
-from core.permissions import require_permission
+from core.auth import CurrentUser, get_current_user
+from core.permissions import require_any_permission, require_permission
 from modules.errors import ConflictError, NotFoundError
-from modules.warehouse.routers.common import get_warehouse_ops_service, translate_warehouse_error
+from modules.platform.imports.excel_reader import read_excel
+from modules.platform.imports.schemas import ImportResult
+from modules.warehouse.routers.common import (
+    get_actor_user_id,
+    get_warehouse_ops_service,
+    translate_warehouse_error,
+)
 from modules.warehouse.schema import (
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
@@ -38,6 +49,95 @@ def list_materials(
     return rows
 
 
+@router.get("/materials/import-template")
+def download_material_import_template(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.materials.view",
+                "warehouse_ops.materials.create",
+                "warehouse_ops.labels.print",
+            )
+        ),
+    ],
+):
+    content = svc.build_material_import_template()
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="material_import_template.xlsx"'},
+    )
+
+
+@router.post("/materials/import", response_model=ImportResult)
+def import_materials(
+    file: UploadFile = File(...),
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
+    current: Annotated[CurrentUser, Depends(get_current_user)] = None,
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.materials.create",
+                "warehouse_ops.materials.view",
+                "warehouse_ops.labels.print",
+            )
+        ),
+    ] = None,
+) -> ImportResult:
+    filename_lower = (file.filename or "").lower()
+    if not (filename_lower.endswith(".xlsx") or filename_lower.endswith(".csv")):
+        raise translate_warehouse_error(
+            ValueError("Upload an .xlsx or .csv file generated from the Material import template.")
+        )
+
+    content = file.file.read()
+    if filename_lower.endswith(".csv"):
+        import csv
+        text_content = content.decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(StringIO(text_content))
+        rows = [dict(r) for r in reader]
+    else:
+        tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+        try:
+            tmp.write(content)
+            tmp.close()
+            rows = read_excel(tmp.name)
+        except Exception as exc:
+            raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
+        finally:
+            if os.path.exists(tmp.name):
+                os.remove(tmp.name)
+
+    try:
+        return svc.import_materials(rows, actor_user_id=get_actor_user_id(current))
+    except (ConflictError, NotFoundError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/materials/export")
+def export_materials(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.materials.view",
+                "warehouse_ops.materials.create",
+            )
+        ),
+    ],
+):
+    content = svc.export_materials()
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="materials_export.xlsx"'},
+    )
+
+
 @router.post("/materials", response_model=MaterialPublic, status_code=status.HTTP_201_CREATED)
 def create_material(
     payload: MaterialCreateRequest,
@@ -64,9 +164,6 @@ def create_material_list(
         res = svc.create_materials(payload)
         redis_cache.invalidate_master_caches()
         return res
-    except (ConflictError, ValueError) as exc:
-        raise translate_warehouse_error(exc) from exc
-        return svc.create_materials(payload)
     except (ConflictError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 

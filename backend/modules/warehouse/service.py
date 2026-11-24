@@ -2567,6 +2567,23 @@ class WarehouseOpsService:
             permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
+    def build_material_import_template(self) -> bytes:
+        from modules.warehouse.services import materials as material_service
+        return material_service.build_material_import_template(self)
+
+    def import_materials(
+        self,
+        rows: list[dict[str, object]],
+        *,
+        actor_user_id: int | None = None,
+    ) -> ImportResult:
+        from modules.warehouse.services import materials as material_service
+        return material_service.import_materials(self, rows, actor_user_id=actor_user_id)
+
+    def export_materials(self) -> bytes:
+        from modules.warehouse.services import materials as material_service
+        return material_service.export_materials(self)
+
     def get_document_public(
         self,
         document_id: uuid.UUID,
