@@ -323,6 +323,18 @@ export function createRack(rackForm) {
   return api.post("/admin/racks", payload, { auth: true });
 }
 
+export function generateRackWithBins(payload) {
+  return api.post("/admin/racks/generate-with-bins", payload, { auth: true });
+}
+
+export function getWarehouseMapLayout(warehouseId) {
+  return safeGet(`/admin/racks/layout/${warehouseId}`, { racks: {}, gridSettings: {} });
+}
+
+export function saveWarehouseMapLayout(warehouseId, layoutData) {
+  return api.post(`/admin/racks/layout/${warehouseId}`, { layout_data: layoutData }, { auth: true });
+}
+
 export function createBin(binForm) {
   const payload = {
     storage_location_id: binForm.storage_location_id,

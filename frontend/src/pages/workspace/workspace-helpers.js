@@ -374,6 +374,8 @@ const WORKSPACE_PAGE_KEYS = [
   "label-print",
   "reprint",
   "putaway",
+  "warehouse-map",
+  "map",
   "stock-view",
   "empty-bins",
   "empty-bin",

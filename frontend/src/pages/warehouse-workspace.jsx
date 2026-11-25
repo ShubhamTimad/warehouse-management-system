@@ -58,6 +58,7 @@ import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-sect
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
+import { WarehouseMapView } from "@/features/warehouse-map/warehouse-map-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
 import {
   countBinTransferDocumentsByStatus,
@@ -88,6 +89,8 @@ const WORKSPACE_PAGE_KEYS = [
   "label-print",
   "reprint",
   "putaway",
+  "warehouse-map",
+  "map",
   "stock-view",
   "empty-bins",
   "empty-bin",
@@ -166,6 +169,18 @@ const WORKSPACE_PAGE_META = {
     title: "Putaway",
     description:
       "Open the GR list, review the GR lines, and confirm bin allocation for the selected material line.",
+  },
+  "warehouse-map": {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
+  },
+  map: {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
   },
   "stock-view": {
     groupKey: "stock",
@@ -1814,6 +1829,13 @@ export function WarehouseWorkspacePage() {
         badge: Array.isArray(materials) ? materials.length : 0,
       },
       {
+        key: "warehouse-map",
+        label: "Warehouse Map",
+        hint: "2D floor plan & rack/bin designer",
+        pageKey: "warehouse-map",
+        visible: canViewInventory || canViewTasks,
+      },
+      {
         key: "reports",
         label: "Report",
         hint: "GR, issued, and physical inventory reports",
@@ -1845,6 +1867,7 @@ export function WarehouseWorkspacePage() {
         key: "inventory",
         label: "Inventory",
         items: [
+          { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
           { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
@@ -1909,6 +1932,7 @@ export function WarehouseWorkspacePage() {
       if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
       return "Goods Receipt (GRN)";
     }
+    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map & Rack Designer";
     if (activePage === "stock-view") {
       if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
       return "Bin Stock";
@@ -2140,6 +2164,17 @@ export function WarehouseWorkspacePage() {
               setStockSectionView(view);
               setSelectedStockBinCode(selectedBin?.binCode ?? null);
             }}
+          />
+        ) : null}
+
+        {activePage === "warehouse-map" || activePage === "map" || activeTab === "map" ? (
+          <WarehouseMapView
+            activeWarehouseCode={activeWarehouseCode}
+            availableWarehouses={assignedWarehouses}
+            inventoryQuants={scopedInventoryQuants}
+            emptyBins={scopedEmptyBins}
+            canManageRacks={canConfirmTasks || isSuperAdmin}
+            onNavigateToBinStock={handleNavigateToBinStock}
           />
         ) : null}
 
