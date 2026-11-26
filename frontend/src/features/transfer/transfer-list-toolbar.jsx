@@ -21,7 +21,7 @@ export function TransferListToolbar({
   onToDateChange,
   onClearDateFilter,
 }) {
-  const resolvedPlaceholder = placeholder || searchPlaceholder || "Search...";
+  const resolvedPlaceholder = placeholder || searchPlaceholder || "Search by available headers...";
   const resolvedCreateLabel = createLabel || createButtonLabel || "Plant to Plant Transfer";
 
   return (

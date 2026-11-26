@@ -40,6 +40,7 @@ import {
 import { EMPTY_MATERIAL_FORM } from "@/features/admin/types";
 import {
   createMaterial,
+  downloadMaterialExport,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,
@@ -57,6 +58,7 @@ import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-sect
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
+import { WarehouseMapView } from "@/features/warehouse-map/warehouse-map-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
 import {
   countBinTransferDocumentsByStatus,
@@ -64,6 +66,7 @@ import {
   transferMatchesActiveWarehouse,
 } from "@/features/transfer/transfer-shared";
 
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   formatQuantityWithUom,
   normalizeUomForForm,
@@ -87,6 +90,8 @@ const WORKSPACE_PAGE_KEYS = [
   "label-print",
   "reprint",
   "putaway",
+  "warehouse-map",
+  "map",
   "stock-view",
   "empty-bins",
   "empty-bin",
@@ -116,6 +121,7 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-roles",
   "admin-permissions",
   "admin-settings",
+  "admin-integration",
 ];
 
 const HIDDEN_WEB_UI_WORKSPACE_PAGES = [
@@ -164,6 +170,18 @@ const WORKSPACE_PAGE_META = {
     title: "Putaway",
     description:
       "Open the GR list, review the GR lines, and confirm bin allocation for the selected material line.",
+  },
+  "warehouse-map": {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
+  },
+  map: {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
   },
   "stock-view": {
     groupKey: "stock",
@@ -287,7 +305,7 @@ const WORKSPACE_PAGE_META = {
   },
   reports: {
     groupKey: "reports",
-    title: "Reports",
+    title: "Report",
     description: "Goods receipt, issue against reservation, and physical inventory reports.",
   },
   "physical-documents": {
@@ -334,6 +352,12 @@ const WORKSPACE_PAGE_META = {
     title: "Setting",
     description:
       "Manage authentication, password policy, session, and warehouse code settings.",
+  },
+  "admin-integration": {
+    groupKey: "masters",
+    title: "System Integration",
+    description:
+      "Configure API endpoints, credentials, and inspect inbound and outbound integration traffic.",
   },
 };
 
@@ -566,75 +590,96 @@ export function WarehouseWorkspacePage() {
 
   async function prefetchOverview(warehouseCode) {
     const seq = ++overviewLoadSeq.current;
-    setOverviewReady(false);
+    // Don't blank out the screen if data is already loaded in state (stale-while-revalidate, prevents screen blinking)
+    setOverviewReady((prev) => prev);
     const wh = String(warehouseCode || "").trim().toUpperCase();
     try {
-      const results = await Promise.allSettled([
-        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
-        api.get("/warehouse/tasks?limit=50", { auth: true }),
+      // PHASE 1: CORE DASHBOARD DATA (Fast, parallel, only what's visible on the overview)
+      const coreResults = await Promise.allSettled([
+        inventoryService.getEmptyBins({
+          limit: 1000,
+          ...(wh ? { warehouse_code: wh } : {}),
+        }),
+        inventoryService.getInventoryQuants({
+          limit: 1000,
+          only_positive: false,
+          ...(wh ? { warehouse_code: wh } : {}),
+        }),
         api.get("/warehouse/labels/pending-print?limit=50", { auth: true }),
-        api.get("/warehouse/labels?limit=100", { auth: true }),
-        api.get("/warehouse/orders?limit=50", { auth: true }),
+        api.get("/warehouse/tasks?limit=50", { auth: true }),
+        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
         api.get("/warehouse/reservations?limit=200", { auth: true }),
+        api.get("/warehouse/materials?limit=500", { auth: true }),
+        transferService.getBinTransfers(100).catch(() => []),
+        transferService.getStorageLocationTransfers(100).catch(() => []),
+        transferService.getPlantTransfers(50).catch(() => []),
+        api.get("/warehouse/tasks?task_type=PUTAWAY&limit=100", { auth: true }),
+      ]);
+      if (seq !== overviewLoadSeq.current) return;
+
+      const getCore = (idx) => (coreResults[idx].status === "fulfilled" ? coreResults[idx].value : null);
+
+      const emptyBinsRes = getCore(0);
+      const quantsRes = getCore(1);
+      const pendingPrintRes = getCore(2);
+      const tasksRes = getCore(3);
+      const grRes = getCore(4);
+      const reservationsRes = getCore(5);
+      const materialsRes = getCore(6);
+      const transferRows = getCore(7);
+      const slRows = getCore(8);
+      const plantRows = getCore(9);
+      const putawayTasksRes = getCore(10);
+
+      if (emptyBinsRes) setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
+      if (quantsRes) setInventoryQuants(asList(quantsRes));
+      if (pendingPrintRes) setPendingPrintItems(pendingPrintRes);
+      if (tasksRes) setTasks(tasksRes);
+      if (grRes) setGoodsReceipts(grRes);
+      if (reservationsRes) setWarehouseReservations(asList(reservationsRes));
+      if (materialsRes) setMaterials(asList(materialsRes));
+      if (transferRows) setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
+      if (slRows) setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
+      if (plantRows) {
+        const whRows = Array.isArray(plantRows) ? plantRows : asList(plantRows);
+        setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
+        setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
+      }
+      if (putawayTasksRes) {
+        const rows = asList(putawayTasksRes);
+        const byId = new Map();
+        rows.forEach((task) => {
+          if (task?.id) byId.set(String(task.id), task);
+        });
+        setPutawayDashboardTasks(Array.from(byId.values()));
+      }
+
+      // MARK DASHBOARD READY IMMEDIATELY! All 4 KPIs and 4 charts have their data.
+      setOverviewReady(true);
+
+      // PHASE 2: BACKGROUND / SECONDARY PREFETCH (NON-BLOCKING)
+      Promise.allSettled([
+        api.get("/warehouse/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/orders?limit=50", { auth: true }),
         api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
         api.get("/warehouse/returns/orders?limit=50", { auth: true }),
         api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
         api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/materials?limit=500", { auth: true }),
-        api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-        api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", { auth: true }),
-        transferService.getBinTransfers(200).catch(() => []),
-        transferService.getStorageLocationTransfers(200).catch(() => []),
-        transferService.getPlantTransfers(100).catch(() => []),
-        inventoryService.getInventoryQuants({
-          limit: 2000,
-          only_positive: false,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-        inventoryService.getEmptyBins({
-          limit: 2000,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-      ]);
-      if (seq !== overviewLoadSeq.current) return;
-
-      const val = (idx) => (results[idx].status === "fulfilled" ? results[idx].value : null);
-      if (val(0)) setGoodsReceiptFormOptions(val(0));
-      if (val(1)) setGoodsReceipts(val(1));
-      if (val(2)) setTasks(val(2));
-      if (val(3)) setPendingPrintItems(val(3));
-      if (val(4)) setLabels(val(4));
-      if (val(5)) setWarehouseOrders(asList(val(5)));
-      if (val(6)) setWarehouseReservations(asList(val(6)));
-      if (val(7)) setIssueOrders(val(7));
-      if (val(8)) setIssueReservations(val(8));
-      if (val(9)) setReturnOrders(val(9));
-      if (val(10)) setReturnReservations(val(10));
-      if (val(11)) setSupplierReturns(val(11));
-      if (val(12)) setMaterials(asList(val(12)));
-
-      const openPutawayRows = asList(val(13));
-      const closedPutawayRows = asList(val(14));
-      const byId = new Map();
-      [...openPutawayRows, ...closedPutawayRows].forEach((task) => {
-        if (task?.id) byId.set(String(task.id), task);
+        api.get("/warehouse/labels?limit=100", { auth: true }),
+        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
+        api.post("/warehouse/putaway/tasks/sync?limit=100", {}, { auth: true }).catch(() => []),
+      ]).then((bgResults) => {
+        if (seq !== overviewLoadSeq.current) return;
+        const getBg = (idx) => (bgResults[idx].status === "fulfilled" ? bgResults[idx].value : null);
+        if (getBg(0)) setWarehouseOrders(asList(getBg(0)));
+        if (getBg(1)) setIssueOrders(getBg(1));
+        if (getBg(2)) setIssueReservations(getBg(2));
+        if (getBg(3)) setReturnOrders(getBg(3));
+        if (getBg(4)) setReturnReservations(getBg(4));
+        if (getBg(5)) setSupplierReturns(getBg(5));
+        if (getBg(6)) setLabels(getBg(6));
+        if (getBg(7)) setGoodsReceiptFormOptions(getBg(7));
       });
-      setPutawayDashboardTasks(Array.from(byId.values()));
-
-      const transferRows = val(15);
-      setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
-      const slRows = val(16);
-      setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
-      const whRows = Array.isArray(val(17)) ? val(17) : asList(val(17));
-      setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
-      setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
-
-      const quantsRes = val(18);
-      const emptyBinsRes = val(19);
-      setInventoryQuants(asList(quantsRes));
-      setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
     } catch (e) {
       console.error("Dashboard prefetch error", e);
     } finally {
@@ -1170,6 +1215,15 @@ export function WarehouseWorkspacePage() {
   }
 
   async function handleCreateMaterial() {
+    if (
+      !materialForm.material_code?.trim() ||
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material code, description, and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-create");
     try {
       const saved = await createMaterial(materialForm);
@@ -1179,6 +1233,7 @@ export function WarehouseWorkspacePage() {
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to create material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1186,6 +1241,14 @@ export function WarehouseWorkspacePage() {
 
   async function handleUpdateMaterial() {
     if (!selectedMaterial) return;
+    if (
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material description and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-update");
     try {
       const saved = await updateMaterial(
@@ -1198,15 +1261,25 @@ export function WarehouseWorkspacePage() {
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to update material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
   }
 
-  function handleExportMaterials() {
-    // Basic CSV download
-    const csvContent = materials.map((m) => `${m.material_code},${m.material_name},${m.base_uom}`).join("\n");
-    downloadBlob(new Blob([csvContent], { type: "text/csv" }), "materials.csv");
+  async function handleExportMaterials() {
+    try {
+      const blob = await downloadMaterialExport();
+      downloadBlob(blob, `materials-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      // Basic XLSX fallback
+      downloadXlsx(
+        `materials-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        ["Material Code", "Material Description", "Base Unit of Measure"],
+        materials.map((m) => [m.material_code, m.material_name, m.base_uom]),
+        "Materials",
+      );
+    }
   }
 
   // Goods Receipt Handlers
@@ -1414,7 +1487,7 @@ export function WarehouseWorkspacePage() {
     setWorking(isEditing ? "goods-receipt-update" : "goods-receipt-create");
     try {
       const payload = {
-        document_no: goodsReceiptForm.document_no.trim() || null,
+        document_no: isEditing ? (goodsReceiptForm.document_no?.trim() || null) : null,
         posting_date: goodsReceiptForm.posting_date,
         document_date: goodsReceiptForm.document_date,
         plant_code: goodsReceiptForm.plant_code,
@@ -1509,13 +1582,17 @@ export function WarehouseWorkspacePage() {
       const failed = Number(result?.summary?.failed_count || 0);
       const succeeded = Number(result?.summary?.success_count || 0);
       if (failed > 0) {
+        const firstError = result?.errors?.[0]?.message;
         toast.error(
-          `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          firstError
+            ? `Import failed: ${firstError}${result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : ""}`
+            : `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          { duration: 8000 }
         );
       } else {
         toast.success(
           succeeded
-            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported.`
+            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported successfully.`
             : "No rows were imported.",
         );
       }
@@ -1756,9 +1833,16 @@ export function WarehouseWorkspacePage() {
         visible: canViewMaterials,
         badge: Array.isArray(materials) ? materials.length : 0,
       },
+      // {
+      //   key: "warehouse-map",
+      //   label: "Warehouse Map",
+      //   hint: "2D floor plan & rack/bin designer",
+      //   pageKey: "warehouse-map",
+      //   visible: canViewInventory || canViewTasks,
+      // },
       {
         key: "reports",
-        label: "Reports",
+        label: "Report",
         hint: "GR, issued, and physical inventory reports",
         pageKey: "reports",
         visible: canViewReports,
@@ -1788,6 +1872,7 @@ export function WarehouseWorkspacePage() {
         key: "inventory",
         label: "Inventory",
         items: [
+          // { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
           { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
@@ -1852,6 +1937,7 @@ export function WarehouseWorkspacePage() {
       if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
       return "Goods Receipt (GRN)";
     }
+    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map & Rack Designer";
     if (activePage === "stock-view") {
       if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
       return "Bin Stock";
@@ -1888,7 +1974,7 @@ export function WarehouseWorkspacePage() {
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
-    if (activePage === "reports") return "Reports";
+    if (activePage === "reports") return "Report";
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
 
@@ -2086,6 +2172,17 @@ export function WarehouseWorkspacePage() {
           />
         ) : null}
 
+        {activePage === "warehouse-map" || activePage === "map" || activeTab === "map" ? (
+          <WarehouseMapView
+            activeWarehouseCode={activeWarehouseCode}
+            availableWarehouses={assignedWarehouses}
+            inventoryQuants={scopedInventoryQuants}
+            emptyBins={scopedEmptyBins}
+            canManageRacks={canConfirmTasks || isSuperAdmin}
+            onNavigateToBinStock={handleNavigateToBinStock}
+          />
+        ) : null}
+
         {activeTab === "transfer" ? (
           <WorkspaceTransferSection
             activePage={activePage}
@@ -2227,9 +2324,10 @@ export function WarehouseWorkspacePage() {
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}
             onCloseMaterial={handleCloseMaterial}
-            onCreateMaterial={() => void handleCreateMaterial()}
-            onUpdateMaterial={() => void handleUpdateMaterial()}
+            onCreateMaterial={handleCreateMaterial}
+            onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
+            onReloadMaterials={() => void loadInitialData()}
             onViewChange={setMaterialMasterView}
           />
         ) : null}

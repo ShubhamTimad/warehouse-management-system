@@ -21,13 +21,14 @@ import {
   inboundCompactCellClass,
 } from"@/features/inbound/inbound-list-toolbar";
 import {
+  downloadXlsx,
   downloadCsv,
   firstOpenPutawayTask,
   getPutawayDocumentKey,
   getPutawayRemainingQuantity,
   putawayManagementLabel,
   summarizePutawayDocumentStatus,
-} from"@/features/inbound/inbound-shared";
+} from "@/features/inbound/inbound-shared";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 import { ScanPillButton } from"@/components/ui/scan-button";
 import { AdminPanel } from"@/components/layout/admin-ui";
@@ -457,18 +458,20 @@ export function PutawayInboundView({
   }
 
   function exportList() {
-    downloadCsv("putaway-gr-list.csv",
-      ["GR No.","Posting Date","Supplier","Warehouse","Plant","Lines","Pending qty","Status"],
+    downloadXlsx(
+      "putaway-gr-list.xlsx",
+      ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
       filteredSummaries.map((summary) => [
         summary.documentNo,
         formatDate(summary.postingDate),
-        summary.supplierName || summary.supplierCode ||"",
-        summary.warehouseCode ||"",
-        summary.plantCode ||"",
+        summary.supplierName || summary.supplierCode || "",
+        summary.warehouseCode || "",
+        summary.plantCode || "",
         summary.totalLines,
         summary.pendingQuantityDisplay,
         summary.status,
       ]),
+      "Putaway Receipts",
     );
   }
 
@@ -1135,7 +1138,7 @@ export function PutawayInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredSummaries.length}
           totalCount={statusFilteredSummaries.length}
-          placeholder="Search GR no., supplier, plant, warehouse, or material"
+          placeholder="Search by GR No., Posting Date, Supplier, Warehouse, Line Item..."
           onExport={exportList}
           fromDate={fromDate}
           toDate={toDate}
@@ -1150,6 +1153,10 @@ export function PutawayInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="text-[15px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
+
               <AdminTableHeadCell className="text-[15px]">
                 GR No.
               </AdminTableHeadCell>
@@ -1183,11 +1190,14 @@ export function PutawayInboundView({
           </TableHeader>
           <TableBody>
             {filteredSummaries.length ? (
-              filteredSummaries.map((summary) => (
+              filteredSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>

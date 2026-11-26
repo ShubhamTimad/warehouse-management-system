@@ -33,7 +33,8 @@ import {
 } from"@/components/ui/dialog";
 import { Input } from"@/components/ui/input";
 import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { downloadXlsx } from "@/utils/excel-export";
 import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
@@ -118,7 +119,7 @@ function ListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search reservation no., reference, plant, or material"
+          placeholder="Search by Reservation, Date & Time, Plant, Warehouse, Process, Status..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -150,20 +151,7 @@ function ListToolbar({
 }
 
 function downloadCsv(filename, headers, rows) {
-  const escape = (value) => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const csv = [headers, ...rows]
-    .map((row) => row.map(escape).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(filename, headers, rows);
 }
 
 function plantCodeOf(plant) {
@@ -360,19 +348,20 @@ export function WarehouseReservationSection({
   }
 
   function exportReservations() {
-    downloadCsv("warehouse-reservations.csv",
-      ["Reservation","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
-      ],
+    downloadXlsx(
+      "warehouse-reservations.xlsx",
+      ["Reservation", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
         reservation.reservation_date,
-        reservation.plant_code ??"",
-        reservation.warehouse_code ??"",
-        reservation.external_reference_no ??"",
+        reservation.plant_code ?? "",
+        reservation.warehouse_code ?? "",
+        reservation.external_reference_no ?? "",
         reservation.status,
         reservation.item_count,
         reservation.open_item_count,
       ]),
+      "Warehouse Reservations",
     );
   }
 
@@ -1041,6 +1030,7 @@ export function WarehouseReservationSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Reservation</AdminTableHeadCell>
             <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -1055,11 +1045,18 @@ export function WarehouseReservationSection({
         </TableHeader>
         <TableBody>
           {filteredReservations.length ? (
-            filteredReservations.map((reservation) => (
+            filteredReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
@@ -1118,7 +1115,7 @@ export function WarehouseReservationSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={8}>
+            <AdminTableEmptyRow colSpan={9}>
               {safeReservations.length
                 ?"No matching reservations."
                 :"No warehouse reservations yet."}

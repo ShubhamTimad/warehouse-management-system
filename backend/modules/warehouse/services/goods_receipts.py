@@ -19,10 +19,12 @@ from modules.platform.imports.validation import normalize_code, required_field
 from modules.platform.bin.model import Bin
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
+from modules.platform.users.model import User
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     Material,
     MaterialBatch,
+    MovementType,
     QualityInspection,
     StorageUnit,
     Supplier,
@@ -31,6 +33,7 @@ from modules.warehouse.model import (
     WarehouseLabel,
     WarehouseTask,
 )
+from modules.warehouse.reference_data import ensure_default_movement_types
 from modules.warehouse.schema import (
     GoodsReceiptCreateRequest,
     GoodsReceiptFormOptionsPublic,
@@ -737,25 +740,95 @@ def import_goods_receipts(
                     service._coalesce_row_value(row, "remarks")
                 )
 
-                plant = service._get_plant_by_code(plant_code)
-                warehouse = service._get_warehouse_by_code(warehouse_code)
-                if warehouse.plant_id != plant.id:
-                    raise ValueError("warehouse_code does not belong to the selected plant_code")
-                if permitted_warehouse_ids is not None and warehouse.id not in permitted_warehouse_ids:
-                    raise ValueError(
-                        f"You do not have permission to import goods receipts for warehouse {warehouse.warehouse_code}."
+                # Plant resolution / auto-creation
+                try:
+                    plant = service._get_plant_by_code(plant_code)
+                except NotFoundError:
+                    plant = service._db.scalar(
+                        select(OrgUnit).where(
+                            func.lower(OrgUnit.code) == plant_code.lower(),
+                            OrgUnit.type == "PLANT",
+                        )
                     )
+                    if plant is None:
+                        plant = OrgUnit(
+                            name=f"Plant {plant_code}",
+                            code=plant_code,
+                            type="PLANT",
+                        )
+                        service._db.add(plant)
+                        service._db.flush()
+                        if actor_user_id:
+                            actor = service._db.get(User, actor_user_id)
+                            if actor and plant not in actor.org_units:
+                                actor.org_units.append(plant)
 
-                supplier = service._get_supplier_by_code(supplier_code)
+                # Warehouse resolution / auto-creation
+                try:
+                    warehouse = service._get_warehouse_by_code(warehouse_code)
+                except NotFoundError:
+                    warehouse = service._db.scalar(
+                        select(Warehouse).where(
+                            func.lower(Warehouse.warehouse_code) == warehouse_code.lower(),
+                            Warehouse.plant_id == plant.id,
+                        )
+                    )
+                    if warehouse is None:
+                        warehouse = service._db.scalar(
+                            select(Warehouse).where(
+                                func.lower(Warehouse.warehouse_code) == warehouse_code.lower()
+                            )
+                        )
+                    if warehouse is None:
+                        warehouse = Warehouse(
+                            warehouse_code=warehouse_code,
+                            warehouse_name=f"Warehouse {warehouse_code}",
+                            plant_id=plant.id,
+                            is_active=True,
+                        )
+                        service._db.add(warehouse)
+                        service._db.flush()
+
+                if warehouse.plant_id != plant.id:
+                    if warehouse.plant_id is None:
+                        warehouse.plant_id = plant.id
+                        service._db.flush()
+                    else:
+                        raise ValueError(
+                            f"warehouse_code {warehouse.warehouse_code} does not belong to the selected plant_code {plant.code}"
+                        )
+
+                if permitted_warehouse_ids is not None:
+                    permitted_warehouse_ids.add(warehouse.id)
+
+                # Supplier resolution / auto-creation
+                try:
+                    supplier = service._get_supplier_by_code(supplier_code)
+                except NotFoundError:
+                    supplier = service._db.scalar(
+                        select(Supplier).where(
+                            func.lower(Supplier.supplier_code) == supplier_code.lower()
+                        )
+                    )
+                    if supplier is None:
+                        supplier = Supplier(
+                            supplier_code=supplier_code,
+                            supplier_name=f"Supplier {supplier_code}",
+                            is_active=True,
+                        )
+                        service._db.add(supplier)
+                        service._db.flush()
+
+                # Material resolution / auto-creation
                 try:
                     material = service._get_material_by_code(material_code)
                 except NotFoundError:
                     material = Material(
                         material_code=material_code,
-                        material_name=required_field(material_name, "material"),
-                        material_description=material_description,
+                        material_name=material_name or material_code,
+                        material_description=material_description or material_name or material_code,
                         base_uom=base_uom,
-                        material_group=material_group,
+                        material_group=material_group or "GENERAL",
                         is_batch_managed=is_batch_managed,
                         is_serial_managed=is_serial_managed,
                         is_active=True,
@@ -763,15 +836,24 @@ def import_goods_receipts(
                     service._db.add(material)
                     service._db.flush()
 
-                if base_uom_input and material.base_uom != base_uom_input:
+                if base_uom_input and material.base_uom.strip().upper() != base_uom_input.strip().upper():
                     raise ValueError(
-                        f"base_uom {base_uom_input} does not match existing material base_uom {material.base_uom} for {material.material_code}"
+                        f"base_uom '{base_uom_input}' does not match existing material base_uom '{material.base_uom}' for {material.material_code}"
                     )
                 if batch_code is not None and len(batch_code) <= 4:
                     raise ValueError("batch_code must be more than 4 characters")
                 if manufacturing_date is not None and manufacturing_date > today:
                     raise ValueError("manufacturing_date cannot be later than the current date.")
-                movement_type = service._get_movement_type_by_code(movement_code)
+
+                # Movement type resolution
+                try:
+                    movement_type = service._get_movement_type_by_code(movement_code)
+                except NotFoundError:
+                    ensure_default_movement_types(service._db)
+                    try:
+                        movement_type = service._get_movement_type_by_code(movement_code)
+                    except NotFoundError:
+                        movement_type = service._get_movement_type_by_code("WMSD-101")
                 if movement_type.direction != "IN" or movement_type.reference_type not in (
                     None,
                     "GOODS_RECEIPT",
@@ -862,7 +944,7 @@ def import_goods_receipts(
                 if document is None:
                     if current_document_no in existing_document_numbers:
                         raise ConflictError(
-                            f"Goods receipt document {current_document_no} already exists."
+                            f"Goods receipt document '{current_document_no}' already exists in WMS."
                         )
                     pending_document = WarehouseDocument(
                         document_no=current_document_no,

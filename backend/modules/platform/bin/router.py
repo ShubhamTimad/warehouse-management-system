@@ -73,7 +73,15 @@ def create_bin(
     ],
     _: Annotated[
         None,
-        Depends(require_permission("bin.create")),
+        Depends(
+            require_any_permission(
+                "bin.create",
+                "bins.create",
+                "masters.create",
+                "masters.manage",
+                "racks.create",
+            )
+        ),
     ],
 ) -> Bin:
     try:

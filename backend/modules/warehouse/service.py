@@ -254,6 +254,10 @@ class WarehouseOpsService:
     def __init__(self, db: Session) -> None:
         self._db = db
 
+    @property
+    def db(self) -> Session:
+        return self._db
+
     def _generate_number(self, prefix: str) -> str:
         now = datetime.now(UTC)
         date_str = now.strftime("%Y%m%d")
@@ -558,8 +562,12 @@ class WarehouseOpsService:
         ).all()
         if existing_materials:
             existing_codes = sorted(material.material_code for material in existing_materials)
+            if len(existing_codes) == 1:
+                raise ConflictError(
+                    f"Material code '{existing_codes[0]}' already exists. Please choose a different code."
+                )
             raise ConflictError(
-                f"Materials already exist: {', '.join(existing_codes)}."
+                f"Material codes already exist: {', '.join(existing_codes)}. Please choose different codes."
             )
 
         materials = [
@@ -574,6 +582,8 @@ class WarehouseOpsService:
                 shelf_life_days=payload.shelf_life_days,
                 reorder_level=payload.reorder_level,
                 image_url=payload.image_url,
+                attachment_url=payload.attachment_url,
+                attachment_name=payload.attachment_name,
                 is_active=True,
             )
             for payload in payloads
@@ -599,6 +609,8 @@ class WarehouseOpsService:
         material.shelf_life_days = payload.shelf_life_days
         material.reorder_level = payload.reorder_level
         material.image_url = payload.image_url
+        material.attachment_url = payload.attachment_url
+        material.attachment_name = payload.attachment_name
         self._db.commit()
         self._db.refresh(material)
         return self._serialize_material(material)
@@ -2047,6 +2059,8 @@ class WarehouseOpsService:
             shelf_life_days=getattr(material, "shelf_life_days", None),
             reorder_level=getattr(material, "reorder_level", None),
             image_url=getattr(material, "image_url", None),
+            attachment_url=getattr(material, "attachment_url", None),
+            attachment_name=getattr(material, "attachment_name", None),
         )
 
     def _serialize_goods_receipt_form_material(
@@ -2552,6 +2566,23 @@ class WarehouseOpsService:
             actor_user_id=actor_user_id,
             permitted_warehouse_ids=permitted_warehouse_ids,
         )
+
+    def build_material_import_template(self) -> bytes:
+        from modules.warehouse.services import materials as material_service
+        return material_service.build_material_import_template(self)
+
+    def import_materials(
+        self,
+        rows: list[dict[str, object]],
+        *,
+        actor_user_id: int | None = None,
+    ) -> ImportResult:
+        from modules.warehouse.services import materials as material_service
+        return material_service.import_materials(self, rows, actor_user_id=actor_user_id)
+
+    def export_materials(self) -> bytes:
+        from modules.warehouse.services import materials as material_service
+        return material_service.export_materials(self)
 
     def get_document_public(
         self,

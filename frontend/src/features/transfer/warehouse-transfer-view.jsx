@@ -14,9 +14,10 @@ import {
   XCircle,
 } from"lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
-} from"@/features/transfer/transfer-shared";
+} from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
@@ -924,16 +925,18 @@ export function WarehouseTransferInboundView({
   }
 
   function exportList() {
-    downloadCsv("warehouse-transfers.csv",
-      ["Document","Status","Origin Warehouse","Dest Warehouse","Posting date","Items"],
+    downloadXlsx(
+      "warehouse-transfers.xlsx",
+      ["Document", "Status", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
-        document.warehouse_code ??"",
-        document.meta_json?.destination_warehouse_code ??"",
+        document.warehouse_code ?? "",
+        document.meta_json?.destination_warehouse_code ?? "",
         formatDate(document.posting_date),
         document.item_count,
       ]),
+      "Warehouse Transfers",
     );
   }
 
@@ -1606,7 +1609,7 @@ export function WarehouseTransferInboundView({
       <TransferListToolbar
         search={search}
         onSearchChange={setSearch}
-        placeholder="Search transfer doc #, warehouse, reference..."
+        placeholder="Search by Document No, Origin Warehouse, Destination Warehouse, Posting Date..."
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
         onExport={exportList}
@@ -1652,6 +1655,7 @@ export function WarehouseTransferInboundView({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Document No</AdminTableHeadCell>
                   <AdminTableHeadCell>
                     {showTransferTypeTabs && transferTypeTab ==="plant" ?"Origin Plant" :"Origin Warehouse"}
@@ -1666,7 +1670,7 @@ export function WarehouseTransferInboundView({
               </TableHeader>
               <TableBody>
                 {filteredTransfers.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     <div className="py-8 text-center text-xs text-muted-foreground">
                       {showTransferTypeTabs
                         ? transferTypeTab ==="plant"
@@ -1676,7 +1680,7 @@ export function WarehouseTransferInboundView({
                     </div>
                   </AdminTableEmptyRow>
                 ) : (
-                  filteredTransfers.map((document) => {
+                  filteredTransfers.map((document, idx) => {
                     const plantDoc = isPlantTransferDocument(document);
                     const fromCode = plantDoc
                       ? document.plant_code ||"—"
@@ -1690,6 +1694,9 @@ export function WarehouseTransferInboundView({
                         key={document.id}
                         interactive={false}
                       >
+                        <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                          {idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell>
                           {document.document_no}
                         </AdminTableCell>

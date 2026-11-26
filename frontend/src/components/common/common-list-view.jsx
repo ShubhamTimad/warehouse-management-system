@@ -120,10 +120,32 @@ export function CommonListView({
   pagination,
   toolbarActions,
   emptyMessage = "No records found",
+  showSrNo = true,
   className,
   tableClassName,
   keyExtractor = (item, idx) => item?.id || item?._id || item?.document_no || idx,
 }) {
+  const effectiveColumns = React.useMemo(() => {
+    if (!showSrNo || columns.some((c) => c.key === "sr_no" || c.key === "srNo" || c.header === "Sr. No.")) {
+      return columns;
+    }
+    return [
+      {
+        key: "sr_no",
+        header: "Sr. No.",
+        width: "56px",
+        headerClassName: "w-14",
+        cellClassName: "w-14 font-mono text-xs text-muted-foreground",
+        render: (_val, _row, idx) => {
+          if (pagination?.page && pagination?.pageSize) {
+            return (pagination.page - 1) * pagination.pageSize + idx + 1;
+          }
+          return idx + 1;
+        },
+      },
+      ...columns,
+    ];
+  }, [columns, showSrNo, pagination]);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {/* Search & Actions Toolbar */}
@@ -158,7 +180,7 @@ export function CommonListView({
             {/* Table Header */}
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-800/80 dark:border-slate-700">
-                {columns.map((col, cIdx) => (
+                {effectiveColumns.map((col, cIdx) => (
                   <th
                     key={col.key || cIdx}
                     style={col.width ? { width: col.width } : {}}
@@ -179,7 +201,7 @@ export function CommonListView({
               {loading ? (
                 Array.from({ length: 5 }).map((_, rowIdx) => (
                   <tr key={`skel-${rowIdx}`} className="animate-pulse">
-                    {columns.map((col, cIdx) => (
+                    {effectiveColumns.map((col, cIdx) => (
                       <td key={cIdx} className="px-5 py-3.5">
                         <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
                       </td>
@@ -196,7 +218,7 @@ export function CommonListView({
                       onRowClick && "cursor-pointer",
                     )}
                   >
-                    {columns.map((col, cIdx) => (
+                    {effectiveColumns.map((col, cIdx) => (
                       <td
                         key={col.key || cIdx}
                         className={cn(
@@ -217,7 +239,7 @@ export function CommonListView({
               ) : (
                 <tr>
                   <td
-                    colSpan={columns.length}
+                    colSpan={effectiveColumns.length}
                     className="px-5 py-12 text-center text-sm font-medium text-slate-500 dark:text-slate-400"
                   >
                     <div className="flex flex-col items-center justify-center gap-2">

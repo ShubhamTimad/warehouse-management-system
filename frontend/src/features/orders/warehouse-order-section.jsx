@@ -24,7 +24,8 @@ import {
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
 import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { downloadXlsx } from "@/utils/excel-export";
 import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
@@ -95,7 +96,7 @@ function ListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search order no., reference, plant, or material"
+          placeholder="Search by Order, Date, Plant, Warehouse, Process, Status..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -127,20 +128,7 @@ function ListToolbar({
 }
 
 function downloadCsv(filename, headers, rows) {
-  const escape = (value) => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const csv = [headers, ...rows]
-    .map((row) => row.map(escape).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(filename, headers, rows);
 }
 
 export function WarehouseOrderSection({
@@ -267,19 +255,20 @@ export function WarehouseOrderSection({
   }
 
   function exportOrders() {
-    downloadCsv("warehouse-orders.csv",
-      ["Order","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
-      ],
+    downloadXlsx(
+      "warehouse-orders.xlsx",
+      ["Order", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredOrders.map((order) => [
         order.order_number,
         order.order_date,
-        order.plant_code ??"",
-        order.warehouse_code ??"",
-        order.external_reference_no ??"",
+        order.plant_code ?? "",
+        order.warehouse_code ?? "",
+        order.external_reference_no ?? "",
         order.status,
         order.item_count,
         order.open_item_count,
       ]),
+      "Warehouse Orders",
     );
   }
 
@@ -840,6 +829,7 @@ export function WarehouseOrderSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Order</AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -857,13 +847,20 @@ export function WarehouseOrderSection({
         </TableHeader>
         <TableBody>
           {filteredOrders.length ? (
-            filteredOrders.map((order) => {
+            filteredOrders.map((order, idx) => {
               const totalReserved = Number(order.total_reserved_quantity || 0);
               return (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -932,7 +929,7 @@ export function WarehouseOrderSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={10}>
               {safeOrders.length
                 ?"No matching orders."
                 :"No warehouse orders yet."}

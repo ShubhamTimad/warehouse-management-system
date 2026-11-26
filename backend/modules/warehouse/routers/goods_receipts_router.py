@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from core.auth import CurrentUser, get_current_user
 from core.permissions import (
     get_user_permitted_warehouse_ids,
+    require_any_permission,
     require_permission,
     validate_user_warehouse_access,
 )
@@ -48,8 +49,24 @@ def list_goods_receipts(
     material_code: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
+    from core import redis_cache
+
+    cache_k = redis_cache.cache_key(
+        "goods-receipts",
+        status=status_filter,
+        plant_id=plant_id,
+        warehouse_id=str(warehouse_id) if warehouse_id else None,
+        document_no=document_no,
+        external_reference_no=external_reference_no,
+        material_code=material_code,
+        limit=limit,
+    )
+    cached = redis_cache.get_json(cache_k)
+    if cached is not None:
+        return cached
+
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.list_documents(
+    rows = svc.list_documents(
         document_types=GOODS_RECEIPT_DOCUMENT_TYPES,
         status_filter=status_filter,
         plant_id=plant_id,
@@ -60,6 +77,8 @@ def list_goods_receipts(
         limit=limit,
         permitted_warehouse_ids=permitted,
     )
+    redis_cache.set_json(cache_k, redis_cache.dump_models(rows), ttl_seconds=60)
+    return rows
 
 
 @router.get("/goods-receipts/form-options", response_model=GoodsReceiptFormOptionsPublic)
@@ -96,12 +115,15 @@ def create_goods_receipt(
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
+        from core import redis_cache
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-        return svc.create_goods_receipt(
+        doc = svc.create_goods_receipt(
             payload,
             actor_user_id=get_actor_user_id(current),
             permitted_warehouse_ids=permitted,
         )
+        redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:goods-receipts:")
+        return doc
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -115,15 +137,18 @@ def update_goods_receipt(
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))],
 ) -> WarehouseDocumentPublic:
     try:
+        from core import redis_cache
         doc = svc._get_document_by_types(document_id, GOODS_RECEIPT_DOCUMENT_TYPES)
         validate_user_warehouse_access(svc._db, get_actor_user_id(current), doc.warehouse_id)
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-        return svc.update_goods_receipt(
+        res = svc.update_goods_receipt(
             document_id,
             payload,
             actor_user_id=get_actor_user_id(current),
             permitted_warehouse_ids=permitted,
         )
+        redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:goods-receipts:")
+        return res
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -161,24 +186,43 @@ def import_goods_receipts(
     file: UploadFile = File(...),
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)] = None,
     current: Annotated[CurrentUser, Depends(get_current_user)] = None,
-    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.print"))] = None,
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.labels.print",
+                "warehouse_ops.labels.create",
+                "warehouse_ops.labels.view",
+                "warehouse_ops.documents.create",
+                "warehouse_ops.documents.view",
+            )
+        ),
+    ] = None,
 ) -> ImportResult:
-    if not (file.filename or "").lower().endswith(".xlsx"):
+    filename_lower = (file.filename or "").lower()
+    if not (filename_lower.endswith(".xlsx") or filename_lower.endswith(".csv")):
         raise translate_warehouse_error(
-            ValueError("Upload an .xlsx file generated from the GR import template.")
+            ValueError("Upload an .xlsx or .csv file generated from the GR import template.")
         )
 
-    tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
-    try:
-        content = file.file.read()
-        tmp.write(content)
-        tmp.close()
-        rows = read_excel(tmp.name)
-    except Exception as exc:
-        raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
-    finally:
-        if os.path.exists(tmp.name):
-            os.remove(tmp.name)
+    content = file.file.read()
+    if filename_lower.endswith(".csv"):
+        import csv
+        from io import StringIO
+        text_content = content.decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(StringIO(text_content))
+        rows = [dict(r) for r in reader]
+    else:
+        tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+        try:
+            tmp.write(content)
+            tmp.close()
+            rows = read_excel(tmp.name)
+        except Exception as exc:
+            raise translate_warehouse_error(ValueError("Unable to read the uploaded Excel file.")) from exc
+        finally:
+            if os.path.exists(tmp.name):
+                os.remove(tmp.name)
 
     try:
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))

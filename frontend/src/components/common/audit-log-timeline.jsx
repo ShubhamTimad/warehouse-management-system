@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,11 @@ export function AuditLogTimeline({
 }) {
   const [isExpanded, setIsExpanded] = useState(!defaultCollapsed);
 
+  // Reset to collapsed state whenever a different list of items is provided
+  useEffect(() => {
+    setIsExpanded(!defaultCollapsed);
+  }, [items, defaultCollapsed]);
+
   if (!items || items.length === 0) {
     return (
       <div className="py-8 text-center text-xs text-muted-foreground">
@@ -48,6 +53,36 @@ export function AuditLogTimeline({
 
   return (
     <div className={cn("space-y-4", className)}>
+      {/* Top summary & quick collapse toggle bar when more than collapsedLimit records exist */}
+      {collapsible && items.length > collapsedLimit ? (
+        <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+          <span className="font-medium">
+            {isExpanded
+              ? `Showing all ${items.length} audit records`
+              : `Showing first ${collapsedLimit} of ${items.length} audit records`}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className="h-6 gap-1 px-2 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary cursor-pointer"
+          >
+            {isExpanded ? (
+              <>
+                <ChevronUp className="size-3.5" />
+                <span>Collapse</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="size-3.5" />
+                <span>View all ({items.length})</span>
+              </>
+            )}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="relative pl-6 space-y-6 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-[2px] before:bg-primary/30 dark:before:bg-primary/40">
         {displayedItems.map((item, idx) => {
           const title = item.title || item.action || "Activity Log";
@@ -124,12 +159,12 @@ export function AuditLogTimeline({
             variant="ghost"
             size="sm"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="h-8 w-full justify-center gap-1.5 border border-dashed border-border/80 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary transition-colors"
+            className="h-8 w-full justify-center gap-1.5 rounded-lg border border-dashed border-border/80 bg-muted/20 text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all cursor-pointer"
           >
             {isExpanded ? (
               <>
                 <ChevronUp className="size-3.5" />
-                <span>Show less</span>
+                <span>Collapse to {collapsedLimit} records</span>
               </>
             ) : (
               <>

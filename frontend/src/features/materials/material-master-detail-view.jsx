@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import {
+  Download,
   FileText,
   MapPin,
   Package,
+  Paperclip,
   Pencil,
   ZoomIn,
 } from "lucide-react";
@@ -26,6 +28,7 @@ import {
   formatUomDisplay,
 } from "@/pages/workspace/workspace-shared";
 import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
+import { parseAttachments } from "./material-api";
 
 function formatQty(value) {
   if (value == null || value === "") return "—";
@@ -77,6 +80,7 @@ export function MaterialMasterDetailView({
     0,
   );
   const uomLabel = formatUomDisplay(material.base_uom);
+  const attachments = useMemo(() => parseAttachments(material), [material]);
 
   // One row per (BIN + GR NO. [+ Batch]). If 1 bin has multiple GRs, show the bin multiple times according to GR No.
   const stockRows = useMemo(() => {
@@ -184,6 +188,24 @@ export function MaterialMasterDetailView({
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               {material.material_name}
             </h1>
+            {attachments.length > 0 ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {attachments.map((att, idx) => (
+                  <a
+                    key={att.name + idx}
+                    href={att.url}
+                    download={att.name || `${material.material_code}-attachment-${idx + 1}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
+                  >
+                    <Paperclip className="size-3 text-primary" />
+                    <span className="truncate max-w-[200px]">{att.name || `Attachment ${idx + 1}`}</span>
+                    <Download className="size-3 text-muted-foreground" />
+                  </a>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           {canEdit && onEdit ? (
@@ -228,6 +250,33 @@ export function MaterialMasterDetailView({
               <span className="font-normal text-foreground leading-relaxed">
                 {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
               </span>
+            </div>
+
+            <div className="grid grid-cols-[150px_20px_1fr] items-start">
+              <span className="font-bold text-foreground">
+                {attachments.length > 1 ? `Attachments (${attachments.length})` : "Attachment"}
+              </span>
+              <span className="font-bold text-foreground">:</span>
+              {attachments.length > 0 ? (
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  {attachments.map((att, idx) => (
+                    <a
+                      key={att.name + idx}
+                      href={att.url}
+                      download={att.name || `${material.material_code}-attachment-${idx + 1}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline hover:text-primary/80 transition-colors"
+                    >
+                      <Paperclip className="size-3.5 shrink-0" />
+                      <span className="truncate max-w-[260px]">{att.name || `Download Attachment ${idx + 1}`}</span>
+                      <Download className="size-3 ml-0.5 opacity-70 shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <span className="font-normal text-muted-foreground">—</span>
+              )}
             </div>
           </div>
 

@@ -430,48 +430,50 @@ export function MasterSetupSection({
 
   const entityMeta = {
     plants: {
-      title:"Plant",
-      description:"",
-      searchPlaceholder:"Search plant code or name",
-      createLabel:"Create Plant",
+      title: "Plant",
+      description: "",
+      searchPlaceholder: "Search by Code, Name...",
+      createLabel: "Create Plant",
       total: sortedPlants.length,
       filtered: filteredPlants.length,
     },
     warehouses: {
-      title:"Warehouse",
-      description:"",
-      searchPlaceholder:"Search warehouse, plant, or description",
-      createLabel:"Create Warehouse",
+      title: "Warehouse",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Plant, Description...",
+      createLabel: "Create Warehouse",
       total: sortedWarehouses.length,
       filtered: filteredWarehouses.length,
-    },"storage-locations": {
-      title:"Storage Location",
-      description:"",
-      searchPlaceholder:"Search location, warehouse, or plant",
-      createLabel:"Create Storage Location",
+    },
+    "storage-locations": {
+      title: "Storage Location",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Warehouse, Plant...",
+      createLabel: "Create Storage Location",
       total: sortedStorageLocations.length,
       filtered: filteredStorageLocations.length,
     },
     racks: {
-      title:"Rack",
-      description:"",
-      searchPlaceholder:"Search rack, location, warehouse, or plant",
-      createLabel:"Create Rack",
+      title: "Rack",
+      description: "",
+      searchPlaceholder: "Search by Rack Code, Rack Name, Storage location, Warehouse, Plant...",
+      createLabel: "Create Rack",
       total: sortedRacks.length,
       filtered: filteredRacks.length,
-    },"destination-bins": {
-      title:"Bin",
-      description:"",
-      searchPlaceholder:"Search bin, rack, location, warehouse, or plant",
-      createLabel:"Create Bin",
+    },
+    "destination-bins": {
+      title: "Bin",
+      description: "",
+      searchPlaceholder: "Search by Bin, Name, Rack, Storage location, Warehouse, Plant...",
+      createLabel: "Create Bin",
       total: sortedBins.length,
       filtered: filteredBins.length,
     },
     suppliers: {
-      title:"Supplier",
-      description:"",
-      searchPlaceholder:"Search supplier code, name, or display",
-      createLabel:"Create Supplier",
+      title: "Supplier",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Contact...",
+      createLabel: "Create Supplier",
       total: sortedSuppliers.length,
       filtered: filteredSuppliers.length,
     },
@@ -574,6 +576,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Created</AdminTableHeadCell>
@@ -582,11 +585,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredPlants.length ? (
-                  filteredPlants.map((plant) => (
+                  filteredPlants.map((plant, idx) => (
                     <AdminTableBodyRow
                       key={plant.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {plant.code}
                       </AdminTableCell>
@@ -633,7 +639,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
+                  <AdminTableEmptyRow colSpan={5}>
                     {sortedPlants.length
                       ?"No plants match your search."
                       :"No plants created yet."}
@@ -662,6 +668,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -674,11 +681,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredWarehouses.length ? (
-                  filteredWarehouses.map((warehouse) => (
+                  filteredWarehouses.map((warehouse, idx) => (
                     <AdminTableBodyRow
                       key={warehouse.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {warehouse.warehouse_code}
                       </AdminTableCell>
@@ -753,7 +763,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedWarehouses.length
                       ?"No warehouses match your search."
                       :"No warehouses created yet."}
@@ -784,6 +794,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -798,7 +809,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredStorageLocations.length ? (
-                  filteredStorageLocations.map((location) => {
+                  filteredStorageLocations.map((location, idx) => {
                     const warehouse = warehousesById.get(location.warehouse_id);
                     const plant = warehouse
                       ? plantsById.get(warehouse.plant_id)
@@ -808,6 +819,9 @@ export function MasterSetupSection({
                         key={location.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {location.storage_location_code}
                         </AdminTableCell>
@@ -878,7 +892,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedStorageLocations.length
                       ?"No storage locations match your search."
                       :"No storage locations created yet."}
@@ -909,6 +923,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Storage location</AdminTableHeadCell>
@@ -923,7 +938,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredRacks.length ? (
-                  filteredRacks.map((rack) => {
+                  filteredRacks.map((rack, idx) => {
                     const storageLocation = storageLocationsById.get(rack.storage_location_id);
                     const warehouse = storageLocation
                       ? warehousesById.get(storageLocation.warehouse_id)
@@ -936,6 +951,9 @@ export function MasterSetupSection({
                         key={rack.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {rack.rack_code}
                         </AdminTableCell>
@@ -1014,7 +1032,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedRacks.length
                       ?"No racks match your search."
                       :"No racks created yet."}
@@ -1061,6 +1079,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack</AdminTableHeadCell>
@@ -1076,7 +1095,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredBins.length ? (
-                  filteredBins.map((bin) => {
+                  filteredBins.map((bin, idx) => {
                     const { storageLocation, rack, warehouse, plant } =
                       resolveBinHierarchy(
                         bin,
@@ -1090,6 +1109,9 @@ export function MasterSetupSection({
                         key={bin.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           {bin.bin_code}
                         </AdminTableCell>
@@ -1173,7 +1195,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>
+                  <AdminTableEmptyRow colSpan={10}>
                     {binFilterLoading
                       ?"Loading bins for selected warehouse…"
                       : sortedBins.length
@@ -1206,6 +1228,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Supplier Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Display Name</AdminTableHeadCell>
@@ -1215,11 +1238,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredSuppliers.length ? (
-                  filteredSuppliers.map((supplier) => (
+                  filteredSuppliers.map((supplier, idx) => (
                     <AdminTableBodyRow
                       key={supplier.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <span className="font-medium text-foreground">
                           {supplier.supplier_code}
@@ -1271,7 +1297,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={5}>
+                  <AdminTableEmptyRow colSpan={6}>
                     {sortedSuppliers.length
                       ? "No suppliers match your search."
                       : "No suppliers registered yet."}

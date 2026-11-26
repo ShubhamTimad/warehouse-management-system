@@ -38,6 +38,8 @@ class Material(Base):
     shelf_life_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attachment_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attachment_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

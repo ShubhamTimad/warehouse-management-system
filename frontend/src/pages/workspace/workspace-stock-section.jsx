@@ -15,11 +15,12 @@ import { PageLoader } from"@/components/ui/page-loader";
 import { BinStockDetailView } from"@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
+  downloadXlsx,
   downloadCsv,
   enrichBinStockLines,
   matchesBinSummarySearch,
   matchesEmptyBinSearch,
-} from"@/features/inventory/stock-utils";
+} from "@/features/inventory/stock-utils";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -390,7 +391,8 @@ export function WorkspaceStockSection({
   }, [activePage, binParam, binSummaries]);
 
   function exportBinStock() {
-    downloadCsv("bin-stock.csv",
+    downloadXlsx(
+      "bin-stock.xlsx",
       ["Bin", "Rack", "SL", "Warehouse", "Plant", "Material Code", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
@@ -402,20 +404,22 @@ export function WorkspaceStockSection({
         String(summary.materialCount),
         String(summary.positionCount),
       ]),
+      "Bin Stock",
     );
   }
 
   function exportEmptyBins() {
-    downloadCsv("empty-bins.csv",
-      ["Bin","Rack","Storage location","Warehouse","Plant",
-      ],
+    downloadXlsx(
+      "empty-bins.xlsx",
+      ["Bin", "Rack", "Storage location", "Warehouse", "Plant"],
       filteredEmptyBins.map((bin) => [
         bin.bin_code,
-        bin.rack_code ??"",
+        bin.rack_code ?? "",
         bin.storage_location_code,
         bin.warehouse_code,
         bin.plant_code,
       ]),
+      "Empty Bins",
     );
   }
 
@@ -447,7 +451,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredBinSummaries.length}
           totalCount={binSummaries.length}
-          placeholder="Search bin, warehouse, SL, plant, or material"
+          placeholder="Search by Bin, Rack, SL, Warehouse, Plant, Material Code..."
           onExport={exportBinStock}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -460,6 +464,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>SL</AdminTableHeadCell>
@@ -472,11 +477,14 @@ export function WorkspaceStockSection({
           </TableHeader>
           <TableBody>
             {paginatedBinSummaries.length ? (
-              paginatedBinSummaries.map((summary) => (
+              paginatedBinSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.binId}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
@@ -523,7 +531,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No stock in bins yet."}
@@ -553,7 +561,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredEmptyBins.length}
           totalCount={Array.isArray(emptyBins) ? emptyBins.length : 0}
-          placeholder="Search bin, warehouse, plant, or storage location"
+          placeholder="Search by Bin, Rack, Storage location, Warehouse, Plant..."
           onExport={exportEmptyBins}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -566,6 +574,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Storage location</AdminTableHeadCell>
@@ -575,8 +584,15 @@ export function WorkspaceStockSection({
           </TableHeader>
           <TableBody>
             {paginatedEmptyBins.length ? (
-              paginatedEmptyBins.map((bin) => (
+              paginatedEmptyBins.map((bin, idx) => (
                 <AdminTableBodyRow key={bin.bin_id} interactive={false}>
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -607,7 +623,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 {Array.isArray(emptyBins) && emptyBins.length
                   ? `No matching empty bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No empty bins available."}

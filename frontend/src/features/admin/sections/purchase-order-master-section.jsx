@@ -336,7 +336,7 @@ export function PurchaseOrderMasterSection({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-foreground">
-                PO line items
+                PO line item
               </h4>
               <p className="text-xs text-muted-foreground">
                 Use existing materials or create new ones directly from the PO
@@ -557,6 +557,7 @@ export function PurchaseOrderMasterSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>PO no.</AdminTableHeadCell>
               <AdminTableHeadCell>Date</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -569,11 +570,14 @@ export function PurchaseOrderMasterSection({
           </TableHeader>
           <TableBody>
             {purchaseOrders.length ? (
-              purchaseOrders.map((purchaseOrder) => (
+              purchaseOrders.map((purchaseOrder, idx) => (
                 <AdminTableBodyRow
                   key={purchaseOrder.id}
                   interactive={false}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {purchaseOrder.po_number}
                   </AdminTableCell>
@@ -610,7 +614,7 @@ export function PurchaseOrderMasterSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 No purchase orders created yet.
               </AdminTableEmptyRow>
             )}

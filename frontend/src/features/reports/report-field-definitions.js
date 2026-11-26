@@ -36,7 +36,7 @@ export const REPORT_TYPES = {
           { key: "quantity", label: "Quantity", default: true, align: "right", type: "number" },
           { key: "uom", label: "UOM", default: true, align: "center" },
           { key: "manufacturing_date", label: "Mfg Date", type: "date" },
-          { key: "shelf_life_days", label: "Shelf Life (Days)", align: "right" },
+          { key: "shelf_life_days", label: "Material Expiry (Days)", align: "right" },
         ],
       },
       {

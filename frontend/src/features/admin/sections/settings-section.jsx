@@ -1,14 +1,12 @@
 import {
   ClipboardCheck,
   KeyRound,
-  QrCode,
   Radio,
   ShieldCheck,
   Timer,
 } from "lucide-react";
 import {
   AdminPanel,
-  adminSelectClass,
   adminSwitchRowClass,
 } from "@/components/layout/admin-ui";
 import {
@@ -46,19 +44,16 @@ export function SettingsSection({
   passwordPolicy,
   sessionIdle,
   financialYear,
-  warehouseCodeSettings,
   warehouses = [],
   plants = [],
   setAuthPolicy,
   setPasswordPolicy,
   setSessionIdle,
   setFinancialYear,
-  setWarehouseCodeSettings,
   onSaveAuthPolicy,
   onSavePasswordPolicy,
   onSaveSessionIdle,
   onSaveFinancialYear,
-  onSaveWarehouseCodeSettings,
   onToggleWarehouseQI,
   onToggleWarehouseRfid,
 }) {
@@ -215,241 +210,6 @@ export function SettingsSection({
             {working === "save-password-policy"
               ? "Saving..."
               : "Save password policy"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
-
-      <AdminPanel
-        className="xl:col-span-2"
-        title={
-          <PanelTitle icon={QrCode}>
-            Warehouse barcode and QR settings
-          </PanelTitle>
-        }
-        description="Configure label technology, symbology, and print layout."
-        contentClassName="space-y-4 p-5"
-      >
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <MasterField label="Default label technology">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.default_label_technology}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  default_label_technology: event.target.value,
-                }))
-              }
-            >
-              <option value="SCANNER_CODE">Scanner code</option>
-              <option value="RFID">RFID</option>
-            </select>
-          </MasterField>
-
-          <MasterField label="Print format">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.print_format}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  print_format: event.target.value,
-                }))
-              }
-            >
-              <option value="BOTH">Barcode + QR</option>
-              <option value="BARCODE_ONLY">Barcode only</option>
-              <option value="QR_ONLY">QR only</option>
-            </select>
-          </MasterField>
-
-          <MasterField label="Barcode symbology">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.barcode_symbology}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  barcode_symbology: event.target.value,
-                }))
-              }
-            >
-              <option value="CODE128">CODE128</option>
-            </select>
-          </MasterField>
-
-          <MasterField label="QR error correction">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.qr_error_correction}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  qr_error_correction: event.target.value,
-                }))
-              }
-            >
-              <option value="L">L</option>
-              <option value="M">M</option>
-              <option value="Q">Q</option>
-              <option value="H">H</option>
-            </select>
-          </MasterField>
-
-          <MasterField label="Barcode bar width">
-            <Input
-              type="number"
-              min={0.2}
-              max={10}
-              step={0.1}
-              value={warehouseCodeSettings.barcode_bar_width}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  barcode_bar_width: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="Barcode bar height">
-            <Input
-              type="number"
-              min={10}
-              max={200}
-              step={1}
-              value={warehouseCodeSettings.barcode_bar_height}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  barcode_bar_height: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="QR box size">
-            <Input
-              type="number"
-              min={1}
-              max={30}
-              step={1}
-              value={warehouseCodeSettings.qr_box_size}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  qr_box_size: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="QR border">
-            <Input
-              type="number"
-              min={0}
-              max={10}
-              step={1}
-              value={warehouseCodeSettings.qr_border}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  qr_border: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="Label width (mm)">
-            <Input
-              type="number"
-              min={10}
-              max={500}
-              step={1}
-              value={warehouseCodeSettings.label_width_mm}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  label_width_mm: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="Label height (mm)">
-            <Input
-              type="number"
-              min={10}
-              max={500}
-              step={1}
-              value={warehouseCodeSettings.label_height_mm}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  label_height_mm: Number(event.target.value),
-                }))
-              }
-            />
-          </MasterField>
-
-          <MasterField label="Scanner reprint rule">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.scanner_reprint_policy}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  scanner_reprint_policy: event.target.value,
-                }))
-              }
-            >
-              <option value="KEEP_SAME_CODE">Keep same code</option>
-              <option value="REPLACE_WITH_NEW_CODE">
-                Replace with new code
-              </option>
-            </select>
-          </MasterField>
-
-          <MasterField label="RFID reprint rule">
-            <select
-              className={adminSelectClass}
-              value={warehouseCodeSettings.rfid_reprint_policy}
-              onChange={(event) =>
-                setWarehouseCodeSettings((current) => ({
-                  ...current,
-                  rfid_reprint_policy: event.target.value,
-                }))
-              }
-            >
-              <option value="KEEP_SAME_CODE">Keep same code</option>
-              <option value="REPLACE_WITH_NEW_CODE">
-                Replace with new code
-              </option>
-            </select>
-          </MasterField>
-        </div>
-
-        <ToggleRow
-          label="Show human readable barcode text"
-          description="Print the encoded value beneath the barcode."
-          checked={warehouseCodeSettings.barcode_include_human_readable}
-          onCheckedChange={(checked) =>
-            setWarehouseCodeSettings((current) => ({
-              ...current,
-              barcode_include_human_readable: checked,
-            }))
-          }
-        />
-
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveWarehouseCodeSettings}
-            disabled={working === "save-warehouse-code-settings"}
-          >
-            {working === "save-warehouse-code-settings"
-              ? "Saving..."
-              : "Save barcode and QR settings"}
           </Button>
         </MasterFormActions>
       </AdminPanel>

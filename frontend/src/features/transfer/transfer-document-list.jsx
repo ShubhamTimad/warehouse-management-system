@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
@@ -43,7 +44,7 @@ export function TransferDocumentListPanel({
   loading = false,
   searchPlaceholder = "Search transfer by document no, warehouse, or material...",
   emptyMessage = "No transfer documents found.",
-  exportFileName = "transfers.csv",
+  exportFileName = "transfers.xlsx",
   columns = "bin",
   canCreate = true,
   createLabel = "Plant to Plant Transfer",
@@ -144,7 +145,7 @@ export function TransferDocumentListPanel({
       ];
     });
 
-    downloadCsv(exportFileName, headers, rows);
+    downloadXlsx(exportFileName, headers, rows);
   }
 
   return (
@@ -172,6 +173,7 @@ export function TransferDocumentListPanel({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>{transferNumberLabel()}</AdminTableHeadCell>
             <AdminTableHeadCell>
               {isSl ?"Origin SLoc" :"Origin Bin"}
@@ -186,11 +188,11 @@ export function TransferDocumentListPanel({
         </TableHeader>
         <TableBody>
           {loading ? (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               <PageLoader className="min-h-32" />
             </AdminTableEmptyRow>
           ) : filtered.length === 0 ? (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               <div className="py-8 text-center text-xs text-muted-foreground">
                 {documents.length
                   ?"No matching transfer documents."
@@ -198,13 +200,16 @@ export function TransferDocumentListPanel({
               </div>
             </AdminTableEmptyRow>
           ) : (
-            filtered.map((document) => {
+            filtered.map((document, idx) => {
               const { fromCode, toCode } = resolveFromTo(document);
               return (
                 <AdminTableBodyRow
                   key={document.id}
                   interactive={false}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell>
                     {document.document_no}
                   </AdminTableCell>

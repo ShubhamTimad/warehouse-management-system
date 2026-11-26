@@ -53,6 +53,9 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
       - ${BACKEND_HOST_BIND:-0.0.0.0}:${BACKEND_PUBLIC_PORT:-9006}:${BACKEND_PORT:-9006}
+    volumes:
+      - ./backend:/app/backend
+      - ./scripts:/app/scripts
     healthcheck:
       test:
         [
@@ -80,6 +83,8 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
       - ${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-3111}:80
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 15s
@@ -101,6 +106,24 @@ services:
         condition: service_healthy
     volumes:
       - pgadmin_data:/var/lib/pgadmin
+
+  mock-erp:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: warehouse-mock-erp
+    restart: unless-stopped
+    entrypoint: ["python", "scripts/mock_erp_app.py", "--port", "8085", "--host", "0.0.0.0"]
+    environment:
+      WMS_URL: http://backend:9006
+    ports:
+      - "8085:8085"
+    volumes:
+      - ./scripts:/app/scripts
+      - ./backend:/app/backend
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

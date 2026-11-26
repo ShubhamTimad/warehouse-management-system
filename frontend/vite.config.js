@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv } from "vite";
-import react from "@vitejs/plugin-react-swc";
+import react from "@vitejs/plugin-react";
 
 import { execSync } from "node:child_process";
 
@@ -48,6 +48,7 @@ export default defineConfig(({ mode }) => {
     appType: "spa",
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
+      "import.meta.env.VITE_API_URL": JSON.stringify(process.env.VITE_API_URL || "/api"),
     },
     plugins: [react(), tailwindcss()],
     resolve: {
@@ -85,6 +86,27 @@ export default defineConfig(({ mode }) => {
         "/sqladmin": {
           target: backendTarget,
           changeOrigin: true,
+        },
+      },
+    },
+    build: {
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        maxParallelFileOps: 2,
+        output: {
+          manualChunks(id) {
+            if (id.includes("node_modules")) {
+              if (id.includes("pdfjs-dist")) return "pdf";
+              if (
+                id.includes("html5-qrcode") ||
+                id.includes("jsbarcode") ||
+                id.includes("qrcode.react")
+              ) {
+                return "scanner";
+              }
+              return "vendor";
+            }
+          },
         },
       },
     },

@@ -217,21 +217,41 @@ export function buildNextSerialQrPayload(task) {
 }
 
 export function renderError(caught, fallback) {
+  let message = "";
   if (caught instanceof ApiError) {
-    const message = String(caught.message || "");
     if (
       caught.status === 401 ||
-      message === "Not authenticated" ||
-      message === "Invalid or expired token" ||
-      message === "session_idle"
+      caught.message === "Not authenticated" ||
+      caught.message === "Invalid or expired token" ||
+      caught.message === "session_idle"
     ) {
       return fallback;
     }
-    return caught.message;
+    if (caught.status === 413) {
+      return "The uploaded file is too large. Please upload an image or attachment under 10MB.";
+    }
+    message = String(caught.message || "");
+  } else if (caught instanceof Error) {
+    message = String(caught.message || "");
+  } else if (typeof caught === "string") {
+    message = caught;
   }
 
-  if (caught instanceof Error) {
-    return caught.message;
+  if (message) {
+    // Sanitize any accidental HTML returned by web servers/proxies
+    if (
+      message.startsWith("<") ||
+      message.includes("<html") ||
+      message.includes("<!DOCTYPE") ||
+      message.includes("<body") ||
+      message.includes("<title>")
+    ) {
+      if (message.includes("413")) {
+        return "The uploaded file is too large. Please upload an image or attachment under 10MB.";
+      }
+      return fallback || "Server error occurred. Please try again.";
+    }
+    return message;
   }
 
   return fallback;
@@ -354,6 +374,8 @@ const WORKSPACE_PAGE_KEYS = [
   "label-print",
   "reprint",
   "putaway",
+  "warehouse-map",
+  "map",
   "stock-view",
   "empty-bins",
   "empty-bin",
@@ -383,6 +405,7 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-roles",
   "admin-permissions",
   "admin-settings",
+  "admin-integration",
 ];
 
 export function isWorkspacePageKey(key) {

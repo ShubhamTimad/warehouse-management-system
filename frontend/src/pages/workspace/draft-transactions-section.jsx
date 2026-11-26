@@ -16,6 +16,7 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
         <table className="min-w-full divide-y divide-border text-sm">
           <thead className="bg-muted/40 text-left font-bold text-black dark:text-white">
             <tr>
+              <th className="px-4 py-3 font-medium w-14">Sr. No.</th>
               <th className="px-4 py-3 font-medium">Transaction Type</th>
               <th className="px-4 py-3 font-medium">Reference Number</th>
               <th className="px-4 py-3 font-medium">Material Code</th>
@@ -26,7 +27,7 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {drafts.map((draft) => {
+            {drafts.map((draft, idx) => {
               const txType = draft.transactionType || draft.transaction_type || "Draft";
               const refNo = draft.referenceNumber || draft.source_bin_code || draft.gr_number || String(draft.id);
               const mat = draft.material || draft.material_code || "—";
@@ -36,6 +37,9 @@ export function DraftTransactionsSection({ drafts, onResumeDraft }) {
 
               return (
                 <tr key={draft.id}>
+                  <td className="px-4 py-3 w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </td>
                   <td className="px-4 py-3">{txType}</td>
                   <td className="px-4 py-3">{refNo}</td>
                   <td className="px-4 py-3">{mat}</td>

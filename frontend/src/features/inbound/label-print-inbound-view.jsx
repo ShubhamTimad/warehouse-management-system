@@ -7,6 +7,7 @@ import {
 import {
   buildLabelPrintReceiptSummaries,
   buildLabelPrintTarget,
+  downloadXlsx,
   downloadCsv,
   formatItemQuantity,
   managementTypeLabel,
@@ -250,8 +251,9 @@ export function LabelPrintInboundView({
   }
 
   function exportList() {
-    downloadCsv("label-print-gr-list.csv",
-      ["GR No.","Posting Date","Supplier","Pending items","Pending qty"],
+    downloadXlsx(
+      "label-print-gr-list.xlsx",
+      ["GR No.", "Posting Date", "Supplier", "Pending items", "Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
         formatDateTime(summary.createdAt || summary.postingDate),
@@ -259,6 +261,7 @@ export function LabelPrintInboundView({
         summary.pendingItemCount,
         summary.pendingQuantityDisplay,
       ]),
+      "Label Print Receipts",
     );
   }
 
@@ -282,7 +285,7 @@ export function LabelPrintInboundView({
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
-                    Material
+                    Material Desc
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
@@ -539,13 +542,17 @@ export function LabelPrintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredReceipts.length}
           totalCount={receiptSummaries.length}
-          placeholder="Search GR no., supplier, plant, or warehouse"
+          placeholder="Search by GR No., Date & Time, Supplier, Pending Items..."
           onExport={exportList}
         />
 
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="!text-[13px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
+
               <AdminTableHeadCell className="!text-[13px]">
                 GR No.
               </AdminTableHeadCell>
@@ -571,11 +578,14 @@ export function LabelPrintInboundView({
           </TableHeader>
           <TableBody>
             {filteredReceipts.length ? (
-              filteredReceipts.map((summary) => (
+              filteredReceipts.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.documentId}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>

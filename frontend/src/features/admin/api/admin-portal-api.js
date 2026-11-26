@@ -249,6 +249,32 @@ export function saveWarehouseCodeSettings(warehouseCodeSettings) {
   });
 }
 
+export function loadEmailDelivery() {
+  return safeGet("/admin/settings/email-delivery", {
+    delivery_enabled: false,
+    smtp_host: "",
+    smtp_port: 587,
+    smtp_username: "",
+    smtp_password: "",
+    password_configured: false,
+    smtp_use_tls: true,
+    smtp_from_email: "",
+    smtp_from_name: "",
+  });
+}
+
+export function saveEmailDelivery(payload) {
+  return api.put("/admin/settings/email-delivery", payload, { auth: true });
+}
+
+export function testEmailDelivery(to_email, config) {
+  return api.post(
+    "/admin/settings/email-delivery/test",
+    { to_email, config },
+    { auth: true },
+  );
+}
+
 export function createPlant(plantForm) {
   return api.post(
     "/admin/org-units",
@@ -295,6 +321,18 @@ export function createRack(rackForm) {
   };
 
   return api.post("/admin/racks", payload, { auth: true });
+}
+
+export function generateRackWithBins(payload) {
+  return api.post("/admin/racks/generate-with-bins", payload, { auth: true });
+}
+
+export function getWarehouseMapLayout(warehouseId) {
+  return safeGet(`/admin/racks/layout/${warehouseId}`, { racks: {}, gridSettings: {} });
+}
+
+export function saveWarehouseMapLayout(warehouseId, layoutData) {
+  return api.post(`/admin/racks/layout/${warehouseId}`, { layout_data: layoutData }, { auth: true });
 }
 
 export function createBin(binForm) {

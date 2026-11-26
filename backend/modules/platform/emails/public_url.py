@@ -27,6 +27,24 @@ def company_name() -> str:
 def frontend_base_url(request: Request | None = None) -> str:
     """Prefer the site the user is already on, so reset links are not localhost."""
     if request is not None:
+        origin = (request.headers.get("origin") or "").strip().rstrip("/")
+        if origin:
+            try:
+                parsed = urlparse(origin)
+                if parsed.scheme and parsed.netloc:
+                    return f"{parsed.scheme}://{parsed.netloc}"
+            except Exception:
+                pass
+
+        referer = (request.headers.get("referer") or "").strip().rstrip("/")
+        if referer:
+            try:
+                parsed = urlparse(referer)
+                if parsed.scheme and parsed.netloc:
+                    return f"{parsed.scheme}://{parsed.netloc}"
+            except Exception:
+                pass
+
         forwarded_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
         host = forwarded_host or (request.headers.get("host") or "").strip()
         hostname = host.split(":")[0].strip("[]").lower()

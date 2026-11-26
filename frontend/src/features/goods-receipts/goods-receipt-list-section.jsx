@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { formatDate } from "@/pages/workspace/workspace-shared";
 
 import { parseTimestamp } from "@/features/inbound/inbound-shared";
+import { downloadXlsx } from "@/utils/excel-export";
 import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
 import { GoodsReceiptFormView } from "./goods-receipt-form-view";
 
@@ -116,7 +117,7 @@ function GoodsReceiptToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search GR no., supplier, plant, or warehouse"
+          placeholder="Search by GR No., Posting Date, Plant, Warehouse, Supplier, Line Item..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -169,7 +170,7 @@ function GoodsReceiptToolbar({
         key={importInputKey}
         ref={importInputRef}
         type="file"
-        accept=".xlsx"
+        accept=".xlsx,.csv"
         className="hidden"
         onChange={(event) =>
           onImportFileChange(event.target.files?.[0] ?? null)
@@ -388,32 +389,38 @@ export function GoodsReceiptListSection({
   );
 
   function exportGoodsReceipts() {
-    const headers = ["GR No.","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
+    const headers = [
+      "GR No.",
+      "Posting Date",
+      "PO Date",
+      "Plant",
+      "Warehouse",
+      "Supplier",
+      "PO No",
+      "Total Items",
+      "Open Items",
+      "Material Summary",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
       document.document_no,
       formatFilterDate(document.posting_date),
       formatFilterDate(document.document_date),
-      document.plant_code ??"",
-      document.warehouse_code ??"",
-      document.supplier_code ?? document.supplier_name ??"",
-      document.external_reference_no ??"",
+      document.plant_code ?? "",
+      document.warehouse_code ?? "",
+      document.supplier_code ?? document.supplier_name ?? "",
+      document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      document.material_codes.join(" |"),
+      document.material_codes.join(" | "),
     ]);
 
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => escapeCsv(cell)).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `goods-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(
+      `goods-receipts-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers,
+      rows,
+      "Goods Receipts",
+    );
   }
 
   if (formMode) {
@@ -484,19 +491,30 @@ export function GoodsReceiptListSection({
       />
 
       {importResult ? (
-        <div className="border-b border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-          Import result: {importResult.summary.success_count} succeeded,{""}
-          {importResult.summary.failed_count} failed out of{""}
+        <div className={cn(
+          "border-b px-4 py-2 text-xs",
+          importResult.summary.failed_count > 0
+            ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200"
+            : "border-border/60 bg-muted/20 text-muted-foreground"
+        )}>
+          Import result: {importResult.summary.success_count} succeeded,{" "}
+          {importResult.summary.failed_count} failed out of{" "}
           {importResult.summary.total_rows} rows.
-          {importResult.summary.failed_count
-            ?" The error file has those columns in red on the errors sheet."
-            :""}
+          {importResult.summary.failed_count > 0 && importResult.errors?.[0]
+            ? ` (${importResult.errors[0].message})`
+            : importResult.summary.failed_count
+            ? " The error file has those columns in red on the errors sheet."
+            : ""}
         </div>
       ) : null}
 
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="!text-[13px] w-14">
+              Sr. No.
+            </AdminTableHeadCell>
+
             <AdminTableHeadCell className="!text-[13px]">
               GR No.
             </AdminTableHeadCell>
@@ -522,7 +540,7 @@ export function GoodsReceiptListSection({
             </AdminTableHeadCell> */}
 
             <AdminTableHeadCell className="!text-[13px] !text-left">
-              Line items
+              Line Item
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
@@ -530,11 +548,14 @@ export function GoodsReceiptListSection({
         </TableHeader>
         <TableBody>
           {filteredGoodsReceipts.length ? (
-            filteredGoodsReceipts.map((document) => (
+            filteredGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>

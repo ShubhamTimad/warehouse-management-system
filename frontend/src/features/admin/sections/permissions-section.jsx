@@ -48,6 +48,7 @@ export function PermissionsSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Module</AdminTableHeadCell>
             <AdminTableHeadCell>Tab</AdminTableHeadCell>
             <AdminTableHeadCell>Code</AdminTableHeadCell>
@@ -56,11 +57,14 @@ export function PermissionsSection({
         </TableHeader>
         <TableBody>
           {permissionRows.length ? (
-            permissionRows.map((permission) => (
+            permissionRows.map((permission, idx) => (
               <tr
                 key={permission.code}
                 className="border-b border-border/60 transition-colors hover:bg-muted/40"
               >
+                <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className="font-medium text-foreground">
                   {permission.moduleTitle}
                 </AdminTableCell>
@@ -78,7 +82,7 @@ export function PermissionsSection({
               </tr>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={4}>
+            <AdminTableEmptyRow colSpan={5}>
               No permissions in the catalog yet.
             </AdminTableEmptyRow>
           )}

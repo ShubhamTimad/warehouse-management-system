@@ -73,6 +73,9 @@ export const EMPTY_MATERIAL_FORM = {
   shelf_life_days: "",
   reorder_level: "",
   image_url: "",
+  attachments: [],
+  attachment_url: "",
+  attachment_name: "",
 };
 
 export const EMPTY_PLANT_FORM = {

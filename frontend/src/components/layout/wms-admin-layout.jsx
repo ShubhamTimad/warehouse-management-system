@@ -8,6 +8,7 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
+  Network,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
@@ -18,6 +19,7 @@ import {
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { IdleTimeoutHeaderBadge } from "@/components/idle-timeout-header-badge";
+import { ConfirmLogoutDialog } from "@/components/common/confirm-logout-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +47,7 @@ const NAV_GROUPS = [
       { id: "roles", label: "Role", icon: ShieldCheck },
       { id: "permissions", label: "Permission", icon: LockKeyhole },
       { id: "settings", label: "Setting", icon: SlidersHorizontal },
+      { id: "integration", label: "System Integration", icon: Network },
     ],
   },
 ];
@@ -72,6 +75,7 @@ export function WmsAdminLayout({
 }) {
   const initials = useMemo(() => initialsFromName(userName), [userName]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const visibleTabSet = useMemo(
     () =>
       new Set(
@@ -212,12 +216,6 @@ export function WmsAdminLayout({
                     <div className="truncate text-sm font-bold text-foreground">
                       {userName}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="inline-flex size-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Active Session
-                      </span>
-                    </div>
                   </div>
                 </div>
 
@@ -273,15 +271,15 @@ export function WmsAdminLayout({
                   </div>
                 ) : null}
 
-                {/* Sign Out Button */}
+                {/* Log Out Button */}
                 <DropdownMenuItem
                   className="h-10 cursor-pointer justify-center gap-2 rounded-xl text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive hover:bg-destructive/10"
                   onSelect={() => {
-                    onSignOut?.();
+                    setShowLogoutConfirm(true);
                   }}
                 >
                   <LogOut className="size-4 text-destructive" aria-hidden />
-                  Sign Out
+                  Log Out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -292,6 +290,12 @@ export function WmsAdminLayout({
           {children}
         </main>
       </div>
+
+      <ConfirmLogoutDialog
+        open={showLogoutConfirm}
+        onOpenChange={setShowLogoutConfirm}
+        onConfirm={onSignOut}
+      />
     </div>
   );
 }

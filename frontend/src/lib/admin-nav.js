@@ -13,6 +13,7 @@ const ALL_ADMIN_TABS = [
   "roles",
   "permissions",
   "settings",
+  "integration",
 ];
 
 export const ADMIN_NAV_ITEMS = [
@@ -35,6 +36,12 @@ export const ADMIN_NAV_ITEMS = [
     tab: "settings",
     label: "Setting",
     pageKey: "admin-settings",
+  },
+  {
+    key: "admin-integration",
+    tab: "integration",
+    label: "System Integration",
+    pageKey: "admin-integration",
   },
 ];
 

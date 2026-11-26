@@ -36,7 +36,7 @@ import {
   formatQuantityWithUom,
 } from"@/pages/workspace/workspace-shared";
 import { InboundListToolbar } from"@/features/inbound/inbound-list-toolbar";
-import { downloadCsv } from"@/features/inbound/inbound-shared";
+import { downloadXlsx, downloadCsv, downloadXls } from "@/features/inbound/inbound-shared";
 import { issueReturnService } from"@/services/issueReturnService";
 import { toast } from"sonner";
 
@@ -118,22 +118,37 @@ export function QualityInspectionSection({
   }, [statusFilteredInspections, searchQuery]);
 
   function exportList() {
-    downloadCsv("quality-inspections.csv",
-      ["Inspection No","GR No.","PO No","Material Code","Material Description","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
+    downloadXlsx(
+      "quality-inspections.xlsx",
+      [
+        "Sr. No.",
+        "Inspection No",
+        "GR No.",
+        "PO No",
+        "Material Code",
+        "Material Description",
+        "Supplier",
+        "Received Qty",
+        "Accepted Qty",
+        "Rejected Qty",
+        "UoM",
+        "Status",
       ],
-      filteredInspections.map((item) => [
+      filteredInspections.map((item, idx) => [
+        idx + 1,
         item.inspection_no,
         item.document_no,
-        item.po_no || item.reference_no ||"",
+        item.po_no || item.reference_no || "",
         item.material_code,
         item.material_name,
-        item.supplier_name || item.supplier_code ||"",
+        item.supplier_name || item.supplier_code || "",
         item.received_qty,
         item.accepted_qty,
         item.rejected_qty,
         item.uom,
         item.status,
       ]),
+      "Quality Inspections",
     );
   }
 
@@ -269,7 +284,7 @@ export function QualityInspectionSection({
           onSearchChange={setSearchQuery}
           filteredCount={filteredInspections.length}
           totalCount={statusFilteredInspections.length}
-          placeholder="Search GR no., supplier, plant, warehouse, or material"
+          placeholder="Search by Inspection No., GR No., Material Code, Status..."
           onExport={exportList}
         />
 
@@ -277,6 +292,9 @@ export function QualityInspectionSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="!text-[13px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
                 Inspection No.
               </AdminTableHeadCell>
@@ -303,11 +321,11 @@ export function QualityInspectionSection({
           </TableHeader>
           <TableBody>
             {filteredInspections.length === 0 ? (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
-              filteredInspections.map((item) => {
+              filteredInspections.map((item, idx) => {
                 const isPending = item.status ==="PENDING";
                 const isAccepted = item.status ==="ACCEPTED";
                 const isRejected = item.status ==="REJECTED";
@@ -317,6 +335,9 @@ export function QualityInspectionSection({
                     key={item.id}
                     interactive={false}
                   >
+                    <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                      {idx + 1}
+                    </AdminTableCell>
                     <AdminTableCell className="font-normal text-foreground">
                       {item.inspection_no}
                     </AdminTableCell>

@@ -1,9 +1,8 @@
-FROM node:20-alpine AS build
+FROM node:22-bookworm-slim AS build
 
 WORKDIR /app/frontend
 
-COPY package.json package-lock.json ./
-RUN npm ci
+ENV NODE_OPTIONS="--max-old-space-size=512 --no-warnings"
 
 COPY . .
 
@@ -13,7 +12,13 @@ ENV VITE_API_URL=${VITE_API_URL}
 ARG VITE_APP_VERSION
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 
-RUN npm run build
+RUN if [ -f "dist/index.html" ]; then \
+      echo "[build] Pre-built dist found! Skipping npm install & build to prevent VPS memory exhaustion."; \
+    else \
+      echo "[build] Building frontend with low-memory profile..." && \
+      npm ci --no-audit --prefer-offline --ignore-scripts && \
+      npx vite build; \
+    fi
 
 FROM nginx:1.27-alpine
 

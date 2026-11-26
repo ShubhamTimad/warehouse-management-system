@@ -158,13 +158,14 @@ export function GoodsReceiptFormView({
               <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.2fr)_10rem]">
                 <MasterField label="GR No.">
                   <Input
-                    className={masterInputClass}
-                    value={form.document_no}
-                    placeholder="Auto-generated if blank"
-                    disabled={isEdit}
-                    onChange={(event) =>
-                      onUpdateForm("document_no", event.target.value.toUpperCase())
-                    }
+                    className={cn(
+                      masterInputClass,
+                      "bg-muted/50 cursor-not-allowed text-muted-foreground font-medium",
+                    )}
+                    value={form.document_no || (isEdit ? "" : "Auto-generated")}
+                    placeholder="Auto-generated"
+                    disabled
+                    readOnly
                   />
                 </MasterField>
 
@@ -314,7 +315,7 @@ export function GoodsReceiptFormView({
             </div>
           </MasterStepCard>
 
-          <MasterStepCard step={2} title="Line Items">
+          <MasterStepCard step={2} title="Line Item">
             <div className="space-y-4">
               {form.items.map((item, index) => {
                 const matchedMaterial =

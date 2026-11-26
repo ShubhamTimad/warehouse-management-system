@@ -579,6 +579,7 @@ export function WorkspaceIssueDocumentsSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Type</AdminTableHeadCell>
               <AdminTableHeadCell>Document</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -588,12 +589,15 @@ export function WorkspaceIssueDocumentsSection({
           </TableHeader>
           <TableBody>
             {issueDocuments.length ? (
-              issueDocuments.map((document) => (
+              issueDocuments.map((document, idx) => (
                 <AdminTableBodyRow
                   key={document.id}
                   onClick={() => setSelectedIssueDocument(document)}
                   data-state={selectedIssueDocument?.id === document.id ?"selected" : undefined}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell>{document.document_type}</AdminTableCell>
                   <AdminTableCell className="text-sm font-semibold">
                     {document.document_no}
@@ -606,7 +610,7 @@ export function WorkspaceIssueDocumentsSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No issue documents found.
               </AdminTableEmptyRow>
             )}

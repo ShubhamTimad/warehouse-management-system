@@ -677,7 +677,7 @@ export default function BinTransferScreen({ navigation }: any) {
       const batchPayload = {
         from_bin_code: validatedSourceBin,
         to_bin_code: validatedDestinationBin,
-        remarks: `Bin transfer from ${validatedSourceBin} to ${validatedDestinationBin}`,
+        remark: `Bin transfer from ${validatedSourceBin} to ${validatedDestinationBin}`,
         items: transferItems.map(i => ({
           material_code: i.material_code,
           quantity: i.transfer_qty,

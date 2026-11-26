@@ -238,14 +238,18 @@ export function WorkspaceReturnSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Document</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {supplierReturns.length ? (
-              supplierReturns.map((document) => (
+              supplierReturns.map((document, idx) => (
                 <TableRow key={document.id}>
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="font-medium">
                     {document.document_no}
                   </AdminTableCell>
@@ -255,7 +259,7 @@ export function WorkspaceReturnSection({
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={2}>
+              <AdminTableEmptyRow colSpan={3}>
                 No supplier return documents found.
               </AdminTableEmptyRow>
             )}

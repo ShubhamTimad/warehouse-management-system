@@ -605,7 +605,7 @@ export function UsersSection({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search user by name, username, email, role, or plant..."
+              placeholder="Search by Name, Email, Username, Role, Plant Scope..."
               className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
             />
           </div>
@@ -619,6 +619,7 @@ export function UsersSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Email</AdminTableHeadCell>
               <AdminTableHeadCell>Username</AdminTableHeadCell>
@@ -632,11 +633,14 @@ export function UsersSection({
           </TableHeader>
           <TableBody>
             {filteredUsers.length ? (
-              filteredUsers.map((user) => (
+              filteredUsers.map((user, idx) => (
                 <AdminTableBodyRow
                   key={user.id}
                   interactive={false}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.full_name}
                   </AdminTableCell>
@@ -694,7 +698,7 @@ export function UsersSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {users.length ?"No matching users found." :"No users created yet."}
               </AdminTableEmptyRow>
             )}

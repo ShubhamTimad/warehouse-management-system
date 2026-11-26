@@ -36,10 +36,37 @@ def _style_header(worksheet, column_count: int) -> None:
 
 def field_from_message(message: str, headers: list[str]) -> str:
     text = (message or "").lower()
-    for header in headers:
+
+    # Check semantic keyword mappings first when finding entity references (e.g., "Material 'XYZ' not found" -> material_code)
+    semantic_map = {
+        "plant": "plant_code",
+        "warehouse": "warehouse_code",
+        "supplier": "supplier_code",
+        "material": "material_code",
+        "movement": "movement_code",
+        "storage unit": "su_no",
+        "su_no": "su_no",
+        "from_bin": "from_bin_code",
+        "bin": "from_bin_code",
+        "batch": "batch_code",
+        "posting date": "posting_date",
+        "document date": "document_date",
+        "quantity": "quantity",
+        "uom": "uom",
+        "line": "line_no",
+        "document": "document_no",
+        "already exists": "document_no",
+    }
+    for kw, target_header in semantic_map.items():
+        if kw in text and target_header in headers:
+            return target_header
+
+    # Otherwise prefer longer headers first to avoid substring collisions
+    for header in sorted(headers, key=len, reverse=True):
         token = header.lower()
         if token in text:
             return header
+
     return "general"
 
 

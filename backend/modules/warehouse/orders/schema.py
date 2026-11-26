@@ -65,6 +65,8 @@ class WarehouseOrderPublic(BaseModel):
 
     id: uuid.UUID
     order_number: str
+    transaction_id: str | None = None
+    transaction_code: str | None = None
     order_date: date
     plant_id: int
     plant_code: str | None = None

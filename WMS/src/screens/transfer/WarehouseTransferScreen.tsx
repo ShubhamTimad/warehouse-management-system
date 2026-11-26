@@ -646,7 +646,7 @@ export default function WarehouseTransferScreen({
         serial_numbers: allSerials.length > 0 ? allSerials : undefined,
         reference_no: referenceNo.trim() || undefined,
         external_reference_no: referenceNo.trim() || undefined,
-        remarks: remarks.trim() || undefined,
+        remark: remarks.trim() || undefined,
       };
 
       const res = await api.post('/warehouse/transfers/plant-to-plant', payload);

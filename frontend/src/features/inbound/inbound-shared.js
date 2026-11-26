@@ -691,15 +691,8 @@ export function escapeCsv(value) {
   return text;
 }
 
-export function downloadCsv(filename, headers, rows) {
-  const csv = [headers, ...rows]
-    .map((row) => row.map((cell) => escapeCsv(cell)).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
+export {
+  downloadXlsx,
+  downloadCsv,
+  downloadXls,
+} from "@/utils/excel-export";

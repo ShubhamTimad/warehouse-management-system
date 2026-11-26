@@ -12,9 +12,9 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:9006"
-).replace(/\/$/, "");
+const DEFAULT_API_BASE = "/api";
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, "");
 
 let refreshPromise = null;
 
@@ -23,7 +23,13 @@ function buildUrl(path) {
     return path;
   }
 
-  return `${API_BASE_URL}${path}`;
+  const cleanBase = API_BASE_URL.replace(/\/$/, "");
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  if (cleanBase.endsWith("/api") && cleanPath.startsWith("/api/")) {
+    return cleanPath;
+  }
+
+  return `${cleanBase}${cleanPath}`;
 }
 
 async function parseResponse(response) {
@@ -46,7 +52,30 @@ async function parseResponse(response) {
 
 function extractMessage(detail, fallback) {
   if (typeof detail === "string" && detail.trim()) {
-    return detail;
+    const trimmed = detail.trim();
+    // Check if the response is an HTML page (e.g. from Nginx, Apache, or reverse proxy)
+    if (
+      trimmed.startsWith("<") ||
+      trimmed.includes("<html") ||
+      trimmed.includes("<!DOCTYPE") ||
+      trimmed.includes("<body") ||
+      trimmed.includes("<title>")
+    ) {
+      if (
+        trimmed.includes("413 Request Entity Too Large") ||
+        trimmed.includes("413")
+      ) {
+        return "The uploaded file is too large. Please upload an image or attachment under 10MB.";
+      }
+      if (trimmed.includes("502 Bad Gateway")) {
+        return "The server is temporarily unavailable (Bad Gateway). Please try again shortly.";
+      }
+      if (trimmed.includes("504 Gateway Time-out")) {
+        return "The request timed out. Please try again.";
+      }
+      return fallback || "Server error occurred. Please try again.";
+    }
+    return trimmed;
   }
 
   if (
@@ -55,7 +84,16 @@ function extractMessage(detail, fallback) {
     "detail" in detail &&
     typeof detail.detail === "string"
   ) {
-    return detail.detail;
+    return extractMessage(detail.detail, fallback);
+  }
+
+  if (
+    detail &&
+    typeof detail === "object" &&
+    "message" in detail &&
+    typeof detail.message === "string"
+  ) {
+    return extractMessage(detail.message, fallback);
   }
 
   if (
@@ -64,7 +102,7 @@ function extractMessage(detail, fallback) {
     "error" in detail &&
     typeof detail.error === "string"
   ) {
-    return detail.error;
+    return extractMessage(detail.error, fallback);
   }
 
   return fallback;
@@ -153,8 +191,12 @@ async function request(path, options = {}) {
     const payload = await parseResponse(response);
 
     if (!response.ok) {
+      let defaultFallback = `Request failed with status ${response.status}`;
+      if (response.status === 413) {
+        defaultFallback = "The uploaded file is too large. Please upload an image or attachment under 10MB.";
+      }
       throw new ApiError(
-        extractMessage(payload, `Request failed with status ${response.status}`),
+        extractMessage(payload, defaultFallback),
         response.status,
         payload,
       );

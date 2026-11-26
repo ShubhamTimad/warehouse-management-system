@@ -33,7 +33,7 @@ export function MasterEntityToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={searchPlaceholder}
+          placeholder={searchPlaceholder || "Search by available headers..."}
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>

@@ -26,10 +26,11 @@ import {
   XCircle,
 } from"lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
   matchesTransferSourceSearch,
-} from"@/features/transfer/transfer-shared";
+} from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import {
@@ -2001,18 +2002,34 @@ export function PlantTransferInboundView({
     );
   }
 
+  function exportList() {
+    downloadXlsx(
+      "plant-transfers.xlsx",
+      ["Sr. No.", "Document No", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
+      filteredTransfers.map((document, idx) => [
+        idx + 1,
+        document.document_no,
+        document.plant_code || "—",
+        document.meta_json?.destination_plant_code || "—",
+        formatDate(document.posting_date),
+        document.item_count ?? 1,
+      ]),
+      "Plant Transfers",
+    );
+  }
+
   // ==========================================
   // VIEW: MAIN LIST TABLE
   // ==========================================
   return (
     <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
-        placeholder="Search plant transfer by document no, plant, or material..."
+        placeholder="Search by Document No, Origin Plant, Destination Plant, Posting Date..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
-        onExport={() => downloadCsv(filteredTransfers,"plant-transfers.csv")}
+        onExport={exportList}
         canCreate={canConfirmTasks}
         createLabel="Plant to Plant Transfer"
         onCreate={startCreate}
@@ -2029,6 +2046,7 @@ export function PlantTransferInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Document No</AdminTableHeadCell>
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
@@ -2039,18 +2057,21 @@ export function PlantTransferInboundView({
           </TableHeader>
           <TableBody>
             {filteredTransfers.length === 0 ? (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   No plant transfer records for your plant.
                 </div>
               </AdminTableEmptyRow>
             ) : (
-              filteredTransfers.map((document) => {
+              filteredTransfers.map((document, idx) => {
                 return (
                   <AdminTableBodyRow
                     key={document.id}
                     interactive={false}
                   >
+                    <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                      {idx + 1}
+                    </AdminTableCell>
                     <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.document_no}
                     </AdminTableCell>

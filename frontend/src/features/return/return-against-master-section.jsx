@@ -753,6 +753,7 @@ export function ReturnAgainstMasterSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
               {sourceType === "order" ? "Order" : "Reservation"}
             </AdminTableHeadCell>
@@ -768,11 +769,14 @@ export function ReturnAgainstMasterSection({
         <TableBody>
           {sourceType === "order" ? (
             returnableOrders.length ? (
-              returnableOrders.map((order) => (
+              returnableOrders.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.order_number}
                   </AdminTableCell>
@@ -806,7 +810,7 @@ export function ReturnAgainstMasterSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 {tabFilter === "closed"
                   ? "No closed orders found."
                   : tabFilter === "return"
@@ -815,11 +819,14 @@ export function ReturnAgainstMasterSection({
               </AdminTableEmptyRow>
             )
           ) : returnableReservations.length ? (
-            returnableReservations.map((res) => (
+            returnableReservations.map((res, idx) => (
               <AdminTableBodyRow
                 key={res.id}
                 interactive={false}
               >
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {res.reservation_number}
                 </AdminTableCell>
@@ -856,7 +863,7 @@ export function ReturnAgainstMasterSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               {tabFilter === "closed"
                 ? "No closed reservations found."
                 : tabFilter === "return"
