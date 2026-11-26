@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AuthFormShell } from "@/components/auth/auth-form-shell";
 import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
+import { ConfirmLogoutDialog } from "@/components/common/confirm-logout-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth-context";
 
 export function UnauthorizedPage() {
   const auth = useAuth();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   return (
     <AppAuthMarketingLayout variant="workspace">
@@ -27,12 +30,18 @@ export function UnauthorizedPage() {
             type="button"
             variant="ghost"
             className="h-10"
-            onClick={() => auth.logout()}
+            onClick={() => setShowLogoutConfirm(true)}
           >
-            Sign Out
+            Log Out
           </Button>
         </div>
       </AuthFormShell>
+
+      <ConfirmLogoutDialog
+        open={showLogoutConfirm}
+        onOpenChange={setShowLogoutConfirm}
+        onConfirm={() => auth.logout()}
+      />
     </AppAuthMarketingLayout>
   );
 }

@@ -3,6 +3,7 @@ import { ChevronDown, LogOut, Menu, User, ShieldCheck, Building2, Warehouse } fr
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { IdleTimeoutHeaderBadge } from "@/components/idle-timeout-header-badge";
+import { ConfirmLogoutDialog } from "@/components/common/confirm-logout-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +41,7 @@ export function WmsAppShellLayout({
 }) {
   const initials = useMemo(() => initialsFromName(userName), [userName]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const sidebarHeader = <AppBrandMark size="md" />;
 
@@ -242,15 +244,15 @@ export function WmsAppShellLayout({
                   ) : null}
                 </div>
 
-                {/* Sign Out Button */}
+                {/* Log Out Button */}
                 <DropdownMenuItem
                   className="h-10 cursor-pointer justify-center gap-2 rounded-xl text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive hover:bg-destructive/10"
                   onSelect={() => {
-                    onSignOut?.();
+                    setShowLogoutConfirm(true);
                   }}
                 >
                   <LogOut className="size-4 text-destructive" aria-hidden />
-                  Sign Out
+                  Log Out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -261,6 +263,12 @@ export function WmsAppShellLayout({
           {children}
         </main>
       </div>
+
+      <ConfirmLogoutDialog
+        open={showLogoutConfirm}
+        onOpenChange={setShowLogoutConfirm}
+        onConfirm={onSignOut}
+      />
     </div>
   );
 }
