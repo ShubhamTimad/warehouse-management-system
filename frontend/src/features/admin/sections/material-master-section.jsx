@@ -63,24 +63,77 @@ function formatQty(value) {
 
 function materialStockStatus(inventoryQty, reorderLevel) {
   const qty = Number(inventoryQty) || 0;
-  const hasReorder = reorderLevel != null && reorderLevel !=="";
+  const hasReorder = reorderLevel != null && reorderLevel !== "";
   const reorder = hasReorder ? Number(reorderLevel) : null;
 
-  if (qty <= 0) return"Out of Stock";
-  if (hasReorder && qty <= reorder) return"Low Stock";
-  return"Sufficient Stock";
+  if (qty <= 0) return "Out of Stock";
+  if (hasReorder && qty <= reorder) return "Low Stock";
+  return "Sufficient Stock";
 }
 
-function matchesMaterialSearch(material, query) {
-  const normalized = query.trim().toLowerCase();
+function getMaterialInventoryQty(materialCode, inventoryByMaterialCode) {
+  if (!inventoryByMaterialCode || !materialCode) return 0;
+  if (typeof inventoryByMaterialCode.get === "function") {
+    return inventoryByMaterialCode.get(materialCode) ?? 0;
+  }
+  if (typeof inventoryByMaterialCode === "object") {
+    return inventoryByMaterialCode[materialCode] ?? 0;
+  }
+  return 0;
+}
+
+function matchesMaterialSearch(material, query, inventoryByMaterialCode) {
+  const normalized = (query || "").trim().toLowerCase();
   if (!normalized) return true;
-  return (
-    material.material_code.toLowerCase().includes(normalized) ||
-    material.material_name.toLowerCase().includes(normalized) ||
-    (material.material_description ??"").toLowerCase().includes(normalized) ||
-    (material.material_group ??"").toLowerCase().includes(normalized) ||
-    material.base_uom.toLowerCase().includes(normalized)
-  );
+
+  const inventoryQty = getMaterialInventoryQty(material.material_code, inventoryByMaterialCode);
+  const reorderValue = material.reorder_level;
+  const status = materialStockStatus(inventoryQty, reorderValue).toLowerCase();
+
+  const isOutOfStock = status === "out of stock";
+  const isLowStock = status === "low stock";
+  const isSufficientStock = status === "sufficient stock";
+
+  const code = (material.material_code || "").toLowerCase();
+  const name = (material.material_name || "").toLowerCase();
+  const desc = (material.material_description || "").toLowerCase();
+  const group = (material.material_group || "").toLowerCase();
+  const uom = (material.base_uom || "").toLowerCase();
+  const activeStatus = material.is_active === false ? "inactive" : "active";
+  const trackingStatus = material.is_serial_managed
+    ? "serial managed serial"
+    : material.is_batch_managed
+      ? "batch managed batch"
+      : "";
+
+  if (
+    code.includes(normalized) ||
+    name.includes(normalized) ||
+    desc.includes(normalized) ||
+    group.includes(normalized) ||
+    uom.includes(normalized) ||
+    status.includes(normalized) ||
+    activeStatus.includes(normalized) ||
+    trackingStatus.includes(normalized)
+  ) {
+    return true;
+  }
+
+  // Common user search queries for stock status
+  if (normalized === "in stock" || normalized === "instock") {
+    return isSufficientStock || isLowStock;
+  }
+  if (normalized === "out of stock" || normalized === "outofstock" || (normalized === "out" && isOutOfStock)) {
+    return isOutOfStock;
+  }
+  if (normalized === "low stock" || normalized === "lowstock" || (normalized === "low" && isLowStock)) {
+    return isLowStock;
+  }
+  if (normalized === "sufficient" || normalized === "sufficient stock" || (normalized === "stock" && isSufficientStock)) {
+    return isSufficientStock;
+  }
+
+  return false;
 }
 
 function MaterialToolbar({
@@ -234,6 +287,7 @@ export function MaterialMasterSection({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
@@ -329,14 +383,45 @@ export function MaterialMasterSection({
     onViewChange?.(activeView);
   }, [activeView, onViewChange]);
 
+  const statusCounts = useMemo(() => {
+    let sufficient = 0;
+    let low = 0;
+    let out = 0;
+    for (const m of materials) {
+      const qty = getMaterialInventoryQty(m.material_code, inventoryByMaterialCode);
+      const stat = materialStockStatus(qty, m.reorder_level);
+      if (stat === "Out of Stock") out++;
+      else if (stat === "Low Stock") low++;
+      else sufficient++;
+    }
+    return {
+      all: materials.length,
+      sufficient,
+      low,
+      out,
+    };
+  }, [materials, inventoryByMaterialCode]);
+
   const filteredMaterials = useMemo(
     () =>
       [...materials]
-        .filter((material) => matchesMaterialSearch(material, search))
+        .filter((material) => {
+          const inventoryQty = getMaterialInventoryQty(
+            material.material_code,
+            inventoryByMaterialCode,
+          );
+          const status = materialStockStatus(inventoryQty, material.reorder_level);
+
+          if (statusFilter === "SUFFICIENT" && status !== "Sufficient Stock") return false;
+          if (statusFilter === "LOW" && status !== "Low Stock") return false;
+          if (statusFilter === "OUT" && status !== "Out of Stock") return false;
+
+          return matchesMaterialSearch(material, search, inventoryByMaterialCode);
+        })
         .sort((left, right) =>
           left.material_code.localeCompare(right.material_code),
         ),
-    [materials, search],
+    [materials, search, statusFilter, inventoryByMaterialCode],
   );
 
   const existingCodes = useMemo(() => {
@@ -439,6 +524,45 @@ export function MaterialMasterSection({
       className="min-h-[20rem] flex-1"
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
+      {/* Status Filter Tabs */}
+      <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {[
+            { id: "ALL", label: "All", count: statusCounts.all },
+            { id: "SUFFICIENT", label: "Sufficient Stock", count: statusCounts.sufficient },
+            { id: "LOW", label: "Low Stock", count: statusCounts.low },
+            { id: "OUT", label: "Out of Stock", count: statusCounts.out },
+          ].map((tab) => {
+            const isActive = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  isActive
+                    ? "bg-background text-foreground shadow-sm border border-border/80"
+                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                )}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.2 text-[10px] font-medium",
+                    isActive
+                      ? "bg-primary/10 text-primary"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <MaterialToolbar
         search={search}
         onSearchChange={setSearch}
@@ -521,8 +645,10 @@ export function MaterialMasterSection({
         <TableBody>
           {filteredMaterials.length ? (
             filteredMaterials.map((material, idx) => {
-              const inventoryQty =
-                inventoryByMaterialCode?.get?.(material.material_code) ?? 0;
+              const inventoryQty = getMaterialInventoryQty(
+                material.material_code,
+                inventoryByMaterialCode,
+              );
               const reorderValue = material.reorder_level;
               const status = materialStockStatus(inventoryQty, reorderValue);
               const isOutOfStock = status === "Out of Stock";
