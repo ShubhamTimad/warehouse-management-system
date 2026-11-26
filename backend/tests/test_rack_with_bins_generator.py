@@ -35,3 +35,4 @@ def test_warehouse_map_layout_save_schema():
     req = WarehouseMapLayoutSaveRequest(**payload)
     assert "rk-1" in req.layout_data["racks"]
     assert req.layout_data["racks"]["rk-1"]["x"] == 100
+

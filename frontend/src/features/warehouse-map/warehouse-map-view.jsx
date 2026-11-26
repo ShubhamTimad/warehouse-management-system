@@ -1,14 +1,22 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
+  ArrowDownToLine,
+  ArrowRightLeft,
+  ArrowUpFromLine,
   Boxes,
   Building2,
   Check,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
+  Columns3,
   Compass,
+  Copy,
+  DoorOpen,
   Download,
   Eye,
   Filter,
+  Footprints,
   Grid,
   Info,
   Layers,
@@ -19,14 +27,21 @@ import {
   Minimize2,
   Move,
   Package,
+  PackageCheck,
   Pencil,
   Plus,
   RefreshCw,
   RotateCw,
+  Route,
   Save,
   Search,
+  Settings,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Square,
   Trash2,
+  Truck,
   Unlock,
   Warehouse as WarehouseIcon,
   X,
@@ -46,31 +61,81 @@ import {
 } from "@/features/admin/api/admin-portal-api";
 import { buildBinStockSummaries } from "@/features/inventory/stock-utils";
 
-// Grid configuration
+// Canvas & Grid Constants
 const GRID_SIZE = 20;
-const CANVAS_WIDTH = 2400;
-const CANVAS_HEIGHT = 1800;
+const CANVAS_WIDTH = 2600;
+const CANVAS_HEIGHT = 2000;
 const DEFAULT_RACK_WIDTH = 160;
 const DEFAULT_RACK_HEIGHT = 70;
+
+// Color themes for zones and elements
+const COLOR_THEMES = {
+  emerald: {
+    bg: "bg-emerald-500/10",
+    border: "border-emerald-500/70",
+    text: "text-emerald-700 dark:text-emerald-300",
+    badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+    stripe: "#10b981",
+  },
+  blue: {
+    bg: "bg-blue-500/10",
+    border: "border-blue-500/70",
+    text: "text-blue-700 dark:text-blue-300",
+    badge: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+    stripe: "#3b82f6",
+  },
+  amber: {
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/70",
+    text: "text-amber-700 dark:text-amber-300",
+    badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+    stripe: "#f59e0b",
+  },
+  purple: {
+    bg: "bg-purple-500/10",
+    border: "border-purple-500/70",
+    text: "text-purple-700 dark:text-purple-300",
+    badge: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300",
+    stripe: "#a855f7",
+  },
+  cyan: {
+    bg: "bg-cyan-500/10",
+    border: "border-cyan-500/70",
+    text: "text-cyan-700 dark:text-cyan-300",
+    badge: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300",
+    stripe: "#06b6d4",
+  },
+  yellow: {
+    bg: "bg-yellow-500/10",
+    border: "border-yellow-500/70",
+    text: "text-yellow-700 dark:text-yellow-300",
+    badge: "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300",
+    stripe: "#eab308",
+  },
+  slate: {
+    bg: "bg-slate-500/10",
+    border: "border-slate-500/70",
+    text: "text-slate-700 dark:text-slate-300",
+    badge: "bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-300",
+    stripe: "#64748b",
+  },
+};
 
 /** Parse level and position from bin code (e.g. BIN-01-A01 -> { level: 'A', bay: 1 }) */
 function parseBinCoordinates(binCode, index = 0, totalBins = 16) {
   if (!binCode) return { level: `L${Math.floor(index / 4) + 1}`, bay: (index % 4) + 1 };
   const clean = String(binCode).trim().toUpperCase();
 
-  // Pattern 1: ends with letter then 1-2 digits (e.g. -A01, -B04)
   const match1 = clean.match(/[-_]?([A-Z])(\d{1,2})$/);
   if (match1) {
     return { level: match1[1], bay: parseInt(match1[2], 10) };
   }
 
-  // Pattern 2: ends with 2 numbers (e.g. -01-02)
   const match2 = clean.match(/[-_](\d{1,2})[-_](\d{1,2})$/);
   if (match2) {
     return { level: `L${parseInt(match2[1], 10)}`, bay: parseInt(match2[2], 10) };
   }
 
-  // Fallback: 4 positions per level
   const cols = 4;
   const rowIdx = Math.floor(index / cols);
   const colIdx = (index % cols) + 1;
@@ -79,13 +144,11 @@ function parseBinCoordinates(binCode, index = 0, totalBins = 16) {
 }
 
 /** Automatically layout racks into neat aisles if no custom positions are saved */
-function autoLayoutRacks(racks = []) {
+function autoLayoutRacks(racks = [], startX = 640, startY = 80) {
   const layout = {};
   const racksPerCol = 4;
-  const colSpacingX = 260; // horizontal spacing between aisle columns
-  const rowSpacingY = 120; // vertical spacing between rack rows
-  const startX = 80;
-  const startY = 80;
+  const colSpacingX = 240;
+  const rowSpacingY = 110;
 
   racks.forEach((rack, idx) => {
     const col = Math.floor(idx / racksPerCol);
@@ -104,6 +167,195 @@ function autoLayoutRacks(racks = []) {
   });
 
   return layout;
+}
+
+/** Generate a realistic, full warehouse blueprint with S.L. zones, walking paths, docks, and staging */
+function generateDefaultWarehouseBlueprint(storageLocations = [], racks = []) {
+  const elements = [];
+
+  // 1. Inbound Receiving Dock at top-left
+  elements.push({
+    id: "elem-dock-inbound",
+    type: "dock_inbound",
+    name: "Inbound Receiving Dock #1",
+    code: "DOCK-IN-01",
+    x: 60,
+    y: 40,
+    width: 260,
+    height: 70,
+    color: "emerald",
+  });
+
+  // 2. Putaway Staging Buffer below Inbound Dock
+  elements.push({
+    id: "elem-staging-inbound",
+    type: "staging_area",
+    name: "Inbound Staging & Pallet Buffer",
+    code: "STAGE-IN",
+    x: 60,
+    y: 130,
+    width: 260,
+    height: 180,
+    color: "amber",
+  });
+
+  // 3. Quality Inspection Desk next to Staging
+  elements.push({
+    id: "elem-qi-station",
+    type: "inspection_area",
+    name: "Quality Inspection Station (QI)",
+    code: "QI-DESK",
+    x: 60,
+    y: 330,
+    width: 260,
+    height: 140,
+    color: "cyan",
+  });
+
+  // 4. Warehouse Supervisor Office
+  elements.push({
+    id: "elem-office",
+    type: "office",
+    name: "Warehouse Manager Cabin",
+    code: "OFFICE-01",
+    x: 60,
+    y: 490,
+    width: 260,
+    height: 130,
+    color: "slate",
+  });
+
+  // 5. Main Pedestrian & Forklift Walking Aisle / Gangway (Vertical corridor)
+  elements.push({
+    id: "elem-walkway-main",
+    type: "walking_area",
+    name: "Main Forklift & Walking Gangway",
+    code: "WALKWAY-MAIN",
+    x: 350,
+    y: 40,
+    width: 140,
+    height: 980,
+    orientation: "vertical",
+    color: "yellow",
+  });
+
+  // 6. Cross Walkway connecting aisles
+  elements.push({
+    id: "elem-walkway-cross",
+    type: "walking_area",
+    name: "Cross-Aisle Pedestrian Walkway",
+    code: "WALKWAY-CROSS",
+    x: 490,
+    y: 520,
+    width: 820,
+    height: 80,
+    orientation: "horizontal",
+    color: "yellow",
+  });
+
+  // 7. Storage Location (S.L.) Zones based on real storage locations
+  const slStartX = 510;
+  const slStartY = 40;
+  const slWidth = 780;
+  const slHeight = 460;
+
+  if (storageLocations.length > 0) {
+    storageLocations.forEach((loc, idx) => {
+      const slY = slStartY + idx * (slHeight + 100);
+      elements.push({
+        id: `elem-sl-${loc.id}`,
+        type: "storage_location",
+        name: loc.storage_location_name || loc.storage_location_code,
+        code: loc.storage_location_code,
+        storageLocationId: loc.id,
+        x: slStartX,
+        y: slY,
+        width: slWidth,
+        height: slHeight,
+        color: idx % 3 === 0 ? "emerald" : idx % 3 === 1 ? "blue" : "purple",
+      });
+    });
+  } else {
+    // Default fallback SL zones
+    elements.push({
+      id: "elem-sl-default-1",
+      type: "storage_location",
+      name: "Raw Materials Storage Location (S.L.)",
+      code: "SL-RAW",
+      storageLocationId: null,
+      x: slStartX,
+      y: slStartY,
+      width: slWidth,
+      height: slHeight,
+      color: "emerald",
+    });
+  }
+
+  // 8. Outbound Shipping Dock at right side
+  elements.push({
+    id: "elem-dock-outbound",
+    type: "dock_outbound",
+    name: "Outbound Dispatch Dock #2",
+    code: "DOCK-OUT-02",
+    x: 1320,
+    y: 40,
+    width: 260,
+    height: 70,
+    color: "blue",
+  });
+
+  // 9. Packing & Labeling Station
+  elements.push({
+    id: "elem-packing-station",
+    type: "packing_station",
+    name: "Packing & Labeling Workstation",
+    code: "PACK-01",
+    x: 1320,
+    y: 130,
+    width: 260,
+    height: 180,
+    color: "purple",
+  });
+
+  // 10. Secondary walking path on the dispatch side
+  elements.push({
+    id: "elem-walkway-dispatch",
+    type: "walking_area",
+    name: "Dispatch Staging Walkway",
+    code: "WALKWAY-DISP",
+    x: 1320,
+    y: 330,
+    width: 260,
+    height: 80,
+    orientation: "horizontal",
+    color: "yellow",
+  });
+
+  // 11. Concrete Pillars / Structural Columns
+  elements.push({
+    id: "elem-pillar-1",
+    type: "pillar",
+    name: "Column P-1",
+    code: "P-1",
+    x: 320,
+    y: 280,
+    width: 30,
+    height: 30,
+    color: "slate",
+  });
+  elements.push({
+    id: "elem-pillar-2",
+    type: "pillar",
+    name: "Column P-2",
+    code: "P-2",
+    x: 320,
+    y: 680,
+    width: 30,
+    height: 30,
+    color: "slate",
+  });
+
+  return elements;
 }
 
 export function WarehouseMapView({
@@ -126,11 +378,24 @@ export function WarehouseMapView({
   const [storageLocations, setStorageLocations] = useState([]);
   const [selectedLocationId, setSelectedLocationId] = useState("ALL");
 
-  // Layout positions: { [rackId]: { x, y, width, height, orientation, aisle } }
+  // Layout positions & elements
+  // Racks: { [rackId]: { x, y, width, height, orientation, aisle } }
   const [rackPositions, setRackPositions] = useState({});
+  // Floor Elements (S.L., walkways, docks, staging, etc.)
+  const [floorElements, setFloorElements] = useState([]);
+
+  // Modes & UI State
   const [isDesignMode, setIsDesignMode] = useState(false);
   const [hasUnsavedLayout, setHasUnsavedLayout] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
+
+  // Layer Visibility Toggles
+  const [layers, setLayers] = useState({
+    storageLocations: true,
+    walkways: true,
+    docksAndStaging: true,
+    racks: true,
+  });
 
   // Search & filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -142,24 +407,28 @@ export function WarehouseMapView({
   const [isPanning, setIsPanning] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
-  // Dragging a rack in Design Mode
-  const [draggingRackId, setDraggingRackId] = useState(null);
+  // Dragging active item in Design Mode
+  const [activeDragItem, setActiveDragItem] = useState(null); // { type: 'rack'|'floorElement', id: string }
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+
+  // Selected element for editing properties / resizing
+  const [selectedFloorElementId, setSelectedFloorElementId] = useState(null);
+  const [elementBeingEdited, setElementBeingEdited] = useState(null);
 
   // Modals & Drill-downs
   const [selectedRackForElevation, setSelectedRackForElevation] = useState(null);
   const [isAddRackOpen, setIsAddRackOpen] = useState(false);
+  const [isAddElementModalOpen, setIsAddElementModalOpen] = useState(false);
 
   const canvasRef = useRef(null);
 
-  // Keep selectedWarehouseCode in sync with workspace dropdown
+  // Sync warehouse code with parent
   useEffect(() => {
     if (activeWarehouseCode) {
       setSelectedWarehouseCode(activeWarehouseCode);
     }
   }, [activeWarehouseCode]);
 
-  // Current warehouse object
   const currentWarehouse = useMemo(() => {
     return (
       availableWarehouses.find((wh) => wh.code === selectedWarehouseCode) ||
@@ -182,7 +451,6 @@ export function WarehouseMapView({
       const allBins = Array.isArray(binsRes?.items) ? binsRes.items : [];
       const allLocs = Array.isArray(locsRes?.items) ? locsRes.items : [];
 
-      // Filter by current warehouse if warehouse is known
       const whId = currentWarehouse?.id;
       const whCode = currentWarehouse?.code;
 
@@ -214,40 +482,50 @@ export function WarehouseMapView({
       setRacks(filteredRacks);
       setBins(filteredBins);
 
-      // Load saved 2D layout coordinates
-      let loadedLayout = null;
+      // Load saved 2D layout coordinates & floor elements
+      let loadedRacks = null;
+      let loadedElements = null;
+
       if (whId) {
         try {
           const layoutRes = await getWarehouseMapLayout(whId);
           if (layoutRes?.racks && Object.keys(layoutRes.racks).length > 0) {
-            loadedLayout = layoutRes.racks;
+            loadedRacks = layoutRes.racks;
+          }
+          if (Array.isArray(layoutRes?.floorElements) && layoutRes.floorElements.length > 0) {
+            loadedElements = layoutRes.floorElements;
           }
         } catch {
-          // fallback to localStorage
+          // fallback
         }
       }
 
-      if (!loadedLayout && whCode) {
-        const local = localStorage.getItem(`wms_map_layout_${whCode}`);
+      if ((!loadedRacks || !loadedElements) && whCode) {
+        const local = localStorage.getItem(`wms_map_layout_v2_${whCode}`);
         if (local) {
           try {
-            loadedLayout = JSON.parse(local);
+            const parsed = JSON.parse(local);
+            if (parsed.racks && !loadedRacks) loadedRacks = parsed.racks;
+            if (parsed.floorElements && !loadedElements) loadedElements = parsed.floorElements;
           } catch {
-            loadedLayout = null;
+            // ignore parse err
           }
         }
       }
 
-      // If no custom layout exists yet, auto-arrange into clean aisles
-      const baseLayout = autoLayoutRacks(filteredRacks);
-      const mergedLayout = { ...baseLayout, ...(loadedLayout || {}) };
+      // If no custom floor elements exist, generate standard warehouse blueprint elements!
+      const defaultElements = generateDefaultWarehouseBlueprint(filteredLocs, filteredRacks);
+      const finalElements = loadedElements && loadedElements.length > 0 ? loadedElements : defaultElements;
 
       // Ensure every rack has coordinates
+      const baseLayout = autoLayoutRacks(filteredRacks, 540, 70);
+      const mergedRacks = { ...baseLayout, ...(loadedRacks || {}) };
+
       filteredRacks.forEach((rk) => {
-        if (!mergedLayout[rk.id]) {
-          mergedLayout[rk.id] = baseLayout[rk.id] || {
-            x: 80,
-            y: 80,
+        if (!mergedRacks[rk.id]) {
+          mergedRacks[rk.id] = baseLayout[rk.id] || {
+            x: 540,
+            y: 70,
             width: DEFAULT_RACK_WIDTH,
             height: DEFAULT_RACK_HEIGHT,
             orientation: "horizontal",
@@ -255,10 +533,11 @@ export function WarehouseMapView({
         }
       });
 
-      setRackPositions(mergedLayout);
+      setRackPositions(mergedRacks);
+      setFloorElements(finalElements);
       setHasUnsavedLayout(false);
-    } catch (err) {
-      toast.error("Failed to load warehouse map data");
+    } catch {
+      toast.error("Failed to load warehouse layout");
     } finally {
       setLoading(false);
     }
@@ -335,18 +614,15 @@ export function WarehouseMapView({
     const q = searchQuery.trim().toLowerCase();
 
     return racks.filter((rack) => {
-      // Storage location filter
       if (selectedLocationId !== "ALL" && rack.storage_location_id !== selectedLocationId) {
         return false;
       }
 
       const m = rackMetrics[rack.id] || { totalBins: 0, occupiedCount: 0, emptyCount: 0 };
 
-      // Occupancy filter
       if (occupancyFilter === "EMPTY" && m.occupiedCount > 0) return false;
       if (occupancyFilter === "OCCUPIED" && m.occupiedCount === 0) return false;
 
-      // Search filter: check rack code, rack name, or contained bins / materials
       if (q) {
         const codeMatch = rack.rack_code.toLowerCase().includes(q);
         const nameMatch = rack.rack_name?.toLowerCase().includes(q);
@@ -374,6 +650,7 @@ export function WarehouseMapView({
     try {
       const payload = {
         racks: rackPositions,
+        floorElements: floorElements,
         gridSettings: { gridSize: GRID_SIZE, canvasWidth: CANVAS_WIDTH, canvasHeight: CANVAS_HEIGHT },
       };
 
@@ -381,11 +658,11 @@ export function WarehouseMapView({
         await saveWarehouseMapLayout(currentWarehouse.id, payload);
       }
       if (currentWarehouse?.code) {
-        localStorage.setItem(`wms_map_layout_${currentWarehouse.code}`, JSON.stringify(rackPositions));
+        localStorage.setItem(`wms_map_layout_v2_${currentWarehouse.code}`, JSON.stringify(payload));
       }
 
       setHasUnsavedLayout(false);
-      toast.success("Map layout saved successfully!");
+      toast.success("Full warehouse floor layout saved!");
     } catch {
       toast.error("Failed to save layout to server (saved locally)");
     } finally {
@@ -393,15 +670,17 @@ export function WarehouseMapView({
     }
   }
 
-  // Auto-arrange all racks into tidy aisles
-  function handleAutoArrange() {
-    const fresh = autoLayoutRacks(racks);
-    setRackPositions(fresh);
+  // 1-Click: Reset to Default Blueprint
+  function handleGenerateBlueprint() {
+    const defaultElements = generateDefaultWarehouseBlueprint(storageLocations, racks);
+    const defaultRacks = autoLayoutRacks(racks, 540, 70);
+    setFloorElements(defaultElements);
+    setRackPositions(defaultRacks);
     setHasUnsavedLayout(true);
-    toast.info("Racks arranged into standard aisles. Click 'Save Layout' to keep.");
+    toast.success("Standard warehouse blueprint generated with S.L. zones, walking paths, and docks! Click 'Save Layout' to keep.");
   }
 
-  // Rotate rack between horizontal and vertical
+  // Rotate rack or floor element
   function handleRotateRack(rackId, event) {
     event?.stopPropagation();
     setRackPositions((prev) => {
@@ -420,12 +699,33 @@ export function WarehouseMapView({
     setHasUnsavedLayout(true);
   }
 
+  function handleRotateFloorElement(elementId, event) {
+    event?.stopPropagation();
+    setFloorElements((prev) =>
+      prev.map((elem) => {
+        if (elem.id !== elementId) return elem;
+        const isHoriz = (elem.orientation || "horizontal") === "horizontal";
+        return {
+          ...elem,
+          orientation: isHoriz ? "vertical" : "horizontal",
+          width: elem.height,
+          height: elem.width,
+        };
+      })
+    );
+    setHasUnsavedLayout(true);
+  }
+
   // Canvas Pan handlers
   function handleCanvasMouseDown(event) {
-    // Only pan if clicking on empty canvas background (not on a rack)
-    if (event.target === canvasRef.current || event.target.tagName === "svg" || event.target.classList.contains("map-canvas-bg")) {
+    if (
+      event.target === canvasRef.current ||
+      event.target.tagName === "svg" ||
+      event.target.classList.contains("map-canvas-bg")
+    ) {
       setIsPanning(true);
       setDragStart({ x: event.clientX - pan.x, y: event.clientY - pan.y });
+      setSelectedFloorElementId(null);
     }
   }
 
@@ -435,31 +735,36 @@ export function WarehouseMapView({
         x: event.clientX - dragStart.x,
         y: event.clientY - dragStart.y,
       });
-    } else if (draggingRackId && isDesignMode) {
-      // Snap to GRID_SIZE
+    } else if (activeDragItem && isDesignMode) {
       const rawX = (event.clientX - pan.x) / zoom - dragOffset.x;
       const rawY = (event.clientY - pan.y) / zoom - dragOffset.y;
       const snappedX = Math.max(20, Math.min(CANVAS_WIDTH - 200, Math.round(rawX / GRID_SIZE) * GRID_SIZE));
       const snappedY = Math.max(20, Math.min(CANVAS_HEIGHT - 120, Math.round(rawY / GRID_SIZE) * GRID_SIZE));
 
-      setRackPositions((prev) => ({
-        ...prev,
-        [draggingRackId]: {
-          ...(prev[draggingRackId] || {}),
-          x: snappedX,
-          y: snappedY,
-        },
-      }));
+      if (activeDragItem.type === "rack") {
+        setRackPositions((prev) => ({
+          ...prev,
+          [activeDragItem.id]: {
+            ...(prev[activeDragItem.id] || {}),
+            x: snappedX,
+            y: snappedY,
+          },
+        }));
+      } else if (activeDragItem.type === "floorElement") {
+        setFloorElements((prev) =>
+          prev.map((elem) => (elem.id === activeDragItem.id ? { ...elem, x: snappedX, y: snappedY } : elem))
+        );
+      }
       setHasUnsavedLayout(true);
     }
   }
 
   function handleCanvasMouseUp() {
     setIsPanning(false);
-    setDraggingRackId(null);
+    setActiveDragItem(null);
   }
 
-  // Start dragging a rack in Design Mode
+  // Start dragging a rack
   function handleRackMouseDown(rackId, event) {
     if (!isDesignMode) return;
     event.stopPropagation();
@@ -467,10 +772,26 @@ export function WarehouseMapView({
     const mouseX = (event.clientX - pan.x) / zoom;
     const mouseY = (event.clientY - pan.y) / zoom;
 
-    setDraggingRackId(rackId);
+    setActiveDragItem({ type: "rack", id: rackId });
     setDragOffset({
       x: mouseX - pos.x,
       y: mouseY - pos.y,
+    });
+    setSelectedFloorElementId(null);
+  }
+
+  // Start dragging a floor element (S.L., walkway, dock, etc.)
+  function handleFloorElementMouseDown(elem, event) {
+    if (!isDesignMode) return;
+    event.stopPropagation();
+    const mouseX = (event.clientX - pan.x) / zoom;
+    const mouseY = (event.clientY - pan.y) / zoom;
+
+    setActiveDragItem({ type: "floorElement", id: elem.id });
+    setSelectedFloorElementId(elem.id);
+    setDragOffset({
+      x: mouseX - elem.x,
+      y: mouseY - elem.y,
     });
   }
 
@@ -488,14 +809,49 @@ export function WarehouseMapView({
     setPan({ x: 0, y: 0 });
   }
 
+  // Add new floor element handler
+  function handleAddFloorElement(newElement) {
+    const viewCenterX = Math.round((-pan.x + 400) / zoom / GRID_SIZE) * GRID_SIZE;
+    const viewCenterY = Math.round((-pan.y + 250) / zoom / GRID_SIZE) * GRID_SIZE;
+
+    const elemWithPos = {
+      ...newElement,
+      id: `elem-${Date.now()}`,
+      x: Math.max(40, viewCenterX),
+      y: Math.max(40, viewCenterY),
+    };
+
+    setFloorElements((prev) => [...prev, elemWithPos]);
+    setSelectedFloorElementId(elemWithPos.id);
+    setHasUnsavedLayout(true);
+    setIsAddElementModalOpen(false);
+    toast.success(`Added ${newElement.name} to warehouse floor`);
+  }
+
+  // Delete floor element
+  function handleDeleteFloorElement(elementId, event) {
+    event?.stopPropagation();
+    setFloorElements((prev) => prev.filter((el) => el.id !== elementId));
+    if (selectedFloorElementId === elementId) setSelectedFloorElementId(null);
+    setHasUnsavedLayout(true);
+    toast.info("Floor element removed");
+  }
+
+  // Update floor element properties
+  function handleUpdateFloorElement(updated) {
+    setFloorElements((prev) => prev.map((el) => (el.id === updated.id ? updated : el)));
+    setElementBeingEdited(null);
+    setHasUnsavedLayout(true);
+    toast.success("Updated element properties");
+  }
+
   // Handle created rack from Add Rack modal
   function handleRackCreated({ rack, bins: newBins }) {
     setRacks((prev) => [rack, ...prev]);
     setBins((prev) => [...newBins, ...prev]);
 
-    // Position new rack near top-center of current view
-    const viewCenterX = Math.round((-pan.x + 300) / zoom / GRID_SIZE) * GRID_SIZE;
-    const viewCenterY = Math.round((-pan.y + 200) / zoom / GRID_SIZE) * GRID_SIZE;
+    const viewCenterX = Math.round((-pan.x + 500) / zoom / GRID_SIZE) * GRID_SIZE;
+    const viewCenterY = Math.round((-pan.y + 250) / zoom / GRID_SIZE) * GRID_SIZE;
 
     setRackPositions((prev) => ({
       ...prev,
@@ -518,7 +874,7 @@ export function WarehouseMapView({
     <div className="flex flex-col h-[calc(100vh-8.5rem)] min-h-[600px] border border-border/70 rounded-xl bg-card overflow-hidden shadow-sm">
       {/* 1. Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-border/60 bg-muted/30">
-        {/* Left: Warehouse Selector & Location Filter */}
+        {/* Left: Warehouse Selector & Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Warehouse Dropdown */}
           <div className="flex items-center gap-1.5 bg-background border border-border/70 rounded-lg px-2.5 py-1 shadow-xs">
@@ -578,7 +934,7 @@ export function WarehouseMapView({
           </div>
 
           {/* Occupancy Filter Chips */}
-          <div className="hidden sm:flex items-center gap-1 bg-muted/60 p-0.5 rounded-lg border border-border/50 text-xs">
+          <div className="hidden lg:flex items-center gap-1 bg-muted/60 p-0.5 rounded-lg border border-border/50 text-xs">
             <button
               type="button"
               onClick={() => setOccupancyFilter("ALL")}
@@ -614,8 +970,45 @@ export function WarehouseMapView({
           </div>
         </div>
 
-        {/* Right: Mode Toggle (View / Design) & Actions */}
+        {/* Right: Layers Toggle, Mode Switcher & Save */}
         <div className="flex items-center gap-2">
+          {/* Layer Visibility Filters */}
+          <div className="hidden xl:flex items-center gap-1 bg-background border border-border/70 rounded-lg px-2 py-1 text-xs">
+            <span className="text-[11px] font-bold text-muted-foreground mr-1 flex items-center gap-1">
+              <Layers className="size-3" /> Layers:
+            </span>
+            <button
+              type="button"
+              onClick={() => setLayers((l) => ({ ...l, storageLocations: !l.storageLocations }))}
+              className={cn(
+                "px-2 py-0.5 rounded text-[11px] font-semibold border transition-all",
+                layers.storageLocations ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300" : "opacity-40 border-transparent text-muted-foreground"
+              )}
+            >
+              S.L. Zones
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayers((l) => ({ ...l, walkways: !l.walkways }))}
+              className={cn(
+                "px-2 py-0.5 rounded text-[11px] font-semibold border transition-all",
+                layers.walkways ? "bg-yellow-500/10 border-yellow-500/40 text-yellow-700 dark:text-yellow-300" : "opacity-40 border-transparent text-muted-foreground"
+              )}
+            >
+              Walkways
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayers((l) => ({ ...l, docksAndStaging: !l.docksAndStaging }))}
+              className={cn(
+                "px-2 py-0.5 rounded text-[11px] font-semibold border transition-all",
+                layers.docksAndStaging ? "bg-blue-500/10 border-blue-500/40 text-blue-700 dark:text-blue-300" : "opacity-40 border-transparent text-muted-foreground"
+              )}
+            >
+              Docks & Staging
+            </button>
+          </div>
+
           {/* Zoom controls */}
           <div className="flex items-center gap-0.5 bg-background border border-border/70 rounded-lg p-0.5 shadow-xs">
             <Button
@@ -653,15 +1046,18 @@ export function WarehouseMapView({
             </Button>
           </div>
 
-          {/* Design Mode Toggle */}
+          {/* Mode Switcher */}
           {canManageRacks && (
             <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded-lg border border-border/50">
               <Button
                 type="button"
                 variant={!isDesignMode ? "default" : "ghost"}
                 size="sm"
-                className="h-7 px-2.5 text-xs gap-1.5"
-                onClick={() => setIsDesignMode(false)}
+                className="h-7 px-2.5 text-xs gap-1.5 font-semibold"
+                onClick={() => {
+                  setIsDesignMode(false);
+                  setSelectedFloorElementId(null);
+                }}
               >
                 <Eye className="size-3.5" />
                 View Map
@@ -670,7 +1066,7 @@ export function WarehouseMapView({
                 type="button"
                 variant={isDesignMode ? "default" : "ghost"}
                 size="sm"
-                className="h-7 px-2.5 text-xs gap-1.5"
+                className="h-7 px-2.5 text-xs gap-1.5 font-semibold"
                 onClick={() => setIsDesignMode(true)}
               >
                 <Pencil className="size-3.5" />
@@ -679,32 +1075,47 @@ export function WarehouseMapView({
             </div>
           )}
 
-          {/* Design Mode specific buttons */}
+          {/* Design Mode Toolbox Actions */}
           {isDesignMode && (
             <>
+              {/* Add Floor Element Dropdown Button */}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 gap-1.5 text-xs font-semibold"
-                onClick={handleAutoArrange}
-                title="Arrange racks into standard aisle columns"
+                className="h-8 gap-1.5 text-xs font-semibold bg-background"
+                onClick={() => setIsAddElementModalOpen(true)}
               >
-                <Grid className="size-3.5" />
-                Auto-Arrange
+                <Plus className="size-3.5 text-primary" />
+                Add Floor Element
               </Button>
 
+              {/* Add Rack & Generate Bins */}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 gap-1.5 text-xs font-semibold"
+                className="h-8 gap-1.5 text-xs font-semibold bg-background"
                 onClick={() => setIsAddRackOpen(true)}
               >
-                <Plus className="size-3.5" />
+                <LayoutGrid className="size-3.5 text-primary" />
                 Add Rack & Bins
               </Button>
 
+              {/* 1-Click: Generate Full Blueprint */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs font-semibold text-primary border-primary/40 bg-primary/5 hover:bg-primary/10"
+                onClick={handleGenerateBlueprint}
+                title="Generate standard full warehouse blueprint with S.L. zones, aisles, and docks"
+              >
+                <Sparkles className="size-3.5" />
+                Auto-Blueprint
+              </Button>
+
+              {/* Save Layout Button */}
               <Button
                 type="button"
                 size="sm"
@@ -754,13 +1165,21 @@ export function WarehouseMapView({
               {warehouseStats.utilizationPct}%
             </strong>
           </span>
+          <span className="flex items-center gap-1.5 border-l pl-3 text-muted-foreground/80">
+            <Layers className="size-3.5 text-emerald-600" />
+            <strong>{floorElements.filter((e) => e.type === "storage_location").length}</strong> S.L. Zones
+          </span>
+          <span className="flex items-center gap-1.5 text-muted-foreground/80">
+            <Footprints className="size-3.5 text-amber-600" />
+            <strong>{floorElements.filter((e) => e.type === "walking_area").length}</strong> Walkways
+          </span>
         </div>
 
         <div className="flex items-center gap-3">
           {isDesignMode ? (
             <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
               <Move className="size-3" />
-              Design Mode: Drag racks to reposition • Click ↻ to rotate
+              Design Mode: Drag elements & racks • Click on any zone to resize or edit
             </span>
           ) : (
             <span className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -793,35 +1212,7 @@ export function WarehouseMapView({
         {loading ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/60 backdrop-blur-xs z-20">
             <Loader2 className="size-8 text-primary animate-spin" />
-            <p className="text-sm font-medium text-foreground">Loading warehouse layout & bins...</p>
-          </div>
-        ) : displayedRacks.length === 0 ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center p-6 z-10">
-            <div className="size-14 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-              <LayoutGrid className="size-7" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-foreground">No racks found</h3>
-              <p className="text-xs text-muted-foreground max-w-sm mt-1">
-                {racks.length === 0
-                  ? "This warehouse does not have any racks configured yet. Click 'Add Rack & Bins' to create your first visual rack!"
-                  : "No racks match your current search or filter criteria."}
-              </p>
-            </div>
-            {canManageRacks && racks.length === 0 && (
-              <Button
-                type="button"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => {
-                  setIsDesignMode(true);
-                  setIsAddRackOpen(true);
-                }}
-              >
-                <Plus className="size-4" />
-                Add First Rack & Generate Bins
-              </Button>
-            )}
+            <p className="text-sm font-medium text-foreground">Loading warehouse floor map & layout...</p>
           </div>
         ) : null}
 
@@ -834,147 +1225,444 @@ export function WarehouseMapView({
             height: CANVAS_HEIGHT,
           }}
         >
-          {/* Warehouse Floor Boundary */}
-          <div className="absolute inset-0 border-2 border-dashed border-border/70 rounded-2xl pointer-events-none">
-            <div className="absolute top-3 left-4 text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">
-              {currentWarehouse?.name || currentWarehouse?.code || "Warehouse Floor Plan"}
+          {/* Warehouse Floor Boundary Outline */}
+          <div className="absolute inset-0 border-2 border-dashed border-border/80 rounded-3xl pointer-events-none">
+            <div className="absolute top-4 left-6 flex items-center gap-2 bg-background/90 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-border shadow-xs">
+              <WarehouseIcon className="size-4 text-primary" />
+              <span className="text-xs font-bold text-foreground uppercase tracking-wider">
+                {currentWarehouse?.name || currentWarehouse?.code || "Warehouse Floor Plan"}
+              </span>
+              <span className="text-[10px] text-muted-foreground">({CANVAS_WIDTH}m × {CANVAS_HEIGHT}m Grid)</span>
             </div>
           </div>
 
-          {/* Render All Racks */}
-          {displayedRacks.map((rack) => {
-            const pos = rackPositions[rack.id] || {
-              x: 80,
-              y: 80,
-              width: DEFAULT_RACK_WIDTH,
-              height: DEFAULT_RACK_HEIGHT,
-              orientation: "horizontal",
-            };
-            const metrics = rackMetrics[rack.id] || { totalBins: 0, occupiedCount: 0, emptyCount: 0, pct: 0 };
-            const isDragging = draggingRackId === rack.id;
-            const isVertical = pos.orientation === "vertical";
+          {/* LAYER 1: STORAGE LOCATION (S.L.) ZONES */}
+          {layers.storageLocations &&
+            floorElements
+              .filter((e) => e.type === "storage_location")
+              .map((elem) => {
+                const theme = COLOR_THEMES[elem.color] || COLOR_THEMES.emerald;
+                const isSelected = selectedFloorElementId === elem.id && isDesignMode;
 
-            // Status color classes
-            const isFull = metrics.pct >= 80;
-            const isPart = metrics.pct > 0 && metrics.pct < 80;
-            const isEmpty = metrics.pct === 0;
+                // Count racks situated inside this zone
+                const containedRacksCount = racks.filter((r) => {
+                  const pos = rackPositions[r.id];
+                  if (!pos) return false;
+                  return (
+                    pos.x >= elem.x &&
+                    pos.x + (pos.width || DEFAULT_RACK_WIDTH) <= elem.x + elem.width &&
+                    pos.y >= elem.y &&
+                    pos.y + (pos.height || DEFAULT_RACK_HEIGHT) <= elem.y + elem.height
+                  );
+                }).length;
 
-            const cardBorderColor = isFull
-              ? "border-amber-500/80 hover:border-amber-600 shadow-amber-500/10"
-              : isPart
-              ? "border-blue-500/80 hover:border-blue-600 shadow-blue-500/10"
-              : "border-emerald-500/80 hover:border-emerald-600 shadow-emerald-500/10";
+                return (
+                  <div
+                    key={elem.id}
+                    onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
+                    className={cn(
+                      "absolute rounded-2xl border-2 border-dashed p-3 transition-all duration-150 flex flex-col justify-between z-5",
+                      theme.bg,
+                      theme.border,
+                      isSelected ? "ring-2 ring-primary ring-offset-2 shadow-xl z-25 cursor-move" : isDesignMode ? "cursor-move hover:ring-2 hover:ring-primary/40" : ""
+                    )}
+                    style={{
+                      left: elem.x,
+                      top: elem.y,
+                      width: elem.width,
+                      height: elem.height,
+                    }}
+                  >
+                    {/* S.L. Zone Header */}
+                    <div className="flex items-center justify-between gap-2 pointer-events-none">
+                      <div className="flex items-center gap-2 bg-background/90 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-border shadow-xs pointer-events-auto">
+                        <Layers className={cn("size-3.5", theme.text)} />
+                        <span className="font-bold text-xs text-foreground tracking-tight">
+                          [{elem.code || "S.L."}] {elem.name}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-medium">
+                          • {containedRacksCount} Racks inside
+                        </span>
+                      </div>
 
-            const badgeBg = isFull
-              ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-              : isPart
-              ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-              : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+                      {/* Design Actions */}
+                      {isDesignMode && isSelected && (
+                        <div className="flex items-center gap-1 bg-background/90 p-1 rounded-lg border border-border shadow-xs pointer-events-auto">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setElementBeingEdited(elem);
+                            }}
+                            className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                            title="Edit properties"
+                          >
+                            <Pencil className="size-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteFloorElement(elem.id, e)}
+                            className="p-1 rounded text-destructive hover:bg-destructive/10"
+                            title="Delete S.L. Zone"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
-            return (
-              <div
-                key={rack.id}
-                onMouseDown={(e) => handleRackMouseDown(rack.id, e)}
-                onClick={() => {
-                  if (!isDesignMode) {
-                    setSelectedRackForElevation(rack);
-                  }
-                }}
-                className={cn(
-                  "absolute rounded-lg border-2 bg-card p-2 shadow-sm transition-all duration-150 flex flex-col justify-between",
-                  cardBorderColor,
-                  isDesignMode ? "cursor-move ring-offset-2 hover:ring-2 hover:ring-primary/40" : "cursor-pointer hover:scale-[1.02] hover:shadow-md",
-                  isDragging ? "opacity-70 scale-105 z-30 shadow-xl ring-2 ring-primary" : "z-10"
-                )}
-                style={{
-                  left: pos.x,
-                  top: pos.y,
-                  width: pos.width || (isVertical ? DEFAULT_RACK_HEIGHT : DEFAULT_RACK_WIDTH),
-                  height: pos.height || (isVertical ? DEFAULT_RACK_WIDTH : DEFAULT_RACK_HEIGHT),
-                }}
-              >
-                {/* Rack Header: Code & Rotate Button */}
-                <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1.5 overflow-hidden">
-                    <span className="font-bold text-xs text-foreground tracking-tight truncate">
-                      {rack.rack_code}
-                    </span>
-                    {pos.aisle && (
-                      <span className="text-[10px] text-muted-foreground/70 hidden sm:inline">
-                        • {pos.aisle}
+                    {/* S.L. Zone Watermark */}
+                    <div className="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none">
+                      <span className="text-5xl font-black uppercase tracking-widest text-foreground">
+                        {elem.code || elem.name}
                       </span>
-                    )}
-                  </div>
+                    </div>
 
-                  <div className="flex items-center gap-1">
-                    {/* Occupancy Badge */}
-                    <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0", badgeBg)}>
-                      {metrics.occupiedCount}/{metrics.totalBins}
-                    </span>
-
-                    {/* Rotate button in Design Mode */}
-                    {isDesignMode && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleRotateRack(rack.id, e)}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                        title="Rotate Rack (Horizontal / Vertical)"
-                      >
-                        <RotateCw className="size-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Mini Shelf Level Visualization Lines */}
-                <div className="grid grid-cols-4 gap-1 my-1">
-                  {[...Array(4)].map((_, i) => {
-                    const shelfOccupied = metrics.occupiedCount > i * 4;
-                    return (
-                      <div
-                        key={i}
-                        className={cn(
-                          "h-1.5 rounded-sm",
-                          shelfOccupied
-                            ? isFull
-                              ? "bg-amber-500"
-                              : "bg-blue-500"
-                            : "bg-emerald-500/30 dark:bg-emerald-500/20"
-                        )}
-                        title={`Shelf ${i + 1}`}
+                    {/* Resize Gripper in Design Mode */}
+                    {isDesignMode && isSelected && (
+                      <FloorElementResizeHandles
+                        element={elem}
+                        onChange={(updated) => {
+                          setFloorElements((prev) =>
+                            prev.map((el) => (el.id === updated.id ? updated : el))
+                          );
+                          setHasUnsavedLayout(true);
+                        }}
                       />
-                    );
-                  })}
-                </div>
+                    )}
+                  </div>
+                );
+              })}
 
-                {/* Footer details */}
-                <div className="flex items-center justify-between text-[10px] text-muted-foreground truncate">
-                  <span className="truncate">{rack.rack_name || "Standard Rack"}</span>
-                  <span className="font-semibold text-foreground/80 shrink-0">{metrics.pct}%</span>
+          {/* LAYER 2: FLOOR WALKING AREAS & GANGWAYS */}
+          {layers.walkways &&
+            floorElements
+              .filter((e) => e.type === "walking_area")
+              .map((elem) => {
+                const isVertical = elem.orientation === "vertical";
+                const isSelected = selectedFloorElementId === elem.id && isDesignMode;
+
+                return (
+                  <div
+                    key={elem.id}
+                    onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
+                    className={cn(
+                      "absolute rounded-lg border overflow-hidden transition-all duration-150 z-6 flex items-center justify-center",
+                      "bg-yellow-500/10 border-yellow-500/60 shadow-xs",
+                      isSelected ? "ring-2 ring-primary ring-offset-2 z-25 cursor-move" : isDesignMode ? "cursor-move hover:ring-2 hover:ring-primary/40" : ""
+                    )}
+                    style={{
+                      left: elem.x,
+                      top: elem.y,
+                      width: elem.width,
+                      height: elem.height,
+                    }}
+                  >
+                    {/* Industrial Yellow/Black Safety Hatched Hazard Borders */}
+                    <div
+                      className="absolute inset-x-0 top-0 h-2 opacity-80 pointer-events-none"
+                      style={{
+                        background:
+                          "repeating-linear-gradient(45deg, #eab308, #eab308 8px, #1e293b 8px, #1e293b 16px)",
+                      }}
+                    />
+                    <div
+                      className="absolute inset-x-0 bottom-0 h-2 opacity-80 pointer-events-none"
+                      style={{
+                        background:
+                          "repeating-linear-gradient(45deg, #eab308, #eab308 8px, #1e293b 8px, #1e293b 16px)",
+                      }}
+                    />
+
+                    {/* Walkway Content / Center Path Marker */}
+                    <div className="flex flex-col items-center justify-center gap-1 px-2 text-center pointer-events-none">
+                      <div className="flex items-center gap-1.5 text-yellow-700 dark:text-yellow-400 font-bold text-xs uppercase tracking-wider">
+                        <Footprints className="size-4 animate-bounce" />
+                        <span>{elem.name}</span>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        WALKING CLEARANCE • KEEP AISLE CLEAR
+                      </span>
+                    </div>
+
+                    {/* Design Controls */}
+                    {isDesignMode && isSelected && (
+                      <div className="absolute top-2 right-2 flex items-center gap-1 bg-background/95 p-1 rounded-md border border-border shadow-xs pointer-events-auto">
+                        <button
+                          type="button"
+                          onClick={(e) => handleRotateFloorElement(elem.id, e)}
+                          className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                          title="Rotate 90°"
+                        >
+                          <RotateCw className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteFloorElement(elem.id, e)}
+                          className="p-1 rounded text-destructive hover:bg-destructive/10"
+                          title="Delete walkway"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
+                    )}
+
+                    {isDesignMode && isSelected && (
+                      <FloorElementResizeHandles
+                        element={elem}
+                        onChange={(updated) => {
+                          setFloorElements((prev) =>
+                            prev.map((el) => (el.id === updated.id ? updated : el))
+                          );
+                          setHasUnsavedLayout(true);
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+          {/* LAYER 3: DOCKS, STAGING, AND OPERATIONAL STATIONS */}
+          {layers.docksAndStaging &&
+            floorElements
+              .filter(
+                (e) =>
+                  e.type !== "storage_location" &&
+                  e.type !== "walking_area"
+              )
+              .map((elem) => {
+                const isSelected = selectedFloorElementId === elem.id && isDesignMode;
+
+                // Render customized cards based on element type
+                return (
+                  <div
+                    key={elem.id}
+                    onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
+                    className={cn(
+                      "absolute rounded-xl border-2 p-3 transition-all duration-150 z-7 flex flex-col justify-between",
+                      elem.type === "dock_inbound" && "bg-emerald-500/10 border-emerald-500/80 shadow-emerald-500/10",
+                      elem.type === "dock_outbound" && "bg-blue-500/10 border-blue-500/80 shadow-blue-500/10",
+                      elem.type === "staging_area" && "bg-amber-500/10 border-amber-500/80 shadow-amber-500/10",
+                      elem.type === "inspection_area" && "bg-cyan-500/10 border-cyan-500/80 shadow-cyan-500/10",
+                      elem.type === "packing_station" && "bg-purple-500/10 border-purple-500/80 shadow-purple-500/10",
+                      elem.type === "office" && "bg-slate-500/10 border-slate-500/80 shadow-slate-500/10",
+                      elem.type === "pillar" && "bg-slate-800 border-slate-900 rounded-lg",
+                      isSelected ? "ring-2 ring-primary ring-offset-2 z-25 cursor-move shadow-xl" : isDesignMode ? "cursor-move hover:ring-2 hover:ring-primary/40" : ""
+                    )}
+                    style={{
+                      left: elem.x,
+                      top: elem.y,
+                      width: elem.width,
+                      height: elem.height,
+                    }}
+                  >
+                    {/* Element Header */}
+                    <div className="flex items-center justify-between gap-1 pointer-events-none">
+                      <div className="flex items-center gap-1.5 overflow-hidden">
+                        {elem.type === "dock_inbound" && <Truck className="size-4 text-emerald-600 shrink-0" />}
+                        {elem.type === "dock_outbound" && <Truck className="size-4 text-blue-600 shrink-0" />}
+                        {elem.type === "staging_area" && <Boxes className="size-4 text-amber-600 shrink-0" />}
+                        {elem.type === "inspection_area" && <ShieldCheck className="size-4 text-cyan-600 shrink-0" />}
+                        {elem.type === "packing_station" && <PackageCheck className="size-4 text-purple-600 shrink-0" />}
+                        {elem.type === "office" && <Building2 className="size-4 text-slate-600 shrink-0" />}
+                        {elem.type === "pillar" && <Square className="size-3 text-slate-400 shrink-0" />}
+
+                        <span className="font-bold text-xs text-foreground truncate">
+                          {elem.name}
+                        </span>
+                      </div>
+
+                      {/* Design Actions */}
+                      {isDesignMode && isSelected && (
+                        <div className="flex items-center gap-1 bg-background/95 p-1 rounded-md border border-border shadow-xs pointer-events-auto">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setElementBeingEdited(elem);
+                            }}
+                            className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                            title="Edit properties"
+                          >
+                            <Pencil className="size-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteFloorElement(elem.id, e)}
+                            className="p-1 rounded text-destructive hover:bg-destructive/10"
+                            title="Delete element"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Specific Subtitle / Icon Watermark */}
+                    <div className="text-[10px] text-muted-foreground/80 font-mono mt-1 pointer-events-none">
+                      {elem.type === "dock_inbound" && "RECEIVING BAY • INWARD GOODS"}
+                      {elem.type === "dock_outbound" && "SHIPPING BAY • OUTWARD DISPATCH"}
+                      {elem.type === "staging_area" && "PALLET MARSHALLING & BUFFER"}
+                      {elem.type === "inspection_area" && "QI QUALITY CONTROL WORKBENCH"}
+                      {elem.type === "packing_station" && "PACKAGING, WEIGHING & BARCODES"}
+                      {elem.type === "office" && "DISPATCH DESK & WMS CONTROL"}
+                    </div>
+
+                    {isDesignMode && isSelected && (
+                      <FloorElementResizeHandles
+                        element={elem}
+                        onChange={(updated) => {
+                          setFloorElements((prev) =>
+                            prev.map((el) => (el.id === updated.id ? updated : el))
+                          );
+                          setHasUnsavedLayout(true);
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+          {/* LAYER 4: RACKS & BINS */}
+          {layers.racks &&
+            displayedRacks.map((rack) => {
+              const pos = rackPositions[rack.id] || {
+                x: 540,
+                y: 80,
+                width: DEFAULT_RACK_WIDTH,
+                height: DEFAULT_RACK_HEIGHT,
+                orientation: "horizontal",
+              };
+              const metrics = rackMetrics[rack.id] || { totalBins: 0, occupiedCount: 0, emptyCount: 0, pct: 0 };
+              const isDragging = activeDragItem?.type === "rack" && activeDragItem?.id === rack.id;
+              const isVertical = pos.orientation === "vertical";
+
+              const isFull = metrics.pct >= 80;
+              const isPart = metrics.pct > 0 && metrics.pct < 80;
+              const isEmpty = metrics.pct === 0;
+
+              const cardBorderColor = isFull
+                ? "border-amber-500/90 hover:border-amber-600 shadow-amber-500/10"
+                : isPart
+                ? "border-blue-500/90 hover:border-blue-600 shadow-blue-500/10"
+                : "border-emerald-500/90 hover:border-emerald-600 shadow-emerald-500/10";
+
+              const badgeBg = isFull
+                ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                : isPart
+                ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+
+              return (
+                <div
+                  key={rack.id}
+                  onMouseDown={(e) => handleRackMouseDown(rack.id, e)}
+                  onClick={() => {
+                    if (!isDesignMode) {
+                      setSelectedRackForElevation(rack);
+                    }
+                  }}
+                  className={cn(
+                    "absolute rounded-xl border-2 bg-card p-2 shadow-sm transition-all duration-150 flex flex-col justify-between z-10",
+                    cardBorderColor,
+                    isDesignMode ? "cursor-move ring-offset-2 hover:ring-2 hover:ring-primary/40" : "cursor-pointer hover:scale-[1.02] hover:shadow-md",
+                    isDragging ? "opacity-70 scale-105 z-30 shadow-2xl ring-2 ring-primary" : ""
+                  )}
+                  style={{
+                    left: pos.x,
+                    top: pos.y,
+                    width: pos.width || (isVertical ? DEFAULT_RACK_HEIGHT : DEFAULT_RACK_WIDTH),
+                    height: pos.height || (isVertical ? DEFAULT_RACK_WIDTH : DEFAULT_RACK_HEIGHT),
+                  }}
+                >
+                  {/* Rack Header: Code & Rotate Button */}
+                  <div className="flex items-center justify-between gap-1 pointer-events-none">
+                    <div className="flex items-center gap-1.5 overflow-hidden">
+                      <span className="font-bold text-xs text-foreground tracking-tight truncate">
+                        {rack.rack_code}
+                      </span>
+                      {pos.aisle && (
+                        <span className="text-[10px] text-muted-foreground/70 hidden sm:inline">
+                          • {pos.aisle}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 pointer-events-auto">
+                      <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0", badgeBg)}>
+                        {metrics.occupiedCount}/{metrics.totalBins}
+                      </span>
+
+                      {isDesignMode && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleRotateRack(rack.id, e)}
+                          className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                          title="Rotate Rack"
+                        >
+                          <RotateCw className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mini Shelf Level Visualization Lines */}
+                  <div className="grid grid-cols-4 gap-1 my-1 pointer-events-none">
+                    {[...Array(4)].map((_, i) => {
+                      const shelfOccupied = metrics.occupiedCount > i * 4;
+                      return (
+                        <div
+                          key={i}
+                          className={cn(
+                            "h-1.5 rounded-sm",
+                            shelfOccupied
+                              ? isFull
+                                ? "bg-amber-500"
+                                : "bg-blue-500"
+                              : "bg-emerald-500/30 dark:bg-emerald-500/20"
+                          )}
+                          title={`Shelf ${i + 1}`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Footer details */}
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground truncate pointer-events-none">
+                    <span className="truncate">{rack.rack_name || "Standard Rack"}</span>
+                    <span className="font-semibold text-foreground/80 shrink-0">{metrics.pct}%</span>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
 
-        {/* Floating Canvas Legend */}
-        <div className="absolute bottom-3 left-3 bg-card/90 backdrop-blur-xs border border-border/70 rounded-lg p-2.5 shadow-sm text-xs space-y-1.5 pointer-events-auto z-20">
-          <div className="text-[11px] font-bold text-foreground flex items-center gap-1">
-            <Compass className="size-3 text-primary" />
-            Rack Heatmap Legend
+        {/* Floating Canvas Legend & Floor Info */}
+        <div className="absolute bottom-3 left-3 bg-card/90 backdrop-blur-xs border border-border/70 rounded-xl p-3 shadow-md text-xs space-y-2 pointer-events-auto z-20 max-w-sm">
+          <div className="text-[11px] font-bold text-foreground flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Compass className="size-3.5 text-primary" />
+              Warehouse Blueprint Legend
+            </span>
+            <span className="text-[10px] text-muted-foreground">Interactive 2D</span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-sm bg-emerald-500 border border-emerald-600" />
-              Empty (0%)
+
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-sm bg-emerald-500/20 border border-emerald-500" />
+              S.L. Zone / Empty Rack
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <span className="size-2.5 rounded-sm bg-blue-500 border border-blue-600" />
-              Partially Full
+              Occupied Rack
             </span>
-            <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-sm bg-amber-500 border border-amber-600" />
-              Nearly Full (80%+)
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-sm bg-yellow-500/30 border border-yellow-500" />
+              Walking / Forklift Path
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-sm bg-amber-500/30 border border-amber-500" />
+              Staging / Buffer Area
             </span>
           </div>
         </div>
@@ -999,13 +1687,84 @@ export function WarehouseMapView({
           onCreated={handleRackCreated}
         />
       )}
+
+      {/* 6. Add Floor Element Modal (S.L., Walkway, Dock, Staging, etc.) */}
+      {isAddElementModalOpen && (
+        <AddFloorElementModal
+          storageLocations={storageLocations}
+          onClose={() => setIsAddElementModalOpen(false)}
+          onAdd={handleAddFloorElement}
+        />
+      )}
+
+      {/* 7. Edit Floor Element Properties Modal */}
+      {elementBeingEdited && (
+        <EditFloorElementModal
+          element={elementBeingEdited}
+          storageLocations={storageLocations}
+          onClose={() => setElementBeingEdited(null)}
+          onSave={handleUpdateFloorElement}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Resize Handles Component for Selected Floor Elements */
+function FloorElementResizeHandles({ element, onChange }) {
+  function handleResize(deltaW, deltaH, e) {
+    e.stopPropagation();
+    onChange({
+      ...element,
+      width: Math.max(60, Math.min(1200, element.width + deltaW)),
+      height: Math.max(40, Math.min(1000, element.height + deltaH)),
+    });
+  }
+
+  return (
+    <div
+      className="absolute bottom-1 right-1 flex items-center gap-1 bg-background/95 border border-border rounded px-1 py-0.5 shadow-xs text-[10px] text-muted-foreground pointer-events-auto"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={(e) => handleResize(-GRID_SIZE * 2, 0, e)}
+        className="px-1 hover:text-foreground font-bold"
+        title="Decrease Width"
+      >
+        -W
+      </button>
+      <button
+        type="button"
+        onClick={(e) => handleResize(GRID_SIZE * 2, 0, e)}
+        className="px-1 hover:text-foreground font-bold"
+        title="Increase Width"
+      >
+        +W
+      </button>
+      <span className="text-border">|</span>
+      <button
+        type="button"
+        onClick={(e) => handleResize(0, -GRID_SIZE * 2, e)}
+        className="px-1 hover:text-foreground font-bold"
+        title="Decrease Height"
+      >
+        -H
+      </button>
+      <button
+        type="button"
+        onClick={(e) => handleResize(0, GRID_SIZE * 2, e)}
+        className="px-1 hover:text-foreground font-bold"
+        title="Increase Height"
+      >
+        +H
+      </button>
     </div>
   );
 }
 
 /** Rack Front Elevation & Bin Matrix Drill-Down Modal */
 function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinStock }) {
-  // Group bins by parsed Level & Bay
   const matrix = useMemo(() => {
     const levelMap = new Map();
 
@@ -1018,7 +1777,6 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
       levelMap.get(level).push({ bin, coords });
     });
 
-    // Sort levels top-to-bottom (e.g. D, C, B, A or descending)
     const sortedLevels = Array.from(levelMap.keys()).sort((a, b) => b.localeCompare(a));
 
     return sortedLevels.map((lvl) => {
@@ -1077,12 +1835,10 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
 
               {matrix.map((row) => (
                 <div key={row.level} className="flex items-center gap-3">
-                  {/* Level Label Badge */}
                   <div className="size-9 rounded-lg bg-muted flex items-center justify-center font-bold text-xs text-foreground shrink-0 border border-border">
                     {row.level}
                   </div>
 
-                  {/* Bin Cells for this Level */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-4 gap-2.5 flex-1">
                     {row.bins.map(({ bin }) => {
                       const stock = binStockMap.get(bin.bin_code?.toUpperCase());
@@ -1102,7 +1858,6 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
                               : "bg-muted/20 border-border/60 hover:border-emerald-400 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20"
                           )}
                         >
-                          {/* Bin Code & Status */}
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
                               {bin.bin_code}
@@ -1116,7 +1871,6 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
                             />
                           </div>
 
-                          {/* Content summary */}
                           {isOccupied ? (
                             <div className="space-y-0.5 mt-1">
                               <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 truncate">
@@ -1132,7 +1886,6 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
                             </div>
                           )}
 
-                          {/* Hover action prompt */}
                           <div className="text-[10px] text-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 mt-1">
                             View Stock <ChevronRight className="size-3" />
                           </div>
@@ -1158,17 +1911,486 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
   );
 }
 
+/** "Add Floor Element" Modal (S.L., Walking Area, Docks, Staging, QI, Packing) */
+function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
+  const [selectedType, setSelectedType] = useState("storage_location");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [storageLocationId, setStorageLocationId] = useState(storageLocations[0]?.id || "");
+  const [color, setColor] = useState("emerald");
+  const [width, setWidth] = useState(500);
+  const [height, setHeight] = useState(380);
+  const [orientation, setOrientation] = useState("horizontal");
+
+  // Presets based on selected type
+  function handleSelectType(type) {
+    setSelectedType(type);
+    if (type === "storage_location") {
+      const firstLoc = storageLocations[0];
+      setName(firstLoc ? firstLoc.storage_location_name || firstLoc.storage_location_code : "Storage Location (S.L.)");
+      setCode(firstLoc ? firstLoc.storage_location_code : "SL-01");
+      setWidth(600);
+      setHeight(420);
+      setColor("emerald");
+    } else if (type === "walking_area") {
+      setName("Pedestrian & Forklift Walkway");
+      setCode("WALKWAY-01");
+      setWidth(120);
+      setHeight(600);
+      setOrientation("vertical");
+      setColor("yellow");
+    } else if (type === "dock_inbound") {
+      setName("Inbound Receiving Dock");
+      setCode("DOCK-IN-01");
+      setWidth(260);
+      setHeight(70);
+      setColor("emerald");
+    } else if (type === "dock_outbound") {
+      setName("Outbound Dispatch Dock");
+      setCode("DOCK-OUT-01");
+      setWidth(260);
+      setHeight(70);
+      setColor("blue");
+    } else if (type === "staging_area") {
+      setName("Pallet Staging & Buffer Area");
+      setCode("STAGE-01");
+      setWidth(280);
+      setHeight(180);
+      setColor("amber");
+    } else if (type === "inspection_area") {
+      setName("Quality Inspection Desk (QI)");
+      setCode("QI-01");
+      setWidth(260);
+      setHeight(140);
+      setColor("cyan");
+    } else if (type === "packing_station") {
+      setName("Packing & Dispatch Station");
+      setCode("PACK-01");
+      setWidth(260);
+      setHeight(160);
+      setColor("purple");
+    } else if (type === "office") {
+      setName("Warehouse Office Cabin");
+      setCode("OFFICE");
+      setWidth(240);
+      setHeight(140);
+      setColor("slate");
+    }
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!name.trim()) {
+      toast.error("Please enter a name");
+      return;
+    }
+
+    onAdd({
+      type: selectedType,
+      name: name.trim(),
+      code: code.trim().toUpperCase(),
+      storageLocationId: selectedType === "storage_location" ? storageLocationId : null,
+      color,
+      width: Number(width),
+      height: Number(height),
+      orientation,
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in-0">
+      <div className="relative w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+        <form onSubmit={handleSubmit}>
+          {/* Header */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
+            <div>
+              <h2 className="text-base font-bold text-foreground">Add Floor Element</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Place Storage Location (S.L.) zones, walkways, docks, or operational areas on the map.
+              </p>
+            </div>
+            <Button type="button" variant="ghost" size="icon" className="size-8" onClick={onClose}>
+              <X className="size-4" />
+            </Button>
+          </div>
+
+          <div className="p-6 space-y-4">
+            {/* Element Type Selector Grid */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Element Category</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("storage_location")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "storage_location"
+                      ? "bg-emerald-500/10 border-emerald-500 ring-2 ring-emerald-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Layers className="size-4 text-emerald-600" />
+                  <span className="font-bold text-xs">S.L. Zone</span>
+                  <span className="text-[10px] text-muted-foreground">Storage Location</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("walking_area")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "walking_area"
+                      ? "bg-yellow-500/10 border-yellow-500 ring-2 ring-yellow-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Footprints className="size-4 text-yellow-600" />
+                  <span className="font-bold text-xs">Walkway</span>
+                  <span className="text-[10px] text-muted-foreground">Floor Walking Area</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("dock_inbound")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "dock_inbound"
+                      ? "bg-emerald-500/10 border-emerald-500 ring-2 ring-emerald-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Truck className="size-4 text-emerald-600" />
+                  <span className="font-bold text-xs">Inbound Dock</span>
+                  <span className="text-[10px] text-muted-foreground">Receiving Bay</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("staging_area")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "staging_area"
+                      ? "bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Boxes className="size-4 text-amber-600" />
+                  <span className="font-bold text-xs">Staging Buffer</span>
+                  <span className="text-[10px] text-muted-foreground">Floor Buffer</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("dock_outbound")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "dock_outbound"
+                      ? "bg-blue-500/10 border-blue-500 ring-2 ring-blue-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Truck className="size-4 text-blue-600" />
+                  <span className="font-bold text-xs">Outbound Dock</span>
+                  <span className="text-[10px] text-muted-foreground">Dispatch Bay</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("inspection_area")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "inspection_area"
+                      ? "bg-cyan-500/10 border-cyan-500 ring-2 ring-cyan-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <ShieldCheck className="size-4 text-cyan-600" />
+                  <span className="font-bold text-xs">QI Station</span>
+                  <span className="text-[10px] text-muted-foreground">Quality Check</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("packing_station")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "packing_station"
+                      ? "bg-purple-500/10 border-purple-500 ring-2 ring-purple-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <PackageCheck className="size-4 text-purple-600" />
+                  <span className="font-bold text-xs">Packing Desk</span>
+                  <span className="text-[10px] text-muted-foreground">Weigh & Label</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectType("office")}
+                  className={cn(
+                    "p-2.5 rounded-xl border text-left flex flex-col gap-1 transition-all",
+                    selectedType === "office"
+                      ? "bg-slate-500/10 border-slate-500 ring-2 ring-slate-500/30"
+                      : "bg-muted/30 hover:bg-muted border-border"
+                  )}
+                >
+                  <Building2 className="size-4 text-slate-600" />
+                  <span className="font-bold text-xs">Cabin / Office</span>
+                  <span className="text-[10px] text-muted-foreground">Manager Room</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Element Name & Code */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Element Name</label>
+                <Input
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Raw Material S.L."
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Short Code</label>
+                <Input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. SL-RAW"
+                  className="font-mono uppercase text-xs"
+                />
+              </div>
+            </div>
+
+            {/* If Storage Location, select linked SL */}
+            {selectedType === "storage_location" && storageLocations.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Link to Database Storage Location (S.L.)
+                </label>
+                <select
+                  value={storageLocationId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setStorageLocationId(id);
+                    const found = storageLocations.find((l) => l.id === id);
+                    if (found) {
+                      setName(found.storage_location_name || found.storage_location_code);
+                      setCode(found.storage_location_code);
+                    }
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs font-medium text-foreground focus:outline-none"
+                >
+                  {storageLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.storage_location_name || loc.storage_location_code} ({loc.storage_location_code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Dimensions */}
+            <div className="grid grid-cols-3 gap-3 p-3 rounded-xl border border-border/70 bg-muted/20">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Width (px)</label>
+                <Input
+                  type="number"
+                  step="20"
+                  min="40"
+                  max="1600"
+                  value={width}
+                  onChange={(e) => setWidth(Number(e.target.value))}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Height (px)</label>
+                <Input
+                  type="number"
+                  step="20"
+                  min="30"
+                  max="1400"
+                  value={height}
+                  onChange={(e) => setHeight(Number(e.target.value))}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Theme Color</label>
+                <select
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs font-medium"
+                >
+                  <option value="emerald">Emerald Green</option>
+                  <option value="blue">Sky Blue</option>
+                  <option value="amber">Amber / Orange</option>
+                  <option value="yellow">Hazard Yellow</option>
+                  <option value="purple">Purple</option>
+                  <option value="cyan">Cyan / Teal</option>
+                  <option value="slate">Industrial Slate</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between px-6 py-3.5 border-t border-border bg-muted/30">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" className="gap-1.5 font-bold">
+              <Plus className="size-3.5" />
+              Add to Floor Map
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** Edit Floor Element Properties Modal */
+function EditFloorElementModal({ element, storageLocations = [], onClose, onSave }) {
+  const [name, setName] = useState(element.name || "");
+  const [code, setCode] = useState(elem.code || "");
+  const [storageLocationId, setStorageLocationId] = useState(element.storageLocationId || "");
+  const [color, setColor] = useState(element.color || "emerald");
+  const [width, setWidth] = useState(element.width || 400);
+  const [height, setHeight] = useState(element.height || 300);
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    onSave({
+      ...element,
+      name: name.trim(),
+      code: code.trim().toUpperCase(),
+      storageLocationId: element.type === "storage_location" ? storageLocationId : null,
+      color,
+      width: Number(width),
+      height: Number(height),
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in-0">
+      <div className="relative w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+        <form onSubmit={handleSubmit}>
+          <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
+            <div>
+              <h2 className="text-base font-bold text-foreground">Edit Floor Element</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Customize label, dimensions, and color.</p>
+            </div>
+            <Button type="button" variant="ghost" size="icon" className="size-8" onClick={onClose}>
+              <X className="size-4" />
+            </Button>
+          </div>
+
+          <div className="p-6 space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Name</label>
+                <Input required value={name} onChange={(e) => setName(e.target.value)} className="text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Short Code</label>
+                <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="font-mono text-xs" />
+              </div>
+            </div>
+
+            {element.type === "storage_location" && storageLocations.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Linked Database Storage Location</label>
+                <select
+                  value={storageLocationId}
+                  onChange={(e) => setStorageLocationId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs font-medium"
+                >
+                  <option value="">(None)</option>
+                  {storageLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.storage_location_name || loc.storage_location_code} ({loc.storage_location_code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-3 p-3 rounded-xl border border-border/70 bg-muted/20">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Width (px)</label>
+                <Input
+                  type="number"
+                  step="20"
+                  min="40"
+                  max="1600"
+                  value={width}
+                  onChange={(e) => setWidth(Number(e.target.value))}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Height (px)</label>
+                <Input
+                  type="number"
+                  step="20"
+                  min="30"
+                  max="1400"
+                  value={height}
+                  onChange={(e) => setHeight(Number(e.target.value))}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Color</label>
+                <select
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs font-medium"
+                >
+                  <option value="emerald">Emerald Green</option>
+                  <option value="blue">Sky Blue</option>
+                  <option value="amber">Amber</option>
+                  <option value="yellow">Yellow</option>
+                  <option value="purple">Purple</option>
+                  <option value="cyan">Cyan</option>
+                  <option value="slate">Slate</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-6 py-3.5 border-t border-border bg-muted/30">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" className="gap-1.5 font-bold">
+              <Check className="size-3.5" />
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /** "Add Rack & Generate Bins" Modal ("Create Map / Make Map") */
 function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
   const [rackCode, setRackCode] = useState("");
   const [rackName, setRackName] = useState("");
   const [storageLocationId, setStorageLocationId] = useState(storageLocations[0]?.id || "");
   const [description, setDescription] = useState("");
-  const [levelsCount, setLevelsCount] = useState(4); // default 4 levels: A, B, C, D
-  const [baysCount, setBaysCount] = useState(4); // default 4 bays: 01, 02, 03, 04
+  const [levelsCount, setLevelsCount] = useState(4);
+  const [baysCount, setBaysCount] = useState(4);
   const [saving, setSaving] = useState(false);
 
-  // Generate levels list (e.g. ['A', 'B', 'C', 'D'])
   const levelsList = useMemo(() => {
     const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
     return letters.slice(0, Math.min(levelsCount, 8));
@@ -1176,7 +2398,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
 
   const totalBinsCount = levelsList.length * baysCount;
 
-  // Real-time preview sample bin codes
   const sampleBins = useMemo(() => {
     const code = rackCode.trim().toUpperCase() || "RK01";
     const samples = [];
@@ -1224,7 +2445,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in-0">
       <div className="relative w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
         <form onSubmit={handleCreate}>
-          {/* Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
             <div>
               <h2 className="text-base font-bold text-foreground">Add Rack & Generate Bins</h2>
@@ -1237,7 +2457,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
             </Button>
           </div>
 
-          {/* Form Content */}
           <div className="p-6 space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -1283,7 +2502,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
               </select>
             </div>
 
-            {/* Shelf & Bay Dimensions */}
             <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-3">
               <span className="text-xs font-bold text-foreground block">
                 Matrix Dimensions ({totalBinsCount} Bins Total)
@@ -1325,7 +2543,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
                 </div>
               </div>
 
-              {/* Sample Code Preview */}
               <div className="pt-2 border-t border-border/50 text-xs">
                 <span className="text-[11px] text-muted-foreground">Sample Bins to be created:</span>
                 <div className="flex flex-wrap gap-1.5 mt-1 font-mono text-[11px] text-primary">
@@ -1354,7 +2571,6 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
             </div>
           </div>
 
-          {/* Footer Actions */}
           <div className="flex items-center justify-between px-6 py-3.5 border-t border-border bg-muted/30">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancel

@@ -86,3 +86,4 @@ def test_user_created_fallback_when_template_missing_reset_link():
     rendered = render_template(body_html, payload)
     assert "https://wms.example.com/reset-password?token=resetxyz456" in rendered
     assert "Set / Reset Password" in rendered
+
