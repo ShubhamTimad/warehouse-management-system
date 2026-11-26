@@ -2,9 +2,13 @@ import {
   ArrowLeft,
   ChevronDown,
   CloudUpload,
+  Download,
   FileText,
   Image as ImageIcon,
   Loader2,
+  Paperclip,
+  Plus,
+  Trash2,
   Upload,
   X,
   ZoomIn,
@@ -16,6 +20,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { parseAttachments, serializeAttachments } from "./material-api";
+
+function formatFileSize(bytes) {
+  if (!bytes || typeof bytes !== "number") return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /**
  * Compresses an image file client-side before base64 encoding.
@@ -161,6 +173,13 @@ export function MaterialMasterCreateView({
     return daysToDateStr(materialForm.shelf_life_days);
   }, [materialForm.shelf_life_days]);
 
+  const currentAttachments = useMemo(() => {
+    if (Array.isArray(materialForm.attachments)) {
+      return materialForm.attachments;
+    }
+    return parseAttachments(materialForm);
+  }, [materialForm.attachments, materialForm.attachment_url, materialForm.attachment_name]);
+
   function handleExpiryDateChange(e) {
     const val = e.target.value;
     const computedDays = dateStrToDays(val);
@@ -213,54 +232,129 @@ export function MaterialMasterCreateView({
     }
   }
 
-  function processAttachmentFile(file) {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Attachment size exceeds 10MB limit. Please choose a smaller file.");
-      return;
+  async function processAttachmentFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB limit per file
+
+    const validFiles = [];
+    for (const file of files) {
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error(`"${file.name}" exceeds the 15MB limit and was skipped.`);
+      } else {
+        validFiles.push(file);
+      }
     }
+
+    if (validFiles.length === 0) return;
     setIsUploadingAttachment(true);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result;
-      if (base64) {
-        setMaterialForm((current) => ({
+    try {
+      const readFile = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            resolve({
+              name: file.name,
+              url: String(event.target?.result || ""),
+              size: file.size,
+              type: file.type,
+            });
+          };
+          reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+          reader.readAsDataURL(file);
+        });
+
+      const newAttachments = await Promise.all(validFiles.map(readFile));
+
+      setMaterialForm((current) => {
+        const existing = Array.isArray(current.attachments)
+          ? [...current.attachments]
+          : parseAttachments(current);
+
+        const combined = [...existing];
+        for (const item of newAttachments) {
+          const idx = combined.findIndex((c) => c.name === item.name);
+          if (idx >= 0) {
+            combined[idx] = item;
+          } else {
+            combined.push(item);
+          }
+        }
+
+        const serialized = serializeAttachments(combined);
+        return {
           ...current,
-          attachment_url: String(base64),
-          attachment_name: file.name,
-        }));
+          attachments: combined,
+          attachment_url: serialized.attachment_url ?? "",
+          attachment_name: serialized.attachment_name ?? "",
+        };
+      });
+
+      toast.success(
+        validFiles.length === 1
+          ? `Attached "${validFiles[0].name}"`
+          : `Attached ${validFiles.length} files successfully.`
+      );
+    } catch {
+      toast.error("Failed to read one or more attachment files.");
+    } finally {
+      setIsUploadingAttachment(false);
+      if (attachmentInputRef.current) {
+        attachmentInputRef.current.value = "";
       }
-      setIsUploadingAttachment(false);
-    };
-    reader.onerror = () => {
-      setIsUploadingAttachment(false);
-      toast.error("Failed to read attachment file.");
-    };
-    reader.readAsDataURL(file);
+    }
   }
 
   function handleAttachmentFileChange(e) {
-    const file = e.target.files?.[0];
-    processAttachmentFile(file);
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      processAttachmentFiles(files);
+    }
   }
 
   function handleAttachmentDrop(e) {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingAttachment(false);
-    const file = e.dataTransfer.files?.[0];
-    processAttachmentFile(file);
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      processAttachmentFiles(files);
+    }
   }
 
-  function handleRemoveAttachment(e) {
+  function handleRemoveAttachment(indexToRemove, e) {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    setIsUploadingAttachment(false);
+    setMaterialForm((current) => {
+      const existing = Array.isArray(current.attachments)
+        ? [...current.attachments]
+        : parseAttachments(current);
+
+      const updated = existing.filter((_, idx) => idx !== indexToRemove);
+      const serialized = serializeAttachments(updated);
+      return {
+        ...current,
+        attachments: updated,
+        attachment_url: serialized.attachment_url ?? "",
+        attachment_name: serialized.attachment_name ?? "",
+      };
+    });
+    if (attachmentInputRef.current) {
+      attachmentInputRef.current.value = "";
+    }
+  }
+
+  function handleClearAllAttachments(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     setMaterialForm((current) => ({
       ...current,
+      attachments: [],
       attachment_url: "",
       attachment_name: "",
     }));
@@ -600,62 +694,130 @@ export function MaterialMasterCreateView({
           </div>
         </div>
 
-        {/* Section 6: File Attachment Drag & Drop Zone */}
-        <div className="mb-6 space-y-1.5">
-          <label className="text-xs font-bold text-slate-800">
-            File Attachment
-          </label>
-          <input
-            ref={attachmentInputRef}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            className="hidden"
-            onChange={handleAttachmentFileChange}
-          />
-
-          {materialForm.attachment_url ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/40 p-4 shadow-2xs">
-              <a
-                href={materialForm.attachment_url}
-                download={materialForm.attachment_name || "material-attachment"}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-3 text-blue-700 hover:text-blue-900"
-              >
-                <div className="flex size-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-                  <FileText className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900 hover:underline">
-                    {materialForm.attachment_name || "Attached File"}
-                  </p>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Click to view / download
-                  </p>
-                </div>
-              </a>
-
+        {/* Section 6: File Attachments */}
+        <div className="mb-6 space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-800">
+              File Attachments {currentAttachments.length > 0 && `(${currentAttachments.length})`}
+            </label>
+            {currentAttachments.length > 0 && (
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 rounded-lg border-blue-300 bg-white text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                  className="h-7 gap-1 rounded-lg border-blue-300 bg-white text-xs font-semibold text-blue-600 hover:bg-blue-50"
                   onClick={() => attachmentInputRef.current?.click()}
+                  disabled={isUploadingAttachment}
                 >
-                  <Upload className="size-3" />
-                  Replace File
+                  <Plus className="size-3.5" />
+                  Add More Files
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 rounded-lg border-rose-300 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                  onClick={handleRemoveAttachment}
+                  className="h-7 gap-1 rounded-lg border-rose-300 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  onClick={handleClearAllAttachments}
+                  disabled={isUploadingAttachment}
                 >
-                  <X className="size-3" />
-                  Remove
+                  <Trash2 className="size-3.5" />
+                  Clear All
                 </Button>
+              </div>
+            )}
+          </div>
+
+          <input
+            ref={attachmentInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv,.txt"
+            className="hidden"
+            onChange={handleAttachmentFileChange}
+          />
+
+          {currentAttachments.length > 0 ? (
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {currentAttachments.map((item, idx) => (
+                  <div
+                    key={item.name + idx}
+                    className="flex items-center justify-between gap-2.5 rounded-xl border border-blue-200/90 bg-blue-50/40 p-3 shadow-2xs transition-colors hover:border-blue-300"
+                  >
+                    <a
+                      href={item.url}
+                      download={item.name || `material-attachment-${idx + 1}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-blue-700 hover:text-blue-900 group"
+                    >
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600 group-hover:bg-blue-200">
+                        <FileText className="size-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-slate-900 group-hover:underline">
+                          {item.name || `Attachment ${idx + 1}`}
+                        </p>
+                        <p className="text-[11px] text-slate-500 font-medium">
+                          {item.size ? formatFileSize(item.size) : "Click to view / download"}
+                        </p>
+                      </div>
+                    </a>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <a
+                        href={item.url}
+                        download={item.name || `material-attachment-${idx + 1}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex size-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-600 hover:bg-blue-50"
+                        title="Download file"
+                      >
+                        <Download className="size-3.5" />
+                      </a>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 rounded-md text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+                        title="Remove file"
+                        onClick={(e) => handleRemoveAttachment(idx, e)}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Mini dropzone to add more files */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => attachmentInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingAttachment(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  setIsDraggingAttachment(false);
+                }}
+                onDrop={handleAttachmentDrop}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-xl border border-dashed py-2.5 px-3 text-center transition-all cursor-pointer",
+                  isDraggingAttachment
+                    ? "border-blue-500 bg-blue-50/80 text-blue-700"
+                    : "border-slate-300/80 bg-slate-50/50 text-slate-500 hover:border-blue-400 hover:bg-blue-50/20"
+                )}
+              >
+                <CloudUpload className="size-4 text-blue-500" />
+                <span className="text-xs font-medium">
+                  {isDraggingAttachment
+                    ? "Drop files here to attach"
+                    : "Drop more files here or click to add (PDF, JPG, PNG, DOC, XLS - Max 15MB each)"}
+                </span>
               </div>
             </div>
           ) : (
@@ -683,11 +845,18 @@ export function MaterialMasterCreateView({
                 <CloudUpload className="size-6" />
               </div>
               <p className="text-sm font-semibold text-blue-600 group-hover:underline">
-                Drag & drop a file here, or click to upload
+                Drag & drop files here, or click to upload
               </p>
               <p className="mt-1 text-xs text-slate-400 font-medium">
-                Supported formats: PDF, JPG, PNG (Max 10MB)
+                Upload multiple files: PDF, JPG, PNG, DOC, XLS (Max 15MB each)
               </p>
+            </div>
+          )}
+
+          {isUploadingAttachment && (
+            <div className="flex items-center gap-2 text-xs text-blue-600 font-medium py-1">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>Processing attached files...</span>
             </div>
           )}
         </div>
