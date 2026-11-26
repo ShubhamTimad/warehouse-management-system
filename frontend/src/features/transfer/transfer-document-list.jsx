@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
@@ -43,7 +44,7 @@ export function TransferDocumentListPanel({
   loading = false,
   searchPlaceholder = "Search transfer by document no, warehouse, or material...",
   emptyMessage = "No transfer documents found.",
-  exportFileName = "transfers.csv",
+  exportFileName = "transfers.xlsx",
   columns = "bin",
   canCreate = true,
   createLabel = "Plant to Plant Transfer",
@@ -144,7 +145,7 @@ export function TransferDocumentListPanel({
       ];
     });
 
-    downloadCsv(exportFileName, headers, rows);
+    downloadXlsx(exportFileName, headers, rows);
   }
 
   return (

@@ -142,7 +142,7 @@ export function StorageLocationTransferView({
         columns="sl"
         searchPlaceholder="Search by Transfer No, Origin SLoc, Destination SLoc, Posting Date..."
         emptyMessage="No storage-location transfer documents yet. Create a new transfer to get started."
-        exportFileName="sl-to-sl-transfers.csv"
+        exportFileName="sl-to-sl-transfers.xlsx"
         canCreate={canConfirmTasks}
         createLabel="SL-to-SL Transfer"
         initialFromDate={initialFromDate}

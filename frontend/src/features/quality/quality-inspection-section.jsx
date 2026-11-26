@@ -36,7 +36,7 @@ import {
   formatQuantityWithUom,
 } from"@/pages/workspace/workspace-shared";
 import { InboundListToolbar } from"@/features/inbound/inbound-list-toolbar";
-import { downloadCsv, downloadXls } from"@/features/inbound/inbound-shared";
+import { downloadXlsx, downloadCsv, downloadXls } from "@/features/inbound/inbound-shared";
 import { issueReturnService } from"@/services/issueReturnService";
 import { toast } from"sonner";
 
@@ -118,8 +118,8 @@ export function QualityInspectionSection({
   }, [statusFilteredInspections, searchQuery]);
 
   function exportList() {
-    downloadXls(
-      "quality-inspections.xls",
+    downloadXlsx(
+      "quality-inspections.xlsx",
       [
         "Sr. No.",
         "Inspection No",

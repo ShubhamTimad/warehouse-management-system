@@ -21,13 +21,14 @@ import {
   inboundCompactCellClass,
 } from"@/features/inbound/inbound-list-toolbar";
 import {
+  downloadXlsx,
   downloadCsv,
   firstOpenPutawayTask,
   getPutawayDocumentKey,
   getPutawayRemainingQuantity,
   putawayManagementLabel,
   summarizePutawayDocumentStatus,
-} from"@/features/inbound/inbound-shared";
+} from "@/features/inbound/inbound-shared";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 import { ScanPillButton } from"@/components/ui/scan-button";
 import { AdminPanel } from"@/components/layout/admin-ui";
@@ -457,18 +458,20 @@ export function PutawayInboundView({
   }
 
   function exportList() {
-    downloadCsv("putaway-gr-list.csv",
-      ["GR No.","Posting Date","Supplier","Warehouse","Plant","Lines","Pending qty","Status"],
+    downloadXlsx(
+      "putaway-gr-list.xlsx",
+      ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
       filteredSummaries.map((summary) => [
         summary.documentNo,
         formatDate(summary.postingDate),
-        summary.supplierName || summary.supplierCode ||"",
-        summary.warehouseCode ||"",
-        summary.plantCode ||"",
+        summary.supplierName || summary.supplierCode || "",
+        summary.warehouseCode || "",
+        summary.plantCode || "",
         summary.totalLines,
         summary.pendingQuantityDisplay,
         summary.status,
       ]),
+      "Putaway Receipts",
     );
   }
 

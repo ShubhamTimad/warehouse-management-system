@@ -26,10 +26,11 @@ import {
   XCircle,
 } from"lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
   matchesTransferSourceSearch,
-} from"@/features/transfer/transfer-shared";
+} from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import {
@@ -2001,6 +2002,22 @@ export function PlantTransferInboundView({
     );
   }
 
+  function exportList() {
+    downloadXlsx(
+      "plant-transfers.xlsx",
+      ["Sr. No.", "Document No", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
+      filteredTransfers.map((document, idx) => [
+        idx + 1,
+        document.document_no,
+        document.plant_code || "—",
+        document.meta_json?.destination_plant_code || "—",
+        formatDate(document.posting_date),
+        document.item_count ?? 1,
+      ]),
+      "Plant Transfers",
+    );
+  }
+
   // ==========================================
   // VIEW: MAIN LIST TABLE
   // ==========================================
@@ -2012,7 +2029,7 @@ export function PlantTransferInboundView({
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
-        onExport={() => downloadCsv(filteredTransfers,"plant-transfers.csv")}
+        onExport={exportList}
         canCreate={canConfirmTasks}
         createLabel="Plant to Plant Transfer"
         onCreate={startCreate}

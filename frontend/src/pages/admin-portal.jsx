@@ -66,6 +66,7 @@ import { SettingsSection } from "../features/admin/sections/settings-section";
 import { EmailSettingsSection } from "../features/admin/sections/email-settings-section";
 import { IntegrationSection } from "../features/admin/sections/integration-section";
 import { UsersSection } from "../features/admin/sections/users-section";
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   EMPTY_BIN_FORM,
   EMPTY_MATERIAL_FORM,
@@ -1070,33 +1071,25 @@ export function AdminPortalPage({
   }
 
   function handleExportMaterials() {
-    const rows = [
-      [
-        "Material Code",
-        "Material Description",
-        "Base Unit of Measure",
-        "Inventory",
-      ],
-      ...materials.map((material) => [
-        material.material_code,
-        material.material_name,
-        material.base_uom,
-        String(inventoryByMaterialCode.get(material.material_code) ?? 0),
-      ]),
+    const headers = [
+      "Material Code",
+      "Material Description",
+      "Base Unit of Measure",
+      "Inventory",
     ];
+    const rows = materials.map((material) => [
+      material.material_code,
+      material.material_name,
+      material.base_uom,
+      String(inventoryByMaterialCode.get(material.material_code) ?? 0),
+    ]);
 
-    const csv = rows
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "materials.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(
+      `materials-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers,
+      rows,
+      "Materials",
+    );
   }
 
   function pickUser(user) {

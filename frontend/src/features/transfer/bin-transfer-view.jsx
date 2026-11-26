@@ -134,7 +134,7 @@ export function BinTransferInboundView({
         columns="bin"
         searchPlaceholder="Search by Transfer No, Origin Bin, Destination Bin, Posting Date..."
         emptyMessage="No bin-to-bin transfer documents yet. Create a new transfer to get started."
-        exportFileName="bin-to-bin-transfers.csv"
+        exportFileName="bin-to-bin-transfers.xlsx"
         canCreate={canConfirmTasks}
         createLabel="Bin to Bin Transfer"
         initialFromDate={initialFromDate}

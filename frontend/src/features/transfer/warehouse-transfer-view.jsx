@@ -14,9 +14,10 @@ import {
   XCircle,
 } from"lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
-} from"@/features/transfer/transfer-shared";
+} from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
@@ -924,16 +925,18 @@ export function WarehouseTransferInboundView({
   }
 
   function exportList() {
-    downloadCsv("warehouse-transfers.csv",
-      ["Document","Status","Origin Warehouse","Dest Warehouse","Posting date","Items"],
+    downloadXlsx(
+      "warehouse-transfers.xlsx",
+      ["Document", "Status", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
-        document.warehouse_code ??"",
-        document.meta_json?.destination_warehouse_code ??"",
+        document.warehouse_code ?? "",
+        document.meta_json?.destination_warehouse_code ?? "",
         formatDate(document.posting_date),
         document.item_count,
       ]),
+      "Warehouse Transfers",
     );
   }
 

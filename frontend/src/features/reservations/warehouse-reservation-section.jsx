@@ -33,7 +33,8 @@ import {
 } from"@/components/ui/dialog";
 import { Input } from"@/components/ui/input";
 import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { downloadXlsx } from "@/utils/excel-export";
 import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
@@ -150,20 +151,7 @@ function ListToolbar({
 }
 
 function downloadCsv(filename, headers, rows) {
-  const escape = (value) => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const csv = [headers, ...rows]
-    .map((row) => row.map(escape).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(filename, headers, rows);
 }
 
 function plantCodeOf(plant) {
@@ -360,19 +348,20 @@ export function WarehouseReservationSection({
   }
 
   function exportReservations() {
-    downloadCsv("warehouse-reservations.csv",
-      ["Reservation","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
-      ],
+    downloadXlsx(
+      "warehouse-reservations.xlsx",
+      ["Reservation", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
         reservation.reservation_date,
-        reservation.plant_code ??"",
-        reservation.warehouse_code ??"",
-        reservation.external_reference_no ??"",
+        reservation.plant_code ?? "",
+        reservation.warehouse_code ?? "",
+        reservation.external_reference_no ?? "",
         reservation.status,
         reservation.item_count,
         reservation.open_item_count,
       ]),
+      "Warehouse Reservations",
     );
   }
 

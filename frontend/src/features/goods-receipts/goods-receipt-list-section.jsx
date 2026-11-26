@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { formatDate } from "@/pages/workspace/workspace-shared";
 
 import { parseTimestamp } from "@/features/inbound/inbound-shared";
+import { downloadXlsx } from "@/utils/excel-export";
 import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
 import { GoodsReceiptFormView } from "./goods-receipt-form-view";
 
@@ -388,32 +389,38 @@ export function GoodsReceiptListSection({
   );
 
   function exportGoodsReceipts() {
-    const headers = ["GR No.","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
+    const headers = [
+      "GR No.",
+      "Posting Date",
+      "PO Date",
+      "Plant",
+      "Warehouse",
+      "Supplier",
+      "PO No",
+      "Total Items",
+      "Open Items",
+      "Material Summary",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
       document.document_no,
       formatFilterDate(document.posting_date),
       formatFilterDate(document.document_date),
-      document.plant_code ??"",
-      document.warehouse_code ??"",
-      document.supplier_code ?? document.supplier_name ??"",
-      document.external_reference_no ??"",
+      document.plant_code ?? "",
+      document.warehouse_code ?? "",
+      document.supplier_code ?? document.supplier_name ?? "",
+      document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      document.material_codes.join(" |"),
+      document.material_codes.join(" | "),
     ]);
 
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => escapeCsv(cell)).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `goods-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(
+      `goods-receipts-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers,
+      rows,
+      "Goods Receipts",
+    );
   }
 
   if (formMode) {

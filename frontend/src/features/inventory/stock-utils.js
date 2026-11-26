@@ -266,17 +266,4 @@ export function matchesEmptyBinSearch(
   ].some((value) => value?.toLowerCase().includes(normalized));
 }
 
-export function downloadCsv(filename, headers, rows) {
-  const csv = [headers, ...rows]
-    .map((line) =>
-      line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-    )
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
+export { downloadXlsx, downloadCsv } from "@/utils/excel-export";

@@ -66,6 +66,7 @@ import {
   transferMatchesActiveWarehouse,
 } from "@/features/transfer/transfer-shared";
 
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   formatQuantityWithUom,
   normalizeUomForForm,
@@ -1271,9 +1272,13 @@ export function WarehouseWorkspacePage() {
       const blob = await downloadMaterialExport();
       downloadBlob(blob, `materials-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch {
-      // Basic CSV fallback
-      const csvContent = materials.map((m) => `${m.material_code},${m.material_name},${m.base_uom}`).join("\n");
-      downloadBlob(new Blob([csvContent], { type: "text/csv" }), "materials.csv");
+      // Basic XLSX fallback
+      downloadXlsx(
+        `materials-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        ["Material Code", "Material Description", "Base Unit of Measure"],
+        materials.map((m) => [m.material_code, m.material_name, m.base_uom]),
+        "Materials",
+      );
     }
   }
 

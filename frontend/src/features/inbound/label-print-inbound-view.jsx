@@ -7,6 +7,7 @@ import {
 import {
   buildLabelPrintReceiptSummaries,
   buildLabelPrintTarget,
+  downloadXlsx,
   downloadCsv,
   formatItemQuantity,
   managementTypeLabel,
@@ -250,8 +251,9 @@ export function LabelPrintInboundView({
   }
 
   function exportList() {
-    downloadCsv("label-print-gr-list.csv",
-      ["GR No.","Posting Date","Supplier","Pending items","Pending qty"],
+    downloadXlsx(
+      "label-print-gr-list.xlsx",
+      ["GR No.", "Posting Date", "Supplier", "Pending items", "Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
         formatDateTime(summary.createdAt || summary.postingDate),
@@ -259,6 +261,7 @@ export function LabelPrintInboundView({
         summary.pendingItemCount,
         summary.pendingQuantityDisplay,
       ]),
+      "Label Print Receipts",
     );
   }
 

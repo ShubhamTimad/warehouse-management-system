@@ -4,7 +4,7 @@ import {
   InboundListToolbar,
   inboundCompactCellClass,
 } from"@/features/inbound/inbound-list-toolbar";
-import { downloadCsv, parseTimestamp } from"@/features/inbound/inbound-shared";
+import { downloadXlsx, downloadCsv, parseTimestamp } from "@/features/inbound/inbound-shared";
 import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -125,7 +125,8 @@ export function LabelReprintInboundView({
   }
 
   function exportList() {
-    downloadCsv("label-reprint-list.csv",
+    downloadXlsx(
+      "label-reprint-list.xlsx",
       ["Label No.", "GR No.", "Material Code", "Material Desc", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
         label.label_no,
@@ -137,6 +138,7 @@ export function LabelReprintInboundView({
         formatDate(label.last_printed_at),
         label.status,
       ]),
+      "Label Reprint",
     );
   }
 

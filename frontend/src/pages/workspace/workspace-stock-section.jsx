@@ -15,11 +15,12 @@ import { PageLoader } from"@/components/ui/page-loader";
 import { BinStockDetailView } from"@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
+  downloadXlsx,
   downloadCsv,
   enrichBinStockLines,
   matchesBinSummarySearch,
   matchesEmptyBinSearch,
-} from"@/features/inventory/stock-utils";
+} from "@/features/inventory/stock-utils";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -390,7 +391,8 @@ export function WorkspaceStockSection({
   }, [activePage, binParam, binSummaries]);
 
   function exportBinStock() {
-    downloadCsv("bin-stock.csv",
+    downloadXlsx(
+      "bin-stock.xlsx",
       ["Bin", "Rack", "SL", "Warehouse", "Plant", "Material Code", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
@@ -402,20 +404,22 @@ export function WorkspaceStockSection({
         String(summary.materialCount),
         String(summary.positionCount),
       ]),
+      "Bin Stock",
     );
   }
 
   function exportEmptyBins() {
-    downloadCsv("empty-bins.csv",
-      ["Bin","Rack","Storage location","Warehouse","Plant",
-      ],
+    downloadXlsx(
+      "empty-bins.xlsx",
+      ["Bin", "Rack", "Storage location", "Warehouse", "Plant"],
       filteredEmptyBins.map((bin) => [
         bin.bin_code,
-        bin.rack_code ??"",
+        bin.rack_code ?? "",
         bin.storage_location_code,
         bin.warehouse_code,
         bin.plant_code,
       ]),
+      "Empty Bins",
     );
   }
 

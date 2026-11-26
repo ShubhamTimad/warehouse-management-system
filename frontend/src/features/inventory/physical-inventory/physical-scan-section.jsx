@@ -53,7 +53,8 @@ import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { PdfPreviewDialog } from"@/components/reports/pdf-preview-dialog";
 import { api } from"@/lib/api";
 import { cn } from"@/lib/utils";
-import { downloadBlob, renderError } from"@/pages/workspace/workspace-helpers";
+import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
+import { downloadXlsx } from "@/utils/excel-export";
 import { formatDateTime } from"@/pages/workspace/workspace-shared";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 
@@ -1300,35 +1301,43 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     }
   }
 
-  async function downloadReportCsv(sessionId) {
+  async function downloadReportXlsx(sessionId) {
     if (!sessionId) return;
     try {
       const detail = await api.get(`/warehouse/physical-scan/sessions/${sessionId}/report`, {
         auth: true,
       });
-      const header = ["Sr No","Session No","Warehouse","Plant","Status","Bin","Material Code","Material Description","Serial Number","Quantity","UOM","Verified At",
+      const header = [
+        "Sr No",
+        "Session No",
+        "Warehouse",
+        "Plant",
+        "Status",
+        "Bin",
+        "Material Code",
+        "Material Description",
+        "Serial Number",
+        "Quantity",
+        "UOM",
+        "Verified At",
       ];
-      const rows = (detail.lines || []).map((line, index) =>
-        [
-          index + 1,
-          detail.session_no,
-          detail.warehouse_code,
-          detail.plant_code ||"",
-          detail.status,
-          line.bin_code,
-          line.material_code,
-          line.material_name ||"",
-          line.serial_number ||"",
-          line.quantity,
-          line.uom,
-          formatReportDateTime(line.scanned_at),
-        ]
-          .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-          .join(","),
-      );
-      downloadTextFile(`${detail.session_no}-report.csv`, [header.join(","), ...rows].join("\n"));
+      const rows = (detail.lines || []).map((line, index) => [
+        index + 1,
+        detail.session_no,
+        detail.warehouse_code,
+        detail.plant_code || "",
+        detail.status,
+        line.bin_code,
+        line.material_code,
+        line.material_name || "",
+        line.serial_number || "",
+        line.quantity,
+        line.uom,
+        formatReportDateTime(line.scanned_at),
+      ]);
+      downloadXlsx(`${detail.session_no}-report.xlsx`, header, rows, "PI Report");
     } catch (err) {
-      toast.error(renderError(err,"Failed to download report"));
+      toast.error(renderError(err, "Failed to download report"));
     }
   }
 
@@ -1336,7 +1345,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     const choice = downloadChoice;
     setDownloadChoice(null);
     if (!choice?.sessionId) return;
-    if (format ==="csv") await downloadReportCsv(choice.sessionId);
+    if (format === "xlsx" || format === "csv") await downloadReportXlsx(choice.sessionId);
     else await downloadReportPdf(choice.sessionId);
   }
 
@@ -2181,15 +2190,15 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             <DialogTitle>Download</DialogTitle>
             <DialogDescription>
               {pdfOnly
-                ? `Download PDF for ${downloadChoice?.sessionNo ||"this PI report"}.`
-                : `Choose CSV or PDF for ${downloadChoice?.sessionNo ||"this PI report"}.`}
+                ? `Download PDF for ${downloadChoice?.sessionNo || "this PI report"}.`
+                : `Choose XLSX or PDF for ${downloadChoice?.sessionNo || "this PI report"}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             {pdfOnly ? null : (
-            <Button type="button" className="gap-1" onClick={() => void handleDownloadChoice("csv")}>
+            <Button type="button" className="gap-1" onClick={() => void handleDownloadChoice("xlsx")}>
               <Download className="size-3.5" />
-              CSV
+              XLSX
             </Button>
             )}
             <Button type="button" variant="outline" className="gap-1" onClick={() => void handleDownloadChoice("pdf")}>
