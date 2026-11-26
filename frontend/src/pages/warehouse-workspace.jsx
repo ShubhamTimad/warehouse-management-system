@@ -1828,13 +1828,13 @@ export function WarehouseWorkspacePage() {
         visible: canViewMaterials,
         badge: Array.isArray(materials) ? materials.length : 0,
       },
-      {
-        key: "warehouse-map",
-        label: "Warehouse Map",
-        hint: "2D floor plan & rack/bin designer",
-        pageKey: "warehouse-map",
-        visible: canViewInventory || canViewTasks,
-      },
+      // {
+      //   key: "warehouse-map",
+      //   label: "Warehouse Map",
+      //   hint: "2D floor plan & rack/bin designer",
+      //   pageKey: "warehouse-map",
+      //   visible: canViewInventory || canViewTasks,
+      // },
       {
         key: "reports",
         label: "Report",
@@ -1867,7 +1867,7 @@ export function WarehouseWorkspacePage() {
         key: "inventory",
         label: "Inventory",
         items: [
-          { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
+          // { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
           { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
