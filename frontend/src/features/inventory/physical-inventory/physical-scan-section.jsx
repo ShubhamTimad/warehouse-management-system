@@ -2364,7 +2364,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                     <Input
                       value={modalBinSearch}
                       onChange={(e) => setModalBinSearch(e.target.value)}
-                      placeholder="Search bins by code or location..."
+                      placeholder="Search by Bin Code, Location..."
                       className="pl-8 h-8 text-xs bg-white"
                     />
                     {modalBinSearch ? (

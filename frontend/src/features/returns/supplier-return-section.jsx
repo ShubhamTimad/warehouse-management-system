@@ -267,7 +267,7 @@ export function SupplierReturnSection({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search document, supplier, warehouse, or material"
+            placeholder="Search by Document, Supplier, Warehouse, Status..."
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
         </div>

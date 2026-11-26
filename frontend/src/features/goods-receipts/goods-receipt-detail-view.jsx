@@ -202,7 +202,7 @@ export function GoodsReceiptDetailView({
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search material, batch no. or line no..."
+              placeholder="Search by Material Code, Material Description, Batch No..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

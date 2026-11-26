@@ -468,7 +468,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       type="search"
-                      placeholder="Search SR No..."
+                      placeholder="Search by Serial Number, Status, GR No..."
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       className="h-8 pl-8 text-xs bg-muted/30 border-border/60"

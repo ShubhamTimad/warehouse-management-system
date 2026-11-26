@@ -27,7 +27,7 @@ export function InboundListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={placeholder}
+          placeholder={placeholder || "Search by available headers..."}
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>

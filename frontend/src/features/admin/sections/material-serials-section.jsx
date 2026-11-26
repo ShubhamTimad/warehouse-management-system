@@ -112,7 +112,7 @@ export function MaterialSerialsSection() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search serial no., material code, bin, or GR no..."
+              placeholder="Search by Serial Number, Material Code & Name, Current Bin Location, GR No..."
               className="pl-9 h-9 bg-background"
             />
           </div>

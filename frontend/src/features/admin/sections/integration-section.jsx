@@ -1003,7 +1003,7 @@ export function IntegrationSection({ mode = "logs" }) {
               <Search className="absolute left-2.5 top-2.5 size-3.5 text-slate-400" />
               <Input
                 type="text"
-                placeholder="Search by Document #, Material SKU, or payload content..."
+                placeholder="Search by Transaction ID, Source, Status, Error..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-8 pl-8 text-xs border-slate-200 bg-white"

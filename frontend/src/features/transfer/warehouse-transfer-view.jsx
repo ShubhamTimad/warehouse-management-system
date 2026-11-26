@@ -1606,7 +1606,7 @@ export function WarehouseTransferInboundView({
       <TransferListToolbar
         search={search}
         onSearchChange={setSearch}
-        placeholder="Search transfer doc #, warehouse, reference..."
+        placeholder="Search by Document No, Origin Warehouse, Destination Warehouse, Posting Date..."
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
         onExport={exportList}

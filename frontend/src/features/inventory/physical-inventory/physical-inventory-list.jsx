@@ -233,7 +233,7 @@ export function PhysicalInventoryList({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search PI number, warehouse..."
+            placeholder="Search by Inventory No, Warehouse, Date, Status..."
             className="pl-9 h-9 text-xs bg-background"
           />
         </div>

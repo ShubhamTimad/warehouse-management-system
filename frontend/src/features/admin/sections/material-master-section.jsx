@@ -111,7 +111,7 @@ function MaterialToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search material code, description, group, or UOM"
+          placeholder="Search by Material Code, Material Description, Status..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>

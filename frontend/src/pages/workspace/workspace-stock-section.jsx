@@ -447,7 +447,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredBinSummaries.length}
           totalCount={binSummaries.length}
-          placeholder="Search bin, warehouse, SL, plant, or material"
+          placeholder="Search by Bin, Rack, SL, Warehouse, Plant, Material Code..."
           onExport={exportBinStock}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -553,7 +553,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredEmptyBins.length}
           totalCount={Array.isArray(emptyBins) ? emptyBins.length : 0}
-          placeholder="Search bin, warehouse, plant, or storage location"
+          placeholder="Search by Bin, Rack, Storage location, Warehouse, Plant..."
           onExport={exportEmptyBins}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {

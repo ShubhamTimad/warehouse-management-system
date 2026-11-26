@@ -605,7 +605,7 @@ export function UsersSection({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search user by name, username, email, role, or plant..."
+              placeholder="Search by Name, Email, Username, Role, Plant Scope..."
               className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
             />
           </div>

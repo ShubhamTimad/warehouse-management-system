@@ -254,7 +254,7 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search label no., GR no., material, or batch"
+          placeholder="Search by Label no., GR No., Material Code, SR no. / Batch no..."
           onExport={exportList}
         />
 

@@ -644,7 +644,7 @@ export function WorkspaceOverviewSection({
               <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 type="text"
-                placeholder="Search empty bins by code or warehouse..."
+                placeholder="Search by Bin, Warehouse..."
                 className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
                 value={emptyBinSearch}
                 onChange={(e) => setEmptyBinSearch(e.target.value)}
@@ -735,7 +735,7 @@ export function WorkspaceOverviewSection({
               <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 type="text"
-                placeholder="Search occupied bins by code or material..."
+                placeholder="Search by Bin, Warehouse, Material Code..."
                 className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
                 value={occupiedBinSearch}
                 onChange={(e) => setOccupiedBinSearch(e.target.value)}

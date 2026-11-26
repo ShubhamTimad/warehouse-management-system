@@ -116,7 +116,7 @@ function GoodsReceiptToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search GR no., supplier, plant, or warehouse"
+          placeholder="Search by GR No., Posting Date, Plant, Warehouse, Supplier, Line Item..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>

@@ -107,7 +107,7 @@ export function IssueExecutionSection({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search task, document, material, or bin"
+            placeholder="Search by Task, Document, Material Code, Source bin, Status..."
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
         </div>
