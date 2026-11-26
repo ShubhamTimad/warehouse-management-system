@@ -126,13 +126,13 @@ export function LabelReprintInboundView({
 
   function exportList() {
     downloadCsv("label-reprint-list.csv",
-      ["Label No.","GR No.","Material Code","SR no. / Batch no.","Printed","Last printed","Status",
-      ],
+      ["Label No.", "GR No.", "Material Code", "Material Desc", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
         label.label_no,
-        label.document_no ??"",
-        label.material_name || label.material_code,
-        label.serial_number || label.serial_no || label.batch_code || label.su_no ||"",
+        label.document_no ?? "",
+        label.material_code ?? "",
+        label.material_name ?? label.material_code ?? "",
+        label.serial_number || label.serial_no || label.batch_code || label.su_no || "",
         label.print_count,
         formatDate(label.last_printed_at),
         label.status,
@@ -263,7 +263,7 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search by Label no., GR No., Material Code, SR no. / Batch no..."
+          placeholder="Search by Label no., GR No., Material Code, Material Desc, SR no. / Batch no..."
           onExport={exportList}
         />
 
@@ -274,6 +274,7 @@ export function LabelReprintInboundView({
               <AdminTableHeadCell>Label no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+              <AdminTableHeadCell>Material Desc</AdminTableHeadCell>
               <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
@@ -296,27 +297,30 @@ export function LabelReprintInboundView({
                     {label.label_no}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.document_no ??"—"}
+                    {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.material_name || label.material_code}
+                    {label.material_code || "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.serial_number || label.serial_no || label.batch_code || label.su_no ||"—"}
+                    {label.material_name || label.material_code || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"tabular-nums")}>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    {label.serial_number || label.serial_no || label.batch_code || label.su_no || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
                     {label.print_count}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     <AdminPillBadge
-                      tone={label.status ==="ACTIVE" ?"success" :"neutral"}
+                      tone={label.status === "ACTIVE" ? "success" : "neutral"}
                     >
                       {label.status}
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      inboundCompactCellClass,"w-16",
+                      inboundCompactCellClass, "w-16",
                     )}
                   >
                     <Button
@@ -335,7 +339,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}

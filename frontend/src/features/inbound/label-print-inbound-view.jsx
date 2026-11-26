@@ -282,7 +282,7 @@ export function LabelPrintInboundView({
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
-                    Material
+                    Material Desc
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
