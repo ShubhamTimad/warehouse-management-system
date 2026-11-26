@@ -1,7 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
+  ArrowDown,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   ArrowRightLeft,
+  ArrowUp,
   ArrowUpFromLine,
   Boxes,
   Building2,
@@ -421,6 +425,12 @@ export function WarehouseMapView({
   const [isAddElementModalOpen, setIsAddElementModalOpen] = useState(false);
 
   const canvasRef = useRef(null);
+  const isDraggingCanvasRef = useRef(false);
+  const panStartRef = useRef({ mouseX: 0, mouseY: 0, panX: 0, panY: 0 });
+  const hasMovedRef = useRef(false);
+  const hasAutoFittedRef = useRef(false);
+  const touchStartRef = useRef(null);
+  const touchDistRef = useRef(null);
 
   // Sync warehouse code with parent
   useEffect(() => {
@@ -716,51 +726,300 @@ export function WarehouseMapView({
     setHasUnsavedLayout(true);
   }
 
+  // Directional Pan helper
+  function handlePanBy(deltaX, deltaY) {
+    setPan((p) => ({
+      x: p.x + deltaX,
+      y: p.y + deltaY,
+    }));
+  }
+
+  // Zoom controls
+  function handleZoomIn() {
+    setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))));
+  }
+
+  function handleZoomOut() {
+    setZoom((z) => Math.max(0.3, Number((z - 0.15).toFixed(2))));
+  }
+
+  function handleResetView() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  // Fit whole floor plan into current screen view
+  const handleFitToScreen = useCallback(() => {
+    if (!canvasRef.current) return;
+    const { clientWidth, clientHeight } = canvasRef.current;
+    if (clientWidth <= 0 || clientHeight <= 0) return;
+
+    const allX = [];
+    const allY = [];
+
+    floorElements.forEach((el) => {
+      allX.push(el.x, el.x + el.width);
+      allY.push(el.y, el.y + el.height);
+    });
+
+    Object.values(rackPositions).forEach((pos) => {
+      allX.push(pos.x, pos.x + (pos.width || DEFAULT_RACK_WIDTH));
+      allY.push(pos.y, pos.y + (pos.height || DEFAULT_RACK_HEIGHT));
+    });
+
+    if (allX.length === 0 || allY.length === 0) {
+      setZoom(1);
+      setPan({ x: 40, y: 40 });
+      return;
+    }
+
+    const minX = Math.min(...allX);
+    const maxX = Math.max(...allX);
+    const minY = Math.min(...allY);
+    const maxY = Math.max(...allY);
+
+    const contentWidth = Math.max(600, maxX - minX + 120);
+    const contentHeight = Math.max(400, maxY - minY + 120);
+
+    const scaleX = (clientWidth - 60) / contentWidth;
+    const scaleY = (clientHeight - 60) / contentHeight;
+    const fitZoom = Math.min(1.2, Math.max(0.3, Math.min(scaleX, scaleY)));
+
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    const fitPanX = Math.round(clientWidth / 2 - centerX * fitZoom);
+    const fitPanY = Math.round(clientHeight / 2 - centerY * fitZoom);
+
+    setZoom(Number(fitZoom.toFixed(2)));
+    setPan({ x: fitPanX, y: fitPanY });
+  }, [floorElements, rackPositions]);
+
+  // Auto-fit to screen once data is initially loaded
+  useEffect(() => {
+    if (!loading && (racks.length > 0 || floorElements.length > 0) && !hasAutoFittedRef.current) {
+      hasAutoFittedRef.current = true;
+      const timer = setTimeout(() => {
+        handleFitToScreen();
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, racks.length, floorElements.length, handleFitToScreen]);
+
+  // Natural 2D mouse wheel & trackpad scrolling
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+
+    const onWheel = (e) => {
+      e.preventDefault();
+
+      if (e.ctrlKey || e.metaKey) {
+        // Pinch-to-zoom or Ctrl+Wheel zoom towards pointer
+        const rect = canvasEl.getBoundingClientRect();
+        const cursorX = e.clientX - rect.left;
+        const cursorY = e.clientY - rect.top;
+
+        const zoomDelta = e.deltaY < 0 ? 0.08 : -0.08;
+        setZoom((prevZoom) => {
+          const nextZoom = Math.min(2.5, Math.max(0.25, Number((prevZoom + zoomDelta).toFixed(2))));
+          if (nextZoom === prevZoom) return prevZoom;
+
+          const scaleChange = nextZoom / prevZoom;
+          setPan((prevPan) => ({
+            x: Math.round(cursorX - (cursorX - prevPan.x) * scaleChange),
+            y: Math.round(cursorY - (cursorY - prevPan.y) * scaleChange),
+          }));
+          return nextZoom;
+        });
+      } else {
+        // Natural 2D scroll / pan: mouse wheel up/down, trackpad 2-finger swipe
+        const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+        const dy = e.shiftKey ? 0 : e.deltaY;
+
+        setPan((prevPan) => ({
+          x: Math.round(prevPan.x - dx),
+          y: Math.round(prevPan.y - dy),
+        }));
+      }
+    };
+
+    canvasEl.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      canvasEl.removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
+  // Window drag listeners for seamless panning and element dragging without dropping
+  useEffect(() => {
+    function handleWindowMouseMove(event) {
+      if (isDraggingCanvasRef.current) {
+        const dx = event.clientX - panStartRef.current.mouseX;
+        const dy = event.clientY - panStartRef.current.mouseY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+          hasMovedRef.current = true;
+        }
+        setPan({
+          x: panStartRef.current.panX + dx,
+          y: panStartRef.current.panY + dy,
+        });
+      } else if (activeDragItem && isDesignMode) {
+        const rawX = (event.clientX - pan.x) / zoom - dragOffset.x;
+        const rawY = (event.clientY - pan.y) / zoom - dragOffset.y;
+        const snappedX = Math.max(20, Math.min(CANVAS_WIDTH - 200, Math.round(rawX / GRID_SIZE) * GRID_SIZE));
+        const snappedY = Math.max(20, Math.min(CANVAS_HEIGHT - 120, Math.round(rawY / GRID_SIZE) * GRID_SIZE));
+
+        if (activeDragItem.type === "rack") {
+          setRackPositions((prev) => ({
+            ...prev,
+            [activeDragItem.id]: {
+              ...(prev[activeDragItem.id] || {}),
+              x: snappedX,
+              y: snappedY,
+            },
+          }));
+        } else if (activeDragItem.type === "floorElement") {
+          setFloorElements((prev) =>
+            prev.map((elem) => (elem.id === activeDragItem.id ? { ...elem, x: snappedX, y: snappedY } : elem))
+          );
+        }
+        setHasUnsavedLayout(true);
+      }
+    }
+
+    function handleWindowMouseUp() {
+      if (isDraggingCanvasRef.current) {
+        isDraggingCanvasRef.current = false;
+        setIsPanning(false);
+      }
+      setActiveDragItem(null);
+    }
+
+    window.addEventListener("mousemove", handleWindowMouseMove);
+    window.addEventListener("mouseup", handleWindowMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+    };
+  }, [activeDragItem, isDesignMode, pan, zoom, dragOffset]);
+
+  // Keyboard navigation (Arrow keys to pan, +/- to zoom, 0 to fit screen)
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.target.closest("input, select, textarea")) return;
+
+      const step = e.shiftKey ? 160 : 60;
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setPan((p) => ({ ...p, y: p.y + step }));
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setPan((p) => ({ ...p, y: p.y - step }));
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPan((p) => ({ ...p, x: p.x + step }));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPan((p) => ({ ...p, x: p.x - step }));
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === "0" || e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        handleFitToScreen();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleFitToScreen]);
+
+  // Touch gesture support (tablets / iPad)
+  const handleTouchStart = (e) => {
+    if (e.touches.length === 1) {
+      touchStartRef.current = {
+        x: e.touches[0].clientX - pan.x,
+        y: e.touches[0].clientY - pan.y,
+      };
+    } else if (e.touches.length === 2) {
+      touchDistRef.current = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (e.touches.length === 1 && touchStartRef.current) {
+      setPan({
+        x: Math.round(e.touches[0].clientX - touchStartRef.current.x),
+        y: Math.round(e.touches[0].clientY - touchStartRef.current.y),
+      });
+    } else if (e.touches.length === 2 && touchDistRef.current) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const factor = dist / touchDistRef.current;
+      if (Math.abs(factor - 1) > 0.03) {
+        setZoom((prevZoom) => Math.min(2.5, Math.max(0.25, Number((prevZoom * factor).toFixed(2)))));
+        touchDistRef.current = dist;
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    touchStartRef.current = null;
+    touchDistRef.current = null;
+  };
+
   // Canvas Pan handlers
   function handleCanvasMouseDown(event) {
+    if (event.button !== 0 && event.button !== 1) return;
+
     if (
-      event.target === canvasRef.current ||
-      event.target.tagName === "svg" ||
-      event.target.classList.contains("map-canvas-bg")
+      event.target.closest("button") ||
+      event.target.closest("input") ||
+      event.target.closest("select") ||
+      event.target.closest("textarea") ||
+      event.target.closest("[data-no-pan='true']")
     ) {
-      setIsPanning(true);
-      setDragStart({ x: event.clientX - pan.x, y: event.clientY - pan.y });
-      setSelectedFloorElementId(null);
+      return;
     }
+
+    if (isDesignMode) {
+      if (
+        event.target.closest("[data-rack-item='true']") ||
+        event.target.closest("[data-floor-elem='true']")
+      ) {
+        return;
+      }
+    }
+
+    setIsPanning(true);
+    isDraggingCanvasRef.current = true;
+    hasMovedRef.current = false;
+    panStartRef.current = {
+      mouseX: event.clientX,
+      mouseY: event.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    };
+    setSelectedFloorElementId(null);
   }
 
   function handleCanvasMouseMove(event) {
-    if (isPanning) {
-      setPan({
-        x: event.clientX - dragStart.x,
-        y: event.clientY - dragStart.y,
-      });
-    } else if (activeDragItem && isDesignMode) {
-      const rawX = (event.clientX - pan.x) / zoom - dragOffset.x;
-      const rawY = (event.clientY - pan.y) / zoom - dragOffset.y;
-      const snappedX = Math.max(20, Math.min(CANVAS_WIDTH - 200, Math.round(rawX / GRID_SIZE) * GRID_SIZE));
-      const snappedY = Math.max(20, Math.min(CANVAS_HEIGHT - 120, Math.round(rawY / GRID_SIZE) * GRID_SIZE));
-
-      if (activeDragItem.type === "rack") {
-        setRackPositions((prev) => ({
-          ...prev,
-          [activeDragItem.id]: {
-            ...(prev[activeDragItem.id] || {}),
-            x: snappedX,
-            y: snappedY,
-          },
-        }));
-      } else if (activeDragItem.type === "floorElement") {
-        setFloorElements((prev) =>
-          prev.map((elem) => (elem.id === activeDragItem.id ? { ...elem, x: snappedX, y: snappedY } : elem))
-        );
-      }
-      setHasUnsavedLayout(true);
-    }
+    // Window listener handles dragging for smoothness
   }
 
   function handleCanvasMouseUp() {
-    setIsPanning(false);
+    if (isDraggingCanvasRef.current) {
+      isDraggingCanvasRef.current = false;
+      setIsPanning(false);
+    }
     setActiveDragItem(null);
   }
 
@@ -793,20 +1052,6 @@ export function WarehouseMapView({
       x: mouseX - elem.x,
       y: mouseY - elem.y,
     });
-  }
-
-  // Zoom controls
-  function handleZoomIn() {
-    setZoom((z) => Math.min(2.0, Number((z + 0.15).toFixed(2))));
-  }
-
-  function handleZoomOut() {
-    setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))));
-  }
-
-  function handleResetView() {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
   }
 
   // Add new floor element handler
@@ -1044,6 +1289,16 @@ export function WarehouseMapView({
             >
               <RefreshCw className="size-3" />
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 text-primary hover:text-primary font-bold"
+              onClick={handleFitToScreen}
+              title="Fit whole warehouse floor to screen (Key: 0)"
+            >
+              <Maximize2 className="size-3.5" />
+            </Button>
           </div>
 
           {/* Mode Switcher */}
@@ -1184,7 +1439,7 @@ export function WarehouseMapView({
           ) : (
             <span className="text-[11px] text-muted-foreground flex items-center gap-1">
               <Info className="size-3" />
-              Click any rack to inspect shelf levels and bin contents
+              Scroll wheel / trackpad to move &bull; Drag canvas to pan &bull; Arrow keys &bull; Click any rack to inspect
             </span>
           )}
         </div>
@@ -1196,6 +1451,9 @@ export function WarehouseMapView({
         onMouseDown={handleCanvasMouseDown}
         onMouseMove={handleCanvasMouseMove}
         onMouseUp={handleCanvasMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
         className={cn(
           "relative flex-1 w-full overflow-hidden select-none",
           isPanning ? "cursor-grabbing" : isDesignMode ? "cursor-default" : "cursor-grab",
@@ -1259,6 +1517,7 @@ export function WarehouseMapView({
                 return (
                   <div
                     key={elem.id}
+                    data-floor-elem="true"
                     onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
                     className={cn(
                       "absolute rounded-2xl border-2 border-dashed p-3 transition-all duration-150 flex flex-col justify-between z-5",
@@ -1345,6 +1604,7 @@ export function WarehouseMapView({
                 return (
                   <div
                     key={elem.id}
+                    data-floor-elem="true"
                     onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
                     className={cn(
                       "absolute rounded-lg border overflow-hidden transition-all duration-150 z-6 flex items-center justify-center",
@@ -1437,6 +1697,7 @@ export function WarehouseMapView({
                 return (
                   <div
                     key={elem.id}
+                    data-floor-elem="true"
                     onMouseDown={(e) => handleFloorElementMouseDown(elem, e)}
                     className={cn(
                       "absolute rounded-xl border-2 p-3 transition-all duration-150 z-7 flex flex-col justify-between",
@@ -1556,9 +1817,10 @@ export function WarehouseMapView({
               return (
                 <div
                   key={rack.id}
+                  data-rack-item="true"
                   onMouseDown={(e) => handleRackMouseDown(rack.id, e)}
                   onClick={() => {
-                    if (!isDesignMode) {
+                    if (!isDesignMode && !hasMovedRef.current) {
                       setSelectedRackForElevation(rack);
                     }
                   }}
@@ -1665,6 +1927,107 @@ export function WarehouseMapView({
               Staging / Buffer Area
             </span>
           </div>
+        </div>
+
+        {/* Floating Pan & Zoom HUD in Bottom-Right */}
+        <div className="absolute bottom-3 right-3 flex flex-col items-end gap-2 pointer-events-auto z-20">
+          {/* Directional Arrow Navigation Pad */}
+          <div className="bg-card/95 backdrop-blur-xs border border-border/70 rounded-xl p-1.5 shadow-md flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => handlePanBy(0, 120)}
+              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              title="Pan Up (ArrowUp)"
+            >
+              <ArrowUp className="size-3.5" />
+            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => handlePanBy(120, 0)}
+                className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                title="Pan Left (ArrowLeft)"
+              >
+                <ArrowLeft className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleFitToScreen}
+                className="p-1.5 rounded-md hover:bg-muted text-primary hover:text-primary transition-colors font-bold cursor-pointer"
+                title="Fit to Screen (Key: 0)"
+              >
+                <Maximize2 className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePanBy(-120, 0)}
+                className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                title="Pan Right (ArrowRight)"
+              >
+                <ArrowRight className="size-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => handlePanBy(0, -120)}
+              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              title="Pan Down (ArrowDown)"
+            >
+              <ArrowDown className="size-3.5" />
+            </button>
+          </div>
+
+          {/* Quick Zoom Bar */}
+          <div className="flex items-center gap-1 bg-card/95 backdrop-blur-xs border border-border/70 rounded-xl p-1 shadow-md">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              onClick={handleZoomOut}
+              title="Zoom out (-)"
+            >
+              <ZoomOut className="size-3.5" />
+            </Button>
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="text-[11px] font-bold text-foreground px-1.5 py-0.5 rounded hover:bg-muted transition-colors min-w-[2.75rem] text-center"
+              title="Reset to 100%"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              onClick={handleZoomIn}
+              title="Zoom in (+)"
+            >
+              <ZoomIn className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Subtle Horizontal & Vertical Scrollbar Indicators */}
+        <div className="absolute right-1 top-2 bottom-2 w-1.5 bg-black/5 dark:bg-white/5 rounded-full pointer-events-none z-15 overflow-hidden">
+          <div
+            className="w-full bg-slate-400/60 dark:bg-slate-500/60 rounded-full transition-all duration-75"
+            style={{
+              height: `${Math.max(15, Math.min(100, (600 / (CANVAS_HEIGHT * zoom)) * 100))}%`,
+              transform: `translateY(${Math.max(0, Math.min(450, (-pan.y / (CANVAS_HEIGHT * zoom)) * 500))}px)`,
+            }}
+          />
+        </div>
+        <div className="absolute bottom-1 left-2 right-2 h-1.5 bg-black/5 dark:bg-white/5 rounded-full pointer-events-none z-15 overflow-hidden">
+          <div
+            className="h-full bg-slate-400/60 dark:bg-slate-500/60 rounded-full transition-all duration-75"
+            style={{
+              width: `${Math.max(15, Math.min(100, (800 / (CANVAS_WIDTH * zoom)) * 100))}%`,
+              transform: `translateX(${Math.max(0, Math.min(700, (-pan.x / (CANVAS_WIDTH * zoom)) * 800))}px)`,
+            }}
+          />
         </div>
       </div>
 
