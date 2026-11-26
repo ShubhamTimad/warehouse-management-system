@@ -205,7 +205,7 @@ export function WorkspaceInboundSection({
   const [labelPreviewAction, setLabelPreviewAction] = useState("print");
 
   const [reprintCopies, setReprintCopies] = useState(1);
-  const [reprintReason, setReprintReason] = useState("");
+  const [reprintReason, setReprintReason] = useState("Damaged Label");
 
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -928,12 +928,12 @@ export function WorkspaceInboundSection({
     try {
       await labelService.reprintLabel({
         label_no: selectedLabel.label_no,
-        reason: reprintReason.trim(),
+        reason: (reprintReason || "Damaged Label").trim(),
         copies: Number(reprintCopies) || 1,
       });
       toast.success("Label reprinted successfully.");
       await loadLabelData({ includePending: false, includeReceipts: false });
-      setReprintReason("");
+      setReprintReason("Damaged Label");
       return true;
     } catch (caught) {
       toast.error(renderError(caught, "Unable to reprint the label."));

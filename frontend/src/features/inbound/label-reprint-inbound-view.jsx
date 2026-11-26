@@ -53,7 +53,7 @@ export function LabelReprintInboundView({
   labels,
   selectedLabel,
   reprintCopies,
-  reprintReason,
+  reprintReason = "Damaged Label",
   printerName,
   labelSize ="large",
   codeType ="qr",
@@ -76,6 +76,12 @@ export function LabelReprintInboundView({
       setStage("list");
     }
   }, [selectedLabel]);
+
+  useEffect(() => {
+    if (!reprintReason && onReprintReasonChange) {
+      onReprintReasonChange("Damaged Label");
+    }
+  }, [reprintReason, onReprintReasonChange]);
 
   const activeLabel = useMemo(() => {
     if (!selectedLabel) return null;
@@ -106,6 +112,9 @@ export function LabelReprintInboundView({
 
   function openLabel(label) {
     onSelectLabel(label);
+    if (!reprintReason) {
+      onReprintReasonChange?.("Damaged Label");
+    }
     setStage("detail");
     onViewChange?.("detail", label.label_no);
   }
@@ -191,7 +200,7 @@ export function LabelReprintInboundView({
                   value={
                     REPRINT_REASON_OPTIONS.includes(reprintReason)
                       ? reprintReason
-                      :""
+                      : "Damaged Label"
                   }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
