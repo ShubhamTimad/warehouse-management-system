@@ -36,7 +36,7 @@ import {
   formatQuantityWithUom,
 } from"@/pages/workspace/workspace-shared";
 import { InboundListToolbar } from"@/features/inbound/inbound-list-toolbar";
-import { downloadCsv } from"@/features/inbound/inbound-shared";
+import { downloadCsv, downloadXls } from"@/features/inbound/inbound-shared";
 import { issueReturnService } from"@/services/issueReturnService";
 import { toast } from"sonner";
 
@@ -118,22 +118,37 @@ export function QualityInspectionSection({
   }, [statusFilteredInspections, searchQuery]);
 
   function exportList() {
-    downloadCsv("quality-inspections.csv",
-      ["Inspection No","GR No.","PO No","Material Code","Material Description","Supplier","Received Qty","Accepted Qty","Rejected Qty","UoM","Status",
+    downloadXls(
+      "quality-inspections.xls",
+      [
+        "Sr. No.",
+        "Inspection No",
+        "GR No.",
+        "PO No",
+        "Material Code",
+        "Material Description",
+        "Supplier",
+        "Received Qty",
+        "Accepted Qty",
+        "Rejected Qty",
+        "UoM",
+        "Status",
       ],
-      filteredInspections.map((item) => [
+      filteredInspections.map((item, idx) => [
+        idx + 1,
         item.inspection_no,
         item.document_no,
-        item.po_no || item.reference_no ||"",
+        item.po_no || item.reference_no || "",
         item.material_code,
         item.material_name,
-        item.supplier_name || item.supplier_code ||"",
+        item.supplier_name || item.supplier_code || "",
         item.received_qty,
         item.accepted_qty,
         item.rejected_qty,
         item.uom,
         item.status,
       ]),
+      "Quality Inspections",
     );
   }
 
