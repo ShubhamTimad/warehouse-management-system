@@ -182,12 +182,6 @@ export function WmsAppShellLayout({
                     <div className="truncate text-sm font-bold text-foreground">
                       {userName}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="inline-flex size-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Active Session
-                      </span>
-                    </div>
                   </div>
                 </div>
 
