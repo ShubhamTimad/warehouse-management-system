@@ -137,6 +137,7 @@ export function MaterialSerialsSection() {
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Serial Number</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code & Name</AdminTableHeadCell>
               <AdminTableHeadCell>Current Bin Location</AdminTableHeadCell>
@@ -148,12 +149,15 @@ export function MaterialSerialsSection() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredSerials.length ? (
-              filteredSerials.map((s) => (
+              filteredSerials.map((s, idx) => (
                 <AdminTableBodyRow key={s.id} interactive={false}>
+                  <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <div className="flex items-center gap-2">
                       <Tag className="size-3.5 text-primary/70" />
@@ -209,7 +213,7 @@ export function MaterialSerialsSection() {
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {serials.length
                   ?"No serial numbers match your search."
                   :"No serial numbers found."}

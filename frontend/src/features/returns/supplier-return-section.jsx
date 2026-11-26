@@ -280,6 +280,7 @@ export function SupplierReturnSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Document</AdminTableHeadCell>
             <AdminTableHeadCell>Supplier</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -292,11 +293,18 @@ export function SupplierReturnSection({
         </TableHeader>
         <TableBody>
           {filteredDocuments.length ? (
-            filteredDocuments.map((document) => (
+            filteredDocuments.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -341,7 +349,7 @@ export function SupplierReturnSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               {documents.length
                 ?"No matching supplier returns."
                 :"No supplier return documents yet."}

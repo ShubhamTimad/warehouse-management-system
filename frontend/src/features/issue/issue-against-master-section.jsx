@@ -522,6 +522,7 @@ export function IssueAgainstMasterSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
               {sourceType ==="order" ?"Order" :"Reservation"}
             </AdminTableHeadCell>
@@ -538,11 +539,18 @@ export function IssueAgainstMasterSection({
         <TableBody>
           {sourceType ==="order" ? (
             filteredOrders.length ? (
-              filteredOrders.map((order) => (
+              filteredOrders.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -587,18 +595,25 @@ export function IssueAgainstMasterSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {orders.length
                   ?"No matching warehouse orders."
                   :"No issue orders yet. Create an ISSUE order under Warehouse Orders."}
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
-            filteredReservations.map((reservation) => (
+            filteredReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -646,7 +661,7 @@ export function IssueAgainstMasterSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={7}>
+            <AdminTableEmptyRow colSpan={8}>
               {statusTab ==="closed"
                 ?"No closed reservations."
                 : reservations.length

@@ -2029,6 +2029,7 @@ export function PlantTransferInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Document No</AdminTableHeadCell>
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
@@ -2039,18 +2040,21 @@ export function PlantTransferInboundView({
           </TableHeader>
           <TableBody>
             {filteredTransfers.length === 0 ? (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   No plant transfer records for your plant.
                 </div>
               </AdminTableEmptyRow>
             ) : (
-              filteredTransfers.map((document) => {
+              filteredTransfers.map((document, idx) => {
                 return (
                   <AdminTableBodyRow
                     key={document.id}
                     interactive={false}
                   >
+                    <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                      {idx + 1}
+                    </AdminTableCell>
                     <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.document_no}
                     </AdminTableCell>

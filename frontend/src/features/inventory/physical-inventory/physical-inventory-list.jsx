@@ -254,6 +254,7 @@ export function PhysicalInventoryList({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
                 <tr>
+                  <th className="px-4 py-3 text-black w-14">Sr. No.</th>
                   <th className="px-5 py-3 text-black">Inventory No</th>
                   <th className="px-4 py-3 text-black">Warehouse</th>
                   <th className="px-4 py-3 text-black">Date</th>
@@ -264,12 +265,15 @@ export function PhysicalInventoryList({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-sans">
-                {filteredDocs.map((doc) => {
+                {filteredDocs.map((doc, idx) => {
                   return (
                     <tr
                       key={doc.id}
                       className="hover:bg-slate-50/50 transition-colors group"
                     >
+                      <td className="px-4 py-3.5 w-14 font-mono text-xs text-slate-500">
+                        {idx + 1}
+                      </td>
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
                           {doc.pi_no}

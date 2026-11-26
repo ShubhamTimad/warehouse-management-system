@@ -321,6 +321,7 @@ export function ReturnAgainstMasterSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
               {sourceType ==="order" ?"Order" :"Reservation"}
             </AdminTableHeadCell>
@@ -335,11 +336,18 @@ export function ReturnAgainstMasterSection({
         <TableBody>
           {sourceType ==="order" ? (
             filteredOrders.length ? (
-              filteredOrders.map((order) => (
+              filteredOrders.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-semibold",
@@ -387,18 +395,25 @@ export function ReturnAgainstMasterSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {orders.length
                   ?"No matching warehouse orders."
                   :"No return orders yet. Create a RETURN order under Warehouse Orders."}
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
-            filteredReservations.map((reservation) => (
+            filteredReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
@@ -446,7 +461,7 @@ export function ReturnAgainstMasterSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={7}>
+            <AdminTableEmptyRow colSpan={8}>
               {reservations.length
                 ?"No matching warehouse reservations."
                 :"No return reservations yet. Create a RETURN reservation under Warehouse Reservations."}

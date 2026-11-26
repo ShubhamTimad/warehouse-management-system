@@ -118,6 +118,7 @@ export function IssueExecutionSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Task</AdminTableHeadCell>
             <AdminTableHeadCell>Document</AdminTableHeadCell>
             <AdminTableHeadCell>Material Code</AdminTableHeadCell>
@@ -129,8 +130,11 @@ export function IssueExecutionSection({
         </TableHeader>
         <TableBody>
           {pickTasks.length ? (
-            pickTasks.map((task) => (
+            pickTasks.map((task, idx) => (
               <AdminTableBodyRow key={task.id} interactive={false}>
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {task.task_no}
                 </AdminTableCell>
@@ -179,7 +183,7 @@ export function IssueExecutionSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={7}>
+            <AdminTableEmptyRow colSpan={8}>
               {tasks.length
                 ?"No matching pick tasks."
                 :"No issue pick tasks yet. Create an issue document from an order or reservation, then generate pick tasks."}

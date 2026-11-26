@@ -277,6 +277,9 @@ export function QualityInspectionSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="!text-[13px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
                 Inspection No.
               </AdminTableHeadCell>
@@ -303,11 +306,11 @@ export function QualityInspectionSection({
           </TableHeader>
           <TableBody>
             {filteredInspections.length === 0 ? (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
-              filteredInspections.map((item) => {
+              filteredInspections.map((item, idx) => {
                 const isPending = item.status ==="PENDING";
                 const isAccepted = item.status ==="ACCEPTED";
                 const isRejected = item.status ==="REJECTED";
@@ -317,6 +320,9 @@ export function QualityInspectionSection({
                     key={item.id}
                     interactive={false}
                   >
+                    <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                      {idx + 1}
+                    </AdminTableCell>
                     <AdminTableCell className="font-normal text-foreground">
                       {item.inspection_no}
                     </AdminTableCell>

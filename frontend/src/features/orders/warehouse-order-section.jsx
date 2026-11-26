@@ -840,6 +840,7 @@ export function WarehouseOrderSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Order</AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -857,13 +858,20 @@ export function WarehouseOrderSection({
         </TableHeader>
         <TableBody>
           {filteredOrders.length ? (
-            filteredOrders.map((order) => {
+            filteredOrders.map((order, idx) => {
               const totalReserved = Number(order.total_reserved_quantity || 0);
               return (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -932,7 +940,7 @@ export function WarehouseOrderSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={10}>
               {safeOrders.length
                 ?"No matching orders."
                 :"No warehouse orders yet."}

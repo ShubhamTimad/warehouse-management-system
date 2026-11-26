@@ -546,6 +546,10 @@ export function LabelPrintInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="!text-[13px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
+
               <AdminTableHeadCell className="!text-[13px]">
                 GR No.
               </AdminTableHeadCell>
@@ -571,11 +575,14 @@ export function LabelPrintInboundView({
           </TableHeader>
           <TableBody>
             {filteredReceipts.length ? (
-              filteredReceipts.map((summary) => (
+              filteredReceipts.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.documentId}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>

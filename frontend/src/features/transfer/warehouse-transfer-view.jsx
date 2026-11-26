@@ -1652,6 +1652,7 @@ export function WarehouseTransferInboundView({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Document No</AdminTableHeadCell>
                   <AdminTableHeadCell>
                     {showTransferTypeTabs && transferTypeTab ==="plant" ?"Origin Plant" :"Origin Warehouse"}
@@ -1666,7 +1667,7 @@ export function WarehouseTransferInboundView({
               </TableHeader>
               <TableBody>
                 {filteredTransfers.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     <div className="py-8 text-center text-xs text-muted-foreground">
                       {showTransferTypeTabs
                         ? transferTypeTab ==="plant"
@@ -1676,7 +1677,7 @@ export function WarehouseTransferInboundView({
                     </div>
                   </AdminTableEmptyRow>
                 ) : (
-                  filteredTransfers.map((document) => {
+                  filteredTransfers.map((document, idx) => {
                     const plantDoc = isPlantTransferDocument(document);
                     const fromCode = plantDoc
                       ? document.plant_code ||"—"
@@ -1690,6 +1691,9 @@ export function WarehouseTransferInboundView({
                         key={document.id}
                         interactive={false}
                       >
+                        <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                          {idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell>
                           {document.document_no}
                         </AdminTableCell>

@@ -480,6 +480,12 @@ export function MaterialMasterSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell
+              className={cn(compactHeadClass, "w-14")}
+            >
+              Sr. No.
+            </AdminTableHeadCell>
+
+            <AdminTableHeadCell
               className={cn(compactHeadClass, materialColClass)}
             >
               Material Code
@@ -514,7 +520,7 @@ export function MaterialMasterSection({
         </TableHeader>
         <TableBody>
           {filteredMaterials.length ? (
-            filteredMaterials.map((material) => {
+            filteredMaterials.map((material, idx) => {
               const inventoryQty =
                 inventoryByMaterialCode?.get?.(material.material_code) ?? 0;
               const reorderValue = material.reorder_level;
@@ -527,6 +533,11 @@ export function MaterialMasterSection({
                   key={material.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}
+                  >
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,
@@ -634,7 +645,7 @@ export function MaterialMasterSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               {materials.length
                 ? "No matching materials."
                 : "No materials yet."}

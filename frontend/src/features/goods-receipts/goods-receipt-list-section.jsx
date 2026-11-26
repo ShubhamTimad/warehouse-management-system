@@ -504,6 +504,10 @@ export function GoodsReceiptListSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="!text-[13px] w-14">
+              Sr. No.
+            </AdminTableHeadCell>
+
             <AdminTableHeadCell className="!text-[13px]">
               GR No.
             </AdminTableHeadCell>
@@ -537,11 +541,14 @@ export function GoodsReceiptListSection({
         </TableHeader>
         <TableBody>
           {filteredGoodsReceipts.length ? (
-            filteredGoodsReceipts.map((document) => (
+            filteredGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>

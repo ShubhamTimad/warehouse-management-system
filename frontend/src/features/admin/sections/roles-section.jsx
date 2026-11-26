@@ -476,6 +476,7 @@ export function RolesSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Description</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
@@ -489,12 +490,15 @@ export function RolesSection({
           </TableHeader>
           <TableBody>
             {roles.length ? (
-              roles.map((role) => (
+              roles.map((role, idx) => (
                 <AdminTableBodyRow
                   key={role.id}
                   data-state={roleForm.id === role.id ?"selected" : undefined}
                   interactive={false}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {role.name}
                   </AdminTableCell>
@@ -541,7 +545,7 @@ export function RolesSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No roles created yet.
               </AdminTableEmptyRow>
             )}

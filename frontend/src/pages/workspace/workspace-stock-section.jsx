@@ -460,6 +460,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>SL</AdminTableHeadCell>
@@ -472,11 +473,14 @@ export function WorkspaceStockSection({
           </TableHeader>
           <TableBody>
             {paginatedBinSummaries.length ? (
-              paginatedBinSummaries.map((summary) => (
+              paginatedBinSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.binId}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
@@ -523,7 +527,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No stock in bins yet."}
@@ -566,6 +570,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Storage location</AdminTableHeadCell>
@@ -575,8 +580,15 @@ export function WorkspaceStockSection({
           </TableHeader>
           <TableBody>
             {paginatedEmptyBins.length ? (
-              paginatedEmptyBins.map((bin) => (
+              paginatedEmptyBins.map((bin, idx) => (
                 <AdminTableBodyRow key={bin.bin_id} interactive={false}>
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -607,7 +619,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 {Array.isArray(emptyBins) && emptyBins.length
                   ? `No matching empty bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No empty bins available."}

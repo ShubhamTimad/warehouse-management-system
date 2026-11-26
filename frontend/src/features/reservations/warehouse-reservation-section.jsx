@@ -1041,6 +1041,7 @@ export function WarehouseReservationSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Reservation</AdminTableHeadCell>
             <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -1055,11 +1056,18 @@ export function WarehouseReservationSection({
         </TableHeader>
         <TableBody>
           {filteredReservations.length ? (
-            filteredReservations.map((reservation) => (
+            filteredReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-800 dark:text-slate-100",
@@ -1118,7 +1126,7 @@ export function WarehouseReservationSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={8}>
+            <AdminTableEmptyRow colSpan={9}>
               {safeReservations.length
                 ?"No matching reservations."
                 :"No warehouse reservations yet."}

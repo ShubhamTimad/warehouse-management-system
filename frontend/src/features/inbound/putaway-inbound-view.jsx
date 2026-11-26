@@ -1150,6 +1150,10 @@ export function PutawayInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="text-[15px] w-14">
+                Sr. No.
+              </AdminTableHeadCell>
+
               <AdminTableHeadCell className="text-[15px]">
                 GR No.
               </AdminTableHeadCell>
@@ -1183,11 +1187,14 @@ export function PutawayInboundView({
           </TableHeader>
           <TableBody>
             {filteredSummaries.length ? (
-              filteredSummaries.map((summary) => (
+              filteredSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>

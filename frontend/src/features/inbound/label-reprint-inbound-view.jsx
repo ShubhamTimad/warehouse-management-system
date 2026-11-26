@@ -261,6 +261,7 @@ export function LabelReprintInboundView({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Label no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
@@ -274,11 +275,14 @@ export function LabelReprintInboundView({
           </TableHeader>
           <TableBody>
             {filteredLabels.length ? (
-              filteredLabels.map((label) => (
+              filteredLabels.map((label, idx) => (
                 <AdminTableBodyRow
                   key={label.id}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.label_no}
                   </AdminTableCell>
@@ -322,7 +326,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}

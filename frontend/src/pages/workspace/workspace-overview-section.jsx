@@ -656,6 +656,7 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[45%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[40%]">WAREHOUSE</AdminTableHeadCell>
                   <AdminTableHeadCell>ACTION</AdminTableHeadCell>
@@ -663,10 +664,13 @@ export function WorkspaceOverviewSection({
               </TableHeader>
               <TableBody>
                 {filteredEmptyBins.length > 0 ? (
-                  filteredEmptyBins.map((bin) => (
+                  filteredEmptyBins.map((bin, idx) => (
                     <TableRow
                       key={bin.bin_id || bin.bin_code}
                     >
+                      <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
@@ -700,7 +704,7 @@ export function WorkspaceOverviewSection({
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={3}>
+                  <AdminTableEmptyRow colSpan={4}>
                     No matching empty bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -747,6 +751,7 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">MATERIAL CODE(S)</AdminTableHeadCell>
@@ -755,10 +760,13 @@ export function WorkspaceOverviewSection({
               </TableHeader>
               <TableBody>
                 {filteredOccupiedBins.length > 0 ? (
-                  filteredOccupiedBins.map((bin) => (
+                  filteredOccupiedBins.map((bin, idx) => (
                     <TableRow
                       key={bin.binId || bin.binCode}
                     >
+                      <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
@@ -793,7 +801,7 @@ export function WorkspaceOverviewSection({
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
+                  <AdminTableEmptyRow colSpan={5}>
                     No matching stocked bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -814,6 +822,7 @@ export function WorkspaceOverviewSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>SUPPLIER</AdminTableHeadCell>
               <AdminTableHeadCell>POSTING DATE</AdminTableHeadCell>
@@ -824,10 +833,13 @@ export function WorkspaceOverviewSection({
           </TableHeader>
           <TableBody>
             {recentGoodsReceiptRows.length > 0 ? (
-              recentGoodsReceiptRows.map((document) => (
+              recentGoodsReceiptRows.map((document, idx) => (
                 <TableRow
                   key={document.id}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
@@ -867,7 +879,7 @@ export function WorkspaceOverviewSection({
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 No recent goods receipt records loaded yet.
               </AdminTableEmptyRow>
             )}
