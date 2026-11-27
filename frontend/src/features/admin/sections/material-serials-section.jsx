@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from"react";
 import { Boxes, MapPin, QrCode, RefreshCw, Search, ShieldCheck, Tag } from"lucide-react";
 import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
-import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow, AdminTablePagination } from "@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
@@ -35,7 +35,13 @@ export function MaterialSerialsSection() {
   const [serials, setSerials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [qrTarget, setQrTarget] = useState(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
 
   async function fetchSerials() {
     setLoading(true);
@@ -71,6 +77,11 @@ export function MaterialSerialsSection() {
       }),
     [normalizedSearch, serials],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredSerials.length / pageSize));
+  const paginatedSerials = useMemo(() => {
+    return filteredSerials.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredSerials, page, pageSize]);
 
   const storedCount = useMemo(
     () => serials.filter((s) => s.status ==="STORED" || Boolean(s.current_bin_code)).length,
@@ -153,10 +164,10 @@ export function MaterialSerialsSection() {
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredSerials.length ? (
-              filteredSerials.map((s, idx) => (
+              paginatedSerials.map((s, idx) => (
                 <AdminTableBodyRow key={s.id} interactive={false}>
                   <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <div className="flex items-center gap-2">
@@ -221,6 +232,13 @@ export function MaterialSerialsSection() {
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredSerials.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
 
       <MasterEntityQrDialog

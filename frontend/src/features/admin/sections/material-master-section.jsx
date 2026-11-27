@@ -14,6 +14,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
   ListPageHeader,
 } from "@/components/layout/list-page-ui";
 import {
@@ -288,6 +289,12 @@ export function MaterialMasterSection({
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
@@ -423,6 +430,11 @@ export function MaterialMasterSection({
         ),
     [materials, search, statusFilter, inventoryByMaterialCode],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / pageSize));
+  const paginatedMaterials = useMemo(() => {
+    return filteredMaterials.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredMaterials, page, pageSize]);
 
   const existingCodes = useMemo(() => {
     return new Set(
@@ -644,7 +656,7 @@ export function MaterialMasterSection({
         </TableHeader>
         <TableBody>
           {filteredMaterials.length ? (
-            filteredMaterials.map((material, idx) => {
+            paginatedMaterials.map((material, idx) => {
               const inventoryQty = getMaterialInventoryQty(
                 material.material_code,
                 inventoryByMaterialCode,
@@ -662,7 +674,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}
                   >
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -779,6 +791,13 @@ export function MaterialMasterSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredMaterials.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

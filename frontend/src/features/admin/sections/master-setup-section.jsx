@@ -1,4 +1,4 @@
-import { useMemo, useState } from"react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
   Factory,
@@ -8,16 +8,17 @@ import {
   Trash2,
   Warehouse,
   Truck,
-} from"lucide-react";
-import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
+} from "lucide-react";
+import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
   WorkspaceTabs,
   WorkspaceTabsContent,
   WorkspaceTabsList,
   WorkspaceTabsTrigger,
-} from"@/components/layout/list-page-ui";
+} from "@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
@@ -138,8 +139,14 @@ export function MasterSetupSection({
 
   const [activeTab, setActiveTab] = useState("plants");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [createDialog, setCreateDialog] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, search, binWarehouseFilter]);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -302,6 +309,13 @@ export function MasterSetupSection({
       }),
     [normalizedSearch, sortedSuppliers],
   );
+
+  const paginatedPlants = useMemo(() => filteredPlants.slice((page - 1) * pageSize, page * pageSize), [filteredPlants, page, pageSize]);
+  const paginatedWarehouses = useMemo(() => filteredWarehouses.slice((page - 1) * pageSize, page * pageSize), [filteredWarehouses, page, pageSize]);
+  const paginatedStorageLocations = useMemo(() => filteredStorageLocations.slice((page - 1) * pageSize, page * pageSize), [filteredStorageLocations, page, pageSize]);
+  const paginatedRacks = useMemo(() => filteredRacks.slice((page - 1) * pageSize, page * pageSize), [filteredRacks, page, pageSize]);
+  const paginatedBins = useMemo(() => filteredBins.slice((page - 1) * pageSize, page * pageSize), [filteredBins, page, pageSize]);
+  const paginatedSuppliers = useMemo(() => filteredSuppliers.slice((page - 1) * pageSize, page * pageSize), [filteredSuppliers, page, pageSize]);
 
   function openCreateDialog(entity) {
     setMasterFormMode("create");
@@ -585,13 +599,13 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredPlants.length ? (
-                  filteredPlants.map((plant, idx) => (
+                  paginatedPlants.map((plant, idx) => (
                     <AdminTableBodyRow
                       key={plant.id}
                       interactive={false}
                     >
                       <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                        {idx + 1}
+                        {(page - 1) * pageSize + idx + 1}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {plant.code}
@@ -647,6 +661,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredPlants.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -681,13 +701,13 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredWarehouses.length ? (
-                  filteredWarehouses.map((warehouse, idx) => (
+                  paginatedWarehouses.map((warehouse, idx) => (
                     <AdminTableBodyRow
                       key={warehouse.id}
                       interactive={false}
                     >
                       <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                        {idx + 1}
+                        {(page - 1) * pageSize + idx + 1}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {warehouse.warehouse_code}
@@ -771,6 +791,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredWarehouses.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -809,7 +835,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredStorageLocations.length ? (
-                  filteredStorageLocations.map((location, idx) => {
+                  paginatedStorageLocations.map((location, idx) => {
                     const warehouse = warehousesById.get(location.warehouse_id);
                     const plant = warehouse
                       ? plantsById.get(warehouse.plant_id)
@@ -820,7 +846,7 @@ export function MasterSetupSection({
                         interactive={false}
                       >
                         <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                          {idx + 1}
+                          {(page - 1) * pageSize + idx + 1}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {location.storage_location_code}
@@ -900,6 +926,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredStorageLocations.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -938,7 +970,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredRacks.length ? (
-                  filteredRacks.map((rack, idx) => {
+                  paginatedRacks.map((rack, idx) => {
                     const storageLocation = storageLocationsById.get(rack.storage_location_id);
                     const warehouse = storageLocation
                       ? warehousesById.get(storageLocation.warehouse_id)
@@ -952,7 +984,7 @@ export function MasterSetupSection({
                         interactive={false}
                       >
                         <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                          {idx + 1}
+                          {(page - 1) * pageSize + idx + 1}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {rack.rack_code}
@@ -1040,6 +1072,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredRacks.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -1095,7 +1133,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredBins.length ? (
-                  filteredBins.map((bin, idx) => {
+                  paginatedBins.map((bin, idx) => {
                     const { storageLocation, rack, warehouse, plant } =
                       resolveBinHierarchy(
                         bin,
@@ -1110,7 +1148,7 @@ export function MasterSetupSection({
                         interactive={false}
                       >
                         <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                          {idx + 1}
+                          {(page - 1) * pageSize + idx + 1}
                         </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           {bin.bin_code}
@@ -1207,6 +1245,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredBins.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -1238,13 +1282,13 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredSuppliers.length ? (
-                  filteredSuppliers.map((supplier, idx) => (
+                  paginatedSuppliers.map((supplier, idx) => (
                     <AdminTableBodyRow
                       key={supplier.id}
                       interactive={false}
                     >
                       <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
-                        {idx + 1}
+                        {(page - 1) * pageSize + idx + 1}
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <span className="font-medium text-foreground">
@@ -1305,6 +1349,12 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredSuppliers.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
       </WorkspaceTabs>

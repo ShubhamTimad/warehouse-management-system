@@ -6,7 +6,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
@@ -70,8 +71,14 @@ export function ReturnAgainstMasterSection({
     auth?.user?.full_name || auth?.user?.username || "System Operator";
 
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [tabFilter, setTabFilter] = useState(initialTab || "all");
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, tabFilter, sourceType, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -197,6 +204,13 @@ export function ReturnAgainstMasterSection({
         );
       });
   }, [reservations, search, tabFilter]);
+
+  const currentList =
+    sourceType === "order" ? returnableOrders : returnableReservations;
+  const totalPages = Math.max(1, Math.ceil(currentList.length / pageSize));
+  const paginatedList = useMemo(() => {
+    return currentList.slice((page - 1) * pageSize, page * pageSize);
+  }, [currentList, page, pageSize]);
 
   useEffect(() => {
     if (view ==="detail") {
@@ -769,13 +783,13 @@ export function ReturnAgainstMasterSection({
         <TableBody>
           {sourceType === "order" ? (
             returnableOrders.length ? (
-              returnableOrders.map((order, idx) => (
+              paginatedList.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
                   <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.order_number}
@@ -819,13 +833,13 @@ export function ReturnAgainstMasterSection({
               </AdminTableEmptyRow>
             )
           ) : returnableReservations.length ? (
-            returnableReservations.map((res, idx) => (
+            paginatedList.map((res, idx) => (
               <AdminTableBodyRow
                 key={res.id}
                 interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {res.reservation_number}
@@ -873,6 +887,13 @@ export function ReturnAgainstMasterSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={currentList.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 }

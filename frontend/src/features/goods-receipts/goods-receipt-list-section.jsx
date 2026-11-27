@@ -14,6 +14,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -305,6 +306,12 @@ export function GoodsReceiptListSection({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -387,6 +394,11 @@ export function GoodsReceiptListSection({
     },
     [dateFilteredGoodsReceipts, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredGoodsReceipts.length / pageSize));
+  const paginatedGoodsReceipts = useMemo(() => {
+    return filteredGoodsReceipts.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredGoodsReceipts, page, pageSize]);
 
   function exportGoodsReceipts() {
     const headers = [
@@ -547,14 +559,14 @@ export function GoodsReceiptListSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredGoodsReceipts.length ? (
-            filteredGoodsReceipts.map((document, idx) => (
+          {paginatedGoodsReceipts.length ? (
+            paginatedGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
@@ -599,6 +611,13 @@ export function GoodsReceiptListSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredGoodsReceipts.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

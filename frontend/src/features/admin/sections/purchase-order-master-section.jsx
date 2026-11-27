@@ -1,4 +1,4 @@
-import { useMemo } from"react";
+import { useMemo, useState } from "react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -7,8 +7,8 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
   adminTextareaClass,
-} from"@/components/layout/admin-ui";
-import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
+} from "@/components/layout/admin-ui";
+import { AdminTableBodyRow, AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Button } from"@/components/ui/button";
 import {
   Table,
@@ -57,13 +57,19 @@ function normalizeStatus(status) {
 
 export function PurchaseOrderMasterSection({
   working,
-  purchaseOrders,
+  purchaseOrders = [],
   purchaseOrderFormOptions,
   purchaseOrderForm,
   setPurchaseOrderForm,
   onCreatePurchaseOrder,
   onResetPurchaseOrderForm,
 }) {
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil((purchaseOrders || []).length / pageSize));
+  const paginatedPurchaseOrders = useMemo(() => {
+    return (purchaseOrders || []).slice((page - 1) * pageSize, page * pageSize);
+  }, [purchaseOrders, page, pageSize]);
   const supplierMap = useMemo(
     () =>
       new Map(
@@ -570,13 +576,13 @@ export function PurchaseOrderMasterSection({
           </TableHeader>
           <TableBody>
             {purchaseOrders.length ? (
-              purchaseOrders.map((purchaseOrder, idx) => (
+              paginatedPurchaseOrders.map((purchaseOrder, idx) => (
                 <AdminTableBodyRow
                   key={purchaseOrder.id}
                   interactive={false}
                 >
                   <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {purchaseOrder.po_number}
@@ -620,6 +626,13 @@ export function PurchaseOrderMasterSection({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={(purchaseOrders || []).length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminPanel>
     </div>
   );

@@ -5,7 +5,8 @@ import { useAuth } from"@/context/auth-context";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
@@ -79,8 +80,14 @@ export function IssueAgainstMasterSection({
   warehouseCode ="",
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [statusTab, setStatusTab] = useState("open");
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusTab, sourceType, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -155,6 +162,12 @@ export function IssueAgainstMasterSection({
         );
       });
   }, [reservations, search, statusTab]);
+
+  const currentList = sourceType === "order" ? filteredOrders : filteredReservations;
+  const totalPages = Math.max(1, Math.ceil(currentList.length / pageSize));
+  const paginatedList = useMemo(() => {
+    return currentList.slice((page - 1) * pageSize, page * pageSize);
+  }, [currentList, page, pageSize]);
 
   useEffect(() => {
     if (view ==="detail") {
@@ -539,7 +552,7 @@ export function IssueAgainstMasterSection({
         <TableBody>
           {sourceType ==="order" ? (
             filteredOrders.length ? (
-              filteredOrders.map((order, idx) => (
+              paginatedList.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
@@ -549,7 +562,7 @@ export function IssueAgainstMasterSection({
                       compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                     )}
                   >
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -602,7 +615,7 @@ export function IssueAgainstMasterSection({
               </AdminTableEmptyRow>
             )
           ) : filteredReservations.length ? (
-            filteredReservations.map((reservation, idx) => (
+            paginatedList.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
@@ -612,7 +625,7 @@ export function IssueAgainstMasterSection({
                     compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                   )}
                 >
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
@@ -671,6 +684,13 @@ export function IssueAgainstMasterSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={currentList.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 }

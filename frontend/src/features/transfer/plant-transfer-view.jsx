@@ -36,7 +36,8 @@ import { AdminPanel } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -96,7 +97,13 @@ export function PlantTransferInboundView({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'receive' | 'detail'
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -688,6 +695,11 @@ export function PlantTransferInboundView({
   const filteredTransfers = useMemo(() => {
     return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
   }, [search, dateFilteredTransfers]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransfers.length / pageSize));
+  const paginatedTransfers = useMemo(() => {
+    return filteredTransfers.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredTransfers, page, pageSize]);
 
   useEffect(() => {
     setSearch("");
@@ -2063,14 +2075,14 @@ export function PlantTransferInboundView({
                 </div>
               </AdminTableEmptyRow>
             ) : (
-              filteredTransfers.map((document, idx) => {
+              paginatedTransfers.map((document, idx) => {
                 return (
                   <AdminTableBodyRow
                     key={document.id}
                     interactive={false}
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                      {idx + 1}
+                      {(page - 1) * pageSize + idx + 1}
                     </AdminTableCell>
                     <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.document_no}
@@ -2107,6 +2119,13 @@ export function PlantTransferInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredTransfers.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
     </AdminDataTable>
   );
 }

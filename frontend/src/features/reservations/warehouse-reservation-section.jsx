@@ -12,7 +12,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -190,9 +191,15 @@ export function WarehouseReservationSection({
   navResetKey,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [stockConfirmOpen, setStockConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -223,6 +230,11 @@ export function WarehouseReservationSection({
     },
     [safeReservations, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredReservations.length / pageSize));
+  const paginatedReservations = useMemo(() => {
+    return filteredReservations.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredReservations, page, pageSize]);
 
   const scopedPlants = useMemo(() => {
     if (Array.isArray(assignedPlants) && assignedPlants.length) {
@@ -1045,7 +1057,7 @@ export function WarehouseReservationSection({
         </TableHeader>
         <TableBody>
           {filteredReservations.length ? (
-            filteredReservations.map((reservation, idx) => (
+            paginatedReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
@@ -1055,7 +1067,7 @@ export function WarehouseReservationSection({
                     compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                   )}
                 >
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
@@ -1123,6 +1135,13 @@ export function WarehouseReservationSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredReservations.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

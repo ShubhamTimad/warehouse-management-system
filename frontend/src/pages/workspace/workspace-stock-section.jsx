@@ -217,7 +217,7 @@ export function WorkspaceStockSection({
     activeWarehouseCode && activeWarehouseCode !== "WH-RAW" ? activeWarehouseCode : "ALL"
   );
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
 
   // Sync selected warehouse when activeWarehouseCode from header changes
   useEffect(() => {

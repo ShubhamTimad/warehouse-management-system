@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/ui/page-loader";
+import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,12 @@ export function PhysicalInventoryList({
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter]);
 
   // Create Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -186,6 +193,11 @@ export function PhysicalInventoryList({
     });
   }, [documents, statusFilter, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
+  const paginatedDocs = useMemo(() => {
+    return filteredDocs.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredDocs, page, pageSize]);
+
   return (
     <div className="space-y-6">
       {/* Actions Bar */}
@@ -265,14 +277,14 @@ export function PhysicalInventoryList({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-sans">
-                {filteredDocs.map((doc, idx) => {
+                {paginatedDocs.map((doc, idx) => {
                   return (
                     <tr
                       key={doc.id}
                       className="hover:bg-slate-50/50 transition-colors group"
                     >
                       <td className="px-4 py-3.5 w-14 font-mono text-xs text-slate-500">
-                        {idx + 1}
+                        {(page - 1) * pageSize + idx + 1}
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
@@ -329,6 +341,13 @@ export function PhysicalInventoryList({
                 })}
               </tbody>
             </table>
+            <AdminTablePagination
+              page={page}
+              totalPages={totalPages}
+              total={filteredDocs.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
           </div>
         )}
       </div>

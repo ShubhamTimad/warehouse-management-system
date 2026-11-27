@@ -12,7 +12,7 @@ import {
   adminSelectClass,
   adminSwitchRowClass,
 } from"@/components/layout/admin-ui";
-import { AdminDataTable, AdminTableBodyRow, ListPageHeader } from"@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow, AdminTablePagination, ListPageHeader } from "@/components/layout/list-page-ui";
 import {
   MasterField,
   MasterFormActions,
@@ -100,12 +100,23 @@ export function UsersSection({
 }) {
   const [viewMode, setViewMode] = useState("list"); // 'list' | 'profile' | 'create' | 'edit'
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [auditSummary, setAuditSummary] = useState(null);
   const [loadingAudit, setLoadingAudit] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
 
   const filteredUsers = useMemo(() => {
     return (users || []).filter((user) => matchesUserSearch(user, search));
   }, [users, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const paginatedUsers = useMemo(() => {
+    return filteredUsers.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredUsers, page, pageSize]);
 
   useEffect(() => {
     if (viewMode ==="profile" && userForm.id !== null) {
@@ -633,13 +644,13 @@ export function UsersSection({
           </TableHeader>
           <TableBody>
             {filteredUsers.length ? (
-              filteredUsers.map((user, idx) => (
+              paginatedUsers.map((user, idx) => (
                 <AdminTableBodyRow
                   key={user.id}
                   interactive={false}
                 >
                   <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.full_name}
@@ -704,6 +715,13 @@ export function UsersSection({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredUsers.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
     </div>
   );

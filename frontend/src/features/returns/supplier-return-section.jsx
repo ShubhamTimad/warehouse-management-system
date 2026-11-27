@@ -4,7 +4,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -58,8 +59,14 @@ export function SupplierReturnSection({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [pdfLoading, setPdfLoading] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
 
   async function handleDownloadPdf(documentId, documentNo) {
     if (!documentId) return;
@@ -84,6 +91,11 @@ export function SupplierReturnSection({
     },
     [documents, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredDocuments.length / pageSize));
+  const paginatedDocuments = useMemo(() => {
+    return filteredDocuments.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredDocuments, page, pageSize]);
 
   useEffect(() => {
     onViewChange?.(
@@ -293,7 +305,7 @@ export function SupplierReturnSection({
         </TableHeader>
         <TableBody>
           {filteredDocuments.length ? (
-            filteredDocuments.map((document, idx) => (
+            paginatedDocuments.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
@@ -303,7 +315,7 @@ export function SupplierReturnSection({
                     compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                   )}
                 >
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
@@ -357,6 +369,13 @@ export function SupplierReturnSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredDocuments.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

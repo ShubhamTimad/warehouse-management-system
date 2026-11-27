@@ -12,7 +12,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -156,9 +157,15 @@ export function WarehouseOrderSection({
   navResetKey,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [reservationModalOpen, setReservationModalOpen] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -182,6 +189,11 @@ export function WarehouseOrderSection({
     },
     [safeOrders, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const paginatedOrders = useMemo(() => {
+    return filteredOrders.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredOrders, page, pageSize]);
 
   const warehousesForPlant = useMemo(() => {
     if (!form?.plant_code) return formOptions?.warehouses ?? [];
@@ -847,7 +859,7 @@ export function WarehouseOrderSection({
         </TableHeader>
         <TableBody>
           {filteredOrders.length ? (
-            filteredOrders.map((order, idx) => {
+            paginatedOrders.map((order, idx) => {
               const totalReserved = Number(order.total_reserved_quantity || 0);
               return (
                 <AdminTableBodyRow
@@ -859,7 +871,7 @@ export function WarehouseOrderSection({
                       compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                     )}
                   >
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -937,6 +949,13 @@ export function WarehouseOrderSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredOrders.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

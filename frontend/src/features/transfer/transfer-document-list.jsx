@@ -5,7 +5,11 @@ import {
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
-import { AdminDataTable, AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import {
+  AdminDataTable,
+  AdminTableBodyRow,
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -56,6 +60,12 @@ export function TransferDocumentListPanel({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
   const isSl = columns === "sl";
 
   useEffect(() => {
@@ -88,6 +98,11 @@ export function TransferDocumentListPanel({
       ),
     [dateFiltered, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paginated = useMemo(() => {
+    return filtered.slice((page - 1) * pageSize, page * pageSize);
+  }, [filtered, page, pageSize]);
 
   function resolveFromTo(document) {
     const meta = document?.meta_json || {};
@@ -200,7 +215,7 @@ export function TransferDocumentListPanel({
               </div>
             </AdminTableEmptyRow>
           ) : (
-            filtered.map((document, idx) => {
+            paginated.map((document, idx) => {
               const { fromCode, toCode } = resolveFromTo(document);
               return (
                 <AdminTableBodyRow
@@ -208,7 +223,7 @@ export function TransferDocumentListPanel({
                   interactive={false}
                 >
                   <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell>
                     {document.document_no}
@@ -247,6 +262,13 @@ export function TransferDocumentListPanel({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filtered.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 }

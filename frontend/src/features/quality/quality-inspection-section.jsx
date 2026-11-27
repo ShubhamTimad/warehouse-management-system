@@ -20,7 +20,8 @@ import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -60,6 +61,13 @@ export function QualityInspectionSection({
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter]);
+
   const [selectedInspection, setSelectedInspection] = useState(null);
   const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
   const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
@@ -116,6 +124,11 @@ export function QualityInspectionSection({
       );
     });
   }, [statusFilteredInspections, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredInspections.length / pageSize));
+  const paginatedInspections = useMemo(() => {
+    return filteredInspections.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredInspections, page, pageSize]);
 
   function exportList() {
     downloadXlsx(
@@ -325,7 +338,7 @@ export function QualityInspectionSection({
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
-              filteredInspections.map((item, idx) => {
+              paginatedInspections.map((item, idx) => {
                 const isPending = item.status ==="PENDING";
                 const isAccepted = item.status ==="ACCEPTED";
                 const isRejected = item.status ==="REJECTED";
@@ -336,7 +349,7 @@ export function QualityInspectionSection({
                     interactive={false}
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                      {idx + 1}
+                      {(page - 1) * pageSize + idx + 1}
                     </AdminTableCell>
                     <AdminTableCell className="font-normal text-foreground">
                       {item.inspection_no}
@@ -422,6 +435,13 @@ export function QualityInspectionSection({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredInspections.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
 
       {/* INSPECTION MODAL */}
