@@ -2027,7 +2027,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell>#</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-14">SR No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from"react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -15,8 +15,8 @@ import {
   ShieldCheck,
   X,
   XCircle,
-} from"lucide-react";
-import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
+} from "lucide-react";
+import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -27,28 +27,28 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { Button } from"@/components/ui/button";
-import { Input } from"@/components/ui/input";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { cn } from"@/lib/utils";
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
-} from"@/pages/workspace/workspace-shared";
-import { InboundListToolbar } from"@/features/inbound/inbound-list-toolbar";
+} from "@/pages/workspace/workspace-shared";
+import { InboundListToolbar } from "@/features/inbound/inbound-list-toolbar";
 import { downloadXlsx, downloadCsv, downloadXls } from "@/features/inbound/inbound-shared";
-import { issueReturnService } from"@/services/issueReturnService";
-import { toast } from"sonner";
+import { issueReturnService } from "@/services/issueReturnService";
+import { toast } from "sonner";
 
-const REJECTION_REASONS = ["Packaging Damaged","Failed Quality Specification","Dimensional / Weight Mismatch","Expired / Shelf Life Exceeded","Physical Contamination / Foreign Material","Incorrect Material / Supplier Mislabel","Missing Certificate of Analysis (CoA)","Other Quality Defect",
+const REJECTION_REASONS = ["Packaging Damaged", "Failed Quality Specification", "Dimensional / Weight Mismatch", "Expired / Shelf Life Exceeded", "Physical Contamination / Foreign Material", "Incorrect Material / Supplier Mislabel", "Missing Certificate of Analysis (CoA)", "Other Quality Defect",
 ];
 
 const DEFAULT_CHECKLIST = [
-  { id:"c1", label:"Visual Appearance & Surface Cleanliness", passed: true },
-  { id:"c2", label:"Packaging Integrity & Security Seal", passed: true },
-  { id:"c3", label:"Dimensional, Label & Weight Verification", passed: true },
-  { id:"c4", label:"Certificate of Analysis (CoA) Verification", passed: true },
+  { id: "c1", label: "Visual Appearance & Surface Cleanliness", passed: true },
+  { id: "c2", label: "Packaging Integrity & Security Seal", passed: true },
+  { id: "c3", label: "Dimensional, Label & Weight Verification", passed: true },
+  { id: "c4", label: "Certificate of Analysis (CoA) Verification", passed: true },
 ];
 
 export function QualityInspectionSection({
@@ -175,7 +175,7 @@ export function QualityInspectionSection({
       await issueReturnService.downloadSupplierReturnPdfByNo(documentNo);
       toast.success("Return Order PDF downloaded successfully.");
     } catch (err) {
-      toast.error(err?.message ||"Failed to download Return Order PDF.");
+      toast.error(err?.message || "Failed to download Return Order PDF.");
     } finally {
       setReturnPdfLoading(false);
     }
@@ -231,7 +231,7 @@ export function QualityInspectionSection({
     const acc = Number(acceptedQty) || 0;
     const rej = Number(rejectedQty) || 0;
     const reason =
-      rejectionReason ==="Other Quality Defect"
+      rejectionReason === "Other Quality Defect"
         ? customRejectionReason.trim()
         : rejectionReason;
 
@@ -266,11 +266,11 @@ export function QualityInspectionSection({
         <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
           <div className="flex items-center gap-1">
             {[
-              { id:"ALL", label:"All" },
-              { id:"PENDING", label:"Pending" },
-              { id:"ACCEPTED", label:"Accepted" },
-              { id:"REJECTED", label:"Rejected" },
-              { id:"PARTIAL", label:"Partial" },
+              { id: "ALL", label: "All" },
+              { id: "PENDING", label: "Pending" },
+              { id: "ACCEPTED", label: "Accepted" },
+              { id: "REJECTED", label: "Rejected" },
+              { id: "PARTIAL", label: "Partial" },
             ].map((tab) => {
               const isActive = statusFilter === tab.id;
               return (
@@ -280,8 +280,8 @@ export function QualityInspectionSection({
                   onClick={() => setStatusFilter(tab.id)}
                   className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                     isActive
-                      ?"bg-background text-foreground shadow-sm border border-border/80"
-                      :"text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                      ? "bg-background text-foreground shadow-sm border border-border/80"
+                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
                   )}
                 >
                   {tab.label}
@@ -339,9 +339,9 @@ export function QualityInspectionSection({
               </AdminTableEmptyRow>
             ) : (
               paginatedInspections.map((item, idx) => {
-                const isPending = item.status ==="PENDING";
-                const isAccepted = item.status ==="ACCEPTED";
-                const isRejected = item.status ==="REJECTED";
+                const isPending = item.status === "PENDING";
+                const isAccepted = item.status === "ACCEPTED";
+                const isRejected = item.status === "REJECTED";
 
                 return (
                   <AdminTableBodyRow
@@ -369,13 +369,13 @@ export function QualityInspectionSection({
 
                     <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
-                        ?"—"
+                        ? "—"
                         : formatQuantityWithUom(item.accepted_qty, item.uom)}
                     </AdminTableCell>
 
                     <AdminTableCell className="text-left font-normal text-foreground">
                       {isPending
-                        ?"—"
+                        ? "—"
                         : formatQuantityWithUom(item.rejected_qty, item.uom)}
                     </AdminTableCell>
 
@@ -483,7 +483,7 @@ export function QualityInspectionSection({
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">PO Number:</span>
+                <span className="text-muted-foreground block">PO No.:</span>
                 <span className="font-semibold text-foreground">
                   {selectedInspection.po_no || selectedInspection.reference_no || "—"}
                 </span>
@@ -655,7 +655,7 @@ export function QualityInspectionSection({
                 type="button"
                 size="sm"
                 className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
-                disabled={!isBalanceValid || working ==="submit-quality-inspection"}
+                disabled={!isBalanceValid || working === "submit-quality-inspection"}
                 onClick={() => void handleSubmit()}
               >
                 {working === "submit-quality-inspection"
@@ -697,9 +697,9 @@ export function QualityInspectionSection({
                 <span className="text-xs font-medium text-muted-foreground">
                   Status
                 </span>
-                {selectedInspection.status ==="ACCEPTED" ? (
+                {selectedInspection.status === "ACCEPTED" ? (
                   <AdminPillBadge variant="success">Accepted</AdminPillBadge>
-                ) : selectedInspection.status ==="REJECTED" ? (
+                ) : selectedInspection.status === "REJECTED" ? (
                   <AdminPillBadge variant="danger">Rejected</AdminPillBadge>
                 ) : (
                   <AdminPillBadge variant="info">Partial Accepted</AdminPillBadge>
@@ -738,7 +738,7 @@ export function QualityInspectionSection({
                 </div>
                 {selectedInspection.po_no ? (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">PO Number:</span>
+                    <span className="text-muted-foreground">PO No.:</span>
                     <span className="font-medium text-foreground">
                       {selectedInspection.po_no}
                     </span>
@@ -761,13 +761,13 @@ export function QualityInspectionSection({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Supplier:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.supplier_name || selectedInspection.supplier_code ||"—"}
+                    {selectedInspection.supplier_name || selectedInspection.supplier_code || "—"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Inspected By:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.inspected_by_name ||"QA Operator"}
+                    {selectedInspection.inspected_by_name || "QA Operator"}
                   </span>
                 </div>
                 {selectedInspection.inspected_at ? (

@@ -258,7 +258,7 @@ export function PurchaseOrderMasterSection({
         </datalist>
 
         <MasterFormGrid className="lg:grid-cols-3">
-          <MasterField label="PO number">
+          <MasterField label="PO NO.">
             <input
               className={masterInputClass}
               value={purchaseOrderForm.po_number}

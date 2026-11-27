@@ -142,7 +142,7 @@ export function GoodsReceiptDetailView({
           {/* Right Column with vertical separator */}
           <div className="space-y-4 md:border-l md:border-border/60 md:pl-8">
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">PO Number</span>
+              <span className="font-bold text-foreground">PO No.</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
                 {document.po_no || document.meta_json?.po_no ||"—"}
@@ -218,7 +218,7 @@ export function GoodsReceiptDetailView({
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell className="w-16 pl-6">#</AdminTableHeadCell>
+                <AdminTableHeadCell className="w-16 pl-6">SR No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell>Batch No.</AdminTableHeadCell>
