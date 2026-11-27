@@ -92,7 +92,7 @@ export function GoodsReceiptDetailView({
               <FileText className="size-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Profile</h2>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Details</h2>
               {/* <p className="text-xs text-muted-foreground">Basic information for this goods receipt</p> */}
             </div>
           </div>
