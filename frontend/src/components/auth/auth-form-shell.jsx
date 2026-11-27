@@ -37,7 +37,7 @@ export function AuthFormShell({
       ) : null}
 
       <p className="pt-3 text-center text-xs text-slate-400 font-medium border-t border-slate-100">
-        © 2026 TIMAD. All rights reserved.
+        © 2026 TiMAD. All rights reserved.
       </p>
     </div>
   );

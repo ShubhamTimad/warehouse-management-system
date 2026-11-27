@@ -89,7 +89,7 @@ def _clean_pdf_text(value: str) -> str:
 
 
 def _logo_image():
-    """Official TIMAD logo bundled in the backend image."""
+    """Official TiMAD logo bundled in the backend image."""
     logo_path = _logo_path()
     if logo_path is not None:
         return Image(str(logo_path), width=1.35 * inch, height=0.42 * inch, kind="proportional")
@@ -99,7 +99,7 @@ def _logo_image():
         fontSize=14,
         textColor=BRAND_RED,
     )
-    return Paragraph("TIMAD", fallback)
+    return Paragraph("TiMAD", fallback)
 
 
 def _pdf_styles() -> dict[str, ParagraphStyle]:
@@ -343,7 +343,7 @@ def _draw_page_frame(canvas, doc) -> None:
     canvas.line(PDF_MARGIN, 28, doc.pagesize[0] - PDF_MARGIN, 28)
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#6B7280"))
-    canvas.drawString(PDF_MARGIN, 16, "TIMAD — Confidential")
+    canvas.drawString(PDF_MARGIN, 16, "TiMAD — Confidential")
     canvas.drawRightString(doc.pagesize[0] - PDF_MARGIN, 16, f"Page {canvas.getPageNumber()}")
     canvas.restoreState()
 
