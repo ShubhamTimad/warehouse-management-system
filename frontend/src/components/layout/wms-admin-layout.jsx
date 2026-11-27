@@ -85,6 +85,14 @@ export function WmsAdminLayout({
     [visibleTabs],
   );
 
+  const currentTitle = useMemo(() => {
+    for (const group of NAV_GROUPS) {
+      const match = group.items.find((item) => item.id === activeTab);
+      if (match) return match.label;
+    }
+    return "Admin Portal";
+  }, [activeTab]);
+
   const sidebarHeader = <AppBrandMark size="md" />;
 
   const renderNav = () => (
@@ -165,17 +173,21 @@ export function WmsAdminLayout({
 
       <div className="admin-canvas flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-6 shadow-sm backdrop-blur">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 lg:hidden"
-            onClick={() => setMobileNavOpen((prev) => !prev)}
-            aria-label="Toggle navigation menu"
-          >
-            <Menu className="size-4 opacity-80" aria-hidden />
-          </Button>
-          <div className="hidden flex-1 lg:block" aria-hidden />
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 lg:hidden"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+            >
+              <Menu className="size-4 opacity-80" aria-hidden />
+            </Button>
+            <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
+              {currentTitle}
+            </h1>
+          </div>
 
           <div className="flex items-center gap-3">
             <IdleTimeoutHeaderBadge />

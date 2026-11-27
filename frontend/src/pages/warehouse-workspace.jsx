@@ -1926,57 +1926,37 @@ export function WarehouseWorkspacePage() {
 
   const workspacePageTitle = useMemo(() => {
     if (activePage === "overview") return "Dashboard";
-    if (activePage === "material-master") {
-      if (materialMasterView === "create") return "Create Material";
-      if (materialMasterView === "edit" && selectedMaterial) return `Edit ${selectedMaterial.material_code}`;
-      if (materialMasterView === "detail" && selectedMaterial) return selectedMaterial.material_name;
-    }
-    if (activePage === "goods-receipts") {
-      if (goodsReceiptView === "create") return "Create Goods Receipt (GRN)";
-      if (goodsReceiptView === "edit") return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt (GRN)";
-      if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
-      return "Goods Receipt (GRN)";
-    }
-    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map & Rack Designer";
-    if (activePage === "stock-view") {
-      if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
-      return "Bin Stock";
-    }
+    if (activePage === "material-master") return "Material Master";
+    if (activePage === "goods-receipts") return "Goods Receipt (GRN)";
+    if (activePage === "quality-inspection") return "Quality Inspection";
+    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map";
+    if (activePage === "stock-view") return "Bin Stock";
     if (activePage === "empty-bin" || activePage === "empty-bins") return "Empty Bin";
-    if (activePage === "label-print") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Print";
-    }
-    if (activePage === "reprint") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Reprint";
-    }
-    if (activePage === "putaway") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Putaway";
-    }
+    if (activePage === "label-print") return "Label Print";
+    if (activePage === "reprint") return "Label Reprint";
+    if (activePage === "putaway") return "Putaway";
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
     if (activePage === "storage-location-transfer") return "SL-to-SL Transfer";
     if (activePage === "warehouse-transfer") return "WH-to-WH Transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
-    if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
-      if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
-      if (warehouseOrderView === "create") return "Create Order";
-      return "Material Order";
-    }
-    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") {
-      if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
-      if (warehouseReservationView === "create") return "Create Reservation";
-      return "Material Reservation";
-    }
+    if (activePage === "warehouse-orders" || activePage === "warehouse-order") return "Material Order";
+    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") return "Material Reservation";
     if (activePage === "issue-order") return "Issue Against Order";
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
+    if (activePage === "supplier-return") return "Supplier Return";
     if (activePage === "reports") return "Report";
+    if (activePage === "physical-inventory") return "Physical Inventory";
+    if (activePage === "admin-masters") return "Master Setup";
+    if (activePage === "admin-users") return "User";
+    if (activePage === "admin-roles") return "Role";
+    if (activePage === "admin-permissions") return "Permission";
+    if (activePage === "admin-settings") return "Setting";
+    if (activePage === "admin-integration") return "System Integration";
     return activePageMeta?.title ?? "Warehouse WMS";
-  }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
+  }, [activePage, activePageMeta]);
 
   const [navResetKey, setNavResetKey] = useState(0);
 
