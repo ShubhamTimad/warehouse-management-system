@@ -119,7 +119,7 @@ function ListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search by Reservation, Date & Time, Plant, Warehouse, Process, Status..."
+          placeholder="Search by Reservation No., Plant, Warehouse, Process ..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -350,7 +350,7 @@ export function WarehouseReservationSection({
   function exportReservations() {
     downloadXlsx(
       "warehouse-reservations.xlsx",
-      ["Reservation", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
+      ["Reservation No.", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
         reservation.reservation_date,
@@ -1031,7 +1031,7 @@ export function WarehouseReservationSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-            <AdminTableHeadCell>Reservation</AdminTableHeadCell>
+            <AdminTableHeadCell>Reservation No.</AdminTableHeadCell>
             <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>

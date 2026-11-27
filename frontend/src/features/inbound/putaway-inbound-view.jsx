@@ -1138,7 +1138,7 @@ export function PutawayInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredSummaries.length}
           totalCount={statusFilteredSummaries.length}
-          placeholder="Search by GR No., Posting Date, Supplier, Warehouse, Line Item..."
+          placeholder="Search by GR No., Supplier, Warehouse, Line Item..."
           onExport={exportList}
           fromDate={fromDate}
           toDate={toDate}

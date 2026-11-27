@@ -542,7 +542,7 @@ export function LabelPrintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredReceipts.length}
           totalCount={receiptSummaries.length}
-          placeholder="Search by GR No., Date & Time, Supplier, Pending Items..."
+          placeholder="Search by GR No., Supplier, Pending Items..."
           onExport={exportList}
         />
 

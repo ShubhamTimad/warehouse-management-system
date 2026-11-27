@@ -306,8 +306,8 @@ export function ReturnAgainstMasterSection({
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
               sourceType ==="order"
-                ?"Search order no., reference, plant, or material"
-                :"Search reservation no., reference, plant, or material"
+                ?"Search order no., plant, material"
+                :"Search reservation no., plant,Warehouse..."
             }
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
@@ -323,7 +323,7 @@ export function ReturnAgainstMasterSection({
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType ==="order" ?"Order" :"Reservation"}
+              {sourceType === "order" ? "Order No." : "Reservation No."}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>

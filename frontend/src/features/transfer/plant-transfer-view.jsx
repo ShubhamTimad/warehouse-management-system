@@ -2024,7 +2024,7 @@ export function PlantTransferInboundView({
   return (
     <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
-        placeholder="Search by Document No, Origin Plant, Destination Plant, Posting Date..."
+        placeholder="Search by Document No, Origin Plant, Destination Plant ..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}

@@ -257,7 +257,7 @@ export function WarehouseOrderSection({
   function exportOrders() {
     downloadXlsx(
       "warehouse-orders.xlsx",
-      ["Order", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
+      ["Order No.", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredOrders.map((order) => [
         order.order_number,
         order.order_date,
@@ -830,7 +830,7 @@ export function WarehouseOrderSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-            <AdminTableHeadCell>Order</AdminTableHeadCell>
+            <AdminTableHeadCell>Order No.</AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>

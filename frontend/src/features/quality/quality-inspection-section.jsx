@@ -284,7 +284,7 @@ export function QualityInspectionSection({
           onSearchChange={setSearchQuery}
           filteredCount={filteredInspections.length}
           totalCount={statusFilteredInspections.length}
-          placeholder="Search by Inspection No., GR No., Material Code, Status..."
+          placeholder="Search by Inspection No., GR No., Material Code ..."
           onExport={exportList}
         />
 

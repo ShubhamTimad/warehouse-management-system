@@ -755,7 +755,7 @@ export function ReturnAgainstMasterSection({
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType === "order" ? "Order" : "Reservation"}
+              {sourceType === "order" ? "Order No." : "Reservation No."}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
               {sourceType === "reservation" ? "Date & Time" : "Date"}

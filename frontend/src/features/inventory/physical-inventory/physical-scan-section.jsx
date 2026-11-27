@@ -1505,7 +1505,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell>PI No</AdminTableHeadCell>
+                <AdminTableHeadCell>PI No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                 <AdminTableHeadCell>Started</AdminTableHeadCell>
                 <AdminTableHeadCell>Scope / Bins</AdminTableHeadCell>
@@ -2110,7 +2110,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell>PI No</AdminTableHeadCell>
+                  <AdminTableHeadCell>PI No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Started</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
