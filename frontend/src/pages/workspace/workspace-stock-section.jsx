@@ -73,14 +73,16 @@ function ListToolbar({
             <WarehouseIcon className="size-3.5 text-muted-foreground" />
             <span className="text-xs font-medium text-muted-foreground">WH:</span>
             <select
-              value={warehouseFilter}
+              value={warehouseOptions.length === 1 ? warehouseOptions[0].code : warehouseFilter}
               onChange={(e) => onWarehouseFilterChange(e.target.value)}
               className="h-7 border-none bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Warehouses ({totalCount})</option>
+              {warehouseOptions.length > 1 && (
+                <option value="ALL">All Warehouses ({totalCount})</option>
+              )}
               {warehouseOptions.map((wh) => (
                 <option key={wh.code} value={wh.code}>
-                  {wh.code} {wh.name ? `— ${wh.name}` :""}
+                  {wh.code} {wh.name ? `— ${wh.name}` : ""}
                 </option>
               ))}
             </select>
@@ -212,20 +214,31 @@ export function WorkspaceStockSection({
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Filter & Pagination state: default to "ALL" so all warehouse bins are immediately visible
-  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(
-    activeWarehouseCode && activeWarehouseCode !== "WH-RAW" ? activeWarehouseCode : "ALL"
-  );
+  // Filter & Pagination state: default to single warehouse if only 1 assigned, else activeWarehouseCode or "ALL"
+  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(() => {
+    if (activeWarehouseCode && activeWarehouseCode !== "WH-RAW") {
+      return activeWarehouseCode;
+    }
+    if (availableWarehouses && availableWarehouses.length === 1) {
+      return availableWarehouses[0].warehouse_code || availableWarehouses[0].code || "ALL";
+    }
+    return "ALL";
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Sync selected warehouse when activeWarehouseCode from header changes
+  // Sync selected warehouse when activeWarehouseCode or availableWarehouses change
   useEffect(() => {
     if (activeWarehouseCode && activeWarehouseCode !== "WH-RAW") {
       setSelectedWarehouseFilter(activeWarehouseCode);
       setPage(1);
+    } else if (availableWarehouses && availableWarehouses.length === 1) {
+      setSelectedWarehouseFilter(
+        availableWarehouses[0].warehouse_code || availableWarehouses[0].code || "ALL"
+      );
+      setPage(1);
     }
-  }, [activeWarehouseCode]);
+  }, [activeWarehouseCode, availableWarehouses]);
 
   useEffect(() => {
     setSelectedBin(null);
@@ -297,30 +310,40 @@ export function WorkspaceStockSection({
   // Derive unique warehouses available across bins
   const warehouseOptions = useMemo(() => {
     const map = new Map();
-    (availableWarehouses || []).forEach((w) => {
-      const code = (w.warehouse_code || w.code ||"").trim().toUpperCase();
-      if (code) map.set(code, { code, name: w.warehouse_name || w.name ||"" });
-    });
+    if (availableWarehouses && availableWarehouses.length > 0) {
+      availableWarehouses.forEach((w) => {
+        const code = (w.warehouse_code || w.code || "").trim().toUpperCase();
+        if (code) map.set(code, { code, name: w.warehouse_name || w.name || "" });
+      });
+      return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
+    }
     binSummaries.forEach((b) => {
-      const code = (b.warehouseCode ||"").trim().toUpperCase();
+      const code = (b.warehouseCode || "").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     (emptyBins || []).forEach((b) => {
-      const code = (b.warehouse_code ||"").trim().toUpperCase();
+      const code = (b.warehouse_code || "").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [availableWarehouses, binSummaries, emptyBins]);
 
+  // When only 1 warehouse is available in options, lock selectedWarehouseFilter to it
+  useEffect(() => {
+    if (warehouseOptions.length === 1) {
+      setSelectedWarehouseFilter(warehouseOptions[0].code);
+    }
+  }, [warehouseOptions]);
+
   // Filter bin stock summaries by search and warehouse filter
   const filteredBinSummaries = useMemo(() => {
+    const targetWh = (selectedWarehouseFilter || "").trim().toUpperCase();
     return binSummaries.filter((summary) => {
-      if (
-        selectedWarehouseFilter &&
-        selectedWarehouseFilter !=="ALL" &&
-        (summary.warehouseCode ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
-      ) {
-        return false;
+      if (targetWh && targetWh !== "ALL") {
+        const whCode = (summary.warehouseCode || "").trim().toUpperCase();
+        if (whCode !== targetWh) {
+          return false;
+        }
       }
       return matchesBinSummarySearch(summary, search);
     });
@@ -329,14 +352,14 @@ export function WorkspaceStockSection({
   // Filter empty bins by search and warehouse filter
   const filteredEmptyBins = useMemo(() => {
     const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
+    const targetWh = (selectedWarehouseFilter || "").trim().toUpperCase();
     return [...safeEmpty]
       .filter((bin) => {
-        if (
-          selectedWarehouseFilter &&
-          selectedWarehouseFilter !=="ALL" &&
-          (bin.warehouse_code ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
-        ) {
-          return false;
+        if (targetWh && targetWh !== "ALL") {
+          const whCode = (bin.warehouse_code || "").trim().toUpperCase();
+          if (whCode !== targetWh) {
+            return false;
+          }
         }
         return matchesEmptyBinSearch(bin, search);
       })
