@@ -2005,7 +2005,7 @@ export function PlantTransferInboundView({
   function exportList() {
     downloadXlsx(
       "plant-transfers.xlsx",
-      ["Sr. No.", "Document No", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
+      ["Sr. No.", "Transfer No.", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
       filteredTransfers.map((document, idx) => [
         idx + 1,
         document.document_no,
@@ -2024,7 +2024,7 @@ export function PlantTransferInboundView({
   return (
     <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
-        placeholder="Search by Document No, Origin Plant, Destination Plant ..."
+        placeholder="Search by Transfer No., Origin Plant, Destination Plant ..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
@@ -2047,7 +2047,7 @@ export function PlantTransferInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>Document No</AdminTableHeadCell>
+              <AdminTableHeadCell>Transfer No.</AdminTableHeadCell>
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>

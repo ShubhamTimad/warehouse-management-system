@@ -32,7 +32,7 @@ function isoDay(value) {
 
 /** Bin/SL transfer docs use BTR-/SLT- numbers — not GR document numbers. */
 function transferNumberLabel() {
-  return "Transfer No";
+  return "Transfer No.";
 }
 
 function CodeCell({ code }) {
@@ -127,7 +127,7 @@ export function TransferDocumentListPanel({
 
   function exportList() {
     const headers = [
-      "Transfer No",
+      "Transfer No.",
       isSl ? "Origin SLoc" : "Origin Bin",
       isSl ? "Destination SLoc" : "Destination Bin",
       "Posting Date",

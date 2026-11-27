@@ -927,7 +927,7 @@ export function WarehouseTransferInboundView({
   function exportList() {
     downloadXlsx(
       "warehouse-transfers.xlsx",
-      ["Document", "Status", "Origin Warehouse", "Dest Warehouse", "Posting date", "Items"],
+      ["Transfer No.", "Status", "Origin Warehouse", "Dest Warehouse", "Posting Date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
@@ -1609,7 +1609,7 @@ export function WarehouseTransferInboundView({
       <TransferListToolbar
         search={search}
         onSearchChange={setSearch}
-        placeholder="Search by Document No, Origin Warehouse, Destination Warehouse ..."
+        placeholder="Search by Transfer No., Origin Warehouse, Destination Warehouse ..."
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
         onExport={exportList}
@@ -1656,7 +1656,7 @@ export function WarehouseTransferInboundView({
               <TableHeader>
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-                  <AdminTableHeadCell>Document No</AdminTableHeadCell>
+                  <AdminTableHeadCell>Transfer No.</AdminTableHeadCell>
                   <AdminTableHeadCell>
                     {showTransferTypeTabs && transferTypeTab ==="plant" ?"Origin Plant" :"Origin Warehouse"}
                   </AdminTableHeadCell>
