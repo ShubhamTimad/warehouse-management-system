@@ -282,19 +282,12 @@ export function GoodsReceiptFormView({
                       }
                       options={warehouseOptions}
                       placeholder={
-                        !form.plant_code
-                          ? "Select plant first"
-                          : warehouseOptions.length === 0
-                            ? "No warehouse for this plant"
-                            : "Select warehouse"
+                        warehouseOptions.length === 0 && form.plant_code
+                          ? "No warehouse for this plant"
+                          : "Select warehouse"
                       }
                       disabled={!form.plant_code || warehouseOptions.length === 0}
                     />
-                    {!form.plant_code ? (
-                      <span className="text-[11px] text-muted-foreground/80">
-                        Please select a plant first to load warehouses.
-                      </span>
-                    ) : null}
                   </MasterField>
 
                   <MasterField label={<span className="flex items-center gap-1">Supplier <span className="text-rose-500 font-bold">*</span></span>}>
