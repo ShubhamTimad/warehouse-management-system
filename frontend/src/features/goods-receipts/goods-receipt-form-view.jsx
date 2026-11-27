@@ -591,7 +591,7 @@ export function GoodsReceiptFormView({
                               </div>
 
                               <div className="grid gap-3 sm:grid-cols-2">
-                                <MasterField label="Packing Type">
+                                <MasterField label="Packaging Type">
                                   <MasterFieldSelect
                                     value={item.pack_type || "CASE"}
                                     onValueChange={(val) =>
