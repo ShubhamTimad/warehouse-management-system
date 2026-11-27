@@ -1336,10 +1336,16 @@ export function WarehouseWorkspacePage() {
   }
 
   function updateGoodsReceiptForm(field, value) {
-    setGoodsReceiptForm((current) => ({
-      ...current,
-      [field]: value,
-    }));
+    setGoodsReceiptForm((current) => {
+      const next = {
+        ...current,
+        [field]: value,
+      };
+      if (field === "plant_code" && value !== current.plant_code) {
+        next.warehouse_code = "";
+      }
+      return next;
+    });
   }
 
   const goodsReceiptMaterialMap = useMemo(
@@ -2090,7 +2096,7 @@ export function WarehouseWorkspacePage() {
             form={goodsReceiptForm}
             formLoadingOptions={working === "goods-receipt-form-options"}
             plants={assignedPlants}
-            warehouses={assignedWarehouses.filter(w => !goodsReceiptForm.plant_code || w.plant_code === goodsReceiptForm.plant_code)}
+            warehouses={assignedWarehouses}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}
             materials={goodsReceiptFormOptions?.materials ?? []}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
