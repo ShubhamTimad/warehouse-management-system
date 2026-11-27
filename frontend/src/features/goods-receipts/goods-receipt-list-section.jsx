@@ -161,12 +161,6 @@ function GoodsReceiptToolbar({
         </div>
       )}
 
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
-
       <input
         key={importInputKey}
         ref={importInputRef}

@@ -759,9 +759,6 @@ export function ReturnAgainstMasterSection({
             className="pl-9"
           />
         </div>
-        <span className="text-xs font-medium text-muted-foreground">
-          {listCount} available for return
-        </span>
       </div>
 
       <Table>

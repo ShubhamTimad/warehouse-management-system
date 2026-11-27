@@ -91,11 +91,6 @@ function ListToolbar({
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-          {filteredCount === totalCount
-            ? `${totalCount} records`
-            : `${filteredCount} / ${totalCount} records`}
-        </span>
         <Button
           type="button"
           variant="outline"

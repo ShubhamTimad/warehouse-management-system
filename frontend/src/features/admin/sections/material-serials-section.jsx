@@ -128,9 +128,6 @@ export function MaterialSerialsSection() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-medium">
-              Showing {filteredSerials.length} of {serials.length} serials
-            </span>
             <Button
               type="button"
               variant="outline"

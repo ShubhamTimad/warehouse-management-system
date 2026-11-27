@@ -169,11 +169,6 @@ function MaterialToolbar({
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="text-xs font-medium text-muted-foreground">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
 
       <input
         key={importInputKey}

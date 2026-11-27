@@ -85,11 +85,6 @@ export function TransferListToolbar({
         </div>
       )}
 
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
       <div className="flex items-center gap-2">
         <Button
           type="button"

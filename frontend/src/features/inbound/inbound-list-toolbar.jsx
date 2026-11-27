@@ -70,11 +70,6 @@ export function InboundListToolbar({
         </div>
       )}
 
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
       <Button
         type="button"
         variant="outline"
