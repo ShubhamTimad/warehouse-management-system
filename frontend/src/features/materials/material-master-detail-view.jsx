@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Download,
+  Eye,
   FileText,
   MapPin,
   Package,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
+import { MaterialDocViewerModal } from "./material-doc-viewer-modal";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminTableCell,
@@ -57,6 +59,13 @@ export function MaterialMasterDetailView({
 }) {
   const auth = useAuth();
   const [isImageOpen, setIsImageOpen] = useState(false);
+  const [isDocViewerOpen, setIsDocViewerOpen] = useState(false);
+  const [selectedDocAttachment, setSelectedDocAttachment] = useState(null);
+
+  const handleOpenDocViewer = (attachment = null) => {
+    setSelectedDocAttachment(attachment);
+    setIsDocViewerOpen(true);
+  };
 
   const activeWarehouseCode =
     (typeof window !== "undefined" ? localStorage.getItem("wms_active_warehouse") : "") ||
@@ -191,18 +200,17 @@ export function MaterialMasterDetailView({
             {attachments.length > 0 ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {attachments.map((att, idx) => (
-                  <a
+                  <button
                     key={att.name + idx}
-                    href={att.url}
-                    download={att.name || `${material.material_code}-attachment-${idx + 1}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
+                    type="button"
+                    onClick={() => handleOpenDocViewer(att)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted/70 hover:border-primary/40 transition-colors cursor-pointer"
+                    title={`View ${att.name || `Attachment ${idx + 1}`} in Doc Viewer`}
                   >
                     <Paperclip className="size-3 text-primary" />
                     <span className="truncate max-w-[200px]">{att.name || `Attachment ${idx + 1}`}</span>
-                    <Download className="size-3 text-muted-foreground" />
-                  </a>
+                    <Eye className="size-3 text-blue-600 dark:text-blue-400" />
+                  </button>
                 ))}
               </div>
             ) : null}
@@ -224,9 +232,28 @@ export function MaterialMasterDetailView({
 
       {/* 2. MATERIAL PROFILE CARD */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-          <FileText className="size-4 text-blue-600 dark:text-blue-400" />
-          <h2 className="text-sm font-bold text-foreground">Material Profile</h2>
+        <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2">
+            <FileText className="size-4 text-blue-600 dark:text-blue-400" />
+            <h2 className="text-sm font-bold text-foreground">Material Profile</h2>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleOpenDocViewer()}
+            className="h-8 gap-1.5 text-xs font-semibold border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 cursor-pointer shadow-2xs"
+            title="Open Document Viewer"
+          >
+            <Eye className="size-3.5 text-blue-600 dark:text-blue-400" />
+            Doc Viewer
+            {attachments.length > 0 ? (
+              <span className="ml-0.5 rounded-full bg-blue-600 text-white px-1.5 py-0.2 text-[10px] font-bold">
+                {attachments.length}
+              </span>
+            ) : null}
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 md:gap-x-0 gap-y-4 text-sm pt-1">
@@ -258,24 +285,44 @@ export function MaterialMasterDetailView({
               </span>
               <span className="font-bold text-foreground">:</span>
               {attachments.length > 0 ? (
-                <div className="flex flex-col gap-1.5 pt-0.5">
+                <div className="flex flex-col gap-2 pt-0.5">
                   {attachments.map((att, idx) => (
-                    <a
-                      key={att.name + idx}
-                      href={att.url}
-                      download={att.name || `${material.material_code}-attachment-${idx + 1}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline hover:text-primary/80 transition-colors"
-                    >
-                      <Paperclip className="size-3.5 shrink-0" />
-                      <span className="truncate max-w-[260px]">{att.name || `Download Attachment ${idx + 1}`}</span>
-                      <Download className="size-3 ml-0.5 opacity-70 shrink-0" />
-                    </a>
+                    <div key={att.name + idx} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDocViewer(att)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:underline transition-all cursor-pointer text-left"
+                        title="Open in Doc Viewer"
+                      >
+                        <FileText className="size-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span className="truncate max-w-[220px]">{att.name || `View Attachment ${idx + 1}`}</span>
+                        <Eye className="size-3 ml-0.5 text-blue-500 shrink-0" />
+                      </button>
+
+                      <a
+                        href={att.url}
+                        download={att.name || `${material.material_code}-attachment-${idx + 1}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Download file"
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        <Download className="size-3.5" />
+                      </a>
+                    </div>
                   ))}
                 </div>
               ) : (
-                <span className="font-normal text-muted-foreground">—</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-normal text-muted-foreground">—</span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDocViewer()}
+                    className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                  >
+                    (View Profile Spec Sheet)
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -415,6 +462,15 @@ export function MaterialMasterDetailView({
         src={material.image_url}
         title={material.material_code}
         subtitle={material.material_name}
+      />
+
+      <MaterialDocViewerModal
+        open={isDocViewerOpen}
+        onClose={() => setIsDocViewerOpen(false)}
+        material={material}
+        attachments={attachments}
+        quants={quants}
+        initialAttachment={selectedDocAttachment}
       />
     </div>
   );
