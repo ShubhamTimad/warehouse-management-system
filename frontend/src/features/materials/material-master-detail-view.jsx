@@ -49,7 +49,7 @@ export function MaterialMasterDetailView({
   material,
   quants,
   goodsReceipts = [],
-  movementHistory: _movementHistory,
+  movementHistory,
   loading,
   goodsReceiptsLoading: _goodsReceiptsLoading,
   movementHistoryLoading: _movementHistoryLoading,
@@ -94,9 +94,33 @@ export function MaterialMasterDetailView({
   // One row per (BIN + GR NO. [+ Batch]). If 1 bin has multiple GRs, show the bin multiple times according to GR No.
   const stockRows = useMemo(() => {
     const rawQuants = quants || [];
-    const grList = goodsReceipts || [];
 
-    if (!rawQuants.length && !grList.length) return [];
+    // Combine goodsReceipts list and movementHistory GR transactions
+    const combinedGRs = [...(goodsReceipts || [])];
+    if (movementHistory) {
+      Object.values(movementHistory).forEach((arr) => {
+        if (Array.isArray(arr)) {
+          arr.forEach((item) => {
+            if (!item) return;
+            const docNo = item.reference_document_no || item.document_no;
+            if (
+              item.reference_document_type === "GOODS_RECEIPT" ||
+              (docNo && String(docNo).toUpperCase().startsWith("GR-"))
+            ) {
+              combinedGRs.push({
+                document_no: docNo,
+                batch_code: item.batch_code,
+                to_bin_code: item.to_bin_code || item.bin_code,
+                manufacturing_date: item.manufacturing_date || item.posted_at,
+                expiry_date: item.expiry_date,
+              });
+            }
+          });
+        }
+      });
+    }
+
+    if (!rawQuants.length && !combinedGRs.length) return [];
 
     const rows = [];
 
@@ -104,17 +128,48 @@ export function MaterialMasterDetailView({
       const quantBinCode = String(quant.bin_code || "").trim();
       const quantBatchCode = String(quant.batch_code || "").trim();
 
-      const matchingGRs = grList.filter((gr) => {
-        const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
-        if (grBin !== quantBinCode) return false;
-        if (quantBatchCode && gr.batch_code) {
-          return String(gr.batch_code).trim() === quantBatchCode;
+      // 1. If batch-managed, match primarily by batch code (batches uniquely identify receipts)
+      let matchingGRs = [];
+      if (quantBatchCode && quantBatchCode !== "—") {
+        const batchGRs = combinedGRs.filter(
+          (gr) =>
+            String(gr.batch_code || "").trim().toUpperCase() ===
+            quantBatchCode.toUpperCase(),
+        );
+
+        if (batchGRs.length > 0) {
+          // If any GR also matches current bin, prefer same-bin GRs; otherwise use the batch GRs
+          const sameBinGRs = batchGRs.filter((gr) => {
+            const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
+            return grBin && grBin === quantBinCode;
+          });
+          matchingGRs = sameBinGRs.length > 0 ? sameBinGRs : batchGRs;
         }
-        return true;
-      });
+      }
+
+      // 2. If not batch-managed or no batch match found, match by bin code
+      if (matchingGRs.length === 0) {
+        matchingGRs = combinedGRs.filter((gr) => {
+          const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
+          return grBin && grBin === quantBinCode;
+        });
+      }
 
       if (matchingGRs.length > 0) {
-        matchingGRs.forEach((gr, idx) => {
+        // Deduplicate matching GRs by document_no to avoid duplicate rows
+        const uniqueGRs = [];
+        const seenDocNos = new Set();
+        matchingGRs.forEach((gr) => {
+          const docKey = String(gr.document_no || "").trim();
+          if (docKey && !seenDocNos.has(docKey)) {
+            seenDocNos.add(docKey);
+            uniqueGRs.push(gr);
+          }
+        });
+
+        const grsToRender = uniqueGRs.length > 0 ? uniqueGRs : matchingGRs;
+
+        grsToRender.forEach((gr, idx) => {
           rows.push({
             id: `${quant.id}_gr_${gr.id || gr.document_no || idx}`,
             warehouse_code: quant.warehouse_code || gr.warehouse_code,
@@ -126,7 +181,7 @@ export function MaterialMasterDetailView({
             manufacturing_date: gr.manufacturing_date || quant.manufacturing_date,
             expiry_date: gr.expiry_date || quant.expiry_date,
             available_qty:
-              matchingGRs.length === 1
+              grsToRender.length === 1
                 ? quant.available_qty
                 : gr.quantity || gr.processed_quantity || quant.available_qty,
             uom: quant.uom || gr.uom || material.base_uom,
@@ -156,7 +211,7 @@ export function MaterialMasterDetailView({
       if (grCmp !== 0) return grCmp;
       return String(a.batch_code ?? "").localeCompare(String(b.batch_code ?? ""));
     });
-  }, [quants, goodsReceipts, material.base_uom]);
+  }, [quants, goodsReceipts, movementHistory, material.base_uom]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -387,14 +442,10 @@ export function MaterialMasterDetailView({
                       {row.bin_code ?? "—"}
                     </span>
                   </AdminTableCell>
-                  <AdminTableCell className="py-2.5">
-                    {row.gr_no && row.gr_no !== "—" ? (
-                      <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/50">
-                        {row.gr_no}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-500 text-xs">—</span>
-                    )}
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
+                      {row.gr_no && row.gr_no !== "—" ? row.gr_no : "—"}
+                    </span>
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {row.batch_code ?? "—"}
