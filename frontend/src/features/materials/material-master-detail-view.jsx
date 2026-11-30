@@ -297,28 +297,10 @@ export function MaterialMasterDetailView({
           )}
 
           {/* Info */}
-          <div className="min-w-0 flex-1 space-y-1">
-            <br />
+          <div className="min-w-0 flex-1 flex flex-col justify-center">
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               {material.material_name}
             </h1>
-            {attachments.length > 0 ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {attachments.map((att, idx) => (
-                  <button
-                    key={att.name + idx}
-                    type="button"
-                    onClick={() => handleOpenDocViewer(att)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted/70 hover:border-primary/40 transition-colors cursor-pointer"
-                    title={`View ${att.name || `Attachment ${idx + 1}`} in Doc Viewer`}
-                  >
-                    <Paperclip className="size-3 text-primary" />
-                    <span className="truncate max-w-[200px]">{att.name || `Attachment ${idx + 1}`}</span>
-                    <Eye className="size-3 text-blue-600 dark:text-blue-400" />
-                  </button>
-                ))}
-              </div>
-            ) : null}
           </div>
 
           {canEdit && onEdit ? (

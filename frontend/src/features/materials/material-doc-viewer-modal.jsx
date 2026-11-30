@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as XLSX from "xlsx";
 import {
   Download,
   FileText,
@@ -53,16 +54,20 @@ function detectFileType(name = "", url = "", type = "") {
   }
 
   if (
-    lowerType.includes("text") ||
-    lowerType.includes("json") ||
-    lowerType.includes("csv") ||
-    lowerName.match(/\.(txt|csv|json|md|log|xml)$/)
+    lowerName.match(/\.(xlsx?|xlsm|xlsb|ods|csv)$/) ||
+    lowerType.includes("spreadsheet") ||
+    lowerType.includes("excel") ||
+    lowerUrl.includes("spreadsheetml")
   ) {
-    return "text";
+    return "spreadsheet";
   }
 
-  if (lowerName.match(/\.(xlsx?|ods|csv)$/)) {
-    return "spreadsheet";
+  if (
+    lowerType.includes("text") ||
+    lowerType.includes("json") ||
+    lowerName.match(/\.(txt|json|md|log|xml)$/)
+  ) {
+    return "text";
   }
 
   return "generic";
@@ -75,7 +80,7 @@ function getFileIcon(fileType) {
     case "image":
       return <FileImage className="size-4 text-emerald-500" />;
     case "spreadsheet":
-      return <FileSpreadsheet className="size-4 text-green-600" />;
+      return <FileSpreadsheet className="size-4 text-emerald-600" />;
     case "text":
       return <FileText className="size-4 text-blue-500" />;
     default:
@@ -97,6 +102,10 @@ export function MaterialDocViewerModal({
   const [pdfError, setPdfError] = useState("");
   const [textContent, setTextContent] = useState("");
   const [textLoading, setTextLoading] = useState(false);
+  const [spreadsheetSheets, setSpreadsheetSheets] = useState([]);
+  const [activeSheetIndex, setActiveSheetIndex] = useState(0);
+  const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
+  const [spreadsheetError, setSpreadsheetError] = useState("");
 
   // Build documents list strictly from uploaded attachments
   const docList = useMemo(() => {
@@ -259,6 +268,82 @@ export function MaterialDocViewerModal({
     }
 
     loadText();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [open, activeDoc]);
+
+  // Handle Spreadsheet (Excel / CSV / ODS) rendering
+  useEffect(() => {
+    if (!open || !activeDoc || activeDoc.fileType !== "spreadsheet") {
+      setSpreadsheetSheets([]);
+      setSpreadsheetError("");
+      setSpreadsheetLoading(false);
+      setActiveSheetIndex(0);
+      return;
+    }
+
+    let isCancelled = false;
+    setSpreadsheetLoading(true);
+    setSpreadsheetError("");
+    setSpreadsheetSheets([]);
+    setActiveSheetIndex(0);
+
+    async function loadSpreadsheet() {
+      try {
+        let arrayBuffer;
+        const docUrl = activeDoc.url;
+
+        if (docUrl.startsWith("data:")) {
+          const base64Index = docUrl.indexOf(";base64,");
+          if (base64Index !== -1) {
+            const base64 = docUrl.substring(base64Index + 8);
+            const binaryString = window.atob(base64);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+              bytes[i] = binaryString.charCodeAt(i);
+            }
+            arrayBuffer = bytes.buffer;
+          } else {
+            const res = await fetch(docUrl);
+            arrayBuffer = await res.arrayBuffer();
+          }
+        } else {
+          const res = await fetch(docUrl);
+          arrayBuffer = await res.arrayBuffer();
+        }
+
+        const workbook = XLSX.read(arrayBuffer, { type: "array" });
+        const sheets = workbook.SheetNames.map((sheetName) => {
+          const worksheet = workbook.Sheets[sheetName];
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, {
+            header: 1,
+            defval: "",
+            blankrows: false,
+          });
+          return {
+            name: sheetName,
+            rows: jsonData,
+          };
+        });
+
+        if (!isCancelled) {
+          setSpreadsheetSheets(sheets);
+          setSpreadsheetLoading(false);
+        }
+      } catch (err) {
+        console.error("Spreadsheet parse error:", err);
+        if (!isCancelled) {
+          setSpreadsheetError(
+            err?.message ? `Could not load spreadsheet: ${err.message}` : "Failed to load spreadsheet.",
+          );
+          setSpreadsheetLoading(false);
+        }
+      }
+    }
+
+    loadSpreadsheet();
 
     return () => {
       isCancelled = true;
@@ -524,8 +609,140 @@ export function MaterialDocViewerModal({
             </div>
           ) : null}
 
-          {/* CASE 4: GENERIC / OFFICE DOCUMENT FALLBACK */}
-          {activeDoc?.fileType === "generic" || activeDoc?.fileType === "spreadsheet" ? (
+          {/* CASE 4: SPREADSHEET (EXCEL .xlsx / .xls / .csv) */}
+          {activeDoc?.fileType === "spreadsheet" ? (
+            <div className="flex flex-col h-full w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-800 shadow-md overflow-hidden">
+              {spreadsheetLoading ? (
+                <div className="flex flex-col items-center justify-center py-24 gap-3">
+                  <div className="size-8 animate-spin rounded-full border-3 border-emerald-600 border-t-transparent" />
+                  <p className="text-sm font-medium text-muted-foreground">Opening Excel spreadsheet…</p>
+                </div>
+              ) : null}
+
+              {spreadsheetError ? (
+                <div className="flex flex-col items-center justify-center py-20 gap-3 text-center px-4">
+                  <AlertCircle className="size-10 text-rose-500" />
+                  <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                    {spreadsheetError}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownload}
+                    className="gap-1.5"
+                  >
+                    <Download className="size-3.5" />
+                    Download File Instead
+                  </Button>
+                </div>
+              ) : null}
+
+              {!spreadsheetLoading && !spreadsheetError && spreadsheetSheets.length > 0 ? (
+                <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                  {/* Table area with horizontal and vertical scrolling */}
+                  <div className="flex-1 overflow-auto p-2 scrollbar-thin">
+                    {(() => {
+                      const currentSheet = spreadsheetSheets[activeSheetIndex] || spreadsheetSheets[0];
+                      const rows = currentSheet?.rows || [];
+                      if (!rows.length) {
+                        return (
+                          <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
+                            This sheet is empty.
+                          </div>
+                        );
+                      }
+                      // Find max column count
+                      const maxCols = Math.max(...rows.map((r) => (Array.isArray(r) ? r.length : 0)), 1);
+
+                      return (
+                        <div className="inline-block min-w-full align-middle">
+                          <table className="min-w-full border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-slate-100 dark:bg-slate-800 sticky top-0 z-10">
+                                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-center text-[10px] font-bold text-slate-500 dark:text-slate-400 w-12 bg-slate-100 dark:bg-slate-800">
+                                  #
+                                </th>
+                                {Array.from({ length: maxCols }).map((_, cIdx) => (
+                                  <th
+                                    key={cIdx}
+                                    className="border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-left text-[11px] font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap bg-slate-100 dark:bg-slate-800"
+                                  >
+                                    {String.fromCharCode(65 + (cIdx % 26)) + (cIdx >= 26 ? Math.floor(cIdx / 26) : "")}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rows.map((row, rIdx) => {
+                                const isHeader = rIdx === 0;
+                                return (
+                                  <tr
+                                    key={rIdx}
+                                    className={
+                                      isHeader
+                                        ? "bg-slate-50/80 dark:bg-slate-800/40 font-semibold"
+                                        : rIdx % 2 === 0
+                                        ? "bg-white dark:bg-slate-900 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20"
+                                        : "bg-slate-50/30 dark:bg-slate-800/20 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20"
+                                    }
+                                  >
+                                    <td className="border border-slate-200 dark:border-slate-800 px-2 py-1 text-center text-[10px] text-slate-400 font-mono select-none bg-slate-50 dark:bg-slate-850">
+                                      {rIdx + 1}
+                                    </td>
+                                    {Array.from({ length: maxCols }).map((_, cIdx) => {
+                                      const val = Array.isArray(row) ? row[cIdx] : "";
+                                      return (
+                                        <td
+                                          key={cIdx}
+                                          className="border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-slate-800 dark:text-slate-200 whitespace-nowrap overflow-hidden text-ellipsis max-w-[280px]"
+                                          title={String(val ?? "")}
+                                        >
+                                          {String(val ?? "")}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Excel Sheet Tabs at bottom */}
+                  {spreadsheetSheets.length > 0 ? (
+                    <div className="shrink-0 flex items-center gap-1 border-t border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 overflow-x-auto">
+                      <FileSpreadsheet className="size-4 text-emerald-600 mr-1 shrink-0" />
+                      <span className="text-[11px] font-semibold text-slate-500 mr-2 shrink-0">Sheets:</span>
+                      {spreadsheetSheets.map((sh, sIdx) => {
+                        const isSheetActive = sIdx === activeSheetIndex;
+                        return (
+                          <button
+                            key={sh.name + sIdx}
+                            type="button"
+                            onClick={() => setActiveSheetIndex(sIdx)}
+                            className={`px-3 py-1 text-xs font-semibold rounded-t border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                              isSheetActive
+                                ? "bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 border-emerald-600 shadow-2xs"
+                                : "text-slate-600 dark:text-slate-400 border-transparent hover:bg-slate-200 dark:hover:bg-slate-700"
+                            }`}
+                          >
+                            {sh.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* CASE 5: GENERIC FALLBACK */}
+          {activeDoc?.fileType === "generic" ? (
             <div className="flex flex-col items-center justify-center min-h-full py-16 gap-4 text-center">
               <div className="flex size-16 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 {getFileIcon(activeDoc.fileType)}
