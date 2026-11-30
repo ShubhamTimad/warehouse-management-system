@@ -648,7 +648,7 @@ export function MaterialDocViewerModal({
                     <div className="col-span-2 grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
                       <span className="font-semibold text-muted-foreground">Description:</span>
                       <span className="font-normal text-foreground leading-relaxed">
-                        {material.material_description?.trim() || "Standard warehouse catalog inventory item."}
+                        {material.material_description?.trim() || material.material_name || "—"}
                       </span>
                     </div>
                   </div>

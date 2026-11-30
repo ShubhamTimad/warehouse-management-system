@@ -275,7 +275,7 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Detailed Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
-                {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
+                {material.material_description?.trim() || "—"}
               </span>
             </div>
 
