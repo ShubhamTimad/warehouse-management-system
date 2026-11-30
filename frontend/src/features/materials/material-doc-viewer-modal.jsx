@@ -1,10 +1,8 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { QRCodeSVG } from "qrcode.react";
 import {
   Download,
-  Eye,
   FileText,
   Printer,
   RotateCcw,
@@ -14,10 +12,7 @@ import {
   File,
   FileSpreadsheet,
   FileImage,
-  Layers,
   AlertCircle,
-  ExternalLink,
-  CheckCircle2,
 } from "lucide-react";
 import {
   Dialog,
@@ -27,7 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { formatUomDisplay, formatDate } from "@/pages/workspace/workspace-shared";
 
 if (typeof window !== "undefined") {
   try {
@@ -94,45 +88,30 @@ export function MaterialDocViewerModal({
   onClose,
   material,
   attachments = [],
-  quants = [],
   initialAttachment = null,
 }) {
-  const [selectedDocId, setSelectedDocId] = useState("profile-doc");
+  const [selectedDocId, setSelectedDocId] = useState("");
   const [zoomScale, setZoomScale] = useState(1);
   const [pdfPages, setPdfPages] = useState([]);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState("");
   const [textContent, setTextContent] = useState("");
   const [textLoading, setTextLoading] = useState(false);
-  const printAreaRef = useRef(null);
 
-  // Build documents list
+  // Build documents list strictly from uploaded attachments
   const docList = useMemo(() => {
-    const list = [
-      {
-        id: "profile-doc",
-        name: `${material?.material_code || "Material"}_Profile_Doc.pdf`,
-        label: "Profile Spec Sheet",
-        fileType: "profile-spec",
-        isProfileDoc: true,
-      },
-    ];
-
-    (attachments || []).forEach((att, idx) => {
+    return (attachments || []).map((att, idx) => {
       const type = detectFileType(att.name, att.url, att.type);
-      list.push({
-        id: `att-${idx}-${att.name}`,
-        name: att.name || `Document_${idx + 1}`,
+      return {
+        id: `att-${idx}-${att.name || "file"}`,
+        name: att.name || `Attachment_${idx + 1}`,
         label: att.name || `Attachment ${idx + 1}`,
         url: att.url,
         fileType: type,
         size: att.size,
-        isProfileDoc: false,
-      });
+      };
     });
-
-    return list;
-  }, [material, attachments]);
+  }, [attachments]);
 
   // Synchronize initial document when opened
   useEffect(() => {
@@ -152,16 +131,13 @@ export function MaterialDocViewerModal({
       }
     }
 
-    // If attachments exist, default to the first attachment, otherwise the profile doc
-    if (attachments && attachments.length > 0) {
-      setSelectedDocId(docList[1]?.id || "profile-doc");
-    } else {
-      setSelectedDocId("profile-doc");
+    if (docList.length > 0) {
+      setSelectedDocId(docList[0].id);
     }
-  }, [open, initialAttachment, attachments, docList]);
+  }, [open, initialAttachment, docList]);
 
   const activeDoc = useMemo(() => {
-    return docList.find((d) => d.id === selectedDocId) || docList[0];
+    return docList.find((d) => d.id === selectedDocId) || docList[0] || null;
   }, [docList, selectedDocId]);
 
   // Handle PDF rendering
@@ -226,8 +202,8 @@ export function MaterialDocViewerModal({
         if (!isCancelled) {
           setPdfError(
             err?.message
-              ? `Could not render PDF preview: ${err.message}`
-              : "Could not render PDF preview.",
+              ? `Could not render canvas: ${err.message}`
+              : "Could not render canvas preview.",
           );
           setPdfLoading(false);
         }
@@ -294,16 +270,10 @@ export function MaterialDocViewerModal({
   const handleResetZoom = () => setZoomScale(1);
 
   const handleDownload = () => {
-    if (!activeDoc) return;
-
-    if (activeDoc.isProfileDoc) {
-      window.print();
-      return;
-    }
-
+    if (!activeDoc || !activeDoc.url) return;
     const a = document.createElement("a");
     a.href = activeDoc.url;
-    a.download = activeDoc.name || `${material?.material_code || "doc"}-attachment`;
+    a.download = activeDoc.name || `${material?.material_code || "material"}-attachment`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -313,7 +283,7 @@ export function MaterialDocViewerModal({
     window.print();
   };
 
-  if (!open || !material) return null;
+  if (!open || !material || !activeDoc) return null;
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && onClose?.()}>
@@ -328,15 +298,15 @@ export function MaterialDocViewerModal({
             {/* Title & Metadata */}
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
-                <FileText className="size-5" />
+                {getFileIcon(activeDoc?.fileType)}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <DialogTitle className="text-base font-bold text-foreground truncate">
-                    {activeDoc?.label || "Document Viewer"}
+                    {activeDoc?.name || "Uploaded File"}
                   </DialogTitle>
                   <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    {activeDoc?.fileType === "profile-spec" ? "Official Doc" : activeDoc?.fileType}
+                    {activeDoc?.fileType}
                   </span>
                 </div>
                 <DialogDescription className="text-xs text-muted-foreground truncate">
@@ -347,8 +317,8 @@ export function MaterialDocViewerModal({
 
             {/* Actions: Zoom, Print, Download, Close */}
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Zoom Controls (only for PDF, image, or profile spec) */}
-              {activeDoc?.fileType !== "generic" ? (
+              {/* Zoom Controls */}
+              {activeDoc?.fileType === "pdf" || activeDoc?.fileType === "image" ? (
                 <div className="hidden sm:flex items-center rounded-lg border border-border/70 bg-muted/40 p-0.5 mr-2">
                   <Button
                     type="button"
@@ -403,12 +373,10 @@ export function MaterialDocViewerModal({
                 size="sm"
                 onClick={handleDownload}
                 className="h-8 gap-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
-                title="Download document"
+                title="Download file"
               >
                 <Download className="size-3.5" />
-                <span className="hidden sm:inline">
-                  {activeDoc?.isProfileDoc ? "Export" : "Download"}
-                </span>
+                <span className="hidden sm:inline">Download</span>
               </Button>
 
               <Button
@@ -424,11 +392,11 @@ export function MaterialDocViewerModal({
             </div>
           </div>
 
-          {/* DOCUMENT SELECTOR TABS (If multiple docs or attachments available) */}
+          {/* TABS IF MULTIPLE UPLOADED FILES */}
           {docList.length > 1 ? (
             <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-0.5 scrollbar-thin">
               <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mr-1 shrink-0">
-                Documents:
+                Uploaded Files ({docList.length}):
               </span>
               {docList.map((doc) => {
                 const isActive = doc.id === selectedDocId;
@@ -466,16 +434,18 @@ export function MaterialDocViewerModal({
               {pdfLoading ? (
                 <div className="flex flex-col items-center justify-center py-24 gap-3">
                   <div className="size-8 animate-spin rounded-full border-3 border-blue-600 border-t-transparent" />
-                  <p className="text-sm font-medium text-muted-foreground">Rendering document pages…</p>
+                  <p className="text-sm font-medium text-muted-foreground">Opening uploaded PDF…</p>
                 </div>
               ) : null}
 
               {pdfError ? (
-                <div className="flex flex-col items-center justify-center py-16 gap-3 max-w-md text-center">
-                  <AlertCircle className="size-10 text-amber-500" />
-                  <p className="text-sm font-semibold text-foreground">Preview Rendering Notice</p>
-                  <p className="text-xs text-muted-foreground">{pdfError}</p>
-                  <div className="flex items-center gap-2 pt-2">
+                <div className="flex flex-col items-center justify-center w-full max-w-4xl gap-3">
+                  <iframe
+                    src={activeDoc.url}
+                    title={activeDoc.name}
+                    className="w-full h-[72vh] rounded-xl border border-slate-300 dark:border-slate-800 bg-white"
+                  />
+                  <div className="flex items-center gap-2 pt-1">
                     <Button
                       type="button"
                       variant="outline"
@@ -484,7 +454,7 @@ export function MaterialDocViewerModal({
                       className="gap-1.5"
                     >
                       <Download className="size-3.5" />
-                      Download PDF Directly
+                      Download {activeDoc.name}
                     </Button>
                   </div>
                 </div>
@@ -574,166 +544,6 @@ export function MaterialDocViewerModal({
                 <Download className="size-4" />
                 Download Document
               </Button>
-            </div>
-          ) : null}
-
-          {/* CASE 5: MATERIAL PROFILE SPECIFICATION DOCUMENT SHEET */}
-          {activeDoc?.fileType === "profile-spec" ? (
-            <div
-              ref={printAreaRef}
-              className="flex justify-center min-h-full pb-8 transition-transform duration-150 origin-top"
-              style={{ transform: `scale(${zoomScale})` }}
-            >
-              <div className="w-full max-w-3xl rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-8 shadow-xl space-y-6">
-                {/* Document Header */}
-                <div className="flex items-start justify-between border-b-2 border-slate-800 dark:border-slate-200 pb-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <div className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-xs">
-                        WMS
-                      </div>
-                      <span className="text-xs font-bold tracking-wider uppercase text-blue-600 dark:text-blue-400">
-                        Warehouse Management System
-                      </span>
-                    </div>
-                    <h2 className="text-xl font-extrabold tracking-tight">
-                      MATERIAL SPECIFICATION PROFILE
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Document Ref: DOC-MAT-{material.material_code} &bull; Generated: {formatDate(new Date())}
-                    </p>
-                  </div>
-
-                  {/* QR Code */}
-                  <div className="flex flex-col items-center rounded-lg border border-slate-200 dark:border-slate-800 p-2 bg-slate-50 dark:bg-slate-800">
-                    <QRCodeSVG
-                      value={material.material_code || "MATERIAL"}
-                      size={64}
-                      level="M"
-                    />
-                    <span className="mt-1 font-mono text-[9px] font-bold text-foreground">
-                      {material.material_code}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Section A: Material General Specifications */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 border-b border-border/60 pb-1">
-                    <CheckCircle2 className="size-3.5" />
-                    General Material Information
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-xs">
-                    <div className="grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
-                      <span className="font-semibold text-muted-foreground">Material Code:</span>
-                      <span className="font-bold text-foreground font-mono">{material.material_code}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
-                      <span className="font-semibold text-muted-foreground">Material Group:</span>
-                      <span className="font-medium text-foreground">{material.material_group || "—"}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
-                      <span className="font-semibold text-muted-foreground">Material Name:</span>
-                      <span className="font-bold text-foreground">{material.material_name}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
-                      <span className="font-semibold text-muted-foreground">Base Unit (UOM):</span>
-                      <span className="font-semibold text-foreground">{formatUomDisplay(material.base_uom)}</span>
-                    </div>
-
-                    <div className="col-span-2 grid grid-cols-[130px_1fr] border-b border-dashed border-slate-200 dark:border-slate-800 pb-1.5">
-                      <span className="font-semibold text-muted-foreground">Description:</span>
-                      <span className="font-normal text-foreground leading-relaxed">
-                        {material.material_description?.trim() || material.material_name || "—"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section B: Inventory Thresholds & Parameters */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 border-b border-border/60 pb-1">
-                    <Layers className="size-3.5" />
-                    Inventory & Stock Thresholds
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50 dark:bg-slate-800/50">
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase">Min Stock</span>
-                      <p className="mt-0.5 text-base font-bold text-foreground">
-                        {Number(material.min_stock || 0).toLocaleString()} {formatUomDisplay(material.base_uom)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50 dark:bg-slate-800/50">
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase">Reorder Level</span>
-                      <p className="mt-0.5 text-base font-bold text-blue-600 dark:text-blue-400">
-                        {Number(material.reorder_value || material.reorder_level || 0).toLocaleString()}{" "}
-                        {formatUomDisplay(material.base_uom)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50 dark:bg-slate-800/50">
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase">Total In-Stock</span>
-                      <p className="mt-0.5 text-base font-bold text-emerald-600 dark:text-emerald-400">
-                        {(quants || []).reduce((sum, q) => sum + Number(q.available_qty || 0), 0).toLocaleString()}{" "}
-                        {formatUomDisplay(material.base_uom)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section C: Current Bin Locations */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-1">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                      <FileText className="size-3.5" />
-                      Current Bin Inventory Allocation ({quants.length} locations)
-                    </div>
-                  </div>
-
-                  {quants && quants.length > 0 ? (
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-100 dark:bg-slate-800 font-semibold text-muted-foreground border-b border-slate-200 dark:border-slate-700">
-                          <tr>
-                            <th className="py-2 px-3">Warehouse</th>
-                            <th className="py-2 px-3">Bin Code</th>
-                            <th className="py-2 px-3">Batch</th>
-                            <th className="py-2 px-3 text-right">Available Qty</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {quants.slice(0, 8).map((q, qIdx) => (
-                            <tr key={q.id || qIdx}>
-                              <td className="py-1.5 px-3 font-mono">{q.warehouse_code || "—"}</td>
-                              <td className="py-1.5 px-3 font-mono font-bold">{q.bin_code || "—"}</td>
-                              <td className="py-1.5 px-3 font-mono">{q.batch_code || "—"}</td>
-                              <td className="py-1.5 px-3 text-right font-bold text-foreground">
-                                {Number(q.available_qty || 0).toLocaleString()} {formatUomDisplay(q.uom || material.base_uom)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic py-2">
-                      No active bin allocations recorded for this material.
-                    </p>
-                  )}
-                </div>
-
-                {/* Document Footer Verification */}
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>TIMAD WMS Standard Material Master Document</span>
-                  <span>Page 1 of 1 &bull; System Verified</span>
-                </div>
-              </div>
             </div>
           ) : null}
         </div>

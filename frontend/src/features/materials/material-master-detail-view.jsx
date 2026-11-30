@@ -232,28 +232,9 @@ export function MaterialMasterDetailView({
 
       {/* 2. MATERIAL PROFILE CARD */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between border-b border-border/60 pb-3">
-          <div className="flex items-center gap-2">
-            <FileText className="size-4 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-sm font-bold text-foreground">Material Profile</h2>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => handleOpenDocViewer()}
-            className="h-8 gap-1.5 text-xs font-semibold border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 cursor-pointer shadow-2xs"
-            title="Open Document Viewer"
-          >
-            <Eye className="size-3.5 text-blue-600 dark:text-blue-400" />
-            Doc Viewer
-            {attachments.length > 0 ? (
-              <span className="ml-0.5 rounded-full bg-blue-600 text-white px-1.5 py-0.2 text-[10px] font-bold">
-                {attachments.length}
-              </span>
-            ) : null}
-          </Button>
+        <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+          <FileText className="size-4 text-blue-600 dark:text-blue-400" />
+          <h2 className="text-sm font-bold text-foreground">Material Profile</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 md:gap-x-0 gap-y-4 text-sm pt-1">
@@ -292,10 +273,10 @@ export function MaterialMasterDetailView({
                         type="button"
                         onClick={() => handleOpenDocViewer(att)}
                         className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:underline transition-all cursor-pointer text-left"
-                        title="Open in Doc Viewer"
+                        title="Click to view uploaded file"
                       >
                         <FileText className="size-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                        <span className="truncate max-w-[220px]">{att.name || `View Attachment ${idx + 1}`}</span>
+                        <span className="truncate max-w-[220px]">{att.name || `Attachment ${idx + 1}`}</span>
                         <Eye className="size-3 ml-0.5 text-blue-500 shrink-0" />
                       </button>
 
@@ -313,16 +294,7 @@ export function MaterialMasterDetailView({
                   ))}
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <span className="font-normal text-muted-foreground">—</span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenDocViewer()}
-                    className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
-                  >
-                    (View Profile Spec Sheet)
-                  </button>
-                </div>
+                <span className="font-normal text-muted-foreground">—</span>
               )}
             </div>
           </div>
