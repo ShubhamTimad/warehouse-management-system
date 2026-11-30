@@ -2,7 +2,14 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Clock, LogOut, ShieldAlert } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 export function IdleSessionTracker() {
@@ -139,51 +146,44 @@ export function IdleSessionTracker() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <ShieldAlert className="h-6 w-6" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-foreground">Session Inactivity Warning</h3>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              You have been inactive for nearly {idleTimeoutMinutes} minutes. For security reasons, you will be automatically logged out.
-            </p>
-          </div>
-        </div>
+    <Dialog
+      open={showWarningModal}
+      onOpenChange={(open) => {
+        if (!open) handleStayLoggedIn();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="backdrop-blur-none"
+        className="max-w-[380px] rounded-2xl p-6 text-center sm:max-w-[420px] sm:p-7"
+      >
+        <DialogHeader className="space-y-2 text-center">
+          <DialogTitle className="text-center text-lg font-bold text-blue-600 dark:text-blue-500 sm:text-xl">
+            Session Timeout
+          </DialogTitle>
+          <DialogDescription className="text-center text-sm font-medium !text-black dark:!text-white">
+            You will be logged out in {countdownSeconds} seconds due to inactivity.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Countdown Badge */}
-        <div className="flex items-center justify-center gap-2 rounded-xl bg-muted/50 border border-border/60 py-3 text-center">
-          <Clock className="h-4 w-4 text-primary animate-pulse" />
-          <span className="text-sm font-bold text-foreground">
-            Auto sign-out in <span className="font-mono text-base text-amber-600 dark:text-amber-400">{countdownSeconds}</span> seconds
-          </span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <DialogFooter className="mt-6 grid grid-cols-2 gap-3 sm:space-x-0">
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            className="h-10 w-full rounded-lg border-slate-300 bg-white text-base font-semibold !text-black shadow-2xs hover:bg-slate-100 hover:!text-black dark:border-slate-600 dark:bg-slate-800 dark:!text-white sm:h-11 cursor-pointer"
             onClick={handleSignOutNow}
-            className="text-xs font-semibold gap-1.5"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Log Out Now
+            Log Out
           </Button>
           <Button
             type="button"
-            variant="default"
-            size="sm"
+            className="h-10 w-full rounded-lg bg-blue-600 text-base font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-11 cursor-pointer"
             onClick={handleStayLoggedIn}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs"
           >
             Stay Logged In
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
