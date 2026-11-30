@@ -32,14 +32,14 @@ export function ConfirmLogoutDialog({ open, onOpenChange, onConfirm }) {
           <Button
             type="button"
             variant="outline"
-            className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm font-semibold !text-black shadow-2xs hover:bg-slate-100 hover:!text-black dark:border-slate-600 dark:bg-slate-800 dark:!text-white sm:h-11 cursor-pointer"
+            className="h-10 w-full rounded-lg border-slate-300 bg-white text-base font-semibold !text-black shadow-2xs hover:bg-slate-100 hover:!text-black dark:border-slate-600 dark:bg-slate-800 dark:!text-white sm:h-11 cursor-pointer"
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
             type="button"
-            className="h-10 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-11 cursor-pointer"
+            className="h-10 w-full rounded-lg bg-blue-600 text-base font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-11 cursor-pointer"
             onClick={() => {
               onOpenChange(false);
               onConfirm?.();
