@@ -17,6 +17,7 @@ export function ConfirmLogoutDialog({ open, onOpenChange, onConfirm }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        overlayClassName="backdrop-blur-none"
         className="max-w-[360px] rounded-2xl p-6 text-center sm:max-w-[390px] sm:p-7"
       >
         <DialogHeader className="space-y-2 text-center">
