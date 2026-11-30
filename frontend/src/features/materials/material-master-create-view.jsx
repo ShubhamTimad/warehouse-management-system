@@ -632,37 +632,37 @@ export function MaterialMasterCreateView({
         <div className="mb-5 space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-800">
-              Detailed Description <span className="font-normal text-slate-400">(Max 500 characters)</span>
+              Detailed Description <span className="font-normal text-slate-400">(Max 200 characters)</span>
             </label>
             <span
               className={cn(
                 "text-[11px] font-semibold tabular-nums",
-                (materialForm.material_description || "").length >= 500
+                (materialForm.material_description || "").length >= 200
                   ? "text-rose-500 font-bold"
-                  : (materialForm.material_description || "").length >= 450
+                  : (materialForm.material_description || "").length >= 180
                   ? "text-amber-500"
                   : "text-slate-400"
               )}
             >
-              {(materialForm.material_description || "").length} / 500
+              {(materialForm.material_description || "").length} / 200
             </span>
           </div>
           <textarea
             rows={3}
-            maxLength={500}
+            maxLength={200}
             value={materialForm.material_description || ""}
-            placeholder="Add detailed technical specifications, dimensions, notes, or storage instructions (max 500 characters)..."
+            placeholder="Add detailed technical specifications, dimensions, notes, or storage instructions (max 200 characters)..."
             onChange={(e) =>
               setMaterialForm((current) => ({
                 ...current,
-                material_description: e.target.value.slice(0, 500),
+                material_description: e.target.value.slice(0, 200),
               }))
             }
             className="w-full min-h-[84px] rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
           />
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Detailed technical notes, storage instructions, or specifications</span>
-            <span>Limit: 500 characters</span>
+            <span>Limit: 200 characters</span>
           </div>
         </div>
 
