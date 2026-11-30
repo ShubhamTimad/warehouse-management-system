@@ -1107,6 +1107,21 @@ export function StockStatusOverviewChart({
             Material at Threshold
           </h3>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            const targetTab =
+              selectedStatusFilter === "Out of Stock"
+                ? "OUT"
+                : selectedStatusFilter === "Low Stock"
+                  ? "LOW"
+                  : "ALL";
+            onNavigateToPage?.("material-master", { tab: targetTab });
+          }}
+          className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+        >
+          Material Master &rarr;
+        </button>
       </div>
 
       {/* Main Content: Donut + Legend List */}
@@ -1382,17 +1397,34 @@ export function MaterialsRequiringAttentionTable({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAll((prev) => !prev);
-            onStatusFilterChange?.("all");
-            setCurrentPage(1);
-          }}
-          className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
-        >
-          {showAll ? "Show Attention Only" : "View all warehouse stock"}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              const targetTab =
+                statusFilter === "Out of Stock"
+                  ? "OUT"
+                  : statusFilter === "Low Stock"
+                    ? "LOW"
+                    : "ALL";
+              onNavigateToPage?.("material-master", { tab: targetTab });
+            }}
+            className="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+          >
+            Go to Material Master &rarr;
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAll((prev) => !prev);
+              onStatusFilterChange?.("all");
+              setCurrentPage(1);
+            }}
+            className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
+          >
+            {showAll ? "Show Attention Only" : "View all warehouse stock"}
+          </button>
+        </div>
       </div>
 
       {/* Table — paginated, no inner scroller */}
@@ -1422,13 +1454,20 @@ export function MaterialsRequiringAttentionTable({
                 const isOutOfStock = row.status === "Out of Stock";
                 const isLowStock = row.status === "Low Stock";
                 const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
+                const targetTab = isOutOfStock ? "OUT" : isLowStock ? "LOW" : "ALL";
 
                 return (
                   <tr
                     key={row.code}
-                    onClick={() => onNavigateToPage?.("stock-view")}
+                    onClick={() => onNavigateToPage?.("material-master", { tab: targetTab })}
                     className="cursor-pointer transition-colors hover:bg-blue-50/70"
-                    title={`Click to view stock for ${row.name || row.code}`}
+                    title={
+                      isOutOfStock
+                        ? `Click to view Out of Stock materials in Material Master`
+                        : isLowStock
+                          ? `Click to view Low Stock materials in Material Master`
+                          : `Click to view in Material Master`
+                    }
                   >
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.code}
@@ -1453,15 +1492,36 @@ export function MaterialsRequiringAttentionTable({
                     </td>
                     <td className="px-5 py-3.5">
                       {isOutOfStock ? (
-                        <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "OUT" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100 cursor-pointer hover:bg-rose-100 transition-colors"
+                          title="Click to view Out of Stock materials in Material Master"
+                        >
                           Out of Stock
                         </span>
                       ) : isLowStock ? (
-                        <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "LOW" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100 cursor-pointer hover:bg-amber-100 transition-colors"
+                          title="Click to view Low Stock materials in Material Master"
+                        >
                           Low Stock
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "SUFFICIENT" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100 cursor-pointer hover:bg-emerald-100 transition-colors"
+                          title="Click to view Sufficient Stock materials in Material Master"
+                        >
                           Sufficient Stock
                         </span>
                       )}

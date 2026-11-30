@@ -273,6 +273,9 @@ export function MaterialMasterSection({
   movementHistoryLoading,
   canCreate = true,
   embedded = false,
+  initialTab = "ALL",
+  initialStatusFilter,
+  navResetKey,
   setMaterialForm,
   onOpenMaterial,
   onCloseMaterial,
@@ -282,10 +285,26 @@ export function MaterialMasterSection({
   onReloadMaterials,
   onViewChange,
 }) {
+  const parseTabId = (tab) => {
+    if (!tab) return "ALL";
+    const upper = String(tab).trim().toUpperCase();
+    if (upper === "OUT" || upper === "OUT_OF_STOCK" || upper.includes("OUT")) return "OUT";
+    if (upper === "LOW" || upper === "LOW_STOCK" || upper.includes("LOW")) return "LOW";
+    if (upper === "SUFFICIENT" || upper === "SUFFICIENT_STOCK" || upper.includes("SUFFICIENT")) return "SUFFICIENT";
+    return "ALL";
+  };
+
+  const activeInitialTab = initialStatusFilter || initialTab;
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState(() => parseTabId(activeInitialTab));
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  useEffect(() => {
+    if (activeInitialTab) {
+      setStatusFilter(parseTabId(activeInitialTab));
+    }
+  }, [activeInitialTab, navResetKey]);
 
   useEffect(() => {
     setPage(1);

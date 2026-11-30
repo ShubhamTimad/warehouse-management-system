@@ -2294,6 +2294,8 @@ export function WarehouseWorkspacePage() {
           <MaterialMasterSection
             key={`material-master-${materialMasterResetKey}`}
             embedded
+            initialTab={searchParams.get("tab") || "ALL"}
+            navResetKey={navResetKey}
             working={working}
             materials={materials}
             inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
