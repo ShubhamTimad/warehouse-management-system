@@ -23,7 +23,7 @@ export function ConfirmLogoutDialog({ open, onOpenChange, onConfirm }) {
           <DialogTitle className="text-center text-base font-bold text-blue-600 dark:text-blue-500 sm:text-lg">
             Confirm Logout
           </DialogTitle>
-          <DialogDescription className="text-center text-xs font-normal text-slate-500 dark:text-slate-400 sm:text-sm">
+          <DialogDescription className="text-center text-xs font-medium !text-black dark:!text-white sm:text-sm">
             Are you sure you want to log out?
           </DialogDescription>
         </DialogHeader>
