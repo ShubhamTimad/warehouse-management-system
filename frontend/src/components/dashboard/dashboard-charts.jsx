@@ -1162,21 +1162,6 @@ export function StockStatusOverviewChart({
             Material at Threshold
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const targetTab =
-              selectedStatusFilter === "Out of Stock"
-                ? "OUT"
-                : selectedStatusFilter === "Low Stock"
-                  ? "LOW"
-                  : "ALL";
-            onNavigateToPage?.("material-master", { tab: targetTab });
-          }}
-          className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
-        >
-          Material Master &rarr;
-        </button>
       </div>
 
       {/* Main Content: Donut + Legend List */}
@@ -1453,21 +1438,6 @@ export function MaterialsRequiringAttentionTable({
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              const targetTab =
-                statusFilter === "Out of Stock"
-                  ? "OUT"
-                  : statusFilter === "Low Stock"
-                    ? "LOW"
-                    : "ALL";
-              onNavigateToPage?.("material-master", { tab: targetTab });
-            }}
-            className="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
-          >
-            Go to Material Master &rarr;
-          </button>
           <button
             type="button"
             onClick={() => {
