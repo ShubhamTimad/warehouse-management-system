@@ -155,6 +155,56 @@ export function MaterialMasterDetailView({
         });
       }
 
+      // 3. If still no direct match, check transfer history for stock transferred into this bin
+      if (matchingGRs.length === 0 && movementHistory) {
+        const binTransfers = movementHistory.bin_transfers || [];
+        const incoming = binTransfers.filter(
+          (t) => String(t.to_bin_code || "").trim() === quantBinCode,
+        );
+        for (const t of incoming) {
+          const docNo = t.reference_document_no || t.document_no;
+          if (
+            t.reference_document_type === "GOODS_RECEIPT" ||
+            (docNo && String(docNo).toUpperCase().startsWith("GR-"))
+          ) {
+            matchingGRs.push({
+              document_no: docNo,
+              batch_code: t.batch_code,
+              to_bin_code: quantBinCode,
+              manufacturing_date: t.posted_at,
+              expiry_date: null,
+            });
+          } else if (t.from_bin_code) {
+            // Find GRs received at source bin
+            const sourceGRs = combinedGRs.filter(
+              (gr) =>
+                String(gr.to_bin_code || gr.bin_code || "").trim() ===
+                String(t.from_bin_code).trim(),
+            );
+            matchingGRs.push(...sourceGRs);
+          }
+        }
+      }
+
+      // 4. Fallback: If only 1 unique GR exists for this material, any stock in any bin belongs to that GR
+      if (matchingGRs.length === 0 && combinedGRs.length > 0) {
+        const uniqueDocs = Array.from(
+          new Set(
+            combinedGRs
+              .map((g) => String(g.document_no || "").trim())
+              .filter(Boolean),
+          ),
+        );
+        if (uniqueDocs.length === 1) {
+          const singleGR = combinedGRs.find(
+            (g) => String(g.document_no || "").trim() === uniqueDocs[0],
+          );
+          if (singleGR) {
+            matchingGRs.push(singleGR);
+          }
+        }
+      }
+
       if (matchingGRs.length > 0) {
         // Deduplicate matching GRs by document_no to avoid duplicate rows
         const uniqueGRs = [];
