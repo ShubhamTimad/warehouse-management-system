@@ -17,29 +17,29 @@ export function ConfirmLogoutDialog({ open, onOpenChange, onConfirm }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="max-w-[320px] rounded-2xl p-5 text-center sm:max-w-[340px] sm:p-6"
+        className="max-w-[360px] rounded-2xl p-6 text-center sm:max-w-[390px] sm:p-7"
       >
-        <DialogHeader className="space-y-1.5 text-center">
-          <DialogTitle className="text-center text-base font-bold text-blue-600 dark:text-blue-500 sm:text-lg">
+        <DialogHeader className="space-y-2 text-center">
+          <DialogTitle className="text-center text-lg font-bold text-blue-600 dark:text-blue-500 sm:text-xl">
             Confirm Logout
           </DialogTitle>
-          <DialogDescription className="text-center text-xs font-medium !text-black dark:!text-white sm:text-sm">
+          <DialogDescription className="text-center text-sm font-medium !text-black dark:!text-white">
             Are you sure you want to log out?
           </DialogDescription>
         </DialogHeader>
 
-        <DialogFooter className="mt-5 grid grid-cols-2 gap-2.5 sm:space-x-0">
+        <DialogFooter className="mt-6 grid grid-cols-2 gap-3 sm:space-x-0">
           <Button
             type="button"
             variant="outline"
-            className="h-9 w-full rounded-lg border-slate-200 bg-white text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:h-10 sm:text-sm cursor-pointer"
+            className="h-10 w-full rounded-lg border-slate-300 bg-white text-sm font-semibold !text-black shadow-2xs hover:bg-slate-100 hover:!text-black dark:border-slate-600 dark:bg-slate-800 dark:!text-white sm:h-11 cursor-pointer"
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
             type="button"
-            className="h-9 w-full rounded-lg bg-blue-600 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-10 sm:text-sm cursor-pointer"
+            className="h-10 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-11 cursor-pointer"
             onClick={() => {
               onOpenChange(false);
               onConfirm?.();
