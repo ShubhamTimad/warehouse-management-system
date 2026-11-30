@@ -47,6 +47,38 @@ function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
   );
 }
 
+function getReservationIsoDate(reservation) {
+  if (!reservation) return "";
+  const raw = reservation.reservation_date || reservation.created_at || reservation.date;
+  if (!raw) return "";
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return raw.slice(0, 10);
+  }
+  try {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().slice(0, 10);
+    }
+  } catch {}
+  return "";
+}
+
+function getOrderIsoDate(order) {
+  if (!order) return "";
+  const raw = order.order_date || order.created_at || order.date;
+  if (!raw) return "";
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return raw.slice(0, 10);
+  }
+  try {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().slice(0, 10);
+    }
+  } catch {}
+  return "";
+}
+
 export function ReturnAgainstMasterSection({
   sourceType,
   orders = [],
@@ -65,6 +97,8 @@ export function ReturnAgainstMasterSection({
   navResetKey,
   initialTab = "all",
   warehouseCode = "",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const operatorName =
@@ -75,10 +109,17 @@ export function ReturnAgainstMasterSection({
   const pageSize = 10;
   const [view, setView] = useState("list");
   const [tabFilter, setTabFilter] = useState(initialTab || "all");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
+
+  useEffect(() => {
+    setFromDate(initialFromDate || "");
+    setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate, navResetKey]);
 
   useEffect(() => {
     setPage(1);
-  }, [search, tabFilter, sourceType, navResetKey]);
+  }, [search, tabFilter, sourceType, navResetKey, fromDate, toDate]);
 
   useEffect(() => {
     setView("list");
@@ -92,9 +133,17 @@ export function ReturnAgainstMasterSection({
   const tabCounts = useMemo(() => {
     const list = sourceType === "order" ? orders : reservations;
     const returnable = (Array.isArray(list) ? list : []).filter((item) => {
-      return Array.isArray(item?.items)
+      const hasIssued = Array.isArray(item?.items)
         ? item.items.some((i) => Number(i.issued_quantity ?? 0) > 0)
         : true;
+      if (!hasIssued) return false;
+      if (fromDate || toDate) {
+        const d = sourceType === "order" ? getOrderIsoDate(item) : getReservationIsoDate(item);
+        if (!d) return false;
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+      }
+      return true;
     });
 
     let closedCount = 0;
@@ -118,7 +167,7 @@ export function ReturnAgainstMasterSection({
       closed: closedCount,
       return: returnCount,
     };
-  }, [orders, reservations, sourceType]);
+  }, [orders, reservations, sourceType, fromDate, toDate]);
 
   const returnableOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -128,6 +177,13 @@ export function ReturnAgainstMasterSection({
           ? order.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        if (fromDate || toDate) {
+          const ordDate = getOrderIsoDate(order);
+          if (!ordDate) return false;
+          if (fromDate && ordDate < fromDate) return false;
+          if (toDate && ordDate > toDate) return false;
+        }
 
         const status = String(returnSourceStatus(order) || "").toUpperCase();
         const rawStatus = String(order?.status || "").toUpperCase();
@@ -158,7 +214,7 @@ export function ReturnAgainstMasterSection({
       .sort((left, right) =>
         left.order_number.localeCompare(right.order_number),
       );
-  }, [orders, search, tabFilter]);
+  }, [orders, search, tabFilter, fromDate, toDate]);
 
   const returnableReservations = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -168,6 +224,13 @@ export function ReturnAgainstMasterSection({
           ? res.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        if (fromDate || toDate) {
+          const resDate = getReservationIsoDate(res);
+          if (!resDate) return false;
+          if (fromDate && resDate < fromDate) return false;
+          if (toDate && resDate > toDate) return false;
+        }
 
         const status = String(returnSourceStatus(res) || "").toUpperCase();
         const rawStatus = String(res?.status || "").toUpperCase();
@@ -203,7 +266,7 @@ export function ReturnAgainstMasterSection({
           String(left?.reservation_number ?? ""),
         );
       });
-  }, [reservations, search, tabFilter]);
+  }, [reservations, search, tabFilter, fromDate, toDate]);
 
   const currentList =
     sourceType === "order" ? returnableOrders : returnableReservations;
@@ -741,7 +804,7 @@ export function ReturnAgainstMasterSection({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground/70"
@@ -758,6 +821,40 @@ export function ReturnAgainstMasterSection({
             }
             className="pl-9"
           />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>From</span>
+            <Input
+              type="date"
+              value={fromDate || ""}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-background"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>To</span>
+            <Input
+              type="date"
+              value={toDate || ""}
+              min={fromDate || undefined}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-background"
+            />
+          </div>
+          {(fromDate || toDate) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setFromDate("");
+                setToDate("");
+              }}
+              className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </Button>
+          )}
         </div>
       </div>
 

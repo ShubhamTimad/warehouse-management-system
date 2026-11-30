@@ -2243,6 +2243,8 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -2261,6 +2263,8 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             initialTab={searchParams.get("tab") || "all"}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
           />
         ) : null}
 

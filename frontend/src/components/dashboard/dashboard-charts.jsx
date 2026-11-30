@@ -107,6 +107,37 @@ function getReservationIsoDate(reservation) {
   return isoDay(raw);
 }
 
+function getTimeframeDates(timeframe) {
+  if (!timeframe || timeframe === "all") return {};
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (timeframe === "day") {
+    return { fromDate: todayIso, toDate: todayIso };
+  }
+
+  if (timeframe === "week") {
+    const currentDay = now.getDay();
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+    return { fromDate: mondayIso, toDate: sundayIso };
+  }
+
+  if (timeframe === "month") {
+    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+    const monthStartIso = `${nowYear}-${nowMonth}-01`;
+    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
+    return { fromDate: monthStartIso, toDate: monthEndIso };
+  }
+
+  return {};
+}
+
 function isReservationInTimeframe(reservation, timeframe) {
   if (!timeframe || timeframe === "all") return true;
   const dayStr = getReservationIsoDate(reservation);
@@ -332,7 +363,10 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("return")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
+                onClick={() => {
+                  const dates = getTimeframeDates(timeframe);
+                  onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+                }}
               />
             ) : null}
             {issueLength > 0 ? (
@@ -348,13 +382,26 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("issue")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => onNavigateToPage?.("issue-reservation")}
+                onClick={() => {
+                  const dates = getTimeframeDates(timeframe);
+                  onNavigateToPage?.("issue-reservation", dates);
+                }}
               />
             ) : null}
           </svg>
 
           {/* Center Info Text */}
-          <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
+          <div
+            className="absolute flex flex-col items-center justify-center text-center cursor-pointer"
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              if (hoveredSegment === "return") {
+                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+              } else {
+                onNavigateToPage?.("issue-reservation", dates);
+              }
+            }}
+          >
             <span className="text-base font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-lg">
               {hoveredSegment === "return"
                 ? returnCount.toLocaleString()
@@ -377,11 +424,15 @@ export function IssuedAndReservationChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => onNavigateToPage?.("issue-reservation")}
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              onNavigateToPage?.("issue-reservation", dates);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onNavigateToPage?.("issue-reservation");
+                const dates = getTimeframeDates(timeframe);
+                onNavigateToPage?.("issue-reservation", dates);
               }
             }}
             className={cn(
@@ -410,11 +461,15 @@ export function IssuedAndReservationChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onNavigateToPage?.("return-reservation", { tab: "return" });
+                const dates = getTimeframeDates(timeframe);
+                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
               }
             }}
             className={cn(
