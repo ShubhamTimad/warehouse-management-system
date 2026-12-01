@@ -150,6 +150,19 @@ export const REPORT_TYPES = {
     ],
     apiPath: "/warehouse/reports/physical-inventory",
     pdfPath: "/warehouse/reports/physical-inventory.pdf",
+    defaultKeys: [
+      "pi_no",
+      "count_date",
+      "bin_code",
+      "material_code",
+      "material_name",
+      "batch_no",
+      "book_qty",
+      "counted_qty",
+      "difference_qty",
+      "uom",
+      "status",
+    ],
     categories: [
       {
         id: "header",
@@ -215,6 +228,10 @@ export function getAllFieldsForReport(reportTypeKey) {
 }
 
 export function getDefaultSelectedFields(reportTypeKey) {
+  const config = REPORT_TYPES[reportTypeKey];
+  if (Array.isArray(config?.defaultKeys) && config.defaultKeys.length > 0) {
+    return [...config.defaultKeys];
+  }
   const all = getAllFieldsForReport(reportTypeKey);
   return all.filter((f) => f.default).map((f) => f.key);
 }
