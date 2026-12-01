@@ -2001,12 +2001,14 @@ export function PlantTransferInboundView({
           <div className="space-y-4 p-4">
             <TransferInfoGrid cells={summaryCells} />
 
-            <div className="overflow-hidden rounded-lg border border-border/60">
+            <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
+                    <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
@@ -2020,6 +2022,12 @@ export function PlantTransferInboundView({
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                           {item.material_name || item.material?.material_name || item.material_description || "—"}
                         </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.from_bin_code || selectedPlantTransfer.plant_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.to_bin_code || plantMeta.destination_plant_code || "—"}
+                        </AdminTableCell>
                         <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                           {formatQuantityWithUom(
                             item.quantity ?? item.planned_quantity,
@@ -2029,7 +2037,7 @@ export function PlantTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>

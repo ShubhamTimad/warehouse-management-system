@@ -1535,6 +1535,15 @@ export function WarehouseTransferInboundView({
   // ==========================================
   if (stage ==="detail" && selectedWarehouseTransfer) {
     const whMeta = selectedWarehouseTransfer.meta_json || {};
+    const plantDoc = isPlantTransferDocument(selectedWarehouseTransfer);
+    const originHeader = plantDoc ? "Origin Plant" : "Origin Warehouse";
+    const destHeader = plantDoc ? "Destination Plant" : "Destination Warehouse";
+    const originFallback = plantDoc
+      ? selectedWarehouseTransfer.plant_code
+      : selectedWarehouseTransfer.warehouse_code;
+    const destFallback = plantDoc
+      ? whMeta.destination_plant_code
+      : whMeta.destination_warehouse_code;
     const summaryCells = [
       {
         key: "doc_no",
@@ -1604,12 +1613,14 @@ export function WarehouseTransferInboundView({
           <div className="space-y-4 p-4">
             <TransferInfoGrid cells={summaryCells} />
 
-            <div className="overflow-hidden rounded-lg border border-border/60">
+            <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>{originHeader}</AdminTableHeadCell>
+                    <AdminTableHeadCell>{destHeader}</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
@@ -1623,6 +1634,12 @@ export function WarehouseTransferInboundView({
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
                           {item.material_name || item.material?.material_name || item.material_description || "—"}
                         </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.from_bin_code || originFallback || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.to_bin_code || destFallback || "—"}
+                        </AdminTableCell>
                         <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                           {formatQuantityWithUom(
                             item.quantity ?? item.planned_quantity,
@@ -1632,7 +1649,7 @@ export function WarehouseTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>

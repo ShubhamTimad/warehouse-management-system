@@ -185,7 +185,7 @@ export function TransferDocumentDetailPanel({
 
         <TransferInfoGrid cells={summaryCells} />
 
-        <div className="overflow-hidden rounded-lg border border-border/60">
+        <div className="overflow-hidden rounded-xl border border-border/60">
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
