@@ -1998,7 +1998,7 @@ export function PlantTransferInboundView({
             <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />
           }
         >
-          <div className="space-y-4 p-4">
+          <div className="space-y-5 p-4">
             <TransferInfoGrid cells={summaryCells} />
 
             <div className="overflow-hidden rounded-xl border border-border/60">

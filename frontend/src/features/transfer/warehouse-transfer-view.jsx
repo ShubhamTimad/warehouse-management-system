@@ -1610,7 +1610,7 @@ export function WarehouseTransferInboundView({
           description="Warehouse-to-warehouse transfer material details"
           onBack={backToList}
         >
-          <div className="space-y-4 p-4">
+          <div className="space-y-5 p-4">
             <TransferInfoGrid cells={summaryCells} />
 
             <div className="overflow-hidden rounded-xl border border-border/60">

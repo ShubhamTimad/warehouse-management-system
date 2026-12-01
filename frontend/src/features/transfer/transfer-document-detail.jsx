@@ -166,7 +166,7 @@ export function TransferDocumentDetailPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <AdminPanel className="space-y-4 p-4">
+      <AdminPanel className="p-4" contentClassName="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
             <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5 text-foreground hover:text-foreground" />
