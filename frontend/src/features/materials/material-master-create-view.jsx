@@ -713,7 +713,7 @@ export function MaterialMasterCreateView({
         <div className="mb-6 space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-800">
-              File Attachment
+              Attachment
             </label>
             {currentAttachments.length > 0 && (
               <div className="flex items-center gap-2">
