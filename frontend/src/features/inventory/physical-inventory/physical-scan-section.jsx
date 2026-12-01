@@ -55,6 +55,7 @@ import { api } from"@/lib/api";
 import { cn } from"@/lib/utils";
 import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
 import { downloadXlsx } from "@/utils/excel-export";
+import { getAllFieldsForReport, getDefaultSelectedFields } from "@/features/reports/report-field-definitions";
 import { formatDateTime } from"@/pages/workspace/workspace-shared";
 import { parseScannedQrText } from"@/utils/qr-scan-parser";
 
@@ -1432,35 +1433,35 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const detail = await api.get(`/warehouse/physical-scan/sessions/${sessionId}/report`, {
         auth: true,
       });
-      const header = [
-        "Sr No",
-        "Session No",
-        "Warehouse",
-        "Plant",
-        "Status",
-        "Bin",
-        "Material Code",
-        "Material Description",
-        "Serial Number",
-        "Quantity",
-        "UOM",
-        "Verified At",
-      ];
-      const rows = (detail.lines || []).map((line, index) => [
-        index + 1,
-        detail.session_no,
-        detail.warehouse_code,
-        detail.plant_code || "",
-        detail.status,
-        line.bin_code,
-        line.material_code,
-        line.material_name || "",
-        line.serial_number || "",
-        line.quantity,
-        line.uom,
-        formatReportDateTime(line.scanned_at),
-      ]);
-      downloadXlsx(`${detail.session_no}-report.xlsx`, header, rows, "PI Report");
+      const params = new URLSearchParams({
+        warehouse_code: detail.warehouse_code || warehouseCode || "",
+        pi_no: detail.session_no || "",
+      });
+      const rowsData = await api.get(`/warehouse/reports/physical-inventory?${params}`, {
+        auth: true,
+      });
+      const rowsList = Array.isArray(rowsData) ? rowsData : [];
+      const activeKeys = getDefaultSelectedFields("pi");
+      const defMap = new Map(getAllFieldsForReport("pi").map((f) => [f.key, f]));
+      const selectedDefs = activeKeys.map((k) => defMap.get(k)).filter(Boolean);
+      const header = selectedDefs.map((f) => f.label);
+      const rows = rowsList.map((row) =>
+        selectedDefs.map((f) => {
+          const val = row?.[f.key];
+          if (val === null || val === undefined || val === "") return "";
+          if (f.type === "date") {
+            const s = String(val).slice(0, 10);
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+            return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+          }
+          if (f.type === "number") {
+            const num = Number(val);
+            return Number.isFinite(num) ? num : String(val);
+          }
+          return String(val);
+        }),
+      );
+      downloadXlsx(`${detail.session_no}-report.xlsx`, header, rows, "Physical Inventory");
     } catch (err) {
       toast.error(renderError(err, "Failed to download report"));
     }

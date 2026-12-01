@@ -162,6 +162,7 @@ export const REPORT_TYPES = {
       "difference_qty",
       "uom",
       "status",
+      "verified_by",
     ],
     categories: [
       {
@@ -203,7 +204,7 @@ export const REPORT_TYPES = {
         fields: [
           { key: "status", label: "Status", default: true, type: "badge" },
           { key: "counted_by", label: "Counted By" },
-          { key: "verified_by", label: "Verified By" },
+          { key: "verified_by", label: "Verified By", default: true },
           { key: "remarks", label: "Remarks" },
         ],
       },

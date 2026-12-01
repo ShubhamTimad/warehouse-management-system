@@ -477,58 +477,34 @@ def delete_session(svc: WarehouseOpsService, session_id: uuid.UUID) -> dict:
     }
 
 
+def _load_session_for_report(svc: WarehouseOpsService, session_id: uuid.UUID) -> PhysicalScanSession:
+    session = svc._db.scalar(
+        select(PhysicalScanSession)
+        .options(
+            selectinload(PhysicalScanSession.created_by),
+            selectinload(PhysicalScanSession.lines).joinedload(PhysicalScanLine.scanned_by),
+        )
+        .where(PhysicalScanSession.id == session_id)
+    )
+    if not session:
+        raise NotFoundError("Physical scan session not found")
+    return session
+
+
 def build_report_csv(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[str, str]:
-    session = get_session(svc, session_id)
+    from modules.warehouse.services.ops_reports import (
+        PI_COLUMN_DEFS,
+        PI_DEFAULT_KEYS,
+        build_physical_scan_report_rows,
+    )
+
+    session = _load_session_for_report(svc, session_id)
+    report_rows = build_physical_scan_report_rows(svc, [session])
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(
-        [
-            "Sr No",
-            "Session No",
-            "Warehouse",
-            "Plant",
-            "Status",
-            "Bin",
-            "Material",
-            "Material Name",
-            "System",
-            "Counted",
-            "Diff",
-            "UOM",
-            "Verified At",
-        ]
-    )
-    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    serial_system_by_key = _serial_system_qty_by_bin_material(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    for index, row in enumerate(
-        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
-        start=1,
-    ):
-        writer.writerow(
-            [
-                index,
-                session.session_no,
-                session.warehouse_code,
-                session.plant_code or "",
-                session.status,
-                row["bin_code"],
-                row["material_code"],
-                row["material_name"],
-                _format_qty(row["system_qty"]),
-                _format_qty(row["counted"]),
-                _format_diff(row["diff"]),
-                row["uom"],
-                _format_report_datetime(row["verified_at"]),
-            ]
-        )
+    writer.writerow([PI_COLUMN_DEFS[k][0] for k in PI_DEFAULT_KEYS])
+    for row in report_rows:
+        writer.writerow([PI_COLUMN_DEFS[k][1](row) for k in PI_DEFAULT_KEYS])
     filename = f"{session.session_no}-report.csv"
     return filename, buffer.getvalue()
 
@@ -1053,58 +1029,28 @@ def _line_system_and_diff(line, qty_by_key: dict[tuple[str, str], Decimal], seri
 
 
 def build_report_pdf(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[str, bytes]:
-    session = get_session(svc, session_id)
-    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
+    from modules.warehouse.services.ops_reports import (
+        PI_COLUMN_DEFS,
+        PI_DEFAULT_KEYS,
+        build_physical_scan_report_rows,
     )
-    serial_system_by_key = _serial_system_qty_by_bin_material(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    headers = [
-        "Sr No",
-        "Bin",
-        "Material",
-        "Material Name",
-        "System",
-        "Counted",
-        "Diff",
-        "UOM",
-        "Verified At",
-    ]
-    rows = []
-    for index, row in enumerate(
-        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
-        start=1,
-    ):
-        rows.append(
-            [
-                str(index),
-                row["bin_code"],
-                row["material_code"],
-                row["material_name"],
-                _format_qty(row["system_qty"]),
-                _format_qty(row["counted"]),
-                _format_diff(row["diff"]),
-                row["uom"],
-                _format_report_datetime(row["verified_at"]),
-            ]
-        )
+
+    session = _load_session_for_report(svc, session_id)
+    report_rows = build_physical_scan_report_rows(svc, [session])
+    headers = [PI_COLUMN_DEFS[k][0] for k in PI_DEFAULT_KEYS]
+    rows = [[PI_COLUMN_DEFS[k][1](row) for k in PI_DEFAULT_KEYS] for row in report_rows]
     document = ReportDocument(
         title="Physical Inventory Report",
         subtitle="",
-        title_line=session.session_no,
         title_size=12,
         headers=headers,
         rows=rows,
         summary=(
-            ("Session", session.session_no),
             ("Warehouse", session.warehouse_code),
+            ("PI Document", session.session_no),
             ("Status", session.status),
         ),
+        summary_count=str(len(rows)),
         header_fill=colors.HexColor("#1E3A8A"),
         header_text=colors.white,
         center_title=True,
