@@ -23,6 +23,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1752,22 +1753,22 @@ export function MovementCountChart({
         <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
           <label className="flex items-center gap-1">
             From
-            <input
+            <Input
               type="date"
               value={fromDate}
               max={toDate || undefined}
               onChange={(event) => setFromDate(event.target.value)}
-              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
           <label className="flex items-center gap-1">
             To
-            <input
+            <Input
               type="date"
               value={toDate}
               min={fromDate || undefined}
               onChange={(event) => setToDate(event.target.value)}
-              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
         </div>

@@ -127,22 +127,22 @@ function GoodsReceiptToolbar({
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
-            <input
+            <Input
               type="date"
               value={fromDate || ""}
               max={toDate || undefined}
               onChange={(e) => onFromDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
-            <input
+            <Input
               type="date"
               value={toDate || ""}
               min={fromDate || undefined}
               onChange={(e) => onToDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           {(fromDate || toDate) && (

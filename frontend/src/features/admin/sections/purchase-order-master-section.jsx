@@ -10,6 +10,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { AdminTableBodyRow, AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Button } from"@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -297,7 +298,7 @@ export function PurchaseOrderMasterSection({
             />
           </MasterField>
           <MasterField label="PO date">
-            <input
+            <Input
               type="date"
               className={masterInputClass}
               value={purchaseOrderForm.po_date}
