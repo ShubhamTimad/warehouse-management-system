@@ -172,7 +172,7 @@ export function GoodsReceiptDetailView({
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Remarks</span>
+              <span className="font-bold text-foreground">Remark</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
                 {document.remarks?.trim() || (items.length ? `This GR has ${items.length} material${items.length === 1 ?"" :"s"}` :"—")}
