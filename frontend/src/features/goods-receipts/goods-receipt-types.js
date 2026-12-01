@@ -22,7 +22,7 @@ export function createGoodsReceiptLine(rowKey) {
     su_no: "",
     from_bin_code: "",
     quantity: "",
-    uom: "UNIT",
+    uom: "",
     pack_type: "",
     unit_per_pack: "",
     movement_code: "WMSD-101",

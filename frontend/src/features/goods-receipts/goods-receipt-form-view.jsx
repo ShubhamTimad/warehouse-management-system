@@ -582,9 +582,11 @@ export function GoodsReceiptFormView({
 
                           <MasterField label="Unit of Measure">
                             <MasterFieldSelect
-                              value={normalizeUomForForm(
-                                item.uom || item.base_uom || "UNIT",
-                              )}
+                              value={
+                                item.uom || item.base_uom
+                                  ? normalizeUomForForm(item.uom || item.base_uom)
+                                  : ""
+                              }
                               onValueChange={(uom) =>
                                 onUpdateLine(item.rowKey, "uom", uom)
                               }

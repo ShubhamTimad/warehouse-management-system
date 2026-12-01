@@ -1514,7 +1514,10 @@ export function WarehouseWorkspacePage() {
           is_batch_managed: Boolean(item.is_batch_managed),
           is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
-          uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
+          uom: resolveGoodsReceiptLineUom(
+            item.uom || item.base_uom || "UNIT",
+            item.base_uom || "",
+          ),
           pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : null,
           unit_per_pack: item.unit_per_pack ? Number(item.unit_per_pack) : null,
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
