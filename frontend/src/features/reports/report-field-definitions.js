@@ -167,7 +167,7 @@ export const REPORT_TYPES = {
         fields: [
           { key: "material_code", label: "Material Code", default: true, mono: true },
           { key: "material_name", label: "Material Description", default: true },
-          { key: "batch_no", label: "Batch No.", default: true, mono: true },
+          { key: "batch_no", label: "SR. No. / Batch No.", default: true, mono: true },
           { key: "book_qty", label: "Book Qty", default: true, align: "right", type: "number" },
           { key: "counted_qty", label: "Counted Qty", default: true, align: "right", type: "number" },
           { key: "difference_qty", label: "Variance / Difference", default: true, align: "right", type: "number" },

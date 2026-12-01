@@ -9,14 +9,15 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from reportlab.lib import colors
-from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import aliased, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     InventoryQuant,
+    InventoryTransaction,
     Material,
     MaterialBatch,
     MaterialSerial,
@@ -796,6 +797,85 @@ def _batch_codes_for_scan_lines(
                 resolved[key] = f"{current}, {batch}"
         else:
             resolved[key] = batch
+
+    # Fallback 1: check any InventoryQuant in the same bin (e.g. stock zeroed/moved after count)
+    requested_keys = {
+        (
+            str(line.bin_code or "").strip().upper(),
+            str(line.material_code or "").strip().upper(),
+        )
+        for line in batch_lines
+        if line.bin_code and line.material_code
+    }
+    missing_keys = requested_keys - set(resolved.keys())
+    if missing_keys:
+        missing_bins = {b for b, _ in missing_keys}
+        missing_mats = {m for _, m in missing_keys}
+        any_quant_stmt = (
+            select(Bin.bin_code, Material.material_code, MaterialBatch.batch_code)
+            .select_from(InventoryQuant)
+            .join(Material, InventoryQuant.material_id == Material.id)
+            .join(MaterialBatch, InventoryQuant.batch_id == MaterialBatch.id)
+            .join(Bin, InventoryQuant.bin_id == Bin.id)
+            .join(Warehouse, InventoryQuant.warehouse_id == Warehouse.id)
+            .where(
+                func.upper(Material.material_code).in_(missing_mats),
+                func.upper(Bin.bin_code).in_(missing_bins),
+                MaterialBatch.batch_code.is_not(None),
+            )
+            .order_by(InventoryQuant.updated_at.desc())
+        )
+        if warehouse:
+            any_quant_stmt = any_quant_stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+        for bin_code, material_code, batch_code in svc._db.execute(any_quant_stmt).all():
+            batch = str(batch_code or "").strip()
+            key = (str(bin_code or "").strip().upper(), str(material_code or "").strip().upper())
+            if batch and key in missing_keys and key not in resolved:
+                resolved[key] = batch
+
+    # Fallback 2: check latest InventoryTransaction involving that bin and material
+    still_missing = requested_keys - set(resolved.keys())
+    if still_missing:
+        missing_bins = {b for b, _ in still_missing}
+        missing_mats = {m for _, m in still_missing}
+        to_bin = aliased(Bin)
+        from_bin = aliased(Bin)
+        txn_stmt = (
+            select(
+                to_bin.bin_code,
+                from_bin.bin_code,
+                Material.material_code,
+                MaterialBatch.batch_code,
+            )
+            .select_from(InventoryTransaction)
+            .join(Material, InventoryTransaction.material_id == Material.id)
+            .join(MaterialBatch, InventoryTransaction.batch_id == MaterialBatch.id)
+            .join(Warehouse, InventoryTransaction.warehouse_id == Warehouse.id)
+            .outerjoin(to_bin, InventoryTransaction.to_bin_id == to_bin.id)
+            .outerjoin(from_bin, InventoryTransaction.from_bin_id == from_bin.id)
+            .where(
+                func.upper(Material.material_code).in_(missing_mats),
+                MaterialBatch.batch_code.is_not(None),
+                or_(
+                    func.upper(to_bin.bin_code).in_(missing_bins),
+                    func.upper(from_bin.bin_code).in_(missing_bins),
+                ),
+            )
+            .order_by(InventoryTransaction.posting_date.desc(), InventoryTransaction.created_at.desc())
+        )
+        if warehouse:
+            txn_stmt = txn_stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+        for to_code, from_code, material_code, batch_code in svc._db.execute(txn_stmt).all():
+            batch = str(batch_code or "").strip()
+            mat_key = str(material_code or "").strip().upper()
+            if not batch or not mat_key:
+                continue
+            for cand_bin in (to_code, from_code):
+                bin_key = str(cand_bin or "").strip().upper()
+                key = (bin_key, mat_key)
+                if bin_key and key in still_missing and key not in resolved:
+                    resolved[key] = batch
+
     return resolved
 
 

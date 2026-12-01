@@ -458,7 +458,7 @@ PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic]
     "line_no": ("Item", lambda r: str(r.line_no)),
     "material_code": ("Material Code", lambda r: r.material_code or ""),
     "material_name": ("Material Name", lambda r: r.material_name or ""),
-    "batch_no": ("Batch No", lambda r: r.batch_no or ""),
+    "batch_no": ("SR. No. / Batch No.", lambda r: r.batch_no or ""),
     "book_qty": ("Book Qty", lambda r: str(r.book_qty)),
     "counted_qty": ("Counted Qty", lambda r: str(r.counted_qty) if r.counted_qty is not None else "—"),
     "difference_qty": ("Variance", lambda r: str(r.difference_qty) if r.difference_qty is not None else "—"),
@@ -578,6 +578,8 @@ def list_physical_inventory_report(
         elif date_to:
             scan_stmt = scan_stmt.where(cast(PhysicalScanSession.started_at, Date) <= date_to)
 
+        from modules.warehouse.services.physical_scan import _batch_codes_for_scan_lines
+
         scan_stmt = scan_stmt.order_by(PhysicalScanSession.started_at.desc())
         sessions = svc._db.scalars(scan_stmt).unique().all()
         idx = 1
@@ -608,8 +610,21 @@ def list_physical_inventory_report(
                     )
                 )
                 idx += 1
+                continue
+            batch_by_key = _batch_codes_for_scan_lines(
+                svc,
+                warehouse_code=session.warehouse_code,
+                lines=lines,
+            )
             for line in lines:
                 qty_val = Decimal(str(line.quantity or 0))
+                bin_key = str(line.bin_code or "").strip().upper()
+                mat_key = str(line.material_code or "").strip().upper()
+                serial_or_batch = (
+                    (line.serial_number or "").strip()
+                    or batch_by_key.get((bin_key, mat_key))
+                    or None
+                )
                 rows.append(
                     PhysicalInventoryReportRowPublic(
                         pi_no=session.session_no,
@@ -618,7 +633,7 @@ def list_physical_inventory_report(
                         line_no=idx,
                         material_code=line.material_code or "—",
                         material_name=line.material_name or line.material_code,
-                        batch_no=line.serial_number,
+                        batch_no=serial_or_batch,
                         book_qty=Decimal("0"),
                         counted_qty=qty_val,
                         difference_qty=qty_val,
