@@ -616,29 +616,59 @@ def list_physical_inventory_report(
                 warehouse_code=session.warehouse_code,
                 lines=lines,
             )
+            grouped_lines: dict[tuple[str, str], dict] = {}
             for line in lines:
+                bin_code = str(line.bin_code or "").strip()
+                mat_code = str(line.material_code or "").strip()
+                bin_key = bin_code.upper()
+                mat_key = mat_code.upper()
+                key = (bin_key, mat_key)
                 qty_val = Decimal(str(line.quantity or 0))
-                bin_key = str(line.bin_code or "").strip().upper()
-                mat_key = str(line.material_code or "").strip().upper()
+                sn = (line.serial_number or "").strip()
+
+                group = grouped_lines.get(key)
+                if group is None:
+                    group = {
+                        "bin_code": bin_code or line.bin_code,
+                        "material_code": mat_code or "—",
+                        "material_name": line.material_name or mat_code,
+                        "uom": line.uom or "EA",
+                        "total_qty": Decimal("0"),
+                        "serials": [],
+                        "scanned_at": line.scanned_at,
+                    }
+                    grouped_lines[key] = group
+
+                group["total_qty"] += qty_val
+                if sn and sn not in group["serials"]:
+                    group["serials"].append(sn)
+                if not group["material_name"] and line.material_name:
+                    group["material_name"] = line.material_name
+                if line.scanned_at and (group["scanned_at"] is None or line.scanned_at > group["scanned_at"]):
+                    group["scanned_at"] = line.scanned_at
+
+            for key, group in grouped_lines.items():
                 serial_or_batch = (
-                    (line.serial_number or "").strip()
-                    or batch_by_key.get((bin_key, mat_key))
-                    or None
+                    ", ".join(group["serials"])
+                    if group["serials"]
+                    else (batch_by_key.get(key) or None)
                 )
+                total_qty = group["total_qty"]
+                scanned_at = group["scanned_at"]
                 rows.append(
                     PhysicalInventoryReportRowPublic(
                         pi_no=session.session_no,
-                        count_date=line.scanned_at.date() if line.scanned_at else (session.started_at.date() if session.started_at else None),
+                        count_date=scanned_at.date() if scanned_at else (session.started_at.date() if session.started_at else None),
                         document_date=session.started_at.date() if session.started_at else None,
                         line_no=idx,
-                        material_code=line.material_code or "—",
-                        material_name=line.material_name or line.material_code,
+                        material_code=group["material_code"],
+                        material_name=group["material_name"],
                         batch_no=serial_or_batch,
                         book_qty=Decimal("0"),
-                        counted_qty=qty_val,
-                        difference_qty=qty_val,
-                        uom=line.uom or "EA",
-                        bin_code=line.bin_code,
+                        counted_qty=total_qty,
+                        difference_qty=total_qty,
+                        uom=group["uom"],
+                        bin_code=group["bin_code"],
                         storage_location=None,
                         plant=session.plant_code,
                         warehouse=session.warehouse_code,
