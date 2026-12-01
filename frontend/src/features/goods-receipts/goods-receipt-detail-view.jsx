@@ -218,7 +218,7 @@ export function GoodsReceiptDetailView({
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell className="w-16 pl-6">SR No.</AdminTableHeadCell>
+                <AdminTableHeadCell className="w-16 pl-6">Sr. No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell>Batch No.</AdminTableHeadCell>
