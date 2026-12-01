@@ -1387,7 +1387,9 @@ export function WarehouseWorkspacePage() {
               matchedMaterial.tracking_type === "SERIAL" ||
               matchedMaterial.tracking_type === "SERIAL_MANAGED"
             );
-            nextItem.uom = matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT" ? "UNIT" : matchedMaterial.base_uom;
+            nextItem.uom = normalizeUomForForm(
+              matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT",
+            );
             if (nextItem.is_serial_managed) {
               nextItem.batch_code = "";
               nextItem.is_batch_managed = false;
@@ -2099,6 +2101,7 @@ export function WarehouseWorkspacePage() {
             warehouses={assignedWarehouses}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}
             materials={goodsReceiptFormOptions?.materials ?? []}
+            activeWarehouseCode={activeWarehouseCode}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
             importFile={goodsReceiptImportFile}
             importInputKey={goodsReceiptImportInputKey}
@@ -2193,6 +2196,9 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             orders={scopedWarehouseOrders}
             formOptions={warehouseOrderFormOptions}
+            assignedPlants={assignedPlants}
+            assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseOrderForm}
             selectedOrder={selectedWarehouseOrder}
             detailLoading={warehouseOrderDetailLoading}
@@ -2219,6 +2225,7 @@ export function WarehouseWorkspacePage() {
             formOptions={warehouseReservationFormOptions}
             assignedPlants={assignedPlants}
             assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseReservationForm}
             selectedReservation={selectedWarehouseReservation}
             detailLoading={warehouseReservationDetailLoading}

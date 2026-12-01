@@ -109,6 +109,15 @@ export function UsersSection({
     setPage(1);
   }, [search]);
 
+  useEffect(() => {
+    if (viewMode === "create" && !userForm.role_id && roles?.length === 1) {
+      setUserForm((current) => ({
+        ...current,
+        role_id: String(roles[0].id),
+      }));
+    }
+  }, [viewMode, userForm.role_id, roles, setUserForm]);
+
   const filteredUsers = useMemo(() => {
     return (users || []).filter((user) => matchesUserSearch(user, search));
   }, [users, search]);

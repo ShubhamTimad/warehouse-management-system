@@ -273,6 +273,7 @@ export function GoodsReceiptListSection({
   warehouses,
   suppliers,
   materials,
+  activeWarehouseCode = "",
   getMatchedMaterial,
   importFile,
   importInputKey,
@@ -443,6 +444,7 @@ export function GoodsReceiptListSection({
         warehouses={warehouses}
         suppliers={suppliers}
         materials={materials}
+        activeWarehouseCode={activeWarehouseCode}
         getMatchedMaterial={getMatchedMaterial}
         onBack={onCloseForm}
         onSubmit={handleSave}

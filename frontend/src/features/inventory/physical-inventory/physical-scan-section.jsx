@@ -308,6 +308,13 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     return Array.from(map.values()).sort((a, b) => a.value.localeCompare(b.value));
   }, [storageLocations]);
 
+  useEffect(() => {
+    if (view !== "count") return;
+    if (!storageLocationCode && storageLocationOptions.length === 1) {
+      setStorageLocationCode(storageLocationOptions[0].value);
+    }
+  }, [view, storageLocationCode, storageLocationOptions]);
+
   const selectedStorageLocationId = useMemo(() => {
     if (!storageLocationCode) return"";
     const match = storageLocations.find(

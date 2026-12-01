@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -100,6 +100,34 @@ export function PurchaseOrderMasterSection({
         : purchaseOrderFormOptions.warehouses,
     [purchaseOrderForm.plant_id, purchaseOrderFormOptions.warehouses],
   );
+
+  useEffect(() => {
+    const plants = purchaseOrderFormOptions?.plants || [];
+    if (!purchaseOrderForm.plant_id && plants.length === 1) {
+      setPurchaseOrderForm((current) => ({
+        ...current,
+        plant_id: String(plants[0].id),
+        warehouse_id: "",
+      }));
+      return;
+    }
+    if (
+      purchaseOrderForm.plant_id &&
+      !purchaseOrderForm.warehouse_id &&
+      warehouseOptions.length === 1
+    ) {
+      setPurchaseOrderForm((current) => ({
+        ...current,
+        warehouse_id: String(warehouseOptions[0].id),
+      }));
+    }
+  }, [
+    purchaseOrderForm.plant_id,
+    purchaseOrderForm.warehouse_id,
+    purchaseOrderFormOptions?.plants,
+    warehouseOptions,
+    setPurchaseOrderForm,
+  ]);
 
   function updateHeader(key, value) {
     setPurchaseOrderForm((current) => {

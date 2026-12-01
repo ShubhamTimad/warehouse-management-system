@@ -172,6 +172,7 @@ export function WarehouseReservationSection({
   embedded = true,
   assignedPlants,
   assignedWarehouses,
+  activeWarehouseCode = "",
   inventoryByMaterialCode,
   inventoryQuants = [],
   setForm,
@@ -256,6 +257,24 @@ export function WarehouseReservationSection({
 
   useEffect(() => {
     if (view !=="create") return;
+    if (form?.plant_code) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const activeWh = scopedWarehouses.find(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedActiveWh,
+      );
+      if (activeWh?.plant_code) {
+        setForm((current) => ({
+          ...current,
+          plant_code: activeWh.plant_code,
+          warehouse_code: warehouseCodeOf(activeWh),
+          lines: [createWarehouseReservationLine()],
+        }));
+        return;
+      }
+    }
+
     if (scopedPlants.length !== 1) return;
     const plantCode = plantCodeOf(scopedPlants[0]);
     if (!plantCode) return;
@@ -268,11 +287,30 @@ export function WarehouseReservationSection({
         lines: [createWarehouseReservationLine()],
       };
     });
-  }, [view, scopedPlants, setForm]);
+  }, [view, form?.plant_code, activeWarehouseCode, scopedWarehouses, scopedPlants, setForm]);
 
   useEffect(() => {
     if (view !=="create") return;
     if (!form?.plant_code) return;
+    const normalizedCurrentWh = String(form?.warehouse_code || "").trim().toUpperCase();
+    const currentValid =
+      normalizedCurrentWh &&
+      warehousesForPlant.some(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedCurrentWh,
+      );
+    if (currentValid) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const matchedActive = warehousesForPlant.find(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedActiveWh,
+      );
+      if (matchedActive) {
+        setForm((current) => ({ ...current, warehouse_code: warehouseCodeOf(matchedActive) }));
+        return;
+      }
+    }
+
     if (warehousesForPlant.length !== 1) return;
     const warehouseCode = warehouseCodeOf(warehousesForPlant[0]);
     if (!warehouseCode) return;
@@ -282,7 +320,7 @@ export function WarehouseReservationSection({
       }
       return { ...current, warehouse_code: warehouseCode };
     });
-  }, [view, form?.plant_code, warehousesForPlant, setForm]);
+  }, [view, form?.plant_code, form?.warehouse_code, activeWarehouseCode, warehousesForPlant, setForm]);
 
   const headerReady = Boolean(
     form?.reservation_date?.trim() &&

@@ -1,5 +1,5 @@
 import { AlertCircle, Info, Plus, Trash2 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   MasterField,
   MasterFieldSelect,
@@ -48,6 +48,7 @@ export function GoodsReceiptFormView({
   warehouses,
   suppliers,
   materials,
+  activeWarehouseCode = "",
   getMatchedMaterial,
   onBack,
   onSubmit,
@@ -160,6 +161,83 @@ export function GoodsReceiptFormView({
         })),
     [materials],
   );
+
+  // Auto-select Plant from active warehouse context or when only 1 plant is available
+  useEffect(() => {
+    if (isEdit || form.plant_code) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const activeWh = (warehouses || []).find(
+        (w) =>
+          String(w.warehouse_code || w.code || "").trim().toUpperCase() ===
+          normalizedActiveWh,
+      );
+      if (activeWh) {
+        const matchedPlant = (plants || []).find(
+          (p) =>
+            (activeWh.plant_code &&
+              String(p.code || "").trim().toUpperCase() ===
+                String(activeWh.plant_code).trim().toUpperCase()) ||
+            (activeWh.plant_id != null && p.id === activeWh.plant_id),
+        );
+        const targetPlantCode = matchedPlant?.code || activeWh.plant_code || "";
+        if (targetPlantCode) {
+          onUpdateForm("plant_code", targetPlantCode);
+          return;
+        }
+      }
+    }
+
+    if (plantOptions.length === 1 && plantOptions[0].value) {
+      onUpdateForm("plant_code", plantOptions[0].value);
+    }
+  }, [isEdit, form.plant_code, activeWarehouseCode, warehouses, plants, plantOptions, onUpdateForm]);
+
+  // Auto-select Warehouse from active warehouse context or when only 1 warehouse is available for selected plant
+  useEffect(() => {
+    if (isEdit || !form.plant_code) return;
+    const normalizedCurrentWh = String(form.warehouse_code || "").trim().toUpperCase();
+    const currentIsValid =
+      normalizedCurrentWh &&
+      warehouseOptions.some(
+        (opt) => String(opt.value || "").trim().toUpperCase() === normalizedCurrentWh,
+      );
+    if (currentIsValid) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const matchedActive = warehouseOptions.find(
+        (opt) => String(opt.value || "").trim().toUpperCase() === normalizedActiveWh,
+      );
+      if (matchedActive) {
+        onUpdateForm("warehouse_code", matchedActive.value);
+        return;
+      }
+    }
+
+    if (warehouseOptions.length === 1 && warehouseOptions[0].value) {
+      onUpdateForm("warehouse_code", warehouseOptions[0].value);
+    }
+  }, [isEdit, form.plant_code, form.warehouse_code, activeWarehouseCode, warehouseOptions, onUpdateForm]);
+
+  // Auto-select Supplier when only 1 supplier option is available
+  useEffect(() => {
+    if (isEdit || form.supplier_code) return;
+    if (supplierOptions.length === 1 && supplierOptions[0].value) {
+      onUpdateForm("supplier_code", supplierOptions[0].value);
+    }
+  }, [isEdit, form.supplier_code, supplierOptions, onUpdateForm]);
+
+  // Auto-select Material when only 1 material option is available
+  useEffect(() => {
+    if (isEdit || materialOptions.length !== 1 || !materialOptions[0].value) return;
+    (form.items || []).forEach((item) => {
+      if (!item.material_code) {
+        onUpdateLine(item.rowKey, "material_code", materialOptions[0].value);
+      }
+    });
+  }, [isEdit, materialOptions, form.items, onUpdateLine]);
 
   function handleMaterialSelect(rowKey, materialCode) {
     onUpdateLine(rowKey, "material_code", materialCode);
