@@ -63,7 +63,7 @@ export function TransferInfoGrid({
               cell.colSpanClass,
             )}
           >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-black dark:text-foreground">
               {cell.label}
             </div>
             <div className="mt-1.5 break-words text-sm font-medium text-slate-900 dark:text-foreground">
