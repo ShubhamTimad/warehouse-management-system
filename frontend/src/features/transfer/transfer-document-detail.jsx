@@ -1,8 +1,14 @@
 import {
   AdminPanel,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
   DetailBackButton,
 } from "@/components/layout/admin-ui";
+import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { PageLoader } from "@/components/ui/page-loader";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
   formatDate,
@@ -179,67 +185,52 @@ export function TransferDocumentDetailPanel({
 
         <TransferInfoGrid cells={summaryCells} />
 
-        <div className="space-y-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-            Transfer Line Items
-          </div>
-          {itemsLoading ? (
-            <div className="rounded-xl border border-slate-200/90 bg-white p-6 dark:border-border/70 dark:bg-card">
-              <PageLoader className="min-h-32" />
-            </div>
-          ) : items.length ? (
-            items.map((item, idx) => {
-              const itemCells = [
-                {
-                  key: "material_code",
-                  label: "Material Code",
-                  content: item.material_code || item.material?.material_code || "—",
-                },
-                {
-                  key: "material_desc",
-                  label: "Material Description",
-                  content:
-                    item.material_name ||
-                    item.material?.material_name ||
-                    item.material_description ||
-                    "—",
-                },
-                {
-                  key: "origin",
-                  label: originHeader,
-                  content:
-                    item.from_bin_code ||
-                    (isSl ? meta.source_storage_location_code : meta.from_bin_code) ||
-                    "—",
-                },
-                {
-                  key: "destination",
-                  label: destHeader,
-                  content:
-                    item.to_bin_code ||
-                    (isSl ? meta.destination_storage_location_code : meta.to_bin_code) ||
-                    "—",
-                },
-                {
-                  key: "qty",
-                  label: "Qty",
-                  content: (
-                    <span className="tabular-nums">
+        <div className="overflow-hidden rounded-lg border border-border/60">
+          <Table>
+            <TableHeader>
+              <AdminTableHeaderRow>
+                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                <AdminTableHeadCell>{originHeader}</AdminTableHeadCell>
+                <AdminTableHeadCell>{destHeader}</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
+              </AdminTableHeaderRow>
+            </TableHeader>
+            <TableBody>
+              {itemsLoading ? (
+                <AdminTableEmptyRow colSpan={5}>
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
+              ) : items.length ? (
+                items.map((item) => (
+                  <AdminTableBodyRow key={item.id} interactive={false}>
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.material_code || item.material?.material_code || "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.material_name || item.material?.material_name || item.material_description || "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.from_bin_code || (isSl ? meta.source_storage_location_code : null) || "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.to_bin_code || (isSl ? meta.destination_storage_location_code : null) || "—"}
+                    </AdminTableCell>
+                    <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatQuantityWithUom(
                         item.quantity ?? item.planned_quantity,
                         item.uom,
                       )}
-                    </span>
-                  ),
-                },
-              ];
-              return <TransferInfoGrid key={item.id || idx} cells={itemCells} />;
-            })
-          ) : (
-            <div className="rounded-xl border border-slate-200/90 bg-white p-6 text-center text-sm text-muted-foreground dark:border-border/70 dark:bg-card">
-              No material lines on this transfer.
-            </div>
-          )}
+                    </AdminTableCell>
+                  </AdminTableBodyRow>
+                ))
+              ) : (
+                <AdminTableEmptyRow colSpan={5}>
+                  No material lines on this transfer.
+                </AdminTableEmptyRow>
+              )}
+            </TableBody>
+          </Table>
         </div>
       </AdminPanel>
     </div>

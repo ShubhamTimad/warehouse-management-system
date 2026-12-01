@@ -1604,65 +1604,38 @@ export function WarehouseTransferInboundView({
           <div className="space-y-4 p-4">
             <TransferInfoGrid cells={summaryCells} />
 
-            <div className="space-y-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-                Transfer Line Items
-              </div>
-              {selectedWarehouseTransferItems.length ? (
-                selectedWarehouseTransferItems.map((item, idx) => (
-                  <TransferInfoGrid
-                    key={item.id || idx}
-                    cells={[
-                      {
-                        key: "material_code",
-                        label: "Material Code",
-                        content: item.material_code || item.material?.material_code || "—",
-                      },
-                      {
-                        key: "material_desc",
-                        label: "Material Description",
-                        content:
-                          item.material_name ||
-                          item.material?.material_name ||
-                          item.material_description ||
-                          "—",
-                      },
-                      {
-                        key: "origin",
-                        label: "Origin Warehouse",
-                        content:
-                          item.from_bin_code ||
-                          selectedWarehouseTransfer.warehouse_code ||
-                          "—",
-                      },
-                      {
-                        key: "destination",
-                        label: "Destination Warehouse",
-                        content:
-                          item.to_bin_code ||
-                          whMeta.destination_warehouse_code ||
-                          "—",
-                      },
-                      {
-                        key: "qty",
-                        label: "Qty",
-                        content: (
-                          <span className="tabular-nums">
-                            {formatQuantityWithUom(
-                              item.quantity ?? item.planned_quantity,
-                              item.uom,
-                            )}
-                          </span>
-                        ),
-                      },
-                    ]}
-                  />
-                ))
-              ) : (
-                <div className="rounded-xl border border-slate-200/90 bg-white p-6 text-center text-sm text-muted-foreground dark:border-border/70 dark:bg-card">
-                  No material lines on this transfer order.
-                </div>
-              )}
+            <div className="overflow-hidden rounded-lg border border-border/60">
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
+                  {selectedWarehouseTransferItems.length ? (
+                    selectedWarehouseTransferItems.map((item) => (
+                      <AdminTableBodyRow key={item.id} interactive={false}>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.material_code || item.material?.material_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.material_name || item.material?.material_name || item.material_description || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatQuantityWithUom(
+                            item.quantity ?? item.planned_quantity,
+                            item.uom,
+                          )}
+                        </AdminTableCell>
+                      </AdminTableBodyRow>
+                    ))
+                  ) : (
+                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </AdminPanel>
