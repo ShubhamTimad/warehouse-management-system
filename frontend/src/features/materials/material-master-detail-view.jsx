@@ -348,9 +348,7 @@ export function MaterialMasterDetailView({
             </div>
 
             <div className="grid grid-cols-[150px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">
-                {attachments.length > 1 ? `Attachments (${attachments.length})` : "Attachment"}
-              </span>
+              <span className="font-bold text-foreground">Attachment</span>
               <span className="font-bold text-foreground">:</span>
               {attachments.length > 0 ? (
                 <div className="flex flex-col gap-2 pt-0.5">
