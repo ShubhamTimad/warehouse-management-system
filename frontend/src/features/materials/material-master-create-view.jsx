@@ -554,8 +554,8 @@ export function MaterialMasterCreateView({
                 }
                 className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
               >
-                <option value="" disabled>
-                  Select Unit
+                <option value="">
+                  Select Unit of Measure
                 </option>
                 {UOM_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>

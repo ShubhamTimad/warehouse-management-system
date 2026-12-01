@@ -66,7 +66,7 @@ export const EMPTY_MATERIAL_FORM = {
   material_code: "",
   material_name: "",
   material_description: "",
-  base_uom: "UNIT",
+  base_uom: "",
   material_group: "",
   is_batch_managed: false,
   is_serial_managed: false,
