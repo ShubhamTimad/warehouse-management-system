@@ -11,6 +11,8 @@ from sqlalchemy.orm import joinedload, selectinload
 from modules.platform.warehouse.model import Warehouse
 from modules.reports.export import ReportDocument, build_pdf
 from modules.warehouse.model import (
+    InventoryQuant,
+    Material,
     PhysicalInventoryDocument,
     PhysicalInventoryItem,
     PhysicalScanLine,
@@ -452,14 +454,14 @@ def build_issued_reservation_report_pdf(
 PI_DEFAULT_KEYS = ["pi_no", "count_date", "material_code", "material_name", "batch_no", "book_qty", "counted_qty", "difference_qty", "uom", "bin_code", "status"]
 
 PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic], str]]] = {
-    "pi_no": ("Document No", lambda r: r.pi_no or ""),
+    "pi_no": ("Document No.", lambda r: r.pi_no or ""),
     "count_date": ("Count Date", lambda r: _fmt_date(r.count_date)),
     "document_date": ("Doc Date", lambda r: _fmt_date(r.document_date)),
     "line_no": ("Item", lambda r: str(r.line_no)),
     "material_code": ("Material Code", lambda r: r.material_code or ""),
-    "material_name": ("Material Name", lambda r: r.material_name or ""),
+    "material_name": ("Material Description", lambda r: r.material_name or ""),
     "batch_no": ("SR. No. / Batch No.", lambda r: r.batch_no or ""),
-    "book_qty": ("Book Qty", lambda r: str(r.book_qty)),
+    "book_qty": ("System Qty", lambda r: str(r.book_qty)),
     "counted_qty": ("Counted Qty", lambda r: str(r.counted_qty) if r.counted_qty is not None else "—"),
     "difference_qty": ("Variance", lambda r: str(r.difference_qty) if r.difference_qty is not None else "—"),
     "uom": ("UOM", lambda r: r.uom or ""),
@@ -472,6 +474,40 @@ PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic]
     "verified_by": ("Verified By", lambda r: r.verified_by or ""),
     "remarks": ("Remarks", lambda r: r.remarks or ""),
 }
+
+
+def _warehouse_material_qty(
+    svc: WarehouseOpsService,
+    *,
+    warehouse_code: str,
+    material_codes: set[str],
+) -> dict[str, Decimal]:
+    """Total system stock quantity of each material across all bins in the warehouse."""
+    if not material_codes:
+        return {}
+    wh = str(warehouse_code or "").strip().upper()
+    total_expr = InventoryQuant.available_qty + InventoryQuant.allocated_qty + InventoryQuant.blocked_qty
+    stmt = (
+        select(
+            Material.material_code,
+            func.coalesce(func.sum(total_expr), 0),
+        )
+        .select_from(InventoryQuant)
+        .join(Material, InventoryQuant.material_id == Material.id)
+        .join(Warehouse, InventoryQuant.warehouse_id == Warehouse.id)
+        .where(
+            func.upper(Material.material_code).in_(material_codes),
+            total_expr > 0,
+        )
+        .group_by(Material.material_code)
+    )
+    if wh:
+        stmt = stmt.where(func.upper(Warehouse.warehouse_code) == wh)
+    return {
+        str(mat_code or "").strip().upper(): Decimal(str(qty or 0))
+        for mat_code, qty in svc._db.execute(stmt).all()
+        if mat_code
+    }
 
 
 def list_physical_inventory_report(
@@ -582,6 +618,17 @@ def list_physical_inventory_report(
 
         scan_stmt = scan_stmt.order_by(PhysicalScanSession.started_at.desc())
         sessions = svc._db.scalars(scan_stmt).unique().all()
+        all_material_codes = {
+            str(line.material_code or "").strip().upper()
+            for session in sessions
+            for line in (session.lines or [])
+            if line.material_code
+        }
+        wh_qty_by_mat = _warehouse_material_qty(
+            svc,
+            warehouse_code=warehouse,
+            material_codes=all_material_codes,
+        )
         idx = 1
         for session in sessions:
             lines = session.lines or []
@@ -654,6 +701,8 @@ def list_physical_inventory_report(
                     else (batch_by_key.get(key) or None)
                 )
                 total_qty = group["total_qty"]
+                system_qty = wh_qty_by_mat.get(key[1], Decimal("0"))
+                diff_qty = total_qty - system_qty
                 scanned_at = group["scanned_at"]
                 rows.append(
                     PhysicalInventoryReportRowPublic(
@@ -664,9 +713,9 @@ def list_physical_inventory_report(
                         material_code=group["material_code"],
                         material_name=group["material_name"],
                         batch_no=serial_or_batch,
-                        book_qty=Decimal("0"),
+                        book_qty=system_qty,
                         counted_qty=total_qty,
-                        difference_qty=total_qty,
+                        difference_qty=diff_qty,
                         uom=group["uom"],
                         bin_code=group["bin_code"],
                         storage_location=None,

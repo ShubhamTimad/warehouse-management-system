@@ -155,7 +155,7 @@ export const REPORT_TYPES = {
         id: "header",
         label: "Header Fields",
         fields: [
-          { key: "pi_no", label: "Document / PI No.", default: true, mono: true },
+          { key: "pi_no", label: "Document No.", default: true, mono: true },
           { key: "count_date", label: "Count Date", default: true, type: "date" },
           { key: "document_date", label: "Document Date", type: "date" },
           { key: "line_no", label: "Item No.", align: "center" },
@@ -168,7 +168,7 @@ export const REPORT_TYPES = {
           { key: "material_code", label: "Material Code", default: true, mono: true },
           { key: "material_name", label: "Material Description", default: true },
           { key: "batch_no", label: "SR. No. / Batch No.", default: true, mono: true },
-          { key: "book_qty", label: "Book Qty", default: true, align: "right", type: "number" },
+          { key: "book_qty", label: "System Qty", default: true, align: "right", type: "number" },
           { key: "counted_qty", label: "Counted Qty", default: true, align: "right", type: "number" },
           { key: "difference_qty", label: "Variance / Difference", default: true, align: "right", type: "number" },
           { key: "uom", label: "UOM", default: true, align: "center" },
