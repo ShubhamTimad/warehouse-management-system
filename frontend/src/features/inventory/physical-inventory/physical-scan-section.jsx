@@ -139,6 +139,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const [bins, setBins] = useState([]);
   const [binsLoading, setBinsLoading] = useState(false);
   const [binMaterials, setBinMaterials] = useState([]);
+  const [binSerials, setBinSerials] = useState([]);
   /** `${bin}|${material}` → { qty, uom } system stock snapshot while counting */
   const [systemQtyMap, setSystemQtyMap] = useState({});
   const [materialInput, setMaterialInput] = useState("");
@@ -614,6 +615,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     setBinCode("");
     setActiveBinCode("");
     setBinMaterials([]);
+    setBinSerials([]);
     setSystemQtyMap({});
     setMaterialInput("");
     setSelectedMaterial(null);
@@ -722,12 +724,35 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         limit:"200",
       });
       if (warehouseCode) params.set("warehouse_code", warehouseCode);
-      const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, { auth: true });
+      const [quantsRes, serialsRes] = await Promise.all([
+        api.get(`/warehouse/inventory/quants?${params}`, { auth: true }),
+        api
+          .get(`/warehouse/serials?bin_code=${encodeURIComponent(clean)}&limit=500`, {
+            auth: true,
+          })
+          .catch(() => []),
+      ]);
       const quants = Array.isArray(quantsRes?.items)
         ? quantsRes.items
         : Array.isArray(quantsRes)
           ? quantsRes
           : [];
+      const serialListRaw = Array.isArray(serialsRes)
+        ? serialsRes
+        : Array.isArray(serialsRes?.items)
+          ? serialsRes.items
+          : [];
+      const activeBinSerials = serialListRaw.filter((s) => {
+        const st = String(s.status || "").trim().toUpperCase();
+        if (["ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"].includes(st)) return false;
+        const sBin = String(s.bin_code || s.current_bin_code || "").trim().toUpperCase();
+        if (sBin && sBin !== clean) return false;
+        const sWh = String(s.warehouse_code || "").trim().toUpperCase();
+        if (warehouseCode && sWh && sWh !== String(warehouseCode).trim().toUpperCase()) {
+          return false;
+        }
+        return true;
+      });
 
       const binSloc = String(
         quants[0]?.storage_location_code ||"",
@@ -761,6 +786,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       setBinCode(clean);
       const materials = Array.from(materialsMap.values());
       setBinMaterials(materials);
+      setBinSerials(activeBinSerials);
       setSystemQtyMap((prev) => {
         const next = { ...prev };
         materials.forEach((m) => {
@@ -856,6 +882,114 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     }
   }
 
+  function isActiveSerialRow(row) {
+    const st = String(row?.status || "").trim().toUpperCase();
+    return !["ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"].includes(st);
+  }
+
+  function serialCodeOf(row) {
+    return String(row?.serial_number || row?.serial_no || "").trim().toUpperCase();
+  }
+
+  async function verifySerialInActiveBin(cleanSerial, expectedMaterialCode = null) {
+    const targetBin = String(activeBinCode || "").trim().toUpperCase();
+    const expectedMat = expectedMaterialCode
+      ? String(expectedMaterialCode).trim().toUpperCase()
+      : null;
+
+    const alreadyCounted = (operation?.lines || []).some(
+      (line) => String(line.serial_number || "").trim().toUpperCase() === cleanSerial,
+    );
+    if (alreadyCounted) {
+      return {
+        ok: false,
+        isSerial: true,
+        error: `SR No. "${cleanSerial}" is already counted in this session.`,
+      };
+    }
+
+    // 1. Check loaded serials in this bin first
+    const localHit = binSerials.find(
+      (row) => serialCodeOf(row) === cleanSerial && isActiveSerialRow(row),
+    );
+    if (localHit) {
+      const hitMat = String(localHit.material_code || "").trim().toUpperCase();
+      if (expectedMat && hitMat && hitMat !== expectedMat) {
+        return {
+          ok: false,
+          isSerial: true,
+          error: `SR No. "${cleanSerial}" belongs to material ${hitMat}, not ${expectedMat}.`,
+        };
+      }
+      return { ok: true, isSerial: true, serial: localHit };
+    }
+
+    // 2. Query server to distinguish "in another bin / issued" vs "not found"
+    let serialHit = null;
+    try {
+      const serialRows = await api.get(
+        `/warehouse/serials?search=${encodeURIComponent(cleanSerial)}&limit=20`,
+        { auth: true },
+      );
+      const list = Array.isArray(serialRows)
+        ? serialRows
+        : Array.isArray(serialRows?.items)
+          ? serialRows.items
+          : [];
+      serialHit = list.find((row) => serialCodeOf(row) === cleanSerial) || null;
+    } catch {
+      serialHit = null;
+    }
+
+    if (!serialHit) {
+      return {
+        ok: false,
+        isSerial: false,
+        error: `SR No. "${cleanSerial}" is not in bin ${targetBin}.`,
+      };
+    }
+
+    const hitWh = String(serialHit.warehouse_code || "").trim().toUpperCase();
+    const activeWh = String(warehouseCode || "").trim().toUpperCase();
+    if (activeWh && hitWh && hitWh !== activeWh) {
+      return {
+        ok: false,
+        isSerial: true,
+        error: `SR No. "${cleanSerial}" belongs to warehouse ${hitWh}, not ${activeWh}.`,
+      };
+    }
+
+    if (!isActiveSerialRow(serialHit)) {
+      return {
+        ok: false,
+        isSerial: true,
+        error: `SR No. "${cleanSerial}" is ${serialHit.status} and not in bin ${targetBin}.`,
+      };
+    }
+
+    const actualBin = String(serialHit.bin_code || serialHit.current_bin_code || "")
+      .trim()
+      .toUpperCase();
+    if (actualBin !== targetBin) {
+      return {
+        ok: false,
+        isSerial: true,
+        error: `SR No. "${cleanSerial}" is NOT in bin ${targetBin}${actualBin ? ` (located in bin ${actualBin})` : " (no bin assigned)"}.`,
+      };
+    }
+
+    const hitMat = String(serialHit.material_code || "").trim().toUpperCase();
+    if (expectedMat && hitMat !== expectedMat) {
+      return {
+        ok: false,
+        isSerial: true,
+        error: `SR No. "${cleanSerial}" belongs to material ${hitMat}, not ${expectedMat}.`,
+      };
+    }
+
+    return { ok: true, isSerial: true, serial: serialHit };
+  }
+
   async function resolveMaterial(raw) {
     if (!activeBinCode) {
       toast.error("Scan a bin first.");
@@ -871,7 +1005,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const matCode = String(selectedMaterial.material_code ||"").toUpperCase();
       const serialText = acceptAnySerial(raw || materialInput);
       if (serialText && serialText !== matCode) {
-        addPendingSerial(serialText);
+        await addPendingSerial(serialText);
         setMaterialInput("");
         return;
       }
@@ -889,46 +1023,23 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       return;
     }
 
-    // Try serial lookup first
+    // Try serial lookup first (must belong to activeBinCode and active warehouse)
     try {
       setWorking("material");
-      let serialHit = null;
-      try {
-        const serialRows = await api.get(
-          `/warehouse/serials?search=${encodeURIComponent(clean)}&limit=20`,
-          { auth: true },
-        );
-        const list = Array.isArray(serialRows)
-          ? serialRows
-          : Array.isArray(serialRows?.items)
-            ? serialRows.items
-            : [];
-        serialHit =
-          list.find((row) => {
-            const sn = String(row.serial_number || row.serial_no ||"")
-              .trim()
-              .toUpperCase();
-            return sn && sn === clean;
-          }) || null;
-      } catch {
-        serialHit = null;
-      }
+      const serialInputClean = acceptAnySerial(raw || materialInput) || clean;
+      const serialCheck = await verifySerialInActiveBin(serialInputClean);
 
-      const serialValue = String(
-        serialHit?.serial_number || serialHit?.serial_no ||"",
-      )
-        .trim()
-        .toUpperCase();
-
-      if (serialHit && serialValue && serialValue !== String(serialHit.material_code ||"").toUpperCase()) {
-        const matCode = String(serialHit.material_code ||"").toUpperCase();
+      if (serialCheck.ok && serialCheck.serial) {
+        const serialHit = serialCheck.serial;
+        const serialValue = serialCodeOf(serialHit);
+        const matCode = String(serialHit.material_code || "").trim().toUpperCase();
         const matName = serialHit.material_name || matCode;
-        const uom = serialHit.uom ||"EA";
+        const fromBinSerial = binMaterials.find((m) => m.material_code === matCode);
+        const uom = serialHit.uom || fromBinSerial?.uom || "EA";
         if (!matCode) {
           toast.error("Serial found but material is missing.");
           return;
         }
-        const fromBinSerial = binMaterials.find((m) => m.material_code === matCode);
         ensureSystemQty(
           activeBinCode,
           matCode,
@@ -946,6 +1057,12 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             serial_number: serialValue,
           },
         ]);
+        setMaterialInput("");
+        return;
+      }
+
+      if (serialCheck.isSerial) {
+        toast.error(serialCheck.error);
         setMaterialInput("");
         return;
       }
@@ -968,23 +1085,13 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               material_name: exact.material_name || exact.material_code,
               uom: exact.base_uom ||"EA",
               is_serial_managed: Boolean(exact.is_serial_managed),
-              available_qty: fromBin ? Number(fromBin.available_qty || 0) : 0,
+              available_qty: 0,
             };
           }
         } catch {
           /* ignore */
         }
-      }
-
-      if (!material) {
-        material = {
-          material_code: clean,
-          material_name: clean,
-          uom:"EA",
-          is_serial_managed: false,
-          available_qty: 0,
-        };
-      } else if (fromBin) {
+      } else {
         try {
           const mats = await api.get(
             `/warehouse/materials?search=${encodeURIComponent(clean)}&limit=20`,
@@ -1010,6 +1117,12 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         }
       }
 
+      if (!material) {
+        toast.error(`Material or SR No. "${clean}" not found in bin ${activeBinCode}.`);
+        setMaterialInput("");
+        return;
+      }
+
       ensureSystemQty(
         activeBinCode,
         material.material_code,
@@ -1022,7 +1135,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         setMaterialInput(material.material_code);
         setPendingSerials([]);
         setQty("0");
-        toast.message(`${material.material_code} is serial-managed — scan SR No next`);
+        toast.message(`${material.material_code} is serial-managed — scan SR No in bin ${activeBinCode}`);
         return;
       }
 
@@ -1043,14 +1156,19 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     return String(parsed || text).trim().toUpperCase();
   }
 
-  function addPendingSerial(raw) {
+  async function addPendingSerial(raw) {
     const clean = acceptAnySerial(raw || serialInput);
     if (!clean) {
-      toast.error("Enter or scan any serial number.");
+      toast.error("Enter or scan a valid SR No.");
       return;
     }
     if (pendingSerials.includes(clean)) {
-      toast.error(`Serial ${clean} already added`);
+      toast.error(`SR No. ${clean} already added`);
+      return;
+    }
+    const check = await verifySerialInActiveBin(clean, selectedMaterial?.material_code);
+    if (!check.ok) {
+      toast.error(check.error || `SR No. "${clean}" is not in bin ${activeBinCode}.`);
       return;
     }
     setPendingSerials((prev) => [...prev, clean]);
@@ -1373,7 +1491,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     setCameraTarget(null);
     if (target ==="bin") void resolveBin(text);
     else if (target ==="material") void resolveMaterial(text);
-    else if (target ==="serial") addPendingSerial(text);
+    else if (target ==="serial") void addPendingSerial(text);
   }
 
   const isCounting = Boolean(operation && isDraftStatus(operation.status) && view ==="count");
@@ -1417,11 +1535,13 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const key = `${bin}|${mat}`;
       const current = groups.get(key);
       const scannedAt = line.scanned_at || null;
+      const sn = String(line.serial_number || "").trim().toUpperCase();
       if (!current) {
         groups.set(key, {
           key,
           id: line.id,
           line_ids: line.id ? [line.id] : [],
+          serial_numbers: sn ? [sn] : [],
           bin_code: line.bin_code,
           material_code: line.material_code,
           material_name: line.material_name ||"",
@@ -1433,6 +1553,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       }
       current.quantity += Number(line.quantity || 0);
       if (line.id) current.line_ids.push(line.id);
+      if (sn && !current.serial_numbers.includes(sn)) current.serial_numbers.push(sn);
       if (!current.material_name && line.material_name) current.material_name = line.material_name;
       if (scannedAt && (!current.scanned_at || scannedAt > current.scanned_at)) {
         current.scanned_at = scannedAt;
@@ -1923,6 +2044,18 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                       <p className="text-xs text-muted-foreground">{selectedMaterial.material_name}</p>
                       {selectedMaterial.is_serial_managed ? (
                         <>
+                          <div className="text-[11px] font-medium text-muted-foreground">
+                            SR Nos in bin {activeBinCode}:{" "}
+                            <span className="font-semibold text-foreground">
+                              {
+                                binSerials.filter(
+                                  (s) =>
+                                    String(s.material_code || "").trim().toUpperCase() ===
+                                    String(selectedMaterial.material_code || "").trim().toUpperCase(),
+                                ).length
+                              }
+                            </span>
+                          </div>
                           <div className="flex max-w-xl gap-2">
                             <Input
                               ref={serialRef}
@@ -1931,14 +2064,14 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                               onKeyDown={(e) => {
                                 if (e.key ==="Enter") {
                                   e.preventDefault();
-                                  addPendingSerial(serialInput);
+                                  void addPendingSerial(serialInput);
                                 }
                               }}
-                              placeholder="Scan or type any SR No…"
+                              placeholder={`Scan or type SR No in ${activeBinCode}…`}
                               className={cn(masterInputClass,"font-mono uppercase")}
                             />
                             <ScanPillButton onClick={() => setCameraTarget("serial")} />
-                            <Button type="button" size="sm" onClick={() => addPendingSerial(serialInput)}>
+                            <Button type="button" size="sm" onClick={() => void addPendingSerial(serialInput)}>
                               Add SR
                             </Button>
                           </div>
@@ -2062,6 +2195,18 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                       <AdminTableCell>
                         <div className="text-xs font-semibold">{line.material_code}</div>
                         <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
+                        {line.serial_numbers?.length ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {line.serial_numbers.map((sn) => (
+                              <span
+                                key={sn}
+                                className="inline-flex rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground"
+                              >
+                                {sn}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </AdminTableCell>
                       <AdminTableCell className="text-left text-xs">
                         {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom ||""}` :"—"}

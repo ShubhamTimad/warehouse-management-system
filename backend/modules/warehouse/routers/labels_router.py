@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
-from core.permissions import require_permission, require_permission_for_image
+from core.permissions import require_any_permission, require_permission, require_permission_for_image
 from modules.errors import NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
@@ -28,7 +28,18 @@ router = APIRouter(tags=["labels"])
 @router.get("/serials", response_model=list[MaterialSerialPublic])
 def list_material_serials(
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
-    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    _: Annotated[
+        None,
+        Depends(
+            require_any_permission(
+                "warehouse_ops.labels.view",
+                "warehouse_ops.physical_inventory.view",
+                "warehouse_ops.physical_inventory.count",
+                "warehouse_ops.tasks.view",
+                "warehouse_ops.inventory.view",
+            )
+        ),
+    ],
     search: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),

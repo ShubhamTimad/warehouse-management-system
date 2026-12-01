@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from reportlab.lib import colors
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
@@ -243,36 +243,95 @@ def add_line(
             f"Allowed bins: {', '.join(allowed_bins)}"
         )
 
-    serial = payload.serial_number
+    mat_code = (payload.material_code or "").strip().upper()
+    serial = (payload.serial_number or "").strip().upper() or None
     material = svc._db.scalar(
-        select(Material).where(Material.material_code == payload.material_code)
+        select(Material).where(func.upper(Material.material_code) == mat_code)
     )
-    if material is not None and material.is_serial_managed:
-        if not serial:
-            raise ConflictError(
-                f"{payload.material_code} is serial-managed — scan SR No before adding"
-            )
+    if material is None:
+        serial_match = svc._db.scalar(
+            select(MaterialSerial)
+            .options(joinedload(MaterialSerial.bin), joinedload(MaterialSerial.warehouse))
+            .where(func.upper(MaterialSerial.serial_number) == mat_code)
+        )
+        if serial_match is not None:
+            actual_bin = (serial_match.bin.bin_code if serial_match.bin else "") or ""
+            actual_wh = (serial_match.warehouse.warehouse_code if serial_match.warehouse else "") or ""
+            serial_status = (serial_match.status or "").strip().upper()
+            if serial_status in ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"):
+                raise ConflictError(
+                    f"SR No. '{mat_code}' has status '{serial_match.status}' and is not in bin '{target_bin}'."
+                )
+            if session.warehouse_code and actual_wh.strip().upper() != session.warehouse_code.strip().upper():
+                raise ConflictError(
+                    f"SR No. '{mat_code}' belongs to warehouse '{actual_wh}', not '{session.warehouse_code}'."
+                )
+            if actual_bin.strip().upper() != target_bin:
+                raise ConflictError(
+                    f"SR No. '{mat_code}' is NOT in bin '{target_bin}'"
+                    + (f" (located in bin '{actual_bin}')" if actual_bin else " (not assigned to any bin)")
+                )
+        raise ConflictError(f"Material '{payload.material_code}' not found in Material Master.")
+
+    canonical_mat_code = material.material_code.strip().upper()
+
+    if material.is_serial_managed and not serial:
+        raise ConflictError(
+            f"{canonical_mat_code} is serial-managed — scan SR No before adding"
+        )
     if serial:
+        mat_serial = svc._db.scalar(
+            select(MaterialSerial)
+            .options(
+                joinedload(MaterialSerial.bin),
+                joinedload(MaterialSerial.warehouse),
+                joinedload(MaterialSerial.material),
+            )
+            .where(func.upper(MaterialSerial.serial_number) == serial)
+        )
+        if mat_serial is None:
+            raise ConflictError(
+                f"SR No. '{serial}' does not exist in system records for bin '{target_bin}'."
+            )
+        if mat_serial.material_id != material.id:
+            actual_mat = mat_serial.material.material_code if mat_serial.material else "another material"
+            raise ConflictError(
+                f"SR No. '{serial}' belongs to material '{actual_mat}', not '{canonical_mat_code}'."
+            )
+        actual_wh = (mat_serial.warehouse.warehouse_code if mat_serial.warehouse else "") or ""
+        if session.warehouse_code and actual_wh.strip().upper() != session.warehouse_code.strip().upper():
+            raise ConflictError(
+                f"SR No. '{serial}' belongs to warehouse '{actual_wh}', not '{session.warehouse_code}'."
+            )
+        serial_status = (mat_serial.status or "").strip().upper()
+        if serial_status in ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"):
+            raise ConflictError(
+                f"SR No. '{serial}' has status '{mat_serial.status}' and is not in bin '{target_bin}'."
+            )
+        actual_bin = (mat_serial.bin.bin_code if mat_serial.bin else "") or ""
+        if actual_bin.strip().upper() != target_bin:
+            raise ConflictError(
+                f"SR No. '{serial}' is NOT in bin '{target_bin}'"
+                + (f" (located in bin '{actual_bin}')" if actual_bin else " (not stored in any bin)")
+            )
         duplicate = next(
             (
                 line
                 for line in (session.lines or [])
-                if (line.serial_number or "").upper() == serial
-                and line.bin_code == payload.bin_code
-                and line.material_code == payload.material_code
+                if (line.serial_number or "").strip().upper() == serial
             ),
             None,
         )
         if duplicate:
-            raise ConflictError(f"Serial {serial} is already in this session for {payload.material_code}")
+            raise ConflictError(f"SR No. '{serial}' is already counted in this session.")
     else:
         # Batch / non-serial: one row per bin + material — extra scans add to qty.
         existing = next(
             (
                 line
                 for line in (session.lines or [])
-                if line.bin_code == payload.bin_code
-                and line.material_code == payload.material_code
+                if (line.bin_code or "").strip().upper() == target_bin
+                and (line.material_code or "").strip().upper() == canonical_mat_code
                 and not (line.serial_number or "").strip()
             ),
             None,
@@ -282,10 +341,10 @@ def add_line(
             existing.quantity = Decimal(existing.quantity or 0) + Decimal(delta)
             existing.scanned_at = _utcnow()
             existing.scanned_by_user_id = actor_user_id
-            if payload.material_name:
-                existing.material_name = payload.material_name
-            if payload.uom:
-                existing.uom = payload.uom
+            if payload.material_name or material.material_name:
+                existing.material_name = payload.material_name or material.material_name
+            if payload.uom or material.base_uom:
+                existing.uom = payload.uom or material.base_uom
             session.updated_at = _utcnow()
             svc._db.commit()
             return get_session(svc, session_id)
@@ -293,10 +352,10 @@ def add_line(
     line = PhysicalScanLine(
         id=uuid.uuid4(),
         session_id=session.id,
-        bin_code=payload.bin_code,
-        material_code=payload.material_code,
-        material_name=payload.material_name,
-        uom=payload.uom or "EA",
+        bin_code=target_bin,
+        material_code=canonical_mat_code,
+        material_name=payload.material_name or material.material_name,
+        uom=payload.uom or material.base_uom or "EA",
         quantity=payload.quantity if payload.quantity is not None else Decimal("1"),
         serial_number=serial,
         scanned_at=_utcnow(),
@@ -806,6 +865,9 @@ def _system_qty_for_scan_lines(
                 func.upper(MaterialSerial.serial_number).in_(serials),
                 func.upper(Material.material_code).in_(material_codes),
                 func.upper(Bin.bin_code).in_(bin_codes),
+                func.coalesce(func.upper(MaterialSerial.status), "STORED").notin_(
+                    ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED")
+                ),
             )
         )
         if warehouse:
@@ -838,6 +900,9 @@ def _serial_system_qty_by_bin_material(
         .where(
             func.upper(Material.material_code).in_(material_codes),
             func.upper(Bin.bin_code).in_(bin_codes),
+            func.coalesce(func.upper(MaterialSerial.status), "STORED").notin_(
+                ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED")
+            ),
         )
         .group_by(Bin.bin_code, Material.material_code)
     )
