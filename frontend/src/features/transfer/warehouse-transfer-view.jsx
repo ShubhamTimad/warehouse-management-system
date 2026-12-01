@@ -19,6 +19,7 @@ import {
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
+import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -1533,6 +1534,66 @@ export function WarehouseTransferInboundView({
   // DETAIL VIEW
   // ==========================================
   if (stage ==="detail" && selectedWarehouseTransfer) {
+    const whMeta = selectedWarehouseTransfer.meta_json || {};
+    const summaryCells = [
+      {
+        key: "doc_no",
+        label: "Transfer No.",
+        content: selectedWarehouseTransfer.document_no || "—",
+      },
+      {
+        key: "origin_wh",
+        label: "Origin Warehouse",
+        content: selectedWarehouseTransfer.warehouse_code || "WH-MAIN",
+        subtext: selectedWarehouseTransfer.warehouse_name || null,
+      },
+      {
+        key: "dest_wh",
+        label: "Destination Warehouse",
+        content: whMeta.destination_warehouse_code || "WH-DEST",
+        subtext: whMeta.destination_warehouse_name || null,
+      },
+      {
+        key: "posting_date",
+        label: "Posting Date",
+        content: formatDate(selectedWarehouseTransfer.posting_date),
+      },
+      {
+        key: "status",
+        label: "Status",
+        content: <TransferStatusPill status={selectedWarehouseTransfer.status || "OPEN"} />,
+      },
+      {
+        key: "origin_plant",
+        label: "Origin Plant",
+        content: selectedWarehouseTransfer.plant_code || "—",
+      },
+      {
+        key: "dest_plant",
+        label: "Destination Plant",
+        content: whMeta.destination_plant_code || "—",
+      },
+      {
+        key: "line_items",
+        label: "Line Items",
+        content: (
+          <span className="tabular-nums">
+            {selectedWarehouseTransfer.item_count ?? selectedWarehouseTransferItems.length ?? 0}
+          </span>
+        ),
+      },
+      {
+        key: "ref_no",
+        label: "Reference No.",
+        content: selectedWarehouseTransfer.external_reference_no || "—",
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        content: selectedWarehouseTransfer.remarks || "—",
+      },
+    ];
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -1541,74 +1602,67 @@ export function WarehouseTransferInboundView({
           onBack={backToList}
         >
           <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Origin Warehouse</span>
-                <p className="mt-1 text-sm font-bold">{selectedWarehouseTransfer.warehouse_code ||"WH-MAIN"}</p>
-                {selectedWarehouseTransfer.warehouse_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedWarehouseTransfer.warehouse_name}</p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Destination Warehouse</span>
-                <p className="mt-1 text-sm font-bold">
-                  {selectedWarehouseTransfer.meta_json?.destination_warehouse_code ||"WH-DEST"}
-                </p>
-                {selectedWarehouseTransfer.meta_json?.destination_warehouse_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {selectedWarehouseTransfer.meta_json.destination_warehouse_name}
-                  </p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Posting Date</span>
-                <p className="mt-1 text-sm font-medium">{formatDate(selectedWarehouseTransfer.posting_date)}</p>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Reference No</span>
-                <p className="mt-1 text-sm font-medium">{selectedWarehouseTransfer.external_reference_no ||"—"}</p>
-              </div>
-            </div>
+            <TransferInfoGrid cells={summaryCells} />
 
-            {selectedWarehouseTransfer.remarks ? (
-              <div className="rounded-lg border border-border/60 bg-muted/10 p-3">
-                <span className="text-xs text-muted-foreground">Remarks</span>
-                <p className="mt-1 text-sm">{selectedWarehouseTransfer.remarks}</p>
+            <div className="space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                Transfer Line Items
               </div>
-            ) : null}
-
-            <div className="rounded-lg border border-border/60">
-              <Table>
-                <TableHeader>
-                  <AdminTableHeaderRow>
-                    <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                    <AdminTableHeadCell>Material Description</AdminTableHeadCell>
-                    <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
-                  </AdminTableHeaderRow>
-                </TableHeader>
-                <TableBody>
-                  {selectedWarehouseTransferItems.length ? (
-                    selectedWarehouseTransferItems.map((item) => (
-                      <AdminTableBodyRow key={item.id} interactive={false}>
-                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_code || item.material?.material_code ||"—"}
-                        </AdminTableCell>
-                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_name || item.material?.material_name || item.material_description ||"—"}
-                        </AdminTableCell>
-                        <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                          {formatQuantityWithUom(
-                            item.quantity ?? item.planned_quantity,
-                            item.uom,
-                          )}
-                        </AdminTableCell>
-                      </AdminTableBodyRow>
-                    ))
-                  ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
-                  )}
-                </TableBody>
-              </Table>
+              {selectedWarehouseTransferItems.length ? (
+                selectedWarehouseTransferItems.map((item, idx) => (
+                  <TransferInfoGrid
+                    key={item.id || idx}
+                    cells={[
+                      {
+                        key: "material_code",
+                        label: "Material Code",
+                        content: item.material_code || item.material?.material_code || "—",
+                      },
+                      {
+                        key: "material_desc",
+                        label: "Material Description",
+                        content:
+                          item.material_name ||
+                          item.material?.material_name ||
+                          item.material_description ||
+                          "—",
+                      },
+                      {
+                        key: "origin",
+                        label: "Origin Warehouse",
+                        content:
+                          item.from_bin_code ||
+                          selectedWarehouseTransfer.warehouse_code ||
+                          "—",
+                      },
+                      {
+                        key: "destination",
+                        label: "Destination Warehouse",
+                        content:
+                          item.to_bin_code ||
+                          whMeta.destination_warehouse_code ||
+                          "—",
+                      },
+                      {
+                        key: "qty",
+                        label: "Qty",
+                        content: (
+                          <span className="tabular-nums">
+                            {formatQuantityWithUom(
+                              item.quantity ?? item.planned_quantity,
+                              item.uom,
+                            )}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                ))
+              ) : (
+                <div className="rounded-xl border border-slate-200/90 bg-white p-6 text-center text-sm text-muted-foreground dark:border-border/70 dark:bg-card">
+                  No material lines on this transfer order.
+                </div>
+              )}
             </div>
           </div>
         </AdminPanel>
