@@ -664,7 +664,7 @@ export function GoodsReceiptFormView({
                               <div className="grid gap-3 sm:grid-cols-2">
                                 <MasterField label="Packaging Type">
                                   <MasterFieldSelect
-                                    value={item.pack_type || "CASE"}
+                                    value={item.pack_type || ""}
                                     onValueChange={(val) =>
                                       onUpdateLine(item.rowKey, "pack_type", val)
                                     }
@@ -701,12 +701,12 @@ export function GoodsReceiptFormView({
                           );
                         })()}
 
-                        <MasterField label="Description">
+                        <MasterField label="Detailed Description">
                           <div className="space-y-1">
                             <textarea
                               maxLength={500}
                               className={cn(adminTextareaClass, "min-h-[72px]")}
-                              placeholder="Enter item description (max 500 characters)..."
+                              placeholder="Enter detailed description..."
                               value={item.item_text}
                               onChange={(event) =>
                                 onUpdateLine(

@@ -1515,7 +1515,7 @@ export function WarehouseWorkspacePage() {
           is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
           uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
-          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : "CASE",
+          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : null,
           unit_per_pack: item.unit_per_pack ? Number(item.unit_per_pack) : null,
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
           manufacturing_date: item.manufacturing_date || null,
