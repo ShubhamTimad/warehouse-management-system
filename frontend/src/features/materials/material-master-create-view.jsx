@@ -630,23 +630,9 @@ export function MaterialMasterCreateView({
 
         {/* Section 4: Detailed Description */}
         <div className="mb-5 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-800">
-              Detailed Description
-            </label>
-            <span
-              className={cn(
-                "text-[11px] font-semibold tabular-nums",
-                (materialForm.material_description || "").length >= 200
-                  ? "text-rose-500 font-bold"
-                  : (materialForm.material_description || "").length >= 180
-                  ? "text-amber-500"
-                  : "text-slate-400"
-              )}
-            >
-              {(materialForm.material_description || "").length}/200
-            </span>
-          </div>
+          <label className="block text-xs font-bold text-slate-800">
+            Detailed Description
+          </label>
           <textarea
             rows={3}
             maxLength={200}
@@ -660,6 +646,20 @@ export function MaterialMasterCreateView({
             }
             className="w-full min-h-[84px] rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
           />
+          <div className="flex justify-end">
+            <span
+              className={cn(
+                "text-[11px] font-semibold tabular-nums",
+                (materialForm.material_description || "").length >= 200
+                  ? "text-rose-500 font-bold"
+                  : (materialForm.material_description || "").length >= 180
+                  ? "text-amber-500"
+                  : "text-slate-400"
+              )}
+            >
+              {(materialForm.material_description || "").length}/200
+            </span>
+          </div>
         </div>
 
         {/* Section 5: Batch Managed & Serial Managed (Separate Cards) */}
