@@ -175,21 +175,13 @@ export const REPORT_TYPES = {
         ],
       },
       {
-        id: "supplier",
-        label: "Location Fields",
-        fields: [
-          { key: "plant", label: "Plant" },
-          { key: "warehouse", label: "Warehouse" },
-          { key: "bin_code", label: "Bin Code", default: true, mono: true },
-          { key: "storage_location", label: "Storage Location" },
-        ],
-      },
-      {
         id: "warehouse",
-        label: "Warehouse Fields",
+        label: "Location & Warehouse Fields",
         fields: [
           { key: "plant", label: "Plant" },
           { key: "warehouse", label: "Warehouse" },
+          { key: "storage_location", label: "Storage Location" },
+          { key: "bin_code", label: "Bin Code", default: true, mono: true },
         ],
       },
       {
