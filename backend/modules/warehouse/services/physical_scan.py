@@ -1105,8 +1105,8 @@ def build_report_pdf(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[s
             ("Warehouse", session.warehouse_code),
             ("Status", session.status),
         ),
-        header_fill=colors.HexColor("#DBEAFE"),
-        header_text=colors.HexColor("#1E3A8A"),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
     )
     return f"{session.session_no}-report.pdf", _pdf_bytes(document)
@@ -1146,6 +1146,8 @@ def build_date_compare_pdf(
             ("To", result.date_to.isoformat()),
             ("Counts", str(len(result.sessions))),
         ),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
     )
     filename = f"pi-compare-{result.date_from.isoformat()}-to-{result.date_to.isoformat()}.pdf"

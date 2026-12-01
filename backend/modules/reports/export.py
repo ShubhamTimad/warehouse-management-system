@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
@@ -18,6 +18,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 BRAND_RED = colors.HexColor("#E1242A")
+BRAND_NAVY = colors.HexColor("#1E3A8A")
 ROW_ALT = colors.HexColor("#F8FAFC")
 def _logo_path() -> Path | None:
     """Docker copies backend/assets only. Local dev also has frontend/public."""
@@ -304,7 +305,7 @@ def _pdf_data_table(
     available_width: float,
 ) -> Table:
     col_widths = _column_widths(document.headers, document.rows, available_width)
-    header_fill = document.header_fill or BRAND_RED
+    header_fill = document.header_fill or BRAND_NAVY
     header_text = document.header_text or colors.white
     header_style = ParagraphStyle(
         "ReportHeaderCellColored",
@@ -368,8 +369,11 @@ def build_xlsx(document: ReportDocument) -> bytes:
     ws.append([])
     ws.append(document.headers)
     header_row = ws.max_row
+    xlsx_header_fill = PatternFill("solid", fgColor="1E3A8A")
+    xlsx_header_font = Font(bold=True, color="FFFFFF")
     for cell in ws[header_row]:
-        cell.font = Font(bold=True)
+        cell.font = xlsx_header_font
+        cell.fill = xlsx_header_fill
 
     for row in document.rows:
         ws.append([_safe_cell(v) for v in row])

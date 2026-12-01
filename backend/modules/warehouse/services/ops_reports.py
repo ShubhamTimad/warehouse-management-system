@@ -50,8 +50,8 @@ def _pdf(
         headers=headers,
         rows=rows,
         summary=summary,
-        header_fill=colors.HexColor("#DBEAFE"),
-        header_text=colors.HexColor("#1E3A8A"),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
         summary_count=summary_count,
     )
