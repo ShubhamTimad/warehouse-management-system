@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Lock,
@@ -24,6 +25,89 @@ function toUpperSet(values) {
   return cleaned.length > 0 ? new Set(cleaned) : null;
 }
 
+function buildMatchedBinRow(q, binsByCode, matchedSerial = null) {
+  const binCode = String(q.bin_code || q.current_bin_code || "").trim().toUpperCase();
+  const binMeta = binsByCode.get(binCode);
+  const storageLocationCode = String(
+    q.storage_location_code || binMeta?.storage_location_code || "",
+  )
+    .trim()
+    .toUpperCase();
+  const warehouseCode = String(q.warehouse_code || binMeta?.warehouse_code || "")
+    .trim()
+    .toUpperCase();
+  const plantCode = String(q.plant_code || binMeta?.plant_code || "")
+    .trim()
+    .toUpperCase();
+  const availableQty = matchedSerial ? 1 : Number.parseFloat(q.available_qty || 0) || 0;
+  const rackCode = getRackCodeFromBin(q) || (binMeta ? getRackCodeFromBin(binMeta) : null);
+
+  return {
+    key: `${binCode}-${q.id || q.material_code}-${q.batch_code || "nobatch"}-${matchedSerial || "qty"}`,
+    bin_code: binCode,
+    storage_location_code: storageLocationCode,
+    warehouse_code: warehouseCode,
+    plant_code: plantCode,
+    material_code: String(q.material_code || "").trim().toUpperCase(),
+    material_name: q.material_name || "",
+    batch_code: q.batch_code || "",
+    su_no: q.su_no || "",
+    available_qty: availableQty,
+    uom: q.uom || "EA",
+    is_serial_managed: Boolean(q.is_serial_managed || matchedSerial),
+    matched_serial: matchedSerial,
+    rack_code: rackCode,
+    quant: matchedSerial
+      ? null
+      : {
+          ...q,
+          bin_code: binCode,
+          storage_location_code: storageLocationCode,
+          warehouse_code: warehouseCode,
+          plant_code: plantCode,
+        },
+  };
+}
+
+/**
+ * Distributes a requested total quantity across multi-bin quants while respecting
+ * quantities already added to the transfer manifest.
+ */
+export function buildAutoPickPlan(matchedBins = [], requestedTotalQty, existingItems = []) {
+  const needed = Number.parseFloat(requestedTotalQty);
+  if (!Number.isFinite(needed) || needed <= 0) {
+    return { picks: [], allocatedTotal: 0, remainingNeeded: 0 };
+  }
+
+  let remaining = needed;
+  const picks = [];
+
+  for (const match of matchedBins) {
+    if (remaining <= 0) break;
+    if (!match?.quant || match.is_serial_managed || match.matched_serial) continue;
+
+    const quant = match.quant;
+    const available = Number.parseFloat(quant.available_qty || 0);
+    if (!Number.isFinite(available) || available <= 0) continue;
+
+    const alreadyAdded = (existingItems || [])
+      .filter((item) => item.quant_id === quant.id)
+      .reduce((sum, item) => sum + Number.parseFloat(item.transfer_qty ?? item.quantity ?? 0), 0);
+    const leftInBin = Math.max(0, available - alreadyAdded);
+    if (leftInBin <= 0) continue;
+
+    const take = Math.min(remaining, leftInBin);
+    const roundedTake = Math.round(take * 1000) / 1000;
+    if (roundedTake <= 0) continue;
+
+    picks.push({ match, quant, qty: roundedTake });
+    remaining = Math.max(0, Number((remaining - roundedTake).toFixed(3)));
+  }
+
+  const allocatedTotal = Number(picks.reduce((s, p) => s + p.qty, 0).toFixed(3));
+  return { picks, allocatedTotal, remainingNeeded: remaining };
+}
+
 /**
  * Resolves a scanned Material Code, SR No., Batch Code, or SU across active inventory
  * so transfer workflows can auto-find and select Origin Bin(s) from Step 1.
@@ -31,7 +115,14 @@ function toUpperSet(values) {
 export async function lookupMaterialFirstCandidates(rawQuery, scope = {}) {
   const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
   if (!clean) {
-    return { found: false, query: "", mode: "empty", matchedBins: [] };
+    return {
+      found: false,
+      query: "",
+      mode: "empty",
+      matchedBins: [],
+      uniqueBinCount: 0,
+      totalAvailable: 0,
+    };
   }
 
   const activeWh = String(scope.activeWarehouseCode || "").trim().toUpperCase();
@@ -66,7 +157,43 @@ export async function lookupMaterialFirstCandidates(rawQuery, scope = {}) {
       ? quantsRes
       : [];
 
-  // 1. Check exact Serial Number match first
+  const scopedQuants = quantList.filter((q) => {
+    const binCode = String(q?.bin_code || "").trim().toUpperCase();
+    if (!binCode || Number.parseFloat(q?.available_qty || 0) <= 0) return false;
+    return matchesScope(q?.warehouse_code, q?.plant_code, binCode);
+  });
+
+  // 1. Check exact Material / Batch / SU matches first so Material Codes show ALL bins in WH
+  const exactQuants = scopedQuants.filter((q) => {
+    const m = String(q?.material_code || "").trim().toUpperCase();
+    const b = String(q?.batch_code || "").trim().toUpperCase();
+    const su = String(q?.su_no || "").trim().toUpperCase();
+    return m === clean || (b && b === clean) || (su && su === clean);
+  });
+
+  if (exactQuants.length > 0) {
+    const matchedBins = exactQuants
+      .map((q) => buildMatchedBinRow(q, binsByCode))
+      .sort((a, b) =>
+        `${a.warehouse_code}|${a.storage_location_code}|${a.bin_code}|${a.batch_code}`.localeCompare(
+          `${b.warehouse_code}|${b.storage_location_code}|${b.bin_code}|${b.batch_code}`,
+        ),
+      );
+    const uniqueBinCount = new Set(matchedBins.map((m) => m.bin_code)).size;
+    const totalAvailable = Number(
+      matchedBins.reduce((sum, m) => sum + (Number(m.available_qty) || 0), 0).toFixed(3),
+    );
+    return {
+      found: true,
+      query: clean,
+      mode: "material",
+      matchedBins,
+      uniqueBinCount,
+      totalAvailable,
+    };
+  }
+
+  // 2. Check exact Serial Number match (when query is an individual SR No., not a Material Code)
   const exactSerial = serialList.find((s) => {
     const sn = String(s?.serial_no || s?.serial_number || "").trim().toUpperCase();
     if (sn !== clean) return false;
@@ -76,113 +203,36 @@ export async function lookupMaterialFirstCandidates(rawQuery, scope = {}) {
   });
 
   if (exactSerial) {
-    const binCode = String(exactSerial.current_bin_code || exactSerial.bin_code || "").trim().toUpperCase();
-    const binMeta = binsByCode.get(binCode);
-    const rackCode = getRackCodeFromBin(exactSerial) || (binMeta ? getRackCodeFromBin(binMeta) : null);
+    const row = buildMatchedBinRow(exactSerial, binsByCode, clean);
     return {
       found: true,
       query: clean,
       mode: "serial",
-      matchedBins: [
-        {
-          bin_code: binCode,
-          storage_location_code: String(
-            exactSerial.storage_location_code || binMeta?.storage_location_code || "",
-          )
-            .trim()
-            .toUpperCase(),
-          warehouse_code: String(exactSerial.warehouse_code || binMeta?.warehouse_code || "")
-            .trim()
-            .toUpperCase(),
-          plant_code: String(exactSerial.plant_code || binMeta?.plant_code || "")
-            .trim()
-            .toUpperCase(),
-          material_code: String(exactSerial.material_code || "").trim().toUpperCase(),
-          material_name: exactSerial.material_name || "",
-          batch_code: exactSerial.batch_code || "",
-          available_qty: 1,
-          uom: exactSerial.uom || "EA",
-          matched_serial: clean,
-          rack_code: rackCode,
-        },
-      ],
+      matchedBins: [row],
+      uniqueBinCount: 1,
+      totalAvailable: 1,
     };
   }
 
-  // 2. Search active positive quants by Material Code, Batch Code, SU, or Material Name
-  const scopedQuants = quantList.filter((q) => {
-    const binCode = String(q?.bin_code || "").trim().toUpperCase();
-    if (!binCode || Number.parseFloat(q?.available_qty || 0) <= 0) return false;
-    return matchesScope(q?.warehouse_code, q?.plant_code, binCode);
+  // 3. Fallback substring search on Material Code, Material Name, Batch, or SU
+  const substringQuants = scopedQuants.filter((q) => {
+    const hay = [q?.material_code, q?.material_name, q?.batch_code, q?.su_no]
+      .filter(Boolean)
+      .join(" ")
+      .toUpperCase();
+    return hay.includes(clean);
   });
 
-  const exactQuants = scopedQuants.filter((q) => {
-    const m = String(q?.material_code || "").trim().toUpperCase();
-    const b = String(q?.batch_code || "").trim().toUpperCase();
-    const su = String(q?.su_no || "").trim().toUpperCase();
-    return m === clean || (b && b === clean) || (su && su === clean);
-  });
-
-  const matchedQuants =
-    exactQuants.length > 0
-      ? exactQuants
-      : scopedQuants.filter((q) => {
-          const hay = [
-            q?.material_code,
-            q?.material_name,
-            q?.batch_code,
-            q?.su_no,
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toUpperCase();
-          return hay.includes(clean);
-        });
-
-  const binMap = new Map();
-  matchedQuants.forEach((q) => {
-    const binCode = String(q.bin_code || "").trim().toUpperCase();
-    const binMeta = binsByCode.get(binCode);
-    const matCode = String(q.material_code || "").trim().toUpperCase();
-    const qty = Number.parseFloat(q.available_qty || 0) || 0;
-    const existing = binMap.get(binCode);
-    const rackCode = getRackCodeFromBin(q) || (binMeta ? getRackCodeFromBin(binMeta) : null);
-
-    if (!existing) {
-      binMap.set(binCode, {
-        bin_code: binCode,
-        storage_location_code: String(q.storage_location_code || binMeta?.storage_location_code || "")
-          .trim()
-          .toUpperCase(),
-        warehouse_code: String(q.warehouse_code || binMeta?.warehouse_code || "")
-          .trim()
-          .toUpperCase(),
-        plant_code: String(q.plant_code || binMeta?.plant_code || "")
-          .trim()
-          .toUpperCase(),
-        material_code: matCode,
-        material_name: q.material_name || "",
-        batch_code: q.batch_code || "",
-        available_qty: qty,
-        uom: q.uom || "EA",
-        matched_serial: null,
-        rack_code: rackCode,
-      });
-    } else {
-      existing.available_qty = Number((existing.available_qty + qty).toFixed(3));
-      if (existing.material_code !== matCode) {
-        existing.material_code = `${existing.material_code}, ${matCode}`;
-      }
-      if (q.batch_code && !existing.batch_code) {
-        existing.batch_code = q.batch_code;
-      }
-    }
-  });
-
-  const matchedBins = Array.from(binMap.values()).sort((a, b) =>
-    `${a.warehouse_code}|${a.storage_location_code}|${a.bin_code}`.localeCompare(
-      `${b.warehouse_code}|${b.storage_location_code}|${b.bin_code}`,
-    ),
+  const matchedBins = substringQuants
+    .map((q) => buildMatchedBinRow(q, binsByCode))
+    .sort((a, b) =>
+      `${a.warehouse_code}|${a.storage_location_code}|${a.bin_code}|${a.batch_code}`.localeCompare(
+        `${b.warehouse_code}|${b.storage_location_code}|${b.bin_code}|${b.batch_code}`,
+      ),
+    );
+  const uniqueBinCount = new Set(matchedBins.map((m) => m.bin_code)).size;
+  const totalAvailable = Number(
+    matchedBins.reduce((sum, m) => sum + (Number(m.available_qty) || 0), 0).toFixed(3),
   );
 
   return {
@@ -190,11 +240,14 @@ export async function lookupMaterialFirstCandidates(rawQuery, scope = {}) {
     query: clean,
     mode: "material",
     matchedBins,
+    uniqueBinCount,
+    totalAvailable,
   };
 }
 
 /**
- * Step 1 primary Material / SR / Batch scanner that auto-finds and selects the Origin Bin.
+ * Step 1 primary Material / SR / Batch scanner supporting single-bin and multi-bin
+ * selection plus direct Qty picking and FIFO multi-bin auto-allocation.
  */
 export function TransferMaterialFirstLookupBox({
   query = "",
@@ -204,11 +257,39 @@ export function TransferMaterialFirstLookupBox({
   lookupResult = null,
   selectedSourceBin = "",
   onSelectMatchedBin,
+  onQuickAddQuant = null,
+  onAutoPickQty = null,
   onOpenScanner = null,
   disabled = false,
   inputRef = null,
 }) {
   const normalizedSelectedBin = String(selectedSourceBin || "").trim().toUpperCase();
+  const [autoPickQtyInput, setAutoPickQtyInput] = useState("");
+  const [perBinQtyMap, setPerBinQtyMap] = useState({});
+
+  useEffect(() => {
+    setAutoPickQtyInput("");
+    if (lookupResult?.matchedBins?.length) {
+      const defaults = {};
+      lookupResult.matchedBins.forEach((m) => {
+        defaults[m.key] = String(m.available_qty || 1);
+      });
+      setPerBinQtyMap(defaults);
+    } else {
+      setPerBinQtyMap({});
+    }
+  }, [lookupResult]);
+
+  const nonSerialBins = (lookupResult?.matchedBins || []).filter(
+    (m) => !m.is_serial_managed && !m.matched_serial && m.quant,
+  );
+  const nonSerialTotal = Number(
+    nonSerialBins.reduce((sum, m) => sum + (Number(m.available_qty) || 0), 0).toFixed(3),
+  );
+  const primaryUom = lookupResult?.matchedBins?.[0]?.uom || "EA";
+  const uniqueBinCount =
+    lookupResult?.uniqueBinCount ??
+    new Set((lookupResult?.matchedBins || []).map((m) => m.bin_code)).size;
 
   return (
     <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 dark:bg-primary/10">
@@ -252,65 +333,160 @@ export function TransferMaterialFirstLookupBox({
 
       {lookupResult ? (
         lookupResult.found ? (
-          <div className="space-y-1.5 pt-1">
-            <p className="text-[11px] font-semibold text-muted-foreground">
-              {lookupResult.mode === "serial"
-                ? `SR No. ${lookupResult.query} located in Bin:`
-                : `Found "${lookupResult.query}" in ${lookupResult.matchedBins.length} bin(s) — select Origin Bin:`}
-            </p>
-            <div className="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="space-y-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-muted-foreground">
+              <span>
+                {lookupResult.mode === "serial"
+                  ? `SR No. ${lookupResult.query} located in Bin:`
+                  : `Found "${lookupResult.query}" in ${uniqueBinCount} bin(s)`}
+              </span>
+              {lookupResult.mode === "material" ? (
+                <span className="font-mono font-bold text-foreground">
+                  Total: {lookupResult.totalAvailable} {primaryUom}
+                </span>
+              ) : null}
+            </div>
+
+            {/* Multi-Bin Needed Qty Auto-Pick Bar (for Batch / Standard materials) */}
+            {nonSerialBins.length > 1 && onAutoPickQty ? (
+              <div className="flex items-center gap-1.5 rounded-md border border-primary/30 bg-background p-2 text-xs">
+                <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                  Needed Qty:
+                </span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={nonSerialTotal}
+                  step="any"
+                  value={autoPickQtyInput}
+                  onChange={(e) => setAutoPickQtyInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const qty = Number.parseFloat(autoPickQtyInput);
+                      if (Number.isFinite(qty) && qty > 0) {
+                        onAutoPickQty(nonSerialBins, qty);
+                      }
+                    }
+                  }}
+                  placeholder={`Max ${nonSerialTotal}`}
+                  disabled={disabled}
+                  className="h-7 w-24 font-mono text-xs"
+                />
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {primaryUom}
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="default"
+                  disabled={
+                    disabled ||
+                    !autoPickQtyInput ||
+                    Number.parseFloat(autoPickQtyInput) <= 0 ||
+                    Number.parseFloat(autoPickQtyInput) > nonSerialTotal
+                  }
+                  onClick={() => onAutoPickQty(nonSerialBins, Number.parseFloat(autoPickQtyInput))}
+                  className="ml-auto h-7 text-[11px] font-bold gap-1 shrink-0"
+                >
+                  <Plus className="h-3 w-3" />
+                  Pick Bins
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
               {lookupResult.matchedBins.map((match) => {
                 const isSelected = normalizedSelectedBin && normalizedSelectedBin === match.bin_code;
+                const rowQty = perBinQtyMap[match.key] ?? String(match.available_qty || 1);
                 return (
-                  <button
-                    key={`${match.bin_code}-${match.material_code}-${match.batch_code || "nobatch"}`}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onSelectMatchedBin(match)}
+                  <div
+                    key={match.key}
                     className={cn(
-                      "w-full text-left rounded-md border p-2 text-xs transition-all",
+                      "rounded-md border p-2 text-xs transition-all",
                       isSelected
                         ? "border-emerald-500 bg-emerald-50/80 dark:border-emerald-700 dark:bg-emerald-950/30"
-                        : "border-border bg-background hover:border-primary/60 hover:bg-primary/5",
+                        : "border-border bg-background hover:border-primary/50",
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span className="font-mono font-bold text-foreground">{match.bin_code}</span>
-                        {match.storage_location_code ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
-                            {match.storage_location_code}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onSelectMatchedBin(match)}
+                      className="w-full text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                          <span className="font-mono font-bold text-foreground">{match.bin_code}</span>
+                          {match.storage_location_code ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+                              {match.storage_location_code}
+                            </span>
+                          ) : null}
+                          {match.warehouse_code ? (
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              {match.warehouse_code}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground shrink-0">
+                          {isSelected ? <CheckCircle2 className="h-3 w-3 text-emerald-600" /> : null}
+                          {match.available_qty} {match.uom}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground font-mono">
+                        <span className="font-bold text-foreground">{match.material_code}</span>
+                        {match.matched_serial ? (
+                          <span className="text-primary font-semibold">• SR: {match.matched_serial}</span>
+                        ) : null}
+                        {match.batch_code ? (
+                          <span className="rounded bg-amber-50 px-1 text-amber-800 border border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
+                            Batch: {match.batch_code}
                           </span>
                         ) : null}
-                        {match.warehouse_code ? (
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {match.warehouse_code}
+                        {match.rack_code ? (
+                          <span className="rounded bg-blue-500/10 px-1 text-blue-700 border border-blue-500/20 dark:text-blue-300">
+                            Rack: {match.rack_code}
                           </span>
                         ) : null}
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground shrink-0">
-                        {isSelected ? <CheckCircle2 className="h-3 w-3 text-emerald-600" /> : null}
-                        {match.available_qty} {match.uom}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground font-mono">
-                      <span className="font-bold text-foreground">{match.material_code}</span>
-                      {match.matched_serial ? (
-                        <span className="text-primary font-semibold">• SR: {match.matched_serial}</span>
-                      ) : null}
-                      {match.batch_code ? (
-                        <span className="rounded bg-amber-50 px-1 text-amber-800 border border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
-                          Batch: {match.batch_code}
-                        </span>
-                      ) : null}
-                      {match.rack_code ? (
-                        <span className="rounded bg-blue-500/10 px-1 text-blue-700 border border-blue-500/20 dark:text-blue-300">
-                          Rack: {match.rack_code}
-                        </span>
-                      ) : null}
-                    </div>
-                  </button>
+                    </button>
+
+                    {!match.is_serial_managed && !match.matched_serial && match.quant && onQuickAddQuant ? (
+                      <div className="mt-1.5 flex items-center gap-1.5 pt-1.5 border-t border-border/50">
+                        <span className="text-[10px] text-muted-foreground font-medium">Qty:</span>
+                        <Input
+                          type="number"
+                          min="0.001"
+                          max={match.available_qty}
+                          step="any"
+                          value={rowQty}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            setPerBinQtyMap((prev) => ({ ...prev, [match.key]: e.target.value }))
+                          }
+                          className="h-6 w-20 font-mono text-[11px] bg-muted/20"
+                        />
+                        <span className="font-mono text-[10px] text-muted-foreground">{match.uom}</span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          disabled={disabled}
+                          onClick={() => onQuickAddQuant(match, rowQty)}
+                          className="ml-auto h-6 px-2 text-[11px] font-bold gap-1"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Add
+                        </Button>
+                      </div>
+                    ) : match.is_serial_managed && !match.matched_serial ? (
+                      <p className="mt-1 text-[10px] text-primary font-medium">
+                        Click bin above to scan individual SR No. barcodes in Step 2.
+                      </p>
+                    ) : null}
+                  </div>
                 );
               })}
             </div>
@@ -619,7 +795,7 @@ export function TransferScanMaterialSection({
                     <span className="font-bold text-foreground">
                       {item.from_bin_code || sourceBinCode}
                     </span>
-                    {sourceBinSuffix ? ` ${sourceBinSuffix}` : ""}
+                    {sourceBinSuffix && !item.from_bin_code ? ` ${sourceBinSuffix}` : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

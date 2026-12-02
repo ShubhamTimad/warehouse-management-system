@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import {
+  buildAutoPickPlan,
   lookupMaterialFirstCandidates,
   TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
@@ -387,6 +388,52 @@ function StorageLocationTransferCreateForm({
     }
   }
 
+  function handleQuickAddMatchedBin(match, qtyStr) {
+    if (!match?.quant || isListLocked) return;
+    if (!sourceBinCode.trim()) {
+      applyMatchedOriginBin(match);
+    }
+    addQuantToTransferList(match.quant, qtyStr);
+  }
+
+  function handleAutoPickMatchedBins(bins, neededQty) {
+    if (isListLocked) return;
+    const { picks, allocatedTotal } = buildAutoPickPlan(bins, neededQty, lockedTransferItems);
+    if (picks.length === 0) {
+      scannerAudio.playError();
+      setLastVerificationAlert({
+        type: "error",
+        text: "No remaining stock available to auto-pick from those bins.",
+      });
+      return;
+    }
+    if (!sourceBinCode.trim()) {
+      applyMatchedOriginBin(picks[0].match);
+    }
+    const now = Date.now();
+    const newItems = picks.map((p, idx) => ({
+      id: `${p.quant.id}_nosn_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      quant_id: p.quant.id,
+      material_code: p.quant.material_code,
+      material_name: p.quant.material_name,
+      batch_code: p.quant.batch_code || null,
+      su_no: p.quant.su_no || null,
+      serial_number: null,
+      from_bin_code: p.match.bin_code,
+      available_qty: Number.parseFloat(p.quant.available_qty || 0),
+      transfer_qty: p.qty,
+      uom: p.quant.uom || "EA",
+      is_serial_managed: false,
+      is_batch_managed: Boolean(p.quant.batch_code),
+    }));
+    setLockedTransferItems((prev) => [...prev, ...newItems]);
+    scannerAudio.playSuccess();
+    setLastVerificationAlert({
+      type: "success",
+      text: `AUTO-PICKED: ${allocatedTotal} ${picks[0].quant.uom || "EA"} across ${picks.length} bin(s) (${picks.map((p) => `${p.match.bin_code}: ${p.qty}`).join(", ")}).`,
+    });
+  }
+
   useEffect(() => {
     const pending = pendingAutoAddSerialRef.current;
     if (!pending || sourceQuantsLoading || !sourceBinCode.trim()) return;
@@ -638,9 +685,9 @@ function StorageLocationTransferCreateForm({
       targetQty = whole < 1 ? Math.floor(available) || 1 : Math.min(whole, Math.floor(available) || whole);
     }
 
-    // Available Quantity check
+    // Available Quantity check (scoped to the exact quant/bin row)
     const currentAddedForQuant = lockedTransferItems
-      .filter((item) => item.quant_id === quant.id || item.material_code === quant.material_code)
+      .filter((item) => item.quant_id === quant.id)
       .reduce((sum, item) => sum + parseFloat(item.transfer_qty || 1), 0);
 
     const neededQty = sn ? 1 : targetQty;
@@ -668,6 +715,7 @@ function StorageLocationTransferCreateForm({
       return false;
     }
 
+    const itemBinCode = (quant.bin_code || sourceBinCode || "").trim().toUpperCase();
     const newItem = {
       id: `${quant.id}_${sn || "nosn"}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       quant_id: quant.id,
@@ -676,7 +724,7 @@ function StorageLocationTransferCreateForm({
       batch_code: quant.batch_code || null,
       su_no: quant.su_no || null,
       serial_number: sn,
-      from_bin_code: sourceBinCode,
+      from_bin_code: itemBinCode,
       available_qty: available,
       transfer_qty: sn ? 1 : targetQty,
       uom: quant.uom || "EA",
@@ -832,7 +880,8 @@ function StorageLocationTransferCreateForm({
     const allSerials = [];
 
     lockedTransferItems.forEach((item) => {
-      const key = `${item.material_code}_${item.batch_code || ""}_${item.su_no || ""}`;
+      const itemBin = item.from_bin_code || sourceBinCode;
+      const key = `${itemBin}_${item.material_code}_${item.batch_code || ""}_${item.su_no || ""}`;
       const qty = Number(item.transfer_qty || 1);
       if (item.serial_number) {
         allSerials.push(item.serial_number);
@@ -842,7 +891,7 @@ function StorageLocationTransferCreateForm({
           material_code: item.material_code,
           quantity: qty,
           uom: item.uom,
-          from_bin_code: item.from_bin_code || sourceBinCode,
+          from_bin_code: itemBin,
           to_bin_code: destinationBinCode,
           batch_code: item.batch_code || undefined,
           su_no: item.su_no || undefined,
@@ -1044,6 +1093,8 @@ function StorageLocationTransferCreateForm({
                 lookupResult={materialLookupResult}
                 selectedSourceBin={sourceBinCode}
                 onSelectMatchedBin={applyMatchedOriginBin}
+                onQuickAddQuant={handleQuickAddMatchedBin}
+                onAutoPickQty={handleAutoPickMatchedBins}
                 onOpenScanner={() => setCameraModalTarget("material-lookup")}
                 disabled={!canViewInventory || isListLocked}
               />

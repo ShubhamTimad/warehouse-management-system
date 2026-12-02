@@ -344,7 +344,7 @@ def execute_bin_transfer_batch(
     with service._db.begin_nested():
         for item in payload.items:
             exec_req = BinTransferExecuteRequest(
-                from_bin_code=payload.from_bin_code,
+                from_bin_code=item.from_bin_code or payload.from_bin_code,
                 to_bin_code=payload.to_bin_code,
                 material_code=item.material_code,
                 quantity=item.quantity,
@@ -430,7 +430,16 @@ def _create_posted_bin_transfer_document(
     service._db.add(document)
     service._db.flush()
 
+    bin_context_cache: dict[str, object] = {
+        source_context.bin.bin_code.strip().upper(): source_context,
+    }
     for line_no, (item, result) in enumerate(zip(payload.items, results, strict=False), start=1):
+        line_from_bin_code = (item.from_bin_code or payload.from_bin_code).strip().upper()
+        line_source_ctx = bin_context_cache.get(line_from_bin_code)
+        if line_source_ctx is None:
+            line_from_bin = service._get_bin_by_code(line_from_bin_code)
+            line_source_ctx = service._get_bin_context(line_from_bin.id)
+            bin_context_cache[line_from_bin_code] = line_source_ctx
         material = service._get_material_by_code(item.material_code)
         batch = (
             service._get_material_batch_by_code(
@@ -454,9 +463,9 @@ def _create_posted_bin_transfer_document(
                 material_id=material.id,
                 batch_id=batch.id if batch is not None else None,
                 storage_unit_id=storage_unit.id if storage_unit is not None else None,
-                from_bin_id=source_context.bin.id,
+                from_bin_id=line_source_ctx.bin.id,
                 to_bin_id=destination_context.bin.id,
-                from_plant_id=source_context.plant.id,
+                from_plant_id=line_source_ctx.plant.id,
                 to_plant_id=destination_context.plant.id,
                 quantity=qty,
                 open_quantity=Decimal("0"),
@@ -467,6 +476,7 @@ def _create_posted_bin_transfer_document(
                 meta_json={
                     "created_via": "bin_transfer_batch_execute",
                     "transaction_no": result.transaction_no,
+                    "from_bin_code": line_source_ctx.bin.bin_code,
                     "serial_number": item.serial_number,
                     "serial_numbers": _normalize_serial_set(item.serial_number, item.serial_numbers),
                 },

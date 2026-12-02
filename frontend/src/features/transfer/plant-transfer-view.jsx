@@ -32,6 +32,7 @@ import {
   matchesTransferSourceSearch,
 } from "@/features/transfer/transfer-shared";
 import {
+  buildAutoPickPlan,
   lookupMaterialFirstCandidates,
   TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
@@ -836,7 +837,7 @@ export function PlantTransferInboundView({
     }
 
     const currentAdded = lockedTransferItems
-      .filter((i) => i.quant_id === quant.id || i.material_code === quant.material_code)
+      .filter((i) => i.quant_id === quant.id)
       .reduce((sum, i) => sum + Number.parseFloat(i.transfer_qty ?? i.quantity ?? 1), 0);
 
     const neededQty = sn ? 1 : targetQty;
@@ -1025,6 +1026,48 @@ export function PlantTransferInboundView({
     } finally {
       setMaterialLookupLoading(false);
     }
+  }
+
+  function handleQuickAddMatchedBin(match, qtyStr) {
+    if (!match?.quant || isListLocked) return;
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(match);
+    }
+    addQuantToTransferList(match.quant, qtyStr);
+  }
+
+  function handleAutoPickMatchedBins(bins, neededQty) {
+    if (isListLocked) return;
+    const { picks, allocatedTotal } = buildAutoPickPlan(bins, neededQty, lockedTransferItems);
+    if (picks.length === 0) {
+      scannerAudio.playError();
+      toast.error("No remaining stock available to auto-pick from those bins.");
+      return;
+    }
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(picks[0].match);
+    }
+    const now = Date.now();
+    const newItems = picks.map((p, idx) => ({
+      id: `${p.quant.id}-nosn-${now}-${idx}`,
+      quant_id: p.quant.id,
+      material_code: p.quant.material_code,
+      material_name: p.quant.material_name,
+      uom: p.quant.uom || "EA",
+      batch_code: p.quant.batch_code || null,
+      su_no: p.quant.su_no || null,
+      from_bin_code: p.match.bin_code,
+      available_qty: Number.parseFloat(p.quant.available_qty || 0),
+      transfer_qty: p.qty,
+      quantity: p.qty,
+      serial_number: null,
+      is_serial_managed: false,
+    }));
+    setLockedTransferItems((prev) => [...prev, ...newItems]);
+    scannerAudio.playSuccess();
+    toast.success(
+      `Auto-picked ${allocatedTotal} ${picks[0].quant.uom || "EA"} across ${picks.length} bin(s).`,
+    );
   }
 
   useEffect(() => {
@@ -1251,6 +1294,8 @@ export function PlantTransferInboundView({
                   lookupResult={materialLookupResult}
                   selectedSourceBin={selectedSourceBin}
                   onSelectMatchedBin={applyMatchedOriginBin}
+                  onQuickAddQuant={handleQuickAddMatchedBin}
+                  onAutoPickQty={handleAutoPickMatchedBins}
                   onOpenScanner={() => setCameraScanTarget("material-lookup")}
                   disabled={isListLocked}
                 />

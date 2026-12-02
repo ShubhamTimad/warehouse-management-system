@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import {
+  buildAutoPickPlan,
   lookupMaterialFirstCandidates,
   TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
@@ -377,6 +378,52 @@ function BinTransferCreateForm({
     }
   }
 
+  function handleQuickAddMatchedBin(match, qtyStr) {
+    if (!match?.quant || isListLocked) return;
+    if (!sourceBinCode.trim()) {
+      applyMatchedOriginBin(match);
+    }
+    addQuantToTransferList(match.quant, qtyStr);
+  }
+
+  function handleAutoPickMatchedBins(bins, neededQty) {
+    if (isListLocked) return;
+    const { picks, allocatedTotal } = buildAutoPickPlan(bins, neededQty, lockedTransferItems);
+    if (picks.length === 0) {
+      scannerAudio.playError();
+      setLastVerificationAlert({
+        type: "error",
+        text: "No remaining stock available to auto-pick from those bins.",
+      });
+      return;
+    }
+    if (!sourceBinCode.trim()) {
+      applyMatchedOriginBin(picks[0].match);
+    }
+    const now = Date.now();
+    const newItems = picks.map((p, idx) => ({
+      id: `${p.quant.id}_nosn_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      quant_id: p.quant.id,
+      material_code: p.quant.material_code,
+      material_name: p.quant.material_name,
+      batch_code: p.quant.batch_code || null,
+      su_no: p.quant.su_no || null,
+      serial_number: null,
+      from_bin_code: p.match.bin_code,
+      available_qty: Number.parseFloat(p.quant.available_qty || 0),
+      transfer_qty: p.qty,
+      uom: p.quant.uom || "EA",
+      is_serial_managed: false,
+      is_batch_managed: Boolean(p.quant.batch_code),
+    }));
+    setLockedTransferItems((prev) => [...prev, ...newItems]);
+    scannerAudio.playSuccess();
+    setLastVerificationAlert({
+      type: "success",
+      text: `AUTO-PICKED: ${allocatedTotal} ${picks[0].quant.uom || "EA"} across ${picks.length} bin(s) (${picks.map((p) => `${p.match.bin_code}: ${p.qty}`).join(", ")}).`,
+    });
+  }
+
   // Auto-dismiss verification alert message after 3 seconds
   useEffect(() => {
     if (!lastVerificationAlert) return;
@@ -514,6 +561,7 @@ function BinTransferCreateForm({
       return false;
     }
 
+    const itemBinCode = (quant.bin_code || sourceBinCode || "").trim().toUpperCase();
     const newItem = {
       id: `${quant.id}_${sn || "nosn"}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       quant_id: quant.id,
@@ -522,7 +570,7 @@ function BinTransferCreateForm({
       batch_code: quant.batch_code || null,
       su_no: quant.su_no || null,
       serial_number: sn,
-      from_bin_code: sourceBinCode,
+      from_bin_code: itemBinCode,
       available_qty: available,
       transfer_qty: sn ? 1 : targetQty,
       uom: quant.uom || "EA",
@@ -534,7 +582,7 @@ function BinTransferCreateForm({
     scannerAudio.playSuccess();
     setLastVerificationAlert({
       type: "success",
-      text: `ADDED: ${newItem.material_code} ${sn ? `(SR No: ${sn})` : `(Qty: ${targetQty} ${newItem.uom})`} from bin ${sourceBinCode} to transfer list.`,
+      text: `ADDED: ${newItem.material_code} ${sn ? `(SR No: ${sn})` : `(Qty: ${targetQty} ${newItem.uom})`} from bin ${itemBinCode} to transfer list.`,
     });
     return true;
   }
@@ -815,6 +863,8 @@ function BinTransferCreateForm({
                 lookupResult={materialLookupResult}
                 selectedSourceBin={sourceBinCode}
                 onSelectMatchedBin={applyMatchedOriginBin}
+                onQuickAddQuant={handleQuickAddMatchedBin}
+                onAutoPickQty={handleAutoPickMatchedBins}
                 onOpenScanner={onOpenMaterialLookupScanner}
                 disabled={!canViewInventory || isListLocked}
               />
@@ -1088,14 +1138,22 @@ function BinTransferCreateForm({
                   )}
                   disabled={!canConfirmTransfer || working === "submit-bin-transfer"}
                   onClick={() => {
+                    const primaryFromBin = (
+                      lockedTransferItems[0]?.from_bin_code ||
+                      sourceBinCode ||
+                      ""
+                    )
+                      .trim()
+                      .toUpperCase();
                     const batchPayload = {
-                      from_bin_code: sourceBinCode.trim().toUpperCase(),
+                      from_bin_code: primaryFromBin,
                       to_bin_code: destinationBinCode.trim().toUpperCase(),
                       movement_code: "WMSD-311",
                       items: lockedTransferItems.map((item) => ({
                         material_code: item.material_code,
                         quantity: item.transfer_qty,
                         uom: item.uom,
+                        from_bin_code: (item.from_bin_code || primaryFromBin).trim().toUpperCase(),
                         batch_code: item.batch_code,
                         su_no: item.su_no,
                         quant_id: item.quant_id,

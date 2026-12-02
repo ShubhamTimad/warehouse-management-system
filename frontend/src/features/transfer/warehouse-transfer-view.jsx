@@ -19,6 +19,7 @@ import {
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
 import {
+  buildAutoPickPlan,
   lookupMaterialFirstCandidates,
   TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
@@ -804,6 +805,51 @@ export function WarehouseTransferInboundView({
     }
   }
 
+  function handleQuickAddMatchedBin(match, qtyStr) {
+    if (!match?.quant || isListLocked) return;
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(match);
+    }
+    addQuantToTransferList(match.quant, qtyStr);
+  }
+
+  function handleAutoPickMatchedBins(bins, neededQty) {
+    if (isListLocked) return;
+    const { picks, allocatedTotal } = buildAutoPickPlan(bins, neededQty, lockedTransferItems);
+    if (picks.length === 0) {
+      scannerAudio.playError();
+      setCreationFeedback({
+        type: "error",
+        text: "No remaining stock available to auto-pick from those bins.",
+      });
+      return;
+    }
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(picks[0].match);
+    }
+    const now = Date.now();
+    const newItems = picks.map((p, idx) => ({
+      id: `${p.quant.id}_nosn_${now}_${idx}`,
+      quant_id: p.quant.id,
+      material_code: p.quant.material_code,
+      material_name: p.quant.material_name,
+      batch_code: p.quant.batch_code || null,
+      su_no: p.quant.su_no || null,
+      serial_number: null,
+      from_bin_code: p.match.bin_code,
+      available_qty: Number.parseFloat(p.quant.available_qty || 0),
+      transfer_qty: p.qty,
+      uom: p.quant.uom || "EA",
+      is_serial_managed: false,
+    }));
+    setLockedTransferItems((prev) => [...prev, ...newItems]);
+    scannerAudio.playSuccess();
+    setCreationFeedback({
+      type: "success",
+      text: `AUTO-PICKED: ${allocatedTotal} ${picks[0].quant.uom || "EA"} across ${picks.length} bin(s) (${picks.map((p) => `${p.match.bin_code}: ${p.qty}`).join(", ")}).`,
+    });
+  }
+
   useEffect(() => {
     const pending = pendingAutoAddSerialRef.current;
     if (!pending || sourceQuantsLoading || !selectedSourceBin.trim()) return;
@@ -827,7 +873,7 @@ export function WarehouseTransferInboundView({
     }
 
     const currentAdded = lockedTransferItems
-      .filter((i) => i.quant_id === quant.id || i.material_code === quant.material_code)
+      .filter((i) => i.quant_id === quant.id)
       .reduce((sum, i) => sum + Number.parseFloat(i.transfer_qty || 1), 0);
 
     const neededQty = sn ? 1 : targetQty;
@@ -862,7 +908,7 @@ export function WarehouseTransferInboundView({
       batch_code: quant.batch_code || null,
       su_no: quant.su_no || null,
       serial_number: sn,
-      from_bin_code: selectedSourceBin,
+      from_bin_code: (quant.bin_code || selectedSourceBin || "").trim().toUpperCase(),
       available_qty: available,
       transfer_qty: sn ? 1 : targetQty,
       uom: quant.uom ||"EA",
@@ -981,7 +1027,8 @@ export function WarehouseTransferInboundView({
     const allSerials = [];
 
     lockedTransferItems.forEach((item) => {
-      const key = `${item.material_code}_${item.batch_code ||""}_${item.su_no ||""}`;
+      const itemBin = item.from_bin_code || selectedSourceBin;
+      const key = `${itemBin}_${item.material_code}_${item.batch_code ||""}_${item.su_no ||""}`;
       const qty = Number(item.transfer_qty || 1);
       if (item.serial_number) {
         allSerials.push(item.serial_number);
@@ -991,7 +1038,7 @@ export function WarehouseTransferInboundView({
           material_code: item.material_code,
           quantity: qty,
           uom: item.uom,
-          from_bin_code: selectedSourceBin,
+          from_bin_code: itemBin,
           batch_code: item.batch_code || undefined,
           su_no: item.su_no || undefined,
         });
@@ -1004,7 +1051,7 @@ export function WarehouseTransferInboundView({
     try {
       setCreationFeedback(null);
       await onSubmitWarehouseTransfer?.({
-        from_bin_code: selectedSourceBin,
+        from_bin_code: lockedTransferItems[0]?.from_bin_code || selectedSourceBin,
         destination_warehouse_code: selectedDestinationWarehouse,
         items: Array.from(aggregatedMap.values()),
         serial_numbers: allSerials,
@@ -1144,6 +1191,8 @@ export function WarehouseTransferInboundView({
                   lookupResult={materialLookupResult}
                   selectedSourceBin={selectedSourceBin}
                   onSelectMatchedBin={applyMatchedOriginBin}
+                  onQuickAddQuant={handleQuickAddMatchedBin}
+                  onAutoPickQty={handleAutoPickMatchedBins}
                   onOpenScanner={() => setCameraScanTarget("material-lookup")}
                   disabled={isListLocked}
                 />
