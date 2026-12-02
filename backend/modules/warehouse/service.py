@@ -3156,6 +3156,8 @@ class WarehouseOpsService:
                 StorageUnit,
                 Warehouse,
                 OrgUnit,
+                Supplier,
+                MovementType,
             )
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
             .join(Material, Material.id == WarehouseDocumentItem.material_id)
@@ -3163,6 +3165,8 @@ class WarehouseOpsService:
             .outerjoin(StorageUnit, StorageUnit.id == WarehouseDocumentItem.storage_unit_id)
             .outerjoin(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
             .outerjoin(OrgUnit, OrgUnit.id == WarehouseDocument.plant_id)
+            .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .outerjoin(MovementType, MovementType.id == WarehouseDocumentItem.movement_type_id)
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
@@ -3200,10 +3204,13 @@ class WarehouseOpsService:
                 ),
                 open_quantity=item.open_quantity,
                 uom=item.uom,
+                supplier_code=supplier.supplier_code if supplier else None,
+                supplier_name=supplier.supplier_name if supplier else None,
+                movement_code=movement_type.movement_code if movement_type else None,
                 printed_labels=0,
                 status=item.status,
             )
-            for item, document, material, batch, storage_unit, warehouse, plant in rows
+            for item, document, material, batch, storage_unit, warehouse, plant, supplier, movement_type in rows
         ]
 
     def print_labels(

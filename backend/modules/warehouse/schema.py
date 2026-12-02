@@ -314,6 +314,9 @@ class PendingLabelItemPublic(BaseModel):
     quantity: Decimal
     open_quantity: Decimal | None = None
     uom: str
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    movement_code: str | None = None
     printed_labels: int
     status: str
 
