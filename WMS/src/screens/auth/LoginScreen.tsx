@@ -12,6 +12,7 @@ import {
   ScrollView,
   Image,
   ImageBackground,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -33,8 +34,14 @@ import {
 } from '../../constants';
 
 export default function LoginScreen({ navigation }: any) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const { width, height } = useWindowDimensions();
+  const compact = height < 700 || width < 360;
+  const horizontalPad = Math.max(12, Math.min(24, Math.round(width * 0.05)));
+  const logoWidth = Math.min(196, Math.round((width - horizontalPad * 2) * 0.5));
+  const logoHeight = Math.round(logoWidth * (56 / 196));
+
+  const [username, setUsername] = useState('operator');
+  const [password, setPassword] = useState('Timad@123');
   const [loading, setLoading] = useState(false);
 
   useLayoutEffect(() => {
@@ -152,14 +159,35 @@ export default function LoginScreen({ navigation }: any) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView
               style={styles.flex}
-              contentContainerStyle={styles.scrollContent}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {
+                  paddingHorizontal: horizontalPad,
+                  paddingVertical: compact ? 12 : 28,
+                },
+              ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
 
-              <View style={styles.card}>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    paddingTop: compact ? 16 : 28,
+                    paddingBottom: compact ? 12 : 16,
+                    paddingHorizontal: compact ? 16 : 22,
+                  },
+                ]}>
                 <Image
                   source={require('../../assets/images/timad-logo.png')}
-                  style={styles.logo}
+                  style={[
+                    styles.logo,
+                    {
+                      width: logoWidth,
+                      height: logoHeight,
+                      marginBottom: compact ? 12 : 24,
+                    },
+                  ]}
                   resizeMode="contain"
                   accessibilityLabel="TiMAD. Lets Make IT Simple"
                 />
@@ -191,7 +219,7 @@ export default function LoginScreen({ navigation }: any) {
                 <Text style={styles.copyright}>
                   © 2026 TiMAD. All rights reserved.
                 </Text>
-                <Text style={styles.version}>Version 1.0.3</Text>
+                <Text style={styles.version}>Version 1.0.4</Text>
               </View>
             </ScrollView>
           </KeyboardAvoidingView>

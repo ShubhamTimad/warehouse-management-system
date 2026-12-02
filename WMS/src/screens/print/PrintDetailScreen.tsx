@@ -14,12 +14,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { api } from '../../api/config';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
   buildLabelQrPayload,
-  formatLabelQuantity,
   formatLabelSizeLabel,
   isItemSerialManaged,
   LABEL_SIZE_OPTIONS,
@@ -28,22 +29,23 @@ import {
   type LabelSizeKey,
 } from '../../utils/label-print';
 
-function formatPrintStatus(status?: string | null) {
-  const raw = String(status || '').trim();
-  if (!raw) {
-    return 'Pending';
+function formatGrLabel(item: any) {
+  const doc = item.document_no || '—';
+  if (item.line_no == null || item.line_no === '') {
+    return `GR# ${doc}`;
   }
-  const upper = raw.toUpperCase();
-  if (upper === 'PRINTED') {
-    return 'Printed';
+  return `GR# ${doc}/${String(item.line_no).padStart(4, '0')}`;
+}
+
+function formatPlainQty(value: unknown, uom?: string) {
+  const num = typeof value === 'number' ? value : Number(value);
+  let text = '—';
+  if (Number.isFinite(num)) {
+    text = Number.isInteger(num) ? String(num) : String(Number(num.toFixed(3)));
+  } else if (value != null && String(value).trim()) {
+    text = String(value);
   }
-  if (upper === 'PENDING') {
-    return 'Pending';
-  }
-  return raw
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, char => char.toUpperCase());
+  return uom ? `${text} ${uom}` : text;
 }
 
 export default function PrintDetailScreen({
@@ -59,6 +61,9 @@ export default function PrintDetailScreen({
   const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [poText, setPoText] = useState(
+    String(initialItem?.item_text || initialItem?.po_text || '').trim(),
+  );
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -78,28 +83,47 @@ export default function PrintDetailScreen({
     });
   }, []);
 
+  useEffect(() => {
+    if (poText || !item?.document_id) {
+      return;
+    }
+    let active = true;
+    api
+      .get(`/api/warehouse/goods-receipts/${item.document_id}/items`)
+      .then(response => {
+        if (!active) {
+          return;
+        }
+        const lines = Array.isArray(response.data) ? response.data : [];
+        const line = lines.find(
+          (row: any) => row.id === item.item_id || row.line_no === item.line_no,
+        );
+        const text = String(line?.item_text || '').trim();
+        if (text) {
+          setPoText(text);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [item?.document_id, item?.item_id, item?.line_no, poText]);
+
   const selectLabelSize = async (size: LabelSizeKey) => {
     setLabelSize(size);
     await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
   };
 
   const qrPayload = useMemo(() => buildLabelQrPayload(item), [item]);
-  const quantityLabel = formatLabelQuantity(
+  const quantityLabel = formatPlainQty(
     item.open_quantity ?? item.quantity,
     item.uom,
   );
   const copyCount = Math.max(1, Number(labelCount) || 1);
-  const serialManaged = Boolean(
-    item.serial_number || item.serial_no || item.is_serial_managed,
-  );
-  const trackingLabel = serialManaged
-    ? 'Serial'
-    : item.batch_code
-      ? 'Batch'
-      : 'Standard';
-  const trackingValue = serialManaged
-    ? item.serial_number || item.serial_no || '—'
-    : item.batch_code || '—';
+  const materialLabel = [item.material_code, item.material_name]
+    .map((value: unknown) => String(value || '').trim())
+    .filter(Boolean)
+    .join(' - ');
 
   const handlePrinted = async (copies: number) => {
     const nextPrintedCount = (item.printed_labels ?? 0) + copies;
@@ -157,19 +181,7 @@ export default function PrintDetailScreen({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Back">
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Print</Text>
-        </View>
-      </View>
+      <ScreenHeader title="Print" onBack={() => navigation.goBack()} />
 
       <ScrollView
         style={styles.container}
@@ -177,79 +189,45 @@ export default function PrintDetailScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.sheet}>
+          <Text style={styles.grTitle}>{formatGrLabel(item)}</Text>
 
-          <Text style={styles.materialCode} numberOfLines={1}>
-            {item.material_code || '—'}
-          </Text>
-          {item.material_name ? (
-            <Text style={styles.materialDesc} numberOfLines={2}>
-              {item.material_name}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaRow}>
-            <View style={styles.metaChip}>
-              <Text style={styles.metaChipLabel}>{trackingLabel}</Text>
-              <Text style={styles.metaChipValue} numberOfLines={1}>
-                {trackingValue}
-              </Text>
-            </View>
-            <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Quantity</Text>
-              <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
-                {quantityLabel}
-              </Text>
-            </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Material</Text>
+            <Text style={styles.detailValue}>{materialLabel || '—'}</Text>
           </View>
 
-          <Text style={styles.helperText}>
-            Line {item.line_no ?? '—'}
-            {item.su_no ? ` · ${item.su_no}` : ''}
-            {` · ${item.printed_labels ?? 0} printed`}
-          </Text>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copy</Text>
-            </View>
-            <TextInput
-              style={styles.textInput}
-              keyboardType="numeric"
-              value={labelCount}
-              onChangeText={setLabelCount}
-              placeholder="Enter number of labels"
-              placeholderTextColor={Colors.placeholder}
-              maxLength={4}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer Name</Text>
-            </View>
-            <TextInput
-              style={styles.textInput}
-              value={printerName}
-              onChangeText={setPrinterName}
-              placeholder="Optional printer mapping"
-              placeholderTextColor={Colors.placeholder}
-              autoCapitalize="none"
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label Size</Text>
-            </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Label Size</Text>
             <TouchableOpacity
-              style={styles.selectButton}
+              style={styles.sizeSelect}
               onPress={() => setSizePickerOpen(true)}
               activeOpacity={0.85}>
-              <Text style={styles.selectButtonText} numberOfLines={1}>
+              <Text style={styles.sizeSelectText} numberOfLines={1}>
                 {formatLabelSizeLabel(labelSize)}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </TouchableOpacity>
+          </View>
+
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Received Quantity</Text>
+            <Text style={styles.detailValue}>{quantityLabel}</Text>
+          </View>
+
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>PO Text</Text>
+            <Text style={styles.detailValue}>{poText || '—'}</Text>
+          </View>
+
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Label Count</Text>
+            <TextInput
+              style={styles.countInput}
+              keyboardType="numeric"
+              value={labelCount}
+              onChangeText={setLabelCount}
+              maxLength={4}
+            />
           </View>
 
           <View style={styles.buttonRow}>
@@ -416,8 +394,65 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    paddingTop: 12,
+    paddingTop: 14,
     paddingBottom: 12,
+  },
+  grTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    marginBottom: 8,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 7,
+  },
+  detailLabel: {
+    width: 132,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#6B7280',
+  },
+  detailValue: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
+  },
+  sizeSelect: {
+    flex: 1,
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.white,
+  },
+  sizeSelectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  countInput: {
+    width: 72,
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+    backgroundColor: Colors.white,
   },
   field: {
     marginTop: 10,

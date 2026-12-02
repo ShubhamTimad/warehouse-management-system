@@ -31,6 +31,7 @@ export type WarehouseLabelItem = {
   print_count: number;
   last_printed_at?: string | null;
   status: string;
+  movement_code?: string | null;
   barcode_value?: string | null;
   qrcode_value?: string | null;
 };

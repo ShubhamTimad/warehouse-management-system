@@ -13,6 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '../../components/ScreenHeader';
 import PutawayService from '../../api/putawayService';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
@@ -508,38 +509,25 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     navigation.goBack();
   };
 
-  const warehouseCode =
-    activeTask?.warehouse_code || summary?.warehouseCode || '—';
-  const trackingLabel =
-    trackingType === 'SERIAL'
-      ? 'Serial'
-      : trackingType === 'BATCH'
-        ? 'Batch'
-        : 'Standard';
-
   const documentNo = summary?.documentNo || activeTask?.document_no || '—';
+  const grTitle =
+    activeTask?.line_no == null
+      ? `GR# ${documentNo}`
+      : `GR# ${documentNo}/${String(activeTask.line_no).padStart(4, '0')}`;
+  const materialLabel = [activeTask?.material_code, activeTask?.material_name]
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .join(' - ');
   const scanStepLabel =
     trackingType === 'SERIAL'
-      ? 'Serial numbers'
+      ? 'Serial Scan'
       : trackingType === 'BATCH'
-        ? 'Batch'
-        : 'Material';
+        ? 'Batch Scan'
+        : 'Material Scan';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Back">
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Putaway</Text>
-        </View>
-      </View>
+      <ScreenHeader title="Putaway" onBack={() => navigation.goBack()} />
 
       <ScrollView
         style={styles.container}
@@ -547,39 +535,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.sheet}>
-          <View style={styles.summaryTopRow}>
-            <View style={styles.docBadge}>
-              <Text style={styles.docBadgeLabel}>GR</Text>
-              <Text style={styles.docBadgeValue} numberOfLines={1}>
-                {documentNo}
-              </Text>
-            </View>
-            <View style={styles.warehouseBadge}>
-              <Text style={styles.warehouseText}>{warehouseCode}</Text>
-            </View>
-          </View>
-
-          <Text style={styles.materialCode} numberOfLines={1}>
-            {activeTask?.material_code || '—'}
-          </Text>
-          {activeTask?.material_name ? (
-            <Text style={styles.materialDesc} numberOfLines={2}>
-              {activeTask.material_name}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaRow}>
-            <View style={styles.metaChip}>
-              <Text style={styles.metaChipLabel}>Tracking</Text>
-              <Text style={styles.metaChipValue}>{trackingLabel}</Text>
-            </View>
-            <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Remaining</Text>
-              <Text style={[styles.metaChipValue, styles.remainingValue]}>
-                {formatLabelQuantity(remainingQty, activeTask?.uom || '')}
-              </Text>
-            </View>
-          </View>
+          <Text style={styles.grTitle}>{grTitle}</Text>
 
           {tasks.length > 1 && (
             <View style={styles.field}>
@@ -614,21 +570,20 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             </View>
           )}
 
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Destination Bin</Text>
-              {isBinValidated ? (
-                <Text style={styles.verifiedBadge}>Verified</Text>
-              ) : null}
-            </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Material</Text>
+            <Text style={styles.detailValue}>{materialLabel || '—'}</Text>
+          </View>
 
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Bin Scan</Text>
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
               neutral
               compact
               value={binInput}
-              placeholder="Scan destination bin RFID"
+              placeholder="Search"
               validated={isBinValidated}
               onChangeText={onBinInputChange}
               onScan={handleValidateBin}
@@ -640,206 +595,116 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                 ) : null
               }
             />
+            <CameraScanButton
+              onPress={() => setScannerTarget('bin')}
+              disabled={binLoading}
+              label=""
+              compact
+            />
           </View>
 
-          {trackingType !== 'SERIAL' && (
-            <View style={styles.field}>
-              <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>{scanStepLabel}</Text>
-                {isMaterialValidated ? (
-                  <Text style={styles.verifiedBadge}>Verified</Text>
-                ) : null}
-              </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>{scanStepLabel}</Text>
+            <TextInput
+              style={[
+                styles.textInput,
+                !isBinValidated ? styles.textInputDisabled : styles.textInputActive,
+                trackingType !== 'SERIAL' && isMaterialValidated && styles.textInputVerified,
+              ]}
+              value={materialScanInput}
+              onChangeText={
+                trackingType === 'SERIAL' ? onSerialInputChange : onMaterialInputChange
+              }
+              onSubmitEditing={() => {
+                if (!materialScanInput.trim()) {
+                  return;
+                }
+                if (trackingType === 'SERIAL') {
+                  handleValidateSerial(materialScanInput.trim());
+                } else {
+                  handleValidateMaterialOrBatch(materialScanInput.trim());
+                }
+              }}
+              placeholder="Search"
+              placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
+              editable={isBinValidated && !materialLoading}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="done"
+            />
+            {materialLoading ? (
+              <ActivityIndicator size="small" color={Colors.primary} />
+            ) : (
+              <CameraScanButton
+                onPress={() =>
+                  setScannerTarget(
+                    trackingType === 'SERIAL' ? 'serial_continuous' : 'material',
+                  )
+                }
+                disabled={!isBinValidated}
+                label=""
+              compact
+            />
+            )}
+          </View>
 
-              <View style={styles.inputWithScannerRow}>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    !isBinValidated ? styles.textInputDisabled : styles.textInputActive,
-                    isMaterialValidated && styles.textInputVerified,
-                  ]}
-                  value={materialScanInput}
-                  onChangeText={onMaterialInputChange}
-                  onSubmitEditing={() => {
-                    if (materialScanInput.trim()) {
-                      handleValidateMaterialOrBatch(materialScanInput.trim());
-                    }
-                  }}
-                  placeholder={
-                    trackingType === 'BATCH'
-                      ? 'Scan or enter batch'
-                      : 'Scan or enter material'
-                  }
-                  placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
-                  editable={isBinValidated && !materialLoading}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('material')}
-                  disabled={!isBinValidated || materialLoading}
-                  label=""
-                  compact
-                />
-              </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Received Quantity</Text>
+            <TextInput
+              style={[
+                styles.qtyInput,
+                trackingType === 'SERIAL' || !isMaterialValidated
+                  ? styles.qtyInputReadOnly
+                  : styles.textInputActive,
+              ]}
+              editable={trackingType !== 'SERIAL' && isMaterialValidated}
+              keyboardType="numeric"
+              value={confirmQty}
+              onChangeText={setConfirmQty}
+              placeholder="0"
+              placeholderTextColor={Colors.placeholder}
+            />
+            <Text style={styles.uomText}>{activeTask?.uom || 'EA'}</Text>
+          </View>
 
-              {!isBinValidated ? (
-                <Text style={styles.helperText}>Scan the destination bin first.</Text>
-              ) : materialLoading ? (
-                <View style={styles.inlineLoadingRow}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
-                  <Text style={styles.inlineLoadingText}>Verifying...</Text>
-                </View>
-              ) : isMaterialValidated ? (
-                <View style={styles.inlineSuccessRow}>
-                  <Text style={styles.inlineSuccessCheck}>✓</Text>
-                  <Text style={styles.inlineSuccessDetail}>
-                    {materialScanInput || 'Verified'}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {trackingType === 'SERIAL' && (
-            <View style={styles.field}>
-              <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>{scanStepLabel}</Text>
-                <Text
-                  style={[
-                    styles.serialCount,
-                    scannedSerials.length >= requiredSerialCount &&
-                    styles.serialCountComplete,
-                  ]}>
-                  {scannedSerials.length} / {requiredSerialCount}
+          {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
+            <View style={styles.serialListContainer}>
+              <TouchableOpacity
+                style={styles.serialListHeader}
+                activeOpacity={0.7}
+                onPress={() => setSerialsExpanded(prev => !prev)}>
+                <Text style={styles.serialListTitle}>
+                  Scanned serials ({scannedSerials.length})
                 </Text>
-              </View>
+                <Text style={styles.serialListArrow}>
+                  {serialsExpanded ? '▲' : '▼'}
+                </Text>
+              </TouchableOpacity>
 
-              <View style={styles.inputWithScannerRow}>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    !isBinValidated ? styles.textInputDisabled : styles.textInputActive,
-                  ]}
-                  value={materialScanInput}
-                  onChangeText={onSerialInputChange}
-                  onSubmitEditing={() => {
-                    if (materialScanInput.trim()) {
-                      handleValidateSerial(materialScanInput.trim());
-                    }
-                  }}
-                  placeholder="Scan or enter serial"
-                  placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
-                  editable={isBinValidated && !materialLoading}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('serial_continuous')}
-                  disabled={!isBinValidated || materialLoading}
-                  label=""
-                  compact
-                />
-              </View>
-
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${Math.min(
-                        100,
-                        (scannedSerials.length / (requiredSerialCount || 1)) * 100,
-                      )}%`,
-                    },
-                  ]}
-                />
-              </View>
-
-              {!isBinValidated ? (
-                <Text style={styles.helperText}>Scan the destination bin first.</Text>
-              ) : null}
-
-              {materialLoading && (
-                <View style={styles.inlineLoadingRow}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
-                  <Text style={styles.inlineLoadingText}>Verifying serial...</Text>
-                </View>
-              )}
-
-              {scannedSerials.length > 0 ? (
-                <View style={styles.serialListContainer}>
-                  <TouchableOpacity
-                    style={styles.serialListHeader}
-                    activeOpacity={0.7}
-                    onPress={() => setSerialsExpanded(prev => !prev)}>
-                    <Text style={styles.serialListTitle}>
-                      Scanned serials ({scannedSerials.length})
-                    </Text>
-                    <Text style={styles.serialListArrow}>
-                      {serialsExpanded ? '▲' : '▼'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {serialsExpanded ? (
-                    <View style={styles.serialItemsList}>
-                      {scannedSerials.map((sn, idx) => (
-                        <View key={sn} style={styles.serialRow}>
-                          <Text style={styles.serialIndexText}>{idx + 1}.</Text>
-                          <Text
-                            style={styles.serialRowText}
-                            selectable
-                            numberOfLines={1}>
-                            {sn}
-                          </Text>
-                          <TouchableOpacity
-                            style={styles.chipRemoveBtn}
-                            onPress={() => handleRemoveSerial(sn)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            accessibilityLabel={`Remove serial ${sn}`}>
-                            <Text style={styles.chipRemoveText}>×</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ))}
+              {serialsExpanded ? (
+                <View style={styles.serialItemsList}>
+                  {scannedSerials.map((sn, idx) => (
+                    <View key={sn} style={styles.serialRow}>
+                      <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                      <Text
+                        style={styles.serialRowText}
+                        selectable
+                        numberOfLines={1}>
+                        {sn}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.chipRemoveBtn}
+                        onPress={() => handleRemoveSerial(sn)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel={`Remove serial ${sn}`}>
+                        <Text style={styles.chipRemoveText}>×</Text>
+                      </TouchableOpacity>
                     </View>
-                  ) : null}
+                  ))}
                 </View>
               ) : null}
             </View>
-          )}
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Quantity</Text>
-            </View>
-            <View style={styles.qtyRow}>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  styles.qtyInput,
-                  trackingType === 'SERIAL'
-                    ? styles.qtyInputReadOnly
-                    : styles.textInputActive,
-                ]}
-                editable={trackingType !== 'SERIAL'}
-                keyboardType="numeric"
-                value={confirmQty}
-                onChangeText={setConfirmQty}
-                placeholder="0"
-                placeholderTextColor={Colors.placeholder}
-              />
-              <View style={styles.qtyUnitBadge}>
-                <Text style={styles.qtyUnitText}>{activeTask?.uom || 'EA'}</Text>
-              </View>
-            </View>
-            <Text style={styles.helperText}>
-              {trackingType === 'SERIAL'
-                ? 'Quantity follows scanned serials.'
-                : `Up to ${formatLabelQuantity(remainingQty, activeTask?.uom || '')} remaining.`}
-            </Text>
-          </View>
+          ) : null}
 
           <TouchableOpacity
             style={[
@@ -995,8 +860,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    paddingTop: 12,
+    paddingTop: 14,
     paddingBottom: 12,
+  },
+  grTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    marginBottom: 4,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  detailLabel: {
+    width: 132,
+    marginTop: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#6B7280',
+  },
+  detailValue: {
+    flex: 1,
+    minWidth: 0,
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
+  },
+  uomText: {
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
   },
   field: {
     marginTop: 10,
@@ -1136,6 +1037,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   noMarginField: {
+    flex: 1,
     marginBottom: 0,
   },
   inputSpinnerContainer: {
@@ -1156,7 +1058,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 0,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.text,
     letterSpacing: 0,
   },
@@ -1291,10 +1193,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   qtyInput: {
+    width: 72,
     height: 42,
-    fontWeight: '400',
-    fontSize: 13,
-    textAlign: 'left',
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
   },
   qtyInputReadOnly: {
     backgroundColor: '#F8FAFC',

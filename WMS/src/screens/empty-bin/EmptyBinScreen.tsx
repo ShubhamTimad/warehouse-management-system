@@ -5,16 +5,29 @@ import {
   FlatList,
   StyleSheet,
   ActivityIndicator,
+  TextInput,
 } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useFocusEffect } from '@react-navigation/native';
-
-import SearchBar from '../../components/common/SearchBar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AuthService from '../../api/authService';
 import EmptyBinService from '../../api/emptyBinService';
-import { Colors, Radius, Spacing } from '../../constants';
+import { Colors } from '../../constants';
+
+const FIELD_BORDER = '#D5DCE3';
+
+function SearchIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx="11" cy="11" r="6.5" stroke="#8A94A6" strokeWidth={1.8} />
+      <Path d="M16 16.5L20 20.5" stroke="#8A94A6" strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 export default function EmptyBinScreen() {
+  const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -99,34 +112,18 @@ export default function EmptyBinScreen() {
     ].filter(Boolean);
 
     return (
-      <View style={styles.card}>
-        <View style={styles.cardTop}>
-          <Text style={styles.binNumber} selectable numberOfLines={1}>
+      <View style={styles.row}>
+        <View style={styles.rowTop}>
+          <Text style={styles.grNo} selectable>
             {item.bin_code || '—'}
           </Text>
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>Empty</Text>
-          </View>
+          <Text style={styles.date}>Empty</Text>
         </View>
-
-        {item.bin_name ? (
-          <Text style={styles.binName} numberOfLines={1}>
-            {item.bin_name}
-          </Text>
+        {item.bin_name ? <Text style={styles.line}>{item.bin_name}</Text> : null}
+        <Text style={styles.line}>{item.warehouse_code || '—'}</Text>
+        {metaParts.length ? (
+          <Text style={styles.line}>{metaParts.join(' · ')}</Text>
         ) : null}
-
-        <View style={styles.metaRow}>
-          <View style={styles.whChip}>
-            <Text style={styles.whChipText} numberOfLines={1}>
-              {item.warehouse_code || '—'}
-            </Text>
-          </View>
-          {metaParts.length ? (
-            <Text style={styles.meta} numberOfLines={1}>
-              {metaParts.join(' · ')}
-            </Text>
-          ) : null}
-        </View>
       </View>
     );
   };
@@ -140,28 +137,42 @@ export default function EmptyBinScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <SearchBar
-        placeholder="Search bin, warehouse, or plant"
-        value={searchText}
-        onChangeText={setSearchText}
-        showIcon={false}
-        autoCapitalize="none"
-        containerStyle={styles.searchBar}
-      />
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={styles.searchField}>
+        <TextInput
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholder="Search"
+          placeholderTextColor="#9AA3B2"
+          autoCapitalize="none"
+          autoCorrect={false}
+          underlineColorAndroid="transparent"
+          textAlignVertical="center"
+          style={styles.searchInput}
+        />
+        <View style={styles.searchIcon} pointerEvents="none">
+          <SearchIcon />
+        </View>
+      </View>
 
-      <FlatList
-        data={filteredData}
-        renderItem={renderItem}
-        keyExtractor={(item, index) =>
-          String(item.bin_id || item.bin_code || index)
-        }
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>No empty bins found</Text>
-        }
-      />
+      <View style={styles.panel}>
+        <FlatList
+          data={filteredData}
+          renderItem={renderItem}
+          keyExtractor={(item, index) =>
+            String(item.bin_id || item.bin_code || index)
+          }
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={
+            filteredData.length === 0 ? styles.emptyContent : styles.listContent
+          }
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No empty bins found</Text>
+          }
+        />
+      </View>
     </View>
   );
 }
@@ -169,93 +180,94 @@ export default function EmptyBinScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 12,
+    backgroundColor: '#E7EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: '#E7EEF5',
   },
-  searchBar: {
-    marginBottom: 12,
-    height: 42,
+  searchField: {
+    height: 40,
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: FIELD_BORDER,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  searchInput: {
+    height: 40,
+    paddingLeft: 12,
+    paddingRight: 36,
+    paddingVertical: 0,
+    color: Colors.text,
+    fontSize: 14,
+    includeFontPadding: false,
+  },
+  searchIcon: {
+    position: 'absolute',
+    right: 10,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  panel: {
+    flex: 1,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: FIELD_BORDER,
+    overflow: 'hidden',
   },
   listContent: {
-    paddingBottom: 16,
+    paddingBottom: 8,
   },
-  card: {
+  emptyContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  row: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardTop: {
+  rowTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center',
     gap: 8,
   },
-  binNumber: {
+  grNo: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  statusBadge: {
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#F1F5F9',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  binName: {
-    marginTop: 6,
+  date: {
+    flexShrink: 0,
+    marginTop: 1,
     fontSize: 12,
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    lineHeight: 18,
+    color: '#6B7280',
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
+  line: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#374151',
   },
-  whChip: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '42%',
-  },
-  whChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  meta: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0,
+  separator: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
   },
   emptyText: {
     textAlign: 'center',
-    marginTop: 40,
     color: Colors.textSecondary,
     fontSize: 14,
+    padding: 24,
   },
 });
