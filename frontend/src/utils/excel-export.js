@@ -220,7 +220,7 @@ export function buildXlsxBytes(headers = [], rows = [], sheetName = "Sheet1") {
   <fills count="3">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF0284C7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/></border>

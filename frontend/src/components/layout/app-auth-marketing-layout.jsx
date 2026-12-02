@@ -87,7 +87,7 @@ export function AppAuthMarketingLayout({ children }) {
           {/* Footer Copyright */}
           <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 font-medium">
             <p>
-              © {new Date().getFullYear()} TIMAD. All rights reserved.
+              © {new Date().getFullYear()} TiMAD. All rights reserved.
             </p>
           </div>
         </div>

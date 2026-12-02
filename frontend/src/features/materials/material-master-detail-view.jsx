@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Download,
+  Eye,
   FileText,
   MapPin,
   Package,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
+import { MaterialDocViewerModal } from "./material-doc-viewer-modal";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AdminTableCell,
@@ -47,7 +49,7 @@ export function MaterialMasterDetailView({
   material,
   quants,
   goodsReceipts = [],
-  movementHistory: _movementHistory,
+  movementHistory,
   loading,
   goodsReceiptsLoading: _goodsReceiptsLoading,
   movementHistoryLoading: _movementHistoryLoading,
@@ -57,6 +59,13 @@ export function MaterialMasterDetailView({
 }) {
   const auth = useAuth();
   const [isImageOpen, setIsImageOpen] = useState(false);
+  const [isDocViewerOpen, setIsDocViewerOpen] = useState(false);
+  const [selectedDocAttachment, setSelectedDocAttachment] = useState(null);
+
+  const handleOpenDocViewer = (attachment = null) => {
+    setSelectedDocAttachment(attachment);
+    setIsDocViewerOpen(true);
+  };
 
   const activeWarehouseCode =
     (typeof window !== "undefined" ? localStorage.getItem("wms_active_warehouse") : "") ||
@@ -85,9 +94,33 @@ export function MaterialMasterDetailView({
   // One row per (BIN + GR NO. [+ Batch]). If 1 bin has multiple GRs, show the bin multiple times according to GR No.
   const stockRows = useMemo(() => {
     const rawQuants = quants || [];
-    const grList = goodsReceipts || [];
 
-    if (!rawQuants.length && !grList.length) return [];
+    // Combine goodsReceipts list and movementHistory GR transactions
+    const combinedGRs = [...(goodsReceipts || [])];
+    if (movementHistory) {
+      Object.values(movementHistory).forEach((arr) => {
+        if (Array.isArray(arr)) {
+          arr.forEach((item) => {
+            if (!item) return;
+            const docNo = item.reference_document_no || item.document_no;
+            if (
+              item.reference_document_type === "GOODS_RECEIPT" ||
+              (docNo && String(docNo).toUpperCase().startsWith("GR-"))
+            ) {
+              combinedGRs.push({
+                document_no: docNo,
+                batch_code: item.batch_code,
+                to_bin_code: item.to_bin_code || item.bin_code,
+                manufacturing_date: item.manufacturing_date || item.posted_at,
+                expiry_date: item.expiry_date,
+              });
+            }
+          });
+        }
+      });
+    }
+
+    if (!rawQuants.length && !combinedGRs.length) return [];
 
     const rows = [];
 
@@ -95,17 +128,98 @@ export function MaterialMasterDetailView({
       const quantBinCode = String(quant.bin_code || "").trim();
       const quantBatchCode = String(quant.batch_code || "").trim();
 
-      const matchingGRs = grList.filter((gr) => {
-        const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
-        if (grBin !== quantBinCode) return false;
-        if (quantBatchCode && gr.batch_code) {
-          return String(gr.batch_code).trim() === quantBatchCode;
+      // 1. If batch-managed, match primarily by batch code (batches uniquely identify receipts)
+      let matchingGRs = [];
+      if (quantBatchCode && quantBatchCode !== "—") {
+        const batchGRs = combinedGRs.filter(
+          (gr) =>
+            String(gr.batch_code || "").trim().toUpperCase() ===
+            quantBatchCode.toUpperCase(),
+        );
+
+        if (batchGRs.length > 0) {
+          // If any GR also matches current bin, prefer same-bin GRs; otherwise use the batch GRs
+          const sameBinGRs = batchGRs.filter((gr) => {
+            const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
+            return grBin && grBin === quantBinCode;
+          });
+          matchingGRs = sameBinGRs.length > 0 ? sameBinGRs : batchGRs;
         }
-        return true;
-      });
+      }
+
+      // 2. If not batch-managed or no batch match found, match by bin code
+      if (matchingGRs.length === 0) {
+        matchingGRs = combinedGRs.filter((gr) => {
+          const grBin = String(gr.to_bin_code || gr.bin_code || "").trim();
+          return grBin && grBin === quantBinCode;
+        });
+      }
+
+      // 3. If still no direct match, check transfer history for stock transferred into this bin
+      if (matchingGRs.length === 0 && movementHistory) {
+        const binTransfers = movementHistory.bin_transfers || [];
+        const incoming = binTransfers.filter(
+          (t) => String(t.to_bin_code || "").trim() === quantBinCode,
+        );
+        for (const t of incoming) {
+          const docNo = t.reference_document_no || t.document_no;
+          if (
+            t.reference_document_type === "GOODS_RECEIPT" ||
+            (docNo && String(docNo).toUpperCase().startsWith("GR-"))
+          ) {
+            matchingGRs.push({
+              document_no: docNo,
+              batch_code: t.batch_code,
+              to_bin_code: quantBinCode,
+              manufacturing_date: t.posted_at,
+              expiry_date: null,
+            });
+          } else if (t.from_bin_code) {
+            // Find GRs received at source bin
+            const sourceGRs = combinedGRs.filter(
+              (gr) =>
+                String(gr.to_bin_code || gr.bin_code || "").trim() ===
+                String(t.from_bin_code).trim(),
+            );
+            matchingGRs.push(...sourceGRs);
+          }
+        }
+      }
+
+      // 4. Fallback: If only 1 unique GR exists for this material, any stock in any bin belongs to that GR
+      if (matchingGRs.length === 0 && combinedGRs.length > 0) {
+        const uniqueDocs = Array.from(
+          new Set(
+            combinedGRs
+              .map((g) => String(g.document_no || "").trim())
+              .filter(Boolean),
+          ),
+        );
+        if (uniqueDocs.length === 1) {
+          const singleGR = combinedGRs.find(
+            (g) => String(g.document_no || "").trim() === uniqueDocs[0],
+          );
+          if (singleGR) {
+            matchingGRs.push(singleGR);
+          }
+        }
+      }
 
       if (matchingGRs.length > 0) {
-        matchingGRs.forEach((gr, idx) => {
+        // Deduplicate matching GRs by document_no to avoid duplicate rows
+        const uniqueGRs = [];
+        const seenDocNos = new Set();
+        matchingGRs.forEach((gr) => {
+          const docKey = String(gr.document_no || "").trim();
+          if (docKey && !seenDocNos.has(docKey)) {
+            seenDocNos.add(docKey);
+            uniqueGRs.push(gr);
+          }
+        });
+
+        const grsToRender = uniqueGRs.length > 0 ? uniqueGRs : matchingGRs;
+
+        grsToRender.forEach((gr, idx) => {
           rows.push({
             id: `${quant.id}_gr_${gr.id || gr.document_no || idx}`,
             warehouse_code: quant.warehouse_code || gr.warehouse_code,
@@ -117,7 +231,7 @@ export function MaterialMasterDetailView({
             manufacturing_date: gr.manufacturing_date || quant.manufacturing_date,
             expiry_date: gr.expiry_date || quant.expiry_date,
             available_qty:
-              matchingGRs.length === 1
+              grsToRender.length === 1
                 ? quant.available_qty
                 : gr.quantity || gr.processed_quantity || quant.available_qty,
             uom: quant.uom || gr.uom || material.base_uom,
@@ -147,7 +261,7 @@ export function MaterialMasterDetailView({
       if (grCmp !== 0) return grCmp;
       return String(a.batch_code ?? "").localeCompare(String(b.batch_code ?? ""));
     });
-  }, [quants, goodsReceipts, material.base_uom]);
+  }, [quants, goodsReceipts, movementHistory, material.base_uom]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -183,29 +297,10 @@ export function MaterialMasterDetailView({
           )}
 
           {/* Info */}
-          <div className="min-w-0 flex-1 space-y-1">
-            <br />
+          <div className="min-w-0 flex-1 flex flex-col justify-center">
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               {material.material_name}
             </h1>
-            {attachments.length > 0 ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {attachments.map((att, idx) => (
-                  <a
-                    key={att.name + idx}
-                    href={att.url}
-                    download={att.name || `${material.material_code}-attachment-${idx + 1}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
-                  >
-                    <Paperclip className="size-3 text-primary" />
-                    <span className="truncate max-w-[200px]">{att.name || `Attachment ${idx + 1}`}</span>
-                    <Download className="size-3 text-muted-foreground" />
-                  </a>
-                ))}
-              </div>
-            ) : null}
           </div>
 
           {canEdit && onEdit ? (
@@ -248,30 +343,39 @@ export function MaterialMasterDetailView({
               <span className="font-bold text-foreground">Detailed Description</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
-                {material.material_description?.trim() || "Batch-managed bulk industrial polymer resin concentrate."}
+                {material.material_description?.trim() || "—"}
               </span>
             </div>
 
             <div className="grid grid-cols-[150px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">
-                {attachments.length > 1 ? `Attachments (${attachments.length})` : "Attachment"}
-              </span>
+              <span className="font-bold text-foreground">Attachment</span>
               <span className="font-bold text-foreground">:</span>
               {attachments.length > 0 ? (
-                <div className="flex flex-col gap-1.5 pt-0.5">
+                <div className="flex flex-col gap-2 pt-0.5">
                   {attachments.map((att, idx) => (
-                    <a
-                      key={att.name + idx}
-                      href={att.url}
-                      download={att.name || `${material.material_code}-attachment-${idx + 1}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline hover:text-primary/80 transition-colors"
-                    >
-                      <Paperclip className="size-3.5 shrink-0" />
-                      <span className="truncate max-w-[260px]">{att.name || `Download Attachment ${idx + 1}`}</span>
-                      <Download className="size-3 ml-0.5 opacity-70 shrink-0" />
-                    </a>
+                    <div key={att.name + idx} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDocViewer(att)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:underline transition-all cursor-pointer text-left"
+                        title="Click to view uploaded file"
+                      >
+                        <FileText className="size-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span className="truncate max-w-[220px]">{att.name || `Attachment ${idx + 1}`}</span>
+                        <Eye className="size-3 ml-0.5 text-blue-500 shrink-0" />
+                      </button>
+
+                      <a
+                        href={att.url}
+                        download={att.name || `${material.material_code}-attachment-${idx + 1}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Download file"
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        <Download className="size-3.5" />
+                      </a>
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -368,14 +472,10 @@ export function MaterialMasterDetailView({
                       {row.bin_code ?? "—"}
                     </span>
                   </AdminTableCell>
-                  <AdminTableCell className="py-2.5">
-                    {row.gr_no && row.gr_no !== "—" ? (
-                      <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/50">
-                        {row.gr_no}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-500 text-xs">—</span>
-                    )}
+                  <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
+                      {row.gr_no && row.gr_no !== "—" ? row.gr_no : "—"}
+                    </span>
                   </AdminTableCell>
                   <AdminTableCell className="py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                     {row.batch_code ?? "—"}
@@ -415,6 +515,15 @@ export function MaterialMasterDetailView({
         src={material.image_url}
         title={material.material_code}
         subtitle={material.material_name}
+      />
+
+      <MaterialDocViewerModal
+        open={isDocViewerOpen}
+        onClose={() => setIsDocViewerOpen(false)}
+        material={material}
+        attachments={attachments}
+        quants={quants}
+        initialAttachment={selectedDocAttachment}
       />
     </div>
   );

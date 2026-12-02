@@ -532,7 +532,7 @@ export function WorkspaceInboundSection({
     try {
       const warehouseCode =
         String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const query = new URLSearchParams({ limit: "100" });
+      const query = new URLSearchParams({ limit: "500" });
       if (warehouseCode) {
         query.set("warehouse_code", warehouseCode);
       }
@@ -583,6 +583,26 @@ export function WorkspaceInboundSection({
       ]);
     } catch (caught) {
       toast.error(renderError(caught, "Failed to submit quality inspection."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleSubmitQualityInspectionBatch(payload) {
+    setWorking("submit-quality-inspection");
+    try {
+      await api.post("/warehouse/quality-inspections/submit-batch", payload, {
+        auth: true,
+      });
+      toast.success("Goods receipt quality inspection recorded successfully.");
+      await Promise.all([
+        loadQualityInspectionData(),
+        loadLabelData({ includePending: true, includeReceipts: true }),
+        loadTaskData(),
+      ]);
+    } catch (caught) {
+      toast.error(renderError(caught, "Failed to submit quality inspection."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1467,6 +1487,7 @@ export function WorkspaceInboundSection({
           working={working}
           canInspect={canConfirmTasks}
           onSubmitInspection={handleSubmitQualityInspection}
+          onSubmitBatchInspection={handleSubmitQualityInspectionBatch}
           onNavigateToPage={onViewChange}
         />
       ) : null}

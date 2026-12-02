@@ -5,34 +5,168 @@ import {
   AdminTableHeadCell,
   AdminTableHeaderRow,
   DetailBackButton,
-} from"@/components/layout/admin-ui";
-import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
-import { PageLoader } from"@/components/ui/page-loader";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+} from "@/components/layout/admin-ui";
+import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
+import { PageLoader } from "@/components/ui/page-loader";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
-} from"@/pages/workspace/workspace-shared";
-import { transferStatusBucket } from"@/features/transfer/transfer-shared";
+} from "@/pages/workspace/workspace-shared";
+import { transferStatusBucket } from "@/features/transfer/transfer-shared";
 
 function isCompletedTransfer(status) {
-  return transferStatusBucket(status) ==="completed";
+  return transferStatusBucket(status) === "completed";
+}
+
+export function TransferStatusPill({ status, label }) {
+  const bucket = transferStatusBucket(status);
+  const text = label || status || "Open";
+  const toneClass =
+    bucket === "completed"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+      : bucket === "cancelled"
+        ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300"
+        : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold",
+        toneClass,
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+export function TransferInfoGrid({
+  cells = [],
+  colsClass = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5",
+  className,
+}) {
+  if (!cells.length) return null;
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-2xs dark:border-border/70 dark:bg-card",
+        className,
+      )}
+    >
+      <div className={cn("-mb-px -mr-px grid", colsClass)}>
+        {cells.map((cell, idx) => (
+          <div
+            key={cell.key || idx}
+            className={cn(
+              "min-w-0 border-b border-r border-slate-200/80 px-4 py-3.5 dark:border-border/60",
+              cell.colSpanClass,
+            )}
+          >
+            <div className="text-xs font-bold uppercase tracking-wider text-black dark:text-foreground">
+              {cell.label}
+            </div>
+            <div className="mt-1.5 break-words text-sm font-medium text-slate-900 dark:text-foreground">
+              {cell.content ?? "—"}
+            </div>
+            {cell.subtext ? (
+              <div className="mt-0.5 text-[11px] text-slate-500 dark:text-muted-foreground">
+                {cell.subtext}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function TransferDocumentDetailPanel({
-  title ="Transfer detail",
+  title = "Transfer detail",
   document,
   items = [],
   itemsLoading = false,
-  columns ="bin",
+  columns = "bin",
   onBack,
 }) {
   const meta = document?.meta_json || {};
-  const isSl = columns ==="sl";
+  const isSl = columns === "sl";
+  const completed = isCompletedTransfer(document?.status);
+  const originHeader = isSl ? "Origin SLoc" : "Origin Bin";
+  const destHeader = isSl ? "Destination SLoc" : "Destination Bin";
+  const originDocCode = isSl
+    ? meta.source_storage_location_code || "—"
+    : meta.from_bin_code || "—";
+  const destDocCode = isSl
+    ? meta.destination_storage_location_code || "—"
+    : meta.to_bin_code || "—";
+
+  const summaryCells = [
+    {
+      key: "doc_no",
+      label: "Transfer No.",
+      content: document?.document_no || "—",
+    },
+    {
+      key: "warehouse",
+      label: "Warehouse",
+      content: document?.warehouse_code || "—",
+      subtext: document?.warehouse_name || null,
+    },
+    {
+      key: "plant",
+      label: "Plant",
+      content: document?.plant_code || document?.plant_name || "—",
+    },
+    {
+      key: "date",
+      label: "Posting Date",
+      content: formatDate(document?.posting_date || document?.document_date),
+    },
+    {
+      key: "status",
+      label: "Status",
+      content: (
+        <TransferStatusPill
+          status={document?.status}
+          label={completed ? "Completed" : "Open"}
+        />
+      ),
+    },
+    {
+      key: "origin",
+      label: originHeader,
+      content: originDocCode,
+    },
+    {
+      key: "destination",
+      label: destHeader,
+      content: destDocCode,
+    },
+    {
+      key: "line_items",
+      label: "Line Items",
+      content: (
+        <span className="tabular-nums">
+          {document?.item_count ?? items.length ?? 0}
+        </span>
+      ),
+    },
+    {
+      key: "ref_no",
+      label: "Reference No.",
+      content: document?.external_reference_no || "—",
+    },
+    {
+      key: "remarks",
+      label: "Remarks",
+      content: document?.remarks || "—",
+    },
+  ];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <AdminPanel className="space-y-4 p-4">
+      <AdminPanel className="p-4" contentClassName="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
             <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5 text-foreground hover:text-foreground" />
@@ -43,70 +177,22 @@ export function TransferDocumentDetailPanel({
               </p>
             </div>
           </div>
-          <span className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-semibold text-foreground">
-            {isCompletedTransfer(document?.status)
-              ?"Completed operation"
-              :"Open operation"}
-          </span>
+          <TransferStatusPill
+            status={document?.status}
+            label={completed ? "Completed operation" : "Open operation"}
+          />
         </div>
 
-        <div className="grid gap-3 rounded-xl border border-border/60 bg-muted/20 p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <div className="font-medium text-muted-foreground">Warehouse</div>
-            <div className="mt-0.5 font-semibold text-foreground">
-              {document?.warehouse_code ||"—"}
-            </div>
-          </div>
-          <div>
-            <div className="font-medium text-muted-foreground">Plant</div>
-            <div className="mt-0.5 font-semibold text-foreground">
-              {document?.plant_code || document?.plant_name ||"—"}
-            </div>
-          </div>
-          <div>
-            <div className="font-medium text-muted-foreground">Line item</div>
-            <div className="mt-0.5 font-semibold tabular-nums text-foreground">
-              {document?.item_count ?? items.length ?? 0}
-            </div>
-          </div>
-          {isSl ? (
-            <>
-              <div>
-                <div className="font-medium text-muted-foreground">Origin SLoc</div>
-                <div className="mt-0.5 font-semibold text-foreground">
-                  {meta.source_storage_location_code ||"—"}
-                </div>
-              </div>
-              <div>
-                <div className="font-medium text-muted-foreground">Destination SLoc</div>
-                <div className="mt-0.5 font-semibold text-foreground">
-                  {meta.destination_storage_location_code ||"—"}
-                </div>
-              </div>
-            </>
-          ) : null}
-          <div>
-            <div className="font-medium text-muted-foreground">Date</div>
-            <div className="mt-0.5 font-semibold text-foreground">
-              {formatDate(document?.posting_date || document?.document_date)}
-            </div>
-          </div>
-          {document?.remarks ? (
-            <div className="sm:col-span-2 lg:col-span-3">
-              <div className="font-medium text-muted-foreground">Remarks</div>
-              <div className="mt-0.5 text-foreground">{document.remarks}</div>
-            </div>
-          ) : null}
-        </div>
+        <TransferInfoGrid cells={summaryCells} />
 
-        <div className="overflow-hidden rounded-lg border border-border/60">
+        <div className="overflow-hidden rounded-xl border border-border/60">
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Description</AdminTableHeadCell>
-                <AdminTableHeadCell>{isSl ?"Origin SLoc" :"Origin Bin"}</AdminTableHeadCell>
-                <AdminTableHeadCell>{isSl ?"Destination SLoc" :"Destination Bin"}</AdminTableHeadCell>
+                <AdminTableHeadCell>{originHeader}</AdminTableHeadCell>
+                <AdminTableHeadCell>{destHeader}</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
@@ -119,16 +205,16 @@ export function TransferDocumentDetailPanel({
                 items.map((item) => (
                   <AdminTableBodyRow key={item.id} interactive={false}>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {item.material_code || item.material?.material_code ||"—"}
+                      {item.material_code || item.material?.material_code || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {item.material_name || item.material?.material_name || item.material_description ||"—"}
+                      {item.material_name || item.material?.material_name || item.material_description || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {item.from_bin_code || (isSl ? meta.source_storage_location_code : null) ||"—"}
+                      {item.from_bin_code || (isSl ? meta.source_storage_location_code : null) || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {item.to_bin_code || (isSl ? meta.destination_storage_location_code : null) ||"—"}
+                      {item.to_bin_code || (isSl ? meta.destination_storage_location_code : null) || "—"}
                     </AdminTableCell>
                     <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatQuantityWithUom(

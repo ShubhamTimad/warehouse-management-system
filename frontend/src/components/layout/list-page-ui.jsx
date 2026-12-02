@@ -1,5 +1,10 @@
 import * as React from"react";
-import { ChevronLeft, ChevronRight } from"lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 
 import { AdminPanel, AdminTableEmptyRow } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
@@ -121,24 +126,27 @@ export function AdminTableBodyRow({
 }
 
 export function AdminTablePagination({
-  page,
+  page = 1,
   totalPages,
-  total,
-  pageSize,
+  total = 0,
+  pageSize = 10,
   onPageChange,
-  itemLabel ="items",
+  itemLabel = "records",
   loading = false,
+  className,
 }) {
-  if (totalPages <= 1 && total <= pageSize) return null;
+  const calculatedTotalPages =
+    totalPages ?? Math.max(1, Math.ceil(total / pageSize));
+  if (calculatedTotalPages <= 1 && total <= pageSize) return null;
 
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
   return (
-    <div className="app-list-pagination">
-      <span>
+    <div className={cn("app-list-pagination text-foreground", className)}>
+      <span className="text-xs text-muted-foreground">
         {loading
-          ?"Loading…"
+          ? "Loading…"
           : total === 0
             ? `No ${itemLabel}`
             : `Showing ${from}–${to} of ${total} ${itemLabel}`}
@@ -147,27 +155,49 @@ export function AdminTablePagination({
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          className="h-8 gap-1 px-2.5"
+          size="icon"
+          className="size-8"
           disabled={loading || page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
+          onClick={() => onPageChange?.(1)}
+          title="First page"
+        >
+          <ChevronsLeft className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1 px-2.5 text-xs"
+          disabled={loading || page <= 1}
+          onClick={() => onPageChange?.(Math.max(1, page - 1))}
         >
           <ChevronLeft className="size-4" aria-hidden />
           Previous
         </Button>
-        <span className="min-w-[5.5rem] px-2 text-center tabular-nums">
-          Page {page} / {totalPages}
+        <span className="min-w-[5.5rem] px-2 text-center text-xs font-semibold tabular-nums text-foreground">
+          Page {page} of {calculatedTotalPages}
         </span>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 gap-1 px-2.5"
-          disabled={loading || page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          className="h-8 gap-1 px-2.5 text-xs"
+          disabled={loading || page >= calculatedTotalPages}
+          onClick={() => onPageChange?.(Math.min(calculatedTotalPages, page + 1))}
         >
           Next
           <ChevronRight className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-8"
+          disabled={loading || page >= calculatedTotalPages}
+          onClick={() => onPageChange?.(calculatedTotalPages)}
+          title="Last page"
+        >
+          <ChevronsRight className="size-4" aria-hidden />
         </Button>
       </div>
     </div>

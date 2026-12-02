@@ -35,7 +35,8 @@ import { AdminPanel } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -256,11 +257,17 @@ export function PutawayInboundView({
       ? 1
       : 0;
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [stage, setStage] = useState("list");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
   const [tabFilter, setTabFilter] = useState("all");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, tabFilter, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -408,6 +415,11 @@ export function PutawayInboundView({
     () => statusFilteredSummaries.filter((summary) => matchesPutawaySearch(summary, search)),
     [statusFilteredSummaries, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredSummaries.length / pageSize));
+  const paginatedSummaries = useMemo(() => {
+    return filteredSummaries.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredSummaries, page, pageSize]);
 
   const selectedDocument = useMemo(
     () =>
@@ -1138,7 +1150,7 @@ export function PutawayInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredSummaries.length}
           totalCount={statusFilteredSummaries.length}
-          placeholder="Search by GR No., Posting Date, Supplier, Warehouse, Line Item..."
+          placeholder="Search by GR No., Supplier, Warehouse, Line Item..."
           onExport={exportList}
           fromDate={fromDate}
           toDate={toDate}
@@ -1190,13 +1202,13 @@ export function PutawayInboundView({
           </TableHeader>
           <TableBody>
             {filteredSummaries.length ? (
-              filteredSummaries.map((summary, idx) => (
+              paginatedSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}
                   interactive={false}
                 >
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
@@ -1245,6 +1257,13 @@ export function PutawayInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredSummaries.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
     </div>
   );

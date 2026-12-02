@@ -9,7 +9,8 @@ import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -69,6 +70,13 @@ export function LabelReprintInboundView({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
   const [stage, setStage] = useState("list");
 
   useEffect(() => {
@@ -109,6 +117,11 @@ export function LabelReprintInboundView({
         }),
     [labels, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredLabels.length / pageSize));
+  const paginatedLabels = useMemo(() => {
+    return filteredLabels.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredLabels, page, pageSize]);
 
   function openLabel(label) {
     onSelectLabel(label);
@@ -287,13 +300,13 @@ export function LabelReprintInboundView({
           </TableHeader>
           <TableBody>
             {filteredLabels.length ? (
-              filteredLabels.map((label, idx) => (
+              paginatedLabels.map((label, idx) => (
                 <AdminTableBodyRow
                   key={label.id}
                   interactive={false}
                 >
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.label_no}
@@ -349,6 +362,13 @@ export function LabelReprintInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredLabels.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
     </div>
   );

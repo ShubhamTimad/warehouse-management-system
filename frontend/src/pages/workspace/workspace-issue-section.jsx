@@ -39,6 +39,8 @@ export function WorkspaceIssueDocumentsSection({
   onViewChange,
   navResetKey,
   warehouseCode ="",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -528,6 +530,8 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueOrderDetail}
@@ -557,6 +561,8 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueReservationDetail}

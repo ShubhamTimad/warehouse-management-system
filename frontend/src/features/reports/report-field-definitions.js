@@ -150,12 +150,26 @@ export const REPORT_TYPES = {
     ],
     apiPath: "/warehouse/reports/physical-inventory",
     pdfPath: "/warehouse/reports/physical-inventory.pdf",
+    defaultKeys: [
+      "pi_no",
+      "count_date",
+      "bin_code",
+      "material_code",
+      "material_name",
+      "batch_no",
+      "book_qty",
+      "counted_qty",
+      "difference_qty",
+      "uom",
+      "status",
+      "verified_by",
+    ],
     categories: [
       {
         id: "header",
         label: "Header Fields",
         fields: [
-          { key: "pi_no", label: "Document / PI No.", default: true, mono: true },
+          { key: "pi_no", label: "Document No.", default: true, mono: true },
           { key: "count_date", label: "Count Date", default: true, type: "date" },
           { key: "document_date", label: "Document Date", type: "date" },
           { key: "line_no", label: "Item No.", align: "center" },
@@ -167,29 +181,21 @@ export const REPORT_TYPES = {
         fields: [
           { key: "material_code", label: "Material Code", default: true, mono: true },
           { key: "material_name", label: "Material Description", default: true },
-          { key: "batch_no", label: "Batch No.", default: true, mono: true },
-          { key: "book_qty", label: "Book Qty", default: true, align: "right", type: "number" },
+          { key: "batch_no", label: "SR. No. / Batch No.", default: true, mono: true },
+          { key: "book_qty", label: "System Qty", default: true, align: "right", type: "number" },
           { key: "counted_qty", label: "Counted Qty", default: true, align: "right", type: "number" },
           { key: "difference_qty", label: "Variance / Difference", default: true, align: "right", type: "number" },
           { key: "uom", label: "UOM", default: true, align: "center" },
         ],
       },
       {
-        id: "supplier",
-        label: "Location Fields",
-        fields: [
-          { key: "plant", label: "Plant" },
-          { key: "warehouse", label: "Warehouse" },
-          { key: "bin_code", label: "Bin Code", default: true, mono: true },
-          { key: "storage_location", label: "Storage Location" },
-        ],
-      },
-      {
         id: "warehouse",
-        label: "Warehouse Fields",
+        label: "Location & Warehouse Fields",
         fields: [
           { key: "plant", label: "Plant" },
           { key: "warehouse", label: "Warehouse" },
+          { key: "storage_location", label: "Storage Location" },
+          { key: "bin_code", label: "Bin Code", default: true, mono: true },
         ],
       },
       {
@@ -198,7 +204,7 @@ export const REPORT_TYPES = {
         fields: [
           { key: "status", label: "Status", default: true, type: "badge" },
           { key: "counted_by", label: "Counted By" },
-          { key: "verified_by", label: "Verified By" },
+          { key: "verified_by", label: "Verified By", default: true },
           { key: "remarks", label: "Remarks" },
         ],
       },
@@ -223,6 +229,10 @@ export function getAllFieldsForReport(reportTypeKey) {
 }
 
 export function getDefaultSelectedFields(reportTypeKey) {
+  const config = REPORT_TYPES[reportTypeKey];
+  if (Array.isArray(config?.defaultKeys) && config.defaultKeys.length > 0) {
+    return [...config.defaultKeys];
+  }
   const all = getAllFieldsForReport(reportTypeKey);
   return all.filter((f) => f.default).map((f) => f.key);
 }

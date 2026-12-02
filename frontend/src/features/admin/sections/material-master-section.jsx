@@ -14,6 +14,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
   ListPageHeader,
 } from "@/components/layout/list-page-ui";
 import {
@@ -168,11 +169,6 @@ function MaterialToolbar({
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="text-xs font-medium text-muted-foreground">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
 
       <input
         key={importInputKey}
@@ -277,6 +273,9 @@ export function MaterialMasterSection({
   movementHistoryLoading,
   canCreate = true,
   embedded = false,
+  initialTab = "ALL",
+  initialStatusFilter,
+  navResetKey,
   setMaterialForm,
   onOpenMaterial,
   onCloseMaterial,
@@ -286,8 +285,30 @@ export function MaterialMasterSection({
   onReloadMaterials,
   onViewChange,
 }) {
+  const parseTabId = (tab) => {
+    if (!tab) return "ALL";
+    const upper = String(tab).trim().toUpperCase();
+    if (upper === "OUT" || upper === "OUT_OF_STOCK" || upper.includes("OUT")) return "OUT";
+    if (upper === "LOW" || upper === "LOW_STOCK" || upper.includes("LOW")) return "LOW";
+    if (upper === "SUFFICIENT" || upper === "SUFFICIENT_STOCK" || upper.includes("SUFFICIENT")) return "SUFFICIENT";
+    return "ALL";
+  };
+
+  const activeInitialTab = initialStatusFilter || initialTab;
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState(() => parseTabId(activeInitialTab));
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    if (activeInitialTab) {
+      setStatusFilter(parseTabId(activeInitialTab));
+    }
+  }, [activeInitialTab, navResetKey]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
@@ -423,6 +444,11 @@ export function MaterialMasterSection({
         ),
     [materials, search, statusFilter, inventoryByMaterialCode],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / pageSize));
+  const paginatedMaterials = useMemo(() => {
+    return filteredMaterials.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredMaterials, page, pageSize]);
 
   const existingCodes = useMemo(() => {
     return new Set(
@@ -644,7 +670,7 @@ export function MaterialMasterSection({
         </TableHeader>
         <TableBody>
           {filteredMaterials.length ? (
-            filteredMaterials.map((material, idx) => {
+            paginatedMaterials.map((material, idx) => {
               const inventoryQty = getMaterialInventoryQty(
                 material.material_code,
                 inventoryByMaterialCode,
@@ -662,7 +688,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}
                   >
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -779,6 +805,13 @@ export function MaterialMasterSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredMaterials.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

@@ -14,6 +14,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -117,7 +118,7 @@ function GoodsReceiptToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search by GR No., Posting Date, Plant, Warehouse, Supplier, Line Item..."
+          placeholder="Search by GR No., Plant, Warehouse, Supplier, Line Item..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -126,22 +127,22 @@ function GoodsReceiptToolbar({
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
-            <input
+            <Input
               type="date"
               value={fromDate || ""}
               max={toDate || undefined}
               onChange={(e) => onFromDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
-            <input
+            <Input
               type="date"
               value={toDate || ""}
               min={fromDate || undefined}
               onChange={(e) => onToDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           {(fromDate || toDate) && (
@@ -159,12 +160,6 @@ function GoodsReceiptToolbar({
           )}
         </div>
       )}
-
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
 
       <input
         key={importInputKey}
@@ -278,6 +273,7 @@ export function GoodsReceiptListSection({
   warehouses,
   suppliers,
   materials,
+  activeWarehouseCode = "",
   getMatchedMaterial,
   importFile,
   importInputKey,
@@ -305,6 +301,12 @@ export function GoodsReceiptListSection({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -388,6 +390,11 @@ export function GoodsReceiptListSection({
     [dateFilteredGoodsReceipts, search],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredGoodsReceipts.length / pageSize));
+  const paginatedGoodsReceipts = useMemo(() => {
+    return filteredGoodsReceipts.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredGoodsReceipts, page, pageSize]);
+
   function exportGoodsReceipts() {
     const headers = [
       "GR No.",
@@ -437,6 +444,7 @@ export function GoodsReceiptListSection({
         warehouses={warehouses}
         suppliers={suppliers}
         materials={materials}
+        activeWarehouseCode={activeWarehouseCode}
         getMatchedMaterial={getMatchedMaterial}
         onBack={onCloseForm}
         onSubmit={handleSave}
@@ -547,14 +555,14 @@ export function GoodsReceiptListSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredGoodsReceipts.length ? (
-            filteredGoodsReceipts.map((document, idx) => (
+          {paginatedGoodsReceipts.length ? (
+            paginatedGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
@@ -599,6 +607,13 @@ export function GoodsReceiptListSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredGoodsReceipts.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

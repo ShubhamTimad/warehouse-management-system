@@ -19,6 +19,7 @@ import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -73,6 +74,13 @@ export function LabelPrintInboundView({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
   const [stage, setStage] = useState("list");
   const [openingDocument, setOpeningDocument] = useState(null);
 
@@ -119,6 +127,11 @@ export function LabelPrintInboundView({
       ),
     [receiptSummaries, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredReceipts.length / pageSize));
+  const paginatedReceipts = useMemo(() => {
+    return filteredReceipts.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredReceipts, page, pageSize]);
 
   const lineItems = useMemo(() => {
     if (!activeDocument) return [];
@@ -542,7 +555,7 @@ export function LabelPrintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredReceipts.length}
           totalCount={receiptSummaries.length}
-          placeholder="Search by GR No., Date & Time, Supplier, Pending Items..."
+          placeholder="Search by GR No., Supplier, Pending Items..."
           onExport={exportList}
         />
 
@@ -578,13 +591,13 @@ export function LabelPrintInboundView({
           </TableHeader>
           <TableBody>
             {filteredReceipts.length ? (
-              filteredReceipts.map((summary, idx) => (
+              paginatedReceipts.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.documentId}
                   interactive={false}
                 >
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                    {idx + 1}
+                    {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
@@ -627,6 +640,13 @@ export function LabelPrintInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredReceipts.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </AdminDataTable>
     </div>
   );

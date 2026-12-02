@@ -12,7 +12,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -119,15 +120,10 @@ function ListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search by Reservation, Date & Time, Plant, Warehouse, Process, Status..."
+          placeholder="Search by Reservation No., Plant, Warehouse, Process ..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -176,6 +172,7 @@ export function WarehouseReservationSection({
   embedded = true,
   assignedPlants,
   assignedWarehouses,
+  activeWarehouseCode = "",
   inventoryByMaterialCode,
   inventoryQuants = [],
   setForm,
@@ -190,9 +187,15 @@ export function WarehouseReservationSection({
   navResetKey,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [stockConfirmOpen, setStockConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -224,6 +227,11 @@ export function WarehouseReservationSection({
     [safeReservations, search],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredReservations.length / pageSize));
+  const paginatedReservations = useMemo(() => {
+    return filteredReservations.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredReservations, page, pageSize]);
+
   const scopedPlants = useMemo(() => {
     if (Array.isArray(assignedPlants) && assignedPlants.length) {
       return assignedPlants;
@@ -249,6 +257,24 @@ export function WarehouseReservationSection({
 
   useEffect(() => {
     if (view !=="create") return;
+    if (form?.plant_code) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const activeWh = scopedWarehouses.find(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedActiveWh,
+      );
+      if (activeWh?.plant_code) {
+        setForm((current) => ({
+          ...current,
+          plant_code: activeWh.plant_code,
+          warehouse_code: warehouseCodeOf(activeWh),
+          lines: [createWarehouseReservationLine()],
+        }));
+        return;
+      }
+    }
+
     if (scopedPlants.length !== 1) return;
     const plantCode = plantCodeOf(scopedPlants[0]);
     if (!plantCode) return;
@@ -261,11 +287,30 @@ export function WarehouseReservationSection({
         lines: [createWarehouseReservationLine()],
       };
     });
-  }, [view, scopedPlants, setForm]);
+  }, [view, form?.plant_code, activeWarehouseCode, scopedWarehouses, scopedPlants, setForm]);
 
   useEffect(() => {
     if (view !=="create") return;
     if (!form?.plant_code) return;
+    const normalizedCurrentWh = String(form?.warehouse_code || "").trim().toUpperCase();
+    const currentValid =
+      normalizedCurrentWh &&
+      warehousesForPlant.some(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedCurrentWh,
+      );
+    if (currentValid) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const matchedActive = warehousesForPlant.find(
+        (w) => warehouseCodeOf(w).toUpperCase() === normalizedActiveWh,
+      );
+      if (matchedActive) {
+        setForm((current) => ({ ...current, warehouse_code: warehouseCodeOf(matchedActive) }));
+        return;
+      }
+    }
+
     if (warehousesForPlant.length !== 1) return;
     const warehouseCode = warehouseCodeOf(warehousesForPlant[0]);
     if (!warehouseCode) return;
@@ -275,7 +320,7 @@ export function WarehouseReservationSection({
       }
       return { ...current, warehouse_code: warehouseCode };
     });
-  }, [view, form?.plant_code, warehousesForPlant, setForm]);
+  }, [view, form?.plant_code, form?.warehouse_code, activeWarehouseCode, warehousesForPlant, setForm]);
 
   const headerReady = Boolean(
     form?.reservation_date?.trim() &&
@@ -350,7 +395,7 @@ export function WarehouseReservationSection({
   function exportReservations() {
     downloadXlsx(
       "warehouse-reservations.xlsx",
-      ["Reservation", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
+      ["Reservation No.", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredReservations.map((reservation) => [
         reservation.reservation_number,
         reservation.reservation_date,
@@ -1031,7 +1076,7 @@ export function WarehouseReservationSection({
         <TableHeader>
           <AdminTableHeaderRow>
             <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-            <AdminTableHeadCell>Reservation</AdminTableHeadCell>
+            <AdminTableHeadCell>Reservation No.</AdminTableHeadCell>
             <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -1045,7 +1090,7 @@ export function WarehouseReservationSection({
         </TableHeader>
         <TableBody>
           {filteredReservations.length ? (
-            filteredReservations.map((reservation, idx) => (
+            paginatedReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}
                 interactive={false}
@@ -1055,7 +1100,7 @@ export function WarehouseReservationSection({
                     compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
                   )}
                 >
-                  {idx + 1}
+                  {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell
                   className={cn(
@@ -1123,6 +1168,13 @@ export function WarehouseReservationSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredReservations.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
     </AdminDataTable>
   );
 

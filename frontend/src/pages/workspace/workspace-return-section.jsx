@@ -27,6 +27,8 @@ export function WorkspaceReturnSection({
   navResetKey,
   initialTab = "all",
   warehouseCode = "",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -194,6 +196,8 @@ export function WorkspaceReturnSection({
         onConfirmReturn={handleConfirmOrderReturn}
         onViewChange={onViewChange}
         initialTab={initialTab}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
       />
     );
   }
@@ -218,6 +222,8 @@ export function WorkspaceReturnSection({
         onConfirmReturn={handleConfirmReservationReturn}
         onViewChange={onViewChange}
         initialTab={initialTab}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
       />
     );
   }

@@ -1,6 +1,6 @@
 {
   "appId": "com.timad.wms",
-  "appName": "TIMAD WMS Mobile",
+  "appName": "TiMAD WMS Mobile",
   "webDir": "dist",
   "server": {
     "url": "http://185.209.229.33:9006",

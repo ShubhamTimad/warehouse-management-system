@@ -8,6 +8,7 @@ export function AuthFormShell({
   children,
   footer,
   className,
+  titleClassName,
 }) {
   return (
     <div
@@ -22,7 +23,12 @@ export function AuthFormShell({
           className={cn("justify-center", title ? "mb-3" : "mb-0")}
         />
         {title ? (
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1
+            className={cn(
+              "text-lg sm:text-xl font-bold tracking-tight text-slate-900",
+              titleClassName
+            )}
+          >
             {title}
           </h1>
         ) : null}
@@ -37,7 +43,7 @@ export function AuthFormShell({
       ) : null}
 
       <p className="pt-3 text-center text-xs text-slate-400 font-medium border-t border-slate-100">
-        © 2026 TIMAD. All rights reserved.
+        © 2026 TiMAD. All rights reserved.
       </p>
     </div>
   );

@@ -1336,10 +1336,16 @@ export function WarehouseWorkspacePage() {
   }
 
   function updateGoodsReceiptForm(field, value) {
-    setGoodsReceiptForm((current) => ({
-      ...current,
-      [field]: value,
-    }));
+    setGoodsReceiptForm((current) => {
+      const next = {
+        ...current,
+        [field]: value,
+      };
+      if (field === "plant_code" && value !== current.plant_code) {
+        next.warehouse_code = "";
+      }
+      return next;
+    });
   }
 
   const goodsReceiptMaterialMap = useMemo(
@@ -1381,7 +1387,9 @@ export function WarehouseWorkspacePage() {
               matchedMaterial.tracking_type === "SERIAL" ||
               matchedMaterial.tracking_type === "SERIAL_MANAGED"
             );
-            nextItem.uom = matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT" ? "UNIT" : matchedMaterial.base_uom;
+            nextItem.uom = normalizeUomForForm(
+              matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT",
+            );
             if (nextItem.is_serial_managed) {
               nextItem.batch_code = "";
               nextItem.is_batch_managed = false;
@@ -1506,8 +1514,11 @@ export function WarehouseWorkspacePage() {
           is_batch_managed: Boolean(item.is_batch_managed),
           is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
-          uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
-          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : "CASE",
+          uom: resolveGoodsReceiptLineUom(
+            item.uom || item.base_uom || "UNIT",
+            item.base_uom || "",
+          ),
+          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : null,
           unit_per_pack: item.unit_per_pack ? Number(item.unit_per_pack) : null,
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
           manufacturing_date: item.manufacturing_date || null,
@@ -1926,57 +1937,37 @@ export function WarehouseWorkspacePage() {
 
   const workspacePageTitle = useMemo(() => {
     if (activePage === "overview") return "Dashboard";
-    if (activePage === "material-master") {
-      if (materialMasterView === "create") return "Create Material";
-      if (materialMasterView === "edit" && selectedMaterial) return `Edit ${selectedMaterial.material_code}`;
-      if (materialMasterView === "detail" && selectedMaterial) return selectedMaterial.material_name;
-    }
-    if (activePage === "goods-receipts") {
-      if (goodsReceiptView === "create") return "Create Goods Receipt (GRN)";
-      if (goodsReceiptView === "edit") return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt (GRN)";
-      if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
-      return "Goods Receipt (GRN)";
-    }
-    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map & Rack Designer";
-    if (activePage === "stock-view") {
-      if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
-      return "Bin Stock";
-    }
+    if (activePage === "material-master") return "Material Master";
+    if (activePage === "goods-receipts") return "Goods Receipt (GRN)";
+    if (activePage === "quality-inspection") return "Quality Inspection";
+    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map";
+    if (activePage === "stock-view") return "Bin Stock";
     if (activePage === "empty-bin" || activePage === "empty-bins") return "Empty Bin";
-    if (activePage === "label-print") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Print";
-    }
-    if (activePage === "reprint") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Reprint";
-    }
-    if (activePage === "putaway") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Putaway";
-    }
+    if (activePage === "label-print") return "Label Print";
+    if (activePage === "reprint") return "Label Reprint";
+    if (activePage === "putaway") return "Putaway";
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
     if (activePage === "storage-location-transfer") return "SL-to-SL Transfer";
     if (activePage === "warehouse-transfer") return "WH-to-WH Transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
-    if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
-      if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
-      if (warehouseOrderView === "create") return "Create Order";
-      return "Material Order";
-    }
-    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") {
-      if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
-      if (warehouseReservationView === "create") return "Create Reservation";
-      return "Material Reservation";
-    }
+    if (activePage === "warehouse-orders" || activePage === "warehouse-order") return "Material Order";
+    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") return "Material Reservation";
     if (activePage === "issue-order") return "Issue Against Order";
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
+    if (activePage === "supplier-return") return "Supplier Return";
     if (activePage === "reports") return "Report";
+    if (activePage === "physical-inventory") return "Physical Inventory";
+    if (activePage === "admin-masters") return "Master Setup";
+    if (activePage === "admin-users") return "User";
+    if (activePage === "admin-roles") return "Role";
+    if (activePage === "admin-permissions") return "Permission";
+    if (activePage === "admin-settings") return "Setting";
+    if (activePage === "admin-integration") return "System Integration";
     return activePageMeta?.title ?? "Warehouse WMS";
-  }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
+  }, [activePage, activePageMeta]);
 
   const [navResetKey, setNavResetKey] = useState(0);
 
@@ -2110,9 +2101,10 @@ export function WarehouseWorkspacePage() {
             form={goodsReceiptForm}
             formLoadingOptions={working === "goods-receipt-form-options"}
             plants={assignedPlants}
-            warehouses={assignedWarehouses.filter(w => !goodsReceiptForm.plant_code || w.plant_code === goodsReceiptForm.plant_code)}
+            warehouses={assignedWarehouses}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}
             materials={goodsReceiptFormOptions?.materials ?? []}
+            activeWarehouseCode={activeWarehouseCode}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
             importFile={goodsReceiptImportFile}
             importInputKey={goodsReceiptImportInputKey}
@@ -2207,6 +2199,9 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             orders={scopedWarehouseOrders}
             formOptions={warehouseOrderFormOptions}
+            assignedPlants={assignedPlants}
+            assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseOrderForm}
             selectedOrder={selectedWarehouseOrder}
             detailLoading={warehouseOrderDetailLoading}
@@ -2233,6 +2228,7 @@ export function WarehouseWorkspacePage() {
             formOptions={warehouseReservationFormOptions}
             assignedPlants={assignedPlants}
             assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseReservationForm}
             selectedReservation={selectedWarehouseReservation}
             detailLoading={warehouseReservationDetailLoading}
@@ -2257,6 +2253,8 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -2275,6 +2273,8 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             initialTab={searchParams.get("tab") || "all"}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
           />
         ) : null}
 
@@ -2308,6 +2308,8 @@ export function WarehouseWorkspacePage() {
           <MaterialMasterSection
             key={`material-master-${materialMasterResetKey}`}
             embedded
+            initialTab={searchParams.get("tab") || "ALL"}
+            navResetKey={navResetKey}
             working={working}
             materials={materials}
             inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}

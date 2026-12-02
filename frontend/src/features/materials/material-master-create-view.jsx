@@ -554,8 +554,8 @@ export function MaterialMasterCreateView({
                 }
                 className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
               >
-                <option value="" disabled>
-                  Select Unit
+                <option value="">
+                  Select Unit of Measure
                 </option>
                 {UOM_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -630,21 +630,36 @@ export function MaterialMasterCreateView({
 
         {/* Section 4: Detailed Description */}
         <div className="mb-5 space-y-1.5">
-          <label className="text-xs font-bold text-slate-800">
+          <label className="block text-xs font-bold text-slate-800">
             Detailed Description
           </label>
           <textarea
             rows={3}
+            maxLength={200}
             value={materialForm.material_description || ""}
             placeholder="Add detailed technical specifications, dimensions, notes, or storage instructions..."
             onChange={(e) =>
               setMaterialForm((current) => ({
                 ...current,
-                material_description: e.target.value,
+                material_description: e.target.value.slice(0, 200),
               }))
             }
             className="w-full min-h-[84px] rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 shadow-2xs transition-all hover:border-slate-300 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
           />
+          <div className="flex justify-end">
+            <span
+              className={cn(
+                "text-[11px] font-semibold tabular-nums",
+                (materialForm.material_description || "").length >= 200
+                  ? "text-rose-500 font-bold"
+                  : (materialForm.material_description || "").length >= 180
+                  ? "text-amber-500"
+                  : "text-slate-400"
+              )}
+            >
+              {(materialForm.material_description || "").length}/200
+            </span>
+          </div>
         </div>
 
         {/* Section 5: Batch Managed & Serial Managed (Separate Cards) */}
@@ -698,7 +713,7 @@ export function MaterialMasterCreateView({
         <div className="mb-6 space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-800">
-              File Attachments {currentAttachments.length > 0 && `(${currentAttachments.length})`}
+              Attachment
             </label>
             {currentAttachments.length > 0 && (
               <div className="flex items-center gap-2">

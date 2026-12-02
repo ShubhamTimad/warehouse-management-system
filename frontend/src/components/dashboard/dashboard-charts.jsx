@@ -23,6 +23,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -105,6 +106,37 @@ function getReservationIsoDate(reservation) {
     return raw.slice(0, 10);
   }
   return isoDay(raw);
+}
+
+function getTimeframeDates(timeframe) {
+  if (!timeframe || timeframe === "all") return {};
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (timeframe === "day") {
+    return { fromDate: todayIso, toDate: todayIso };
+  }
+
+  if (timeframe === "week") {
+    const currentDay = now.getDay();
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+    return { fromDate: mondayIso, toDate: sundayIso };
+  }
+
+  if (timeframe === "month") {
+    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+    const monthStartIso = `${nowYear}-${nowMonth}-01`;
+    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
+    return { fromDate: monthStartIso, toDate: monthEndIso };
+  }
+
+  return {};
 }
 
 function isReservationInTimeframe(reservation, timeframe) {
@@ -332,7 +364,10 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("return")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
+                onClick={() => {
+                  const dates = getTimeframeDates(timeframe);
+                  onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+                }}
               />
             ) : null}
             {issueLength > 0 ? (
@@ -348,13 +383,26 @@ export function IssuedAndReservationChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-90"
                 onMouseEnter={() => setHoveredSegment("issue")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => onNavigateToPage?.("issue-reservation")}
+                onClick={() => {
+                  const dates = getTimeframeDates(timeframe);
+                  onNavigateToPage?.("issue-reservation", dates);
+                }}
               />
             ) : null}
           </svg>
 
           {/* Center Info Text */}
-          <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
+          <div
+            className="absolute flex flex-col items-center justify-center text-center cursor-pointer"
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              if (hoveredSegment === "return") {
+                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+              } else {
+                onNavigateToPage?.("issue-reservation", dates);
+              }
+            }}
+          >
             <span className="text-base font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-lg">
               {hoveredSegment === "return"
                 ? returnCount.toLocaleString()
@@ -377,11 +425,15 @@ export function IssuedAndReservationChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => onNavigateToPage?.("issue-reservation")}
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              onNavigateToPage?.("issue-reservation", dates);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onNavigateToPage?.("issue-reservation");
+                const dates = getTimeframeDates(timeframe);
+                onNavigateToPage?.("issue-reservation", dates);
               }
             }}
             className={cn(
@@ -410,11 +462,15 @@ export function IssuedAndReservationChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => onNavigateToPage?.("return-reservation", { tab: "return" })}
+            onClick={() => {
+              const dates = getTimeframeDates(timeframe);
+              onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onNavigateToPage?.("return-reservation", { tab: "return" });
+                const dates = getTimeframeDates(timeframe);
+                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
               }
             }}
             className={cn(
@@ -1382,17 +1438,19 @@ export function MaterialsRequiringAttentionTable({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAll((prev) => !prev);
-            onStatusFilterChange?.("all");
-            setCurrentPage(1);
-          }}
-          className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
-        >
-          {showAll ? "Show Attention Only" : "View all warehouse stock"}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAll((prev) => !prev);
+              onStatusFilterChange?.("all");
+              setCurrentPage(1);
+            }}
+            className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
+          >
+            {showAll ? "Show Attention Only" : "View all warehouse stock"}
+          </button>
+        </div>
       </div>
 
       {/* Table — paginated, no inner scroller */}
@@ -1422,13 +1480,20 @@ export function MaterialsRequiringAttentionTable({
                 const isOutOfStock = row.status === "Out of Stock";
                 const isLowStock = row.status === "Low Stock";
                 const isQtyAlert = row.qty === 0 || row.qty <= row.minStock;
+                const targetTab = isOutOfStock ? "OUT" : isLowStock ? "LOW" : "ALL";
 
                 return (
                   <tr
                     key={row.code}
-                    onClick={() => onNavigateToPage?.("stock-view")}
+                    onClick={() => onNavigateToPage?.("material-master", { tab: targetTab })}
                     className="cursor-pointer transition-colors hover:bg-blue-50/70"
-                    title={`Click to view stock for ${row.name || row.code}`}
+                    title={
+                      isOutOfStock
+                        ? `Click to view Out of Stock materials in Material Master`
+                        : isLowStock
+                          ? `Click to view Low Stock materials in Material Master`
+                          : `Click to view in Material Master`
+                    }
                   >
                     <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                       {row.code}
@@ -1453,15 +1518,36 @@ export function MaterialsRequiringAttentionTable({
                     </td>
                     <td className="px-5 py-3.5">
                       {isOutOfStock ? (
-                        <span className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "OUT" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100 cursor-pointer hover:bg-rose-100 transition-colors"
+                          title="Click to view Out of Stock materials in Material Master"
+                        >
                           Out of Stock
                         </span>
                       ) : isLowStock ? (
-                        <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "LOW" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100 cursor-pointer hover:bg-amber-100 transition-colors"
+                          title="Click to view Low Stock materials in Material Master"
+                        >
                           Low Stock
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToPage?.("material-master", { tab: "SUFFICIENT" });
+                          }}
+                          className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100 cursor-pointer hover:bg-emerald-100 transition-colors"
+                          title="Click to view Sufficient Stock materials in Material Master"
+                        >
                           Sufficient Stock
                         </span>
                       )}
@@ -1667,22 +1753,22 @@ export function MovementCountChart({
         <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
           <label className="flex items-center gap-1">
             From
-            <input
+            <Input
               type="date"
               value={fromDate}
               max={toDate || undefined}
               onChange={(event) => setFromDate(event.target.value)}
-              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
           <label className="flex items-center gap-1">
             To
-            <input
+            <Input
               type="date"
               value={toDate}
               min={fromDate || undefined}
               onChange={(event) => setToDate(event.target.value)}
-              className="h-6 rounded-md border border-slate-200 bg-white px-1 text-[10px] font-medium text-slate-900 xl:h-7 xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
         </div>

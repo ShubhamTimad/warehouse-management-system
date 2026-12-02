@@ -64,7 +64,7 @@ class _NumberedCanvas(canvas.Canvas):
         self.line(36, 32, 559, 32)
 
         # Left: System name
-        self.drawString(36, 20, "TIMAD Warehouse Management System — Supplier Return Order")
+        self.drawString(36, 20, "TiMAD Warehouse Management System — Supplier Return Order")
         # Center: Page number
         self.drawCentredString(297.5, 20, page_str)
         # Right: Generation timestamp
@@ -317,10 +317,10 @@ def build_supplier_return_pdf(
     if logo_file is not None:
         logo_img = Image(str(logo_file), width=1.4 * inch, height=0.42 * inch, kind="proportional")
     else:
-        logo_img = Paragraph("<b>TIMAD WMS</b>", styles["title"])
+        logo_img = Paragraph("<b>TiMAD WMS</b>", styles["title"])
 
     company_info = [
-        Paragraph("<b>TIMAD Warehouse Solutions</b>", ParagraphStyle("CName", fontName="Helvetica-Bold", fontSize=9, leading=11, textColor=colors.HexColor("#0F172A"), alignment=TA_RIGHT)),
+        Paragraph("<b>TiMAD Warehouse Solutions</b>", ParagraphStyle("CName", fontName="Helvetica-Bold", fontSize=9, leading=11, textColor=colors.HexColor("#0F172A"), alignment=TA_RIGHT)),
         Paragraph("Industrial Logistics & Materials Division", ParagraphStyle("CSub", fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=colors.HexColor("#64748B"), alignment=TA_RIGHT)),
         Paragraph(f"Plant: {plant_code} | Warehouse: {warehouse_code}", ParagraphStyle("CLoc", fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=colors.HexColor("#64748B"), alignment=TA_RIGHT)),
     ]

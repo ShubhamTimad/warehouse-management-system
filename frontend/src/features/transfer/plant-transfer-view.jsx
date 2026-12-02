@@ -32,11 +32,13 @@ import {
   matchesTransferSourceSearch,
 } from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
+import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
 import { AdminPanel } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -96,7 +98,13 @@ export function PlantTransferInboundView({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'receive' | 'detail'
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -688,6 +696,11 @@ export function PlantTransferInboundView({
   const filteredTransfers = useMemo(() => {
     return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
   }, [search, dateFilteredTransfers]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransfers.length / pageSize));
+  const paginatedTransfers = useMemo(() => {
+    return filteredTransfers.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredTransfers, page, pageSize]);
 
   useEffect(() => {
     setSearch("");
@@ -1914,6 +1927,67 @@ export function PlantTransferInboundView({
   // VIEW: DOCUMENT DETAIL
   // ==========================================
   if (stage ==="detail" && selectedPlantTransfer) {
+    const plantMeta = selectedPlantTransfer.meta_json || {};
+    const plantItems = selectedPlantTransferItems || [];
+    const summaryCells = [
+      {
+        key: "doc_no",
+        label: "Transfer No.",
+        content: selectedPlantTransfer.document_no || "—",
+      },
+      {
+        key: "origin_plant",
+        label: "Origin Plant",
+        content: selectedPlantTransfer.plant_code || "—",
+        subtext: selectedPlantTransfer.plant_name || null,
+      },
+      {
+        key: "dest_plant",
+        label: "Destination Plant",
+        content: plantMeta.destination_plant_code || "—",
+        subtext: plantMeta.destination_plant_name || null,
+      },
+      {
+        key: "posting_date",
+        label: "Posting Date",
+        content: formatDate(selectedPlantTransfer.posting_date),
+      },
+      {
+        key: "status",
+        label: "Status",
+        content: <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />,
+      },
+      {
+        key: "origin_wh",
+        label: "Origin Warehouse",
+        content: selectedPlantTransfer.warehouse_code || "—",
+      },
+      {
+        key: "dest_wh",
+        label: "Destination Warehouse",
+        content: plantMeta.destination_warehouse_code || "—",
+      },
+      {
+        key: "line_items",
+        label: "Line Items",
+        content: (
+          <span className="tabular-nums">
+            {selectedPlantTransfer.item_count ?? plantItems.length ?? 0}
+          </span>
+        ),
+      },
+      {
+        key: "ref_no",
+        label: "Reference No.",
+        content: selectedPlantTransfer.external_reference_no || "—",
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        content: selectedPlantTransfer.remarks || "—",
+      },
+    ];
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -1921,66 +1995,38 @@ export function PlantTransferInboundView({
           description="Plant-to-plant transfer material details"
           onBack={backToList}
           headerActions={
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-              Transfer Document Details
-            </span>
+            <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />
           }
         >
-          <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Origin Plant</span>
-                <p className="mt-1 text-sm font-bold">{selectedPlantTransfer.plant_code ||"—"}</p>
-                {selectedPlantTransfer.plant_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedPlantTransfer.plant_name}</p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Destination Plant</span>
-                <p className="mt-1 text-sm font-bold">
-                  {selectedPlantTransfer.meta_json?.destination_plant_code ||"—"}
-                </p>
-                {selectedPlantTransfer.meta_json?.destination_plant_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {selectedPlantTransfer.meta_json.destination_plant_name}
-                  </p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Posting Date</span>
-                <p className="mt-1 text-sm font-medium">{formatDate(selectedPlantTransfer.posting_date)}</p>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Reference No</span>
-                <p className="mt-1 text-sm font-medium">{selectedPlantTransfer.external_reference_no ||"—"}</p>
-              </div>
-            </div>
+          <div className="space-y-5 p-4">
+            <TransferInfoGrid cells={summaryCells} />
 
-            {selectedPlantTransfer.remarks ? (
-              <div className="rounded-lg border border-border/60 bg-muted/10 p-3">
-                <span className="text-xs text-muted-foreground">Remarks</span>
-                <p className="mt-1 text-sm">{selectedPlantTransfer.remarks}</p>
-              </div>
-            ) : null}
-
-            <div className="rounded-lg border border-border/60">
+            <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
+                    <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
                 <TableBody>
-                  {(selectedPlantTransferItems || []).length ? (
-                    selectedPlantTransferItems.map((item) => (
+                  {plantItems.length ? (
+                    plantItems.map((item) => (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_code || item.material?.material_code ||"—"}
+                          {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_name || item.material?.material_name || item.material_description ||"—"}
+                          {item.material_name || item.material?.material_name || item.material_description || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.from_bin_code || selectedPlantTransfer.plant_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.to_bin_code || plantMeta.destination_plant_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                           {formatQuantityWithUom(
@@ -1991,7 +2037,7 @@ export function PlantTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>
@@ -2005,7 +2051,7 @@ export function PlantTransferInboundView({
   function exportList() {
     downloadXlsx(
       "plant-transfers.xlsx",
-      ["Sr. No.", "Document No", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
+      ["Sr. No.", "Transfer No.", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
       filteredTransfers.map((document, idx) => [
         idx + 1,
         document.document_no,
@@ -2024,7 +2070,7 @@ export function PlantTransferInboundView({
   return (
     <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
-        placeholder="Search by Document No, Origin Plant, Destination Plant, Posting Date..."
+        placeholder="Search by Transfer No., Origin Plant, Destination Plant ..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
@@ -2047,7 +2093,7 @@ export function PlantTransferInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>Document No</AdminTableHeadCell>
+              <AdminTableHeadCell>Transfer No.</AdminTableHeadCell>
               <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
@@ -2063,14 +2109,14 @@ export function PlantTransferInboundView({
                 </div>
               </AdminTableEmptyRow>
             ) : (
-              filteredTransfers.map((document, idx) => {
+              paginatedTransfers.map((document, idx) => {
                 return (
                   <AdminTableBodyRow
                     key={document.id}
                     interactive={false}
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                      {idx + 1}
+                      {(page - 1) * pageSize + idx + 1}
                     </AdminTableCell>
                     <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                       {document.document_no}
@@ -2107,6 +2153,13 @@ export function PlantTransferInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredTransfers.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
     </AdminDataTable>
   );
 }
