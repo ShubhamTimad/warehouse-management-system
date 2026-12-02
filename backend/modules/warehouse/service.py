@@ -258,92 +258,62 @@ class WarehouseOpsService:
     def db(self) -> Session:
         return self._db
 
+    def _next_sequence_no(self, model: type, col, attr: str, base_prefix: str) -> str:
+        pending_nos = {
+            getattr(obj, attr)
+            for obj in self._db.new
+            if isinstance(obj, model) and getattr(obj, attr, None)
+        }
+        issued = getattr(self, "_issued_numbers", None)
+        if not isinstance(issued, set):
+            issued = set()
+            self._issued_numbers = issued
+        pending_nos |= {val for val in issued if val.startswith(base_prefix)}
+
+        count = (
+            self._db.scalar(
+                select(func.count(model.id)).where(col.like(f"{base_prefix}%"))
+            )
+            or 0
+        )
+        prefix_pending = [val for val in pending_nos if val.startswith(base_prefix)]
+        seq = count + len(prefix_pending) + 1
+        candidate = f"{base_prefix}{seq:04d}"
+        while (
+            candidate in pending_nos
+            or self._db.scalar(select(model.id).where(col == candidate)) is not None
+        ):
+            seq += 1
+            candidate = f"{base_prefix}{seq:04d}"
+        issued.add(candidate)
+        return candidate
+
     def _generate_number(self, prefix: str) -> str:
         now = datetime.now(UTC)
         date_str = now.strftime("%Y%m%d")
         base_prefix = f"{prefix}-{date_str}-"
         try:
             prefix_up = prefix.upper()
-            if prefix_up == "LBL":
-                count = self._db.scalar(
-                    select(func.count(WarehouseLabel.id)).where(
-                        WarehouseLabel.label_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while self._db.scalar(select(WarehouseLabel.id).where(WarehouseLabel.label_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
-
-            elif prefix_up in ("WHTASK", "TASK", "TO"):
-                count = self._db.scalar(
-                    select(func.count(WarehouseTask.id)).where(
-                        WarehouseTask.task_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while self._db.scalar(select(WarehouseTask.id).where(WarehouseTask.task_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
-
-            elif prefix_up in ("WHTXN", "TXN", "ADJ"):
-                count = self._db.scalar(
-                    select(func.count(InventoryTransaction.id)).where(
-                        InventoryTransaction.transaction_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while self._db.scalar(select(InventoryTransaction.id).where(InventoryTransaction.transaction_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
-            elif prefix_up in ("PI", "PHY", "PHYSICAL_INVENTORY"):
-                count = self._db.scalar(
-                    select(func.count(PhysicalInventoryDocument.id)).where(
-                        PhysicalInventoryDocument.pi_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while self._db.scalar(select(PhysicalInventoryDocument.id).where(PhysicalInventoryDocument.pi_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
-            elif prefix_up in ("QI", "QC", "INSP"):
-                pending_nos = {
-                    obj.inspection_no
-                    for obj in self._db.new
-                    if isinstance(obj, QualityInspection) and getattr(obj, "inspection_no", None)
-                }
-                count = self._db.scalar(
-                    select(func.count(QualityInspection.id)).where(
-                        QualityInspection.inspection_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + len(pending_nos) + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while candidate in pending_nos or self._db.scalar(select(QualityInspection.id).where(QualityInspection.inspection_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
-
-            else:
-                count = self._db.scalar(
-                    select(func.count(WarehouseDocument.id)).where(
-                        WarehouseDocument.document_no.like(f"{base_prefix}%")
-                    )
-                ) or 0
-                seq = count + 1
-                candidate = f"{base_prefix}{seq:04d}"
-                while self._db.scalar(select(WarehouseDocument.id).where(WarehouseDocument.document_no == candidate)) is not None:
-                    seq += 1
-                    candidate = f"{base_prefix}{seq:04d}"
-                return candidate
+            sequence_targets = {
+                "LBL": (WarehouseLabel, WarehouseLabel.label_no, "label_no"),
+                "WHTASK": (WarehouseTask, WarehouseTask.task_no, "task_no"),
+                "TASK": (WarehouseTask, WarehouseTask.task_no, "task_no"),
+                "TO": (WarehouseTask, WarehouseTask.task_no, "task_no"),
+                "WHTXN": (InventoryTransaction, InventoryTransaction.transaction_no, "transaction_no"),
+                "TXN": (InventoryTransaction, InventoryTransaction.transaction_no, "transaction_no"),
+                "ADJ": (InventoryTransaction, InventoryTransaction.transaction_no, "transaction_no"),
+                "PI": (PhysicalInventoryDocument, PhysicalInventoryDocument.pi_no, "pi_no"),
+                "PHY": (PhysicalInventoryDocument, PhysicalInventoryDocument.pi_no, "pi_no"),
+                "PHYSICAL_INVENTORY": (PhysicalInventoryDocument, PhysicalInventoryDocument.pi_no, "pi_no"),
+                "QI": (QualityInspection, QualityInspection.inspection_no, "inspection_no"),
+                "QC": (QualityInspection, QualityInspection.inspection_no, "inspection_no"),
+                "INSP": (QualityInspection, QualityInspection.inspection_no, "inspection_no"),
+            }
+            model, col, attr = sequence_targets.get(
+                prefix_up,
+                (WarehouseDocument, WarehouseDocument.document_no, "document_no"),
+            )
+            return self._next_sequence_no(model, col, attr, base_prefix)
         except Exception:
             return f"{prefix}-{now.strftime('%Y%m%d%H%M%S')}"
 
