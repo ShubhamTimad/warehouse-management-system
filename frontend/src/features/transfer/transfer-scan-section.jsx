@@ -70,12 +70,13 @@ function buildMatchedBinRow(q, binsByCode, matchedSerial = null) {
 }
 
 /**
- * Distributes a requested total quantity across multi-bin quants while respecting
- * quantities already added to the transfer manifest.
+ * Distributes either an explicit total quantity or per-bin entered quantities across
+ * ONLY the bins selected by the user, while respecting quantities already in the manifest.
  */
-export function buildAutoPickPlan(matchedBins = [], requestedTotalQty, existingItems = []) {
-  const needed = Number.parseFloat(requestedTotalQty);
-  if (!Number.isFinite(needed) || needed <= 0) {
+export function buildAutoPickPlan(matchedBins = [], requestedTotalQty = null, existingItems = []) {
+  const hasExplicitTotal = requestedTotalQty !== null && requestedTotalQty !== undefined && requestedTotalQty !== "";
+  const needed = hasExplicitTotal ? Number.parseFloat(requestedTotalQty) : null;
+  if (hasExplicitTotal && (!Number.isFinite(needed) || needed <= 0)) {
     return { picks: [], allocatedTotal: 0, remainingNeeded: 0 };
   }
 
@@ -83,7 +84,7 @@ export function buildAutoPickPlan(matchedBins = [], requestedTotalQty, existingI
   const picks = [];
 
   for (const match of matchedBins) {
-    if (remaining <= 0) break;
+    if (remaining !== null && remaining <= 0) break;
     if (!match?.quant || match.is_serial_managed || match.matched_serial) continue;
 
     const quant = match.quant;
@@ -96,16 +97,26 @@ export function buildAutoPickPlan(matchedBins = [], requestedTotalQty, existingI
     const leftInBin = Math.max(0, available - alreadyAdded);
     if (leftInBin <= 0) continue;
 
-    const take = Math.min(remaining, leftInBin);
+    const requestedForBin =
+      remaining !== null
+        ? remaining
+        : match.pickQty !== undefined && match.pickQty !== null
+          ? Number.parseFloat(match.pickQty)
+          : leftInBin;
+    if (!Number.isFinite(requestedForBin) || requestedForBin <= 0) continue;
+
+    const take = Math.min(requestedForBin, leftInBin);
     const roundedTake = Math.round(take * 1000) / 1000;
     if (roundedTake <= 0) continue;
 
     picks.push({ match, quant, qty: roundedTake });
-    remaining = Math.max(0, Number((remaining - roundedTake).toFixed(3)));
+    if (remaining !== null) {
+      remaining = Math.max(0, Number((remaining - roundedTake).toFixed(3)));
+    }
   }
 
   const allocatedTotal = Number(picks.reduce((s, p) => s + p.qty, 0).toFixed(3));
-  return { picks, allocatedTotal, remainingNeeded: remaining };
+  return { picks, allocatedTotal, remainingNeeded: remaining ?? 0 };
 }
 
 /**
@@ -267,9 +278,11 @@ export function TransferMaterialFirstLookupBox({
   const normalizedSelectedBin = String(selectedSourceBin || "").trim().toUpperCase();
   const [autoPickQtyInput, setAutoPickQtyInput] = useState("");
   const [perBinQtyMap, setPerBinQtyMap] = useState({});
+  const [checkedBinKeys, setCheckedBinKeys] = useState(() => new Set());
 
   useEffect(() => {
     setAutoPickQtyInput("");
+    setCheckedBinKeys(new Set());
     if (lookupResult?.matchedBins?.length) {
       const defaults = {};
       lookupResult.matchedBins.forEach((m) => {
@@ -284,13 +297,55 @@ export function TransferMaterialFirstLookupBox({
   const nonSerialBins = (lookupResult?.matchedBins || []).filter(
     (m) => !m.is_serial_managed && !m.matched_serial && m.quant,
   );
-  const nonSerialTotal = Number(
-    nonSerialBins.reduce((sum, m) => sum + (Number(m.available_qty) || 0), 0).toFixed(3),
+  const selectedPickBins = nonSerialBins.filter((m) => checkedBinKeys.has(m.key));
+  const selectedPickTotal = Number(
+    selectedPickBins.reduce((sum, m) => sum + (Number(m.available_qty) || 0), 0).toFixed(3),
   );
   const primaryUom = lookupResult?.matchedBins?.[0]?.uom || "EA";
   const uniqueBinCount =
     lookupResult?.uniqueBinCount ??
     new Set((lookupResult?.matchedBins || []).map((m) => m.bin_code)).size;
+
+  function toggleBinChecked(key) {
+    setCheckedBinKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function handlePickSelected() {
+    if (!onAutoPickQty || selectedPickBins.length === 0) return;
+    const trimmed = String(autoPickQtyInput || "").trim();
+    if (trimmed) {
+      const qty = Number.parseFloat(trimmed);
+      if (!Number.isFinite(qty) || qty <= 0 || qty > selectedPickTotal) return;
+      onAutoPickQty(selectedPickBins, qty);
+      return;
+    }
+    const binsWithPerBinQty = selectedPickBins.map((m) => ({
+      ...m,
+      pickQty: Number.parseFloat(perBinQtyMap[m.key] ?? m.available_qty),
+    }));
+    onAutoPickQty(binsWithPerBinQty, null);
+  }
+
+  const parsedNeeded = String(autoPickQtyInput || "").trim()
+    ? Number.parseFloat(autoPickQtyInput)
+    : null;
+  const perBinSelectionValid =
+    selectedPickBins.length > 0 &&
+    selectedPickBins.every((m) => {
+      const v = Number.parseFloat(perBinQtyMap[m.key] ?? m.available_qty);
+      return Number.isFinite(v) && v > 0 && v <= Number(m.available_qty || 0);
+    });
+  const canPickSelected =
+    !disabled &&
+    selectedPickBins.length > 0 &&
+    (parsedNeeded !== null
+      ? Number.isFinite(parsedNeeded) && parsedNeeded > 0 && parsedNeeded <= selectedPickTotal
+      : perBinSelectionValid);
 
   return (
     <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 dark:bg-primary/10">
@@ -348,118 +403,159 @@ export function TransferMaterialFirstLookupBox({
               ) : null}
             </div>
 
-            {/* Multi-Bin Needed Qty Auto-Pick Bar (for Batch / Standard materials) */}
+            {/* Explicit Multi-Bin Pick Controls: pick only from user-selected bin(s) */}
             {nonSerialBins.length > 1 && onAutoPickQty ? (
-              <div className="flex items-center gap-1.5 rounded-md border border-primary/30 bg-background p-2 text-xs">
-                <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-                  Needed Qty:
-                </span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={nonSerialTotal}
-                  step="any"
-                  value={autoPickQtyInput}
-                  onChange={(e) => setAutoPickQtyInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      const qty = Number.parseFloat(autoPickQtyInput);
-                      if (Number.isFinite(qty) && qty > 0) {
-                        onAutoPickQty(nonSerialBins, qty);
+              <div className="space-y-1.5 rounded-md border border-primary/30 bg-background p-2 text-xs">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-muted-foreground">
+                    {selectedPickBins.length > 0 ? (
+                      <>
+                        Selected:{" "}
+                        <strong className="text-foreground">{selectedPickBins.length}</strong> bin(s)
+                        {" • "}
+                        Avail:{" "}
+                        <strong className="font-mono text-foreground">
+                          {selectedPickTotal} {primaryUom}
+                        </strong>
+                      </>
+                    ) : (
+                      "Select 1 or more bins below to pick qty"
+                    )}
+                  </span>
+                  {selectedPickBins.length > 0 ? (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setCheckedBinKeys(new Set())}
+                      className="text-[10px] font-medium text-blue-600 hover:underline"
+                    >
+                      Clear selection
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                    Needed Qty:
+                  </span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={selectedPickTotal || undefined}
+                    step="any"
+                    value={autoPickQtyInput}
+                    onChange={(e) => setAutoPickQtyInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && canPickSelected) {
+                        e.preventDefault();
+                        handlePickSelected();
                       }
+                    }}
+                    placeholder={
+                      selectedPickBins.length > 0
+                        ? `Max ${selectedPickTotal} (or per-bin)`
+                        : "Select bin(s) first"
                     }
-                  }}
-                  placeholder={`Max ${nonSerialTotal}`}
-                  disabled={disabled}
-                  className="h-7 w-24 font-mono text-xs"
-                />
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {primaryUom}
-                </span>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="default"
-                  disabled={
-                    disabled ||
-                    !autoPickQtyInput ||
-                    Number.parseFloat(autoPickQtyInput) <= 0 ||
-                    Number.parseFloat(autoPickQtyInput) > nonSerialTotal
-                  }
-                  onClick={() => onAutoPickQty(nonSerialBins, Number.parseFloat(autoPickQtyInput))}
-                  className="ml-auto h-7 text-[11px] font-bold gap-1 shrink-0"
-                >
-                  <Plus className="h-3 w-3" />
-                  Pick Bins
-                </Button>
+                    disabled={disabled || selectedPickBins.length === 0}
+                    className="h-7 flex-1 min-w-0 font-mono text-xs"
+                  />
+                  <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                    {primaryUom}
+                  </span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="default"
+                    disabled={!canPickSelected}
+                    onClick={handlePickSelected}
+                    className="ml-auto h-7 text-[11px] font-bold gap-1 shrink-0"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Pick Selected
+                  </Button>
+                </div>
               </div>
             ) : null}
 
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
               {lookupResult.matchedBins.map((match) => {
                 const isSelected = normalizedSelectedBin && normalizedSelectedBin === match.bin_code;
+                const isChecked = checkedBinKeys.has(match.key);
+                const showCheckbox = nonSerialBins.length > 1 && !match.is_serial_managed && !match.matched_serial && Boolean(match.quant);
                 const rowQty = perBinQtyMap[match.key] ?? String(match.available_qty || 1);
                 return (
                   <div
                     key={match.key}
                     className={cn(
                       "rounded-md border p-2 text-xs transition-all",
-                      isSelected
-                        ? "border-emerald-500 bg-emerald-50/80 dark:border-emerald-700 dark:bg-emerald-950/30"
-                        : "border-border bg-background hover:border-primary/50",
+                      isChecked
+                        ? "border-primary bg-primary/5 dark:bg-primary/15"
+                        : isSelected
+                          ? "border-emerald-500 bg-emerald-50/80 dark:border-emerald-700 dark:bg-emerald-950/30"
+                          : "border-border bg-background hover:border-primary/50",
                     )}
                   >
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => {
-                        if (isSelected && onDeselectBin) {
-                          onDeselectBin(match);
-                        } else {
-                          onSelectMatchedBin(match);
-                        }
-                      }}
-                      title={isSelected && onDeselectBin ? "Click to deselect Origin Bin" : "Click to select Origin Bin"}
-                      className="w-full text-left"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="font-mono font-bold text-foreground">{match.bin_code}</span>
-                          {match.storage_location_code ? (
-                            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
-                              {match.storage_location_code}
+                    <div className="flex items-start gap-2">
+                      {showCheckbox ? (
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={disabled}
+                          onChange={() => toggleBinChecked(match.key)}
+                          aria-label={`Select ${match.bin_code} for picking`}
+                          className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (isSelected && onDeselectBin) {
+                            onDeselectBin(match);
+                          } else {
+                            onSelectMatchedBin(match);
+                          }
+                        }}
+                        title={isSelected && onDeselectBin ? "Click to deselect Origin Bin" : "Click to view Origin Bin items"}
+                        className="flex-1 text-left min-w-0"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span className="font-mono font-bold text-foreground">{match.bin_code}</span>
+                            {match.storage_location_code ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+                                {match.storage_location_code}
+                              </span>
+                            ) : null}
+                            {match.warehouse_code ? (
+                              <span className="font-mono text-[10px] text-muted-foreground">
+                                {match.warehouse_code}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground shrink-0">
+                            {isSelected ? <CheckCircle2 className="h-3 w-3 text-emerald-600" /> : null}
+                            {match.available_qty} {match.uom}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground font-mono">
+                          <span className="font-bold text-foreground">{match.material_code}</span>
+                          {match.matched_serial ? (
+                            <span className="text-primary font-semibold">• SR: {match.matched_serial}</span>
+                          ) : null}
+                          {match.batch_code ? (
+                            <span className="rounded bg-amber-50 px-1 text-amber-800 border border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
+                              Batch: {match.batch_code}
                             </span>
                           ) : null}
-                          {match.warehouse_code ? (
-                            <span className="font-mono text-[10px] text-muted-foreground">
-                              {match.warehouse_code}
+                          {match.rack_code ? (
+                            <span className="rounded bg-blue-500/10 px-1 text-blue-700 border border-blue-500/20 dark:text-blue-300">
+                              Rack: {match.rack_code}
                             </span>
                           ) : null}
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground shrink-0">
-                          {isSelected ? <CheckCircle2 className="h-3 w-3 text-emerald-600" /> : null}
-                          {match.available_qty} {match.uom}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground font-mono">
-                        <span className="font-bold text-foreground">{match.material_code}</span>
-                        {match.matched_serial ? (
-                          <span className="text-primary font-semibold">• SR: {match.matched_serial}</span>
-                        ) : null}
-                        {match.batch_code ? (
-                          <span className="rounded bg-amber-50 px-1 text-amber-800 border border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
-                            Batch: {match.batch_code}
-                          </span>
-                        ) : null}
-                        {match.rack_code ? (
-                          <span className="rounded bg-blue-500/10 px-1 text-blue-700 border border-blue-500/20 dark:text-blue-300">
-                            Rack: {match.rack_code}
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
+                      </button>
+                    </div>
 
                     {!match.is_serial_managed && !match.matched_serial && match.quant && onQuickAddQuant ? (
                       <div className="mt-1.5 flex items-center gap-1.5 pt-1.5 border-t border-border/50">
