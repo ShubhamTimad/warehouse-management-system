@@ -24,8 +24,9 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { matchesTransferBinSearch } from "@/features/transfer/transfer-shared";
 import {
+  lookupMaterialFirstCandidates,
+  TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
-  TransferSrLookupBox,
 } from "@/features/transfer/transfer-scan-section";
 import { TransferDocumentListPanel } from "@/features/transfer/transfer-document-list";
 import { TransferDocumentDetailPanel } from "@/features/transfer/transfer-document-detail";
@@ -35,6 +36,7 @@ import { getRackCodeFromBin } from "@/features/inventory/stock-utils";
 import { transferService } from "@/services";
 
 export function BinTransferInboundView({
+  activeWarehouseCode = "",
   sourceStorageLocationCode = "",
   sourceBinCode = "",
   sourceBinOptions = [],
@@ -58,6 +60,7 @@ export function BinTransferInboundView({
 
   latestCameraScan = null,
   onOpenSerialScanner,
+  onOpenMaterialLookupScanner,
   onOpenDestinationRescanScanner,
 
   onSourceBinCodeChange,
@@ -166,6 +169,7 @@ export function BinTransferInboundView({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <BinTransferCreateForm
         onBack={backToList}
+        activeWarehouseCode={activeWarehouseCode}
         sourceStorageLocationCode={sourceStorageLocationCode}
         sourceBinCode={sourceBinCode}
         sourceBinOptions={sourceBinOptions}
@@ -185,6 +189,7 @@ export function BinTransferInboundView({
         working={working}
         latestCameraScan={latestCameraScan}
         onOpenSerialScanner={onOpenSerialScanner}
+        onOpenMaterialLookupScanner={onOpenMaterialLookupScanner}
         onOpenDestinationRescanScanner={onOpenDestinationRescanScanner}
         onSourceBinCodeChange={onSourceBinCodeChange}
         onSelectSourceBin={onSelectSourceBin}
@@ -204,6 +209,7 @@ export function BinTransferInboundView({
 
 function BinTransferCreateForm({
   onBack,
+  activeWarehouseCode = "",
   sourceStorageLocationCode = "",
   sourceBinCode = "",
   sourceBinOptions = [],
@@ -227,6 +233,7 @@ function BinTransferCreateForm({
 
   latestCameraScan = null,
   onOpenSerialScanner,
+  onOpenMaterialLookupScanner,
   onOpenDestinationRescanScanner,
 
   onSourceBinCodeChange,
@@ -262,10 +269,12 @@ function BinTransferCreateForm({
   const [lockedTransferItems, setLockedTransferItems] = useState([]);
   const [isListLocked, setIsListLocked] = useState(false);
 
-  // SR No Location Finder State
-  const [srLookupQuery, setSrLookupQuery] = useState("");
-  const [srLookupResult, setSrLookupResult] = useState(null);
-  const [srLookupLoading, setSrLookupLoading] = useState(false);
+  // Material / SR First Scan & Origin Bin Auto-Finder State
+  const [materialLookupQuery, setMaterialLookupQuery] = useState("");
+  const [materialLookupResult, setMaterialLookupResult] = useState(null);
+  const [materialLookupLoading, setMaterialLookupLoading] = useState(false);
+  const [highlightMaterialCode, setHighlightMaterialCode] = useState("");
+  const pendingAutoAddSerialRef = useRef(null);
 
   // Re-scan & Verification States
   const [destinationRescanInput, setDestinationRescanInput] = useState("");
@@ -273,6 +282,7 @@ function BinTransferCreateForm({
   const [lastVerificationAlert, setLastVerificationAlert] = useState(null); // { type: 'success'|'error', text: string }
 
   // Refs for scanner auto-focus
+  const materialScanInputRef = useRef(null);
   const sourceBinInputRef = useRef(null);
 
   const serialScanInputRef = useRef(null);
@@ -289,7 +299,7 @@ function BinTransferCreateForm({
 
   useEffect(() => {
     if (currentStep === 1) {
-      sourceBinInputRef.current?.focus();
+      materialScanInputRef.current?.focus();
     } else if (currentStep === 2 && !isListLocked) {
       serialScanInputRef.current?.focus();
     } else if (currentStep === 4) {
@@ -298,6 +308,74 @@ function BinTransferCreateForm({
       destinationRescanInputRef.current?.focus();
     }
   }, [currentStep, isListLocked]);
+
+  const binsByCode = useMemo(() => {
+    const map = new Map();
+    [...(sourceBinOptions || []), ...(destinationBinOptions || []), ...(suggestedDestinationBins || [])].forEach((b) => {
+      if (b?.bin_code) map.set(String(b.bin_code).trim().toUpperCase(), b);
+    });
+    if (selectedSourceBin?.bin_code) {
+      map.set(String(selectedSourceBin.bin_code).trim().toUpperCase(), selectedSourceBin);
+    }
+    return map;
+  }, [sourceBinOptions, destinationBinOptions, suggestedDestinationBins, selectedSourceBin]);
+
+  function applyMatchedOriginBin(match) {
+    if (!match?.bin_code) return;
+    setHighlightMaterialCode(match.material_code || "");
+    if (match.matched_serial) {
+      pendingAutoAddSerialRef.current = {
+        bin: match.bin_code.trim().toUpperCase(),
+        serial: match.matched_serial,
+      };
+    } else {
+      pendingAutoAddSerialRef.current = null;
+    }
+    onSelectSourceBin(match.bin_code);
+    scannerAudio.playSuccess();
+    setLastVerificationAlert({
+      type: "success",
+      text: match.matched_serial
+        ? `Located SR ${match.matched_serial} in Origin Bin ${match.bin_code}.`
+        : `Selected Origin Bin ${match.bin_code} for ${match.material_code}.`,
+    });
+  }
+
+  async function handleMaterialFirstLookup(rawQuery) {
+    const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
+    if (!clean) return;
+    setMaterialLookupQuery(clean);
+    setMaterialLookupLoading(true);
+    setMaterialLookupResult(null);
+
+    try {
+      const effectiveWarehouse =
+        activeWarehouseCode ||
+        selectedSourceBin?.warehouse_code ||
+        sourceBinOptions[0]?.warehouse_code ||
+        "";
+      const result = await lookupMaterialFirstCandidates(clean, {
+        activeWarehouseCode: effectiveWarehouse,
+        binsByCode,
+      });
+      setMaterialLookupResult(result);
+
+      if (result.found && result.matchedBins.length === 1) {
+        applyMatchedOriginBin(result.matchedBins[0]);
+      } else if (result.found) {
+        setHighlightMaterialCode(result.query);
+        scannerAudio.playSuccess();
+      } else {
+        setHighlightMaterialCode("");
+        scannerAudio.playError();
+      }
+    } catch {
+      setMaterialLookupResult({ found: false, query: clean, mode: "material", matchedBins: [] });
+      scannerAudio.playError();
+    } finally {
+      setMaterialLookupLoading(false);
+    }
+  }
 
   // Auto-dismiss verification alert message after 3 seconds
   useEffect(() => {
@@ -315,12 +393,22 @@ function BinTransferCreateForm({
     if (lastProcessedCameraScanRef.current === latestCameraScan.timestamp) return;
     lastProcessedCameraScanRef.current = latestCameraScan.timestamp;
 
-    if (latestCameraScan.type === "source-serial") {
+    if (latestCameraScan.type === "material-lookup") {
+      void handleMaterialFirstLookup(latestCameraScan.code);
+    } else if (latestCameraScan.type === "source-serial") {
       handleOneByOneSerialScan(latestCameraScan.code);
     } else if (latestCameraScan.type === "dest-serial") {
       handleDestinationRescan(latestCameraScan.code);
     }
   }, [latestCameraScan]);
+
+  useEffect(() => {
+    const pending = pendingAutoAddSerialRef.current;
+    if (!pending || sourceQuantsLoading || !sourceBinCode.trim()) return;
+    if (sourceBinCode.trim().toUpperCase() !== pending.bin || sourceQuants.length === 0) return;
+    pendingAutoAddSerialRef.current = null;
+    handleOneByOneSerialScan(pending.serial);
+  }, [sourceBinCode, sourceQuants, availableSerials, sourceQuantsLoading]);
 
   const filteredSourceBinOptions = useMemo(
     () => sourceBinOptions.filter((bin) => matchesTransferBinSearch(bin, sourceBinFilter)),
@@ -653,7 +741,7 @@ function BinTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              1. Origin Bin
+              1. Scan Material
             </div>
             <div
               className={cn(
@@ -663,7 +751,7 @@ function BinTransferCreateForm({
                   : "border-border/60 bg-muted/40 text-muted-foreground"
               )}
             >
-              2. Scan Material
+              2. Origin Bin &amp; Items
             </div>
             <div
               className={cn(
@@ -700,54 +788,78 @@ function BinTransferCreateForm({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            {/* STEP 1: SCAN SOURCE BIN */}
+            {/* STEP 1: MATERIAL SCAN FIRST -> AUTO-FIND & SELECT ORIGIN BIN */}
             <section className="space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
                     1
                   </span>
-                  Origin Bin
+                  Scan Material
                 </p>
                 {sourceBinCode ? <span className="text-xs font-mono font-bold text-primary">{sourceBinCode}</span> : null}
               </div>
 
-              <div className="flex gap-2">
-                <Input
-                  ref={sourceBinInputRef}
+              <TransferMaterialFirstLookupBox
+                inputRef={materialScanInputRef}
+                query={materialLookupQuery}
+                onQueryChange={(val) => {
+                  setMaterialLookupQuery(val);
+                  if (!val.trim()) {
+                    setMaterialLookupResult(null);
+                    setHighlightMaterialCode("");
+                  }
+                }}
+                onLookup={handleMaterialFirstLookup}
+                loading={materialLookupLoading}
+                lookupResult={materialLookupResult}
+                selectedSourceBin={sourceBinCode}
+                onSelectMatchedBin={applyMatchedOriginBin}
+                onOpenScanner={onOpenMaterialLookupScanner}
+                disabled={!canViewInventory || isListLocked}
+              />
+
+              <div className="space-y-2 pt-2 border-t border-border/40">
+                <label className="text-[11px] font-bold uppercase text-muted-foreground">
+                  Or Select Origin Bin Manually
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    ref={sourceBinInputRef}
+                    value={sourceBinCode}
+                    onChange={(e) => onSourceBinCodeChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && sourceBinCode.trim()) {
+                        e.preventDefault();
+                        onCommitSourceBin();
+                      }
+                    }}
+                    placeholder="Scan or type origin bin code..."
+                    disabled={!canViewInventory || isListLocked}
+                    className="font-mono text-sm uppercase"
+                  />
+                  <ScanPillButton
+                    onClick={onOpenSourceBinScanner}
+                    disabled={!canViewInventory || isListLocked}
+                  />
+                </div>
+
+                <SearchableSelect
                   value={sourceBinCode}
-                  onChange={(e) => onSourceBinCodeChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && sourceBinCode.trim()) {
-                      e.preventDefault();
-                      onCommitSourceBin();
-                    }
+                  disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
+                  placeholder="Select origin bin from list…"
+                  searchPlaceholder="Search bin code…"
+                  mono
+                  onChange={(next) => {
+                    if (next) onSelectSourceBin(next);
                   }}
-                  placeholder="Scan or type origin bin code..."
-                  disabled={!canViewInventory || isListLocked}
-                  className="font-mono text-sm uppercase"
-                />
-                <ScanPillButton
-                  onClick={onOpenSourceBinScanner}
-                  disabled={!canViewInventory || isListLocked}
+                  options={filteredSourceBinOptions.map((bin) => ({
+                    value: bin.bin_code,
+                    label: `${bin.bin_code}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
+                    searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
+                  }))}
                 />
               </div>
-
-              <SearchableSelect
-                value={sourceBinCode}
-                disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
-                placeholder="Select origin bin from list…"
-                searchPlaceholder="Search bin code…"
-                mono
-                onChange={(next) => {
-                  if (next) onSelectSourceBin(next);
-                }}
-                options={filteredSourceBinOptions.map((bin) => ({
-                  value: bin.bin_code,
-                  label: `${bin.bin_code}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
-                  searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
-                }))}
-              />
 
               {/* Source Context */}
               {selectedSourceBin || sourceStorageLocationCode ? (
@@ -762,26 +874,12 @@ function BinTransferCreateForm({
                   </div>
                 </div>
               ) : null}
-
-              {/* SR No Location Finder Helper */}
-              <TransferSrLookupBox
-                srLookupQuery={srLookupQuery}
-                onSrLookupQueryChange={(val) => {
-                  setSrLookupQuery(val);
-                  if (!val.trim()) {
-                    setSrLookupResult(null);
-                  }
-                }}
-                onLookupSrLocation={handleLookupSrLocation}
-                srLookupLoading={srLookupLoading}
-                srLookupResult={srLookupResult}
-                getRackCode={getRackCodeFromBin}
-              />
             </section>
 
-            {/* STEP 2 & 3: SCAN SR NO / BATCH QUANTITY & LOCK LIST */}
+            {/* STEP 2 & 3: ORIGIN BIN ITEMS & LOCK LIST */}
             <TransferScanMaterialSection
               sourceBinCode={sourceBinCode}
+              highlightMaterialCode={highlightMaterialCode}
               isListLocked={isListLocked}
               serialScanInput={serialScanInput}
               onSerialScanInputChange={setSerialScanInput}

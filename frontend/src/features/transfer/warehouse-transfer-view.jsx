@@ -19,8 +19,9 @@ import {
   matchesTransferDocumentSearch,
 } from "@/features/transfer/transfer-shared";
 import {
+  lookupMaterialFirstCandidates,
+  TransferMaterialFirstLookupBox,
   TransferScanMaterialSection,
-  TransferSrLookupBox,
 } from "@/features/transfer/transfer-scan-section";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
@@ -161,16 +162,25 @@ export function WarehouseTransferInboundView({
   const [remarks, setRemarks] = useState("");
   const [creationFeedback, setCreationFeedback] = useState(null);
 
-  // SR Location Finder State
-  const [srLookupQuery, setSrLookupQuery] = useState("");
-  const [srLookupResult, setSrLookupResult] = useState(null);
-  const [srLookupLoading, setSrLookupLoading] = useState(false);
+  // Material / SR First Scan & Origin Bin Auto-Finder State
+  const [materialLookupQuery, setMaterialLookupQuery] = useState("");
+  const [materialLookupResult, setMaterialLookupResult] = useState(null);
+  const [materialLookupLoading, setMaterialLookupLoading] = useState(false);
+  const [highlightMaterialCode, setHighlightMaterialCode] = useState("");
+  const pendingAutoAddSerialRef = useRef(null);
 
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
 
   // Auto-focus Input Refs
+  const materialScanInputRef = useRef(null);
   const sourceBinInputRef = useRef(null);
   const serialScanInputRef = useRef(null);
+
+  useEffect(() => {
+    if (stage === "create" && !selectedSourceBin && !isListLocked) {
+      setTimeout(() => materialScanInputRef.current?.focus(), 50);
+    }
+  }, [stage, selectedSourceBin, isListLocked]);
 
   // Auto-dismiss alert feedback after 3 seconds
   useEffect(() => {
@@ -641,6 +651,10 @@ export function WarehouseTransferInboundView({
     setReferenceNo("");
     setRemarks("");
     setCreationFeedback(null);
+    setMaterialLookupQuery("");
+    setMaterialLookupResult(null);
+    setHighlightMaterialCode("");
+    pendingAutoAddSerialRef.current = null;
     onStartNewTransfer?.();
     setStage("create");
     onViewChange?.("create","Dispatch Warehouse Transfer");
@@ -691,6 +705,15 @@ export function WarehouseTransferInboundView({
       setSourceQuants(quants || []);
       setAvailableSerials(serials || []);
 
+      if (quants?.[0]) {
+        if (!selectedSourceWarehouse && quants[0].warehouse_code) {
+          setSelectedSourceWarehouse(String(quants[0].warehouse_code).trim().toUpperCase());
+        }
+        if (!selectedSourceSLoc && quants[0].storage_location_code) {
+          setSelectedSourceSLoc(String(quants[0].storage_location_code).trim().toUpperCase());
+        }
+      }
+
       const initialMap = {};
       (quants || []).forEach((q) => {
         initialMap[q.id] = String(q.available_qty || 1);
@@ -721,38 +744,73 @@ export function WarehouseTransferInboundView({
     }
   }
 
-  // SR Location Finder Helper
-  async function handleLookupSrLocation(query) {
-    const clean = parseScannedQrText(query,"SERIAL").trim().toUpperCase();
-    if (!clean) return;
+  const binsByCode = useMemo(() => {
+    const map = new Map();
+    [...(emptyBins || []), ...(warehouseTransferSourceCandidates || []), ...(internalQuants || [])].forEach((b) => {
+      if (b?.bin_code) map.set(String(b.bin_code).trim().toUpperCase(), b);
+    });
+    return map;
+  }, [emptyBins, warehouseTransferSourceCandidates, internalQuants]);
 
-    setSrLookupLoading(true);
+  function applyMatchedOriginBin(match) {
+    if (!match?.bin_code) return;
+    if (match.warehouse_code) {
+      setSelectedSourceWarehouse(match.warehouse_code);
+    }
+    if (match.storage_location_code) {
+      setSelectedSourceSLoc(match.storage_location_code);
+    }
+    setHighlightMaterialCode(match.material_code || "");
+    if (match.matched_serial) {
+      pendingAutoAddSerialRef.current = {
+        bin: match.bin_code.trim().toUpperCase(),
+        serial: match.matched_serial,
+      };
+    } else {
+      pendingAutoAddSerialRef.current = null;
+    }
+    void handleSourceBinSelect(match.bin_code);
+  }
+
+  async function handleMaterialFirstLookup(rawQuery) {
+    const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
+    if (!clean) return;
+    setMaterialLookupQuery(clean);
+    setMaterialLookupLoading(true);
+    setMaterialLookupResult(null);
+
     try {
-      const res = await api.get(`/warehouse/serials?search=${encodeURIComponent(clean)}&limit=5`, { auth: true });
-      if (Array.isArray(res) && res.length > 0) {
-        const match =
-          res.find((s) => (s.serial_no || s.serial_number) && (s.serial_no || s.serial_number).toUpperCase() === clean) ||
-          res[0];
-        setSrLookupResult({
-          found: true,
-          serial_number: match.serial_no || match.serial_number,
-          material_code: match.material_code ||"—",
-          bin_code: match.current_bin_code || match.bin_code ||"Unassigned",
-          batch_code: match.batch_code ||"—",
-        });
+      const result = await lookupMaterialFirstCandidates(clean, {
+        allowedWarehouseCodes,
+        allowedPlantCodes,
+        binsByCode,
+      });
+      setMaterialLookupResult(result);
+
+      if (result.found && result.matchedBins.length === 1) {
+        applyMatchedOriginBin(result.matchedBins[0]);
+      } else if (result.found) {
+        setHighlightMaterialCode(result.query);
+        scannerAudio.playSuccess();
       } else {
-        setSrLookupResult({
-          found: false,
-          serial_number: clean,
-          message: `SR No."${clean}" not found in active records.`,
-        });
+        setHighlightMaterialCode("");
+        scannerAudio.playError();
       }
     } catch {
-      setSrLookupResult({ found: false, serial_number: clean, message: `SR No."${clean}" not found.` });
+      setMaterialLookupResult({ found: false, query: clean, mode: "material", matchedBins: [] });
+      scannerAudio.playError();
     } finally {
-      setSrLookupLoading(false);
+      setMaterialLookupLoading(false);
     }
   }
+
+  useEffect(() => {
+    const pending = pendingAutoAddSerialRef.current;
+    if (!pending || sourceQuantsLoading || !selectedSourceBin.trim()) return;
+    if (selectedSourceBin.trim().toUpperCase() !== pending.bin || sourceQuants.length === 0) return;
+    pendingAutoAddSerialRef.current = null;
+    void handleSerialScan(pending.serial);
+  }, [selectedSourceBin, sourceQuants, availableSerials, sourceQuantsLoading]);
 
   // Add Quant or Serial to Outbound Manifest
   function addQuantToTransferList(quant, requestedQty = null, serialNo = null) {
@@ -1032,7 +1090,7 @@ export function WarehouseTransferInboundView({
                     :"border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
-                1. Origin Bin
+                1. Scan Material
               </div>
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
@@ -1041,7 +1099,7 @@ export function WarehouseTransferInboundView({
                     :"border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
-                2. Scan Material
+                2. Origin Bin &amp; Items ({lockedTransferItems.length})
               </div>
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
@@ -1055,14 +1113,14 @@ export function WarehouseTransferInboundView({
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
-              {/* STEP 1: CASCADING SELECTION: WH -> SL -> BIN */}
+              {/* STEP 1: MATERIAL SCAN FIRST -> AUTO-FIND & SELECT ORIGIN BIN */}
               <section className="space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground font-bold">
                       1
                     </span>
-                    Origin WH
+                    Scan Material
                   </p>
                   {selectedSourceBin ? (
                     <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
@@ -1071,11 +1129,34 @@ export function WarehouseTransferInboundView({
                   ) : null}
                 </div>
 
-                {/* 1. Origin Warehouse Select */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
-                    1. Origin Warehouse (WH)
-                  </label>
+                <TransferMaterialFirstLookupBox
+                  inputRef={materialScanInputRef}
+                  query={materialLookupQuery}
+                  onQueryChange={(val) => {
+                    setMaterialLookupQuery(val);
+                    if (!val.trim()) {
+                      setMaterialLookupResult(null);
+                      setHighlightMaterialCode("");
+                    }
+                  }}
+                  onLookup={handleMaterialFirstLookup}
+                  loading={materialLookupLoading}
+                  lookupResult={materialLookupResult}
+                  selectedSourceBin={selectedSourceBin}
+                  onSelectMatchedBin={applyMatchedOriginBin}
+                  onOpenScanner={() => setCameraScanTarget("material-lookup")}
+                  disabled={isListLocked}
+                />
+
+                <div className="space-y-2 pt-2 border-t border-border/40">
+                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
+                    Or Select Origin Manually
+                  </p>
+                  {/* 1. Origin Warehouse Select */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
+                      Origin Warehouse (WH)
+                    </label>
                   <SearchableSelect
                     value={selectedSourceWarehouse}
                     disabled={isListLocked}
@@ -1172,6 +1253,7 @@ export function WarehouseTransferInboundView({
                     }))}
                   />
                 </div>
+                </div>
 
                 {/* Source Context Summary */}
                 {selectedSourceBinMeta ? (
@@ -1189,22 +1271,12 @@ export function WarehouseTransferInboundView({
                   </div>
                 ) : null}
 
-                {/* SR Finder */}
-                <TransferSrLookupBox
-                  srLookupQuery={srLookupQuery}
-                  onSrLookupQueryChange={(val) => {
-                    setSrLookupQuery(val);
-                    if (!val.trim()) setSrLookupResult(null);
-                  }}
-                  onLookupSrLocation={handleLookupSrLocation}
-                  srLookupLoading={srLookupLoading}
-                  srLookupResult={srLookupResult}
-                />
               </section>
 
-              {/* STEP 2 & 3: PICK / SCAN MATERIAL ITEMS & LOCK LIST */}
+              {/* STEP 2 & 3: ORIGIN BIN ITEMS & LOCK LIST */}
               <TransferScanMaterialSection
                 sourceBinCode={selectedSourceBin}
+                highlightMaterialCode={highlightMaterialCode}
                 isListLocked={isListLocked}
                 serialScanInput={serialScanInput}
                 onSerialScanInputChange={setSerialScanInput}
@@ -1326,13 +1398,21 @@ export function WarehouseTransferInboundView({
         {cameraScanTarget ? (
           <CameraQrModal
             key={cameraScanTarget}
-            title={cameraScanTarget ==="source-bin" ?"Scan Source Bin QR" :"Scan Serial Barcode (SR No.)"}
+            title={
+              cameraScanTarget ==="material-lookup"
+                ?"Scan Material / SR No. / Batch"
+                : cameraScanTarget ==="source-bin"
+                  ?"Scan Source Bin QR"
+                  :"Scan Serial Barcode (SR No.)"
+            }
             onClose={() => setCameraScanTarget(null)}
             onResult={(val) => {
               const target = cameraScanTarget;
               setCameraScanTarget(null);
               if (!val) return;
-              if (target ==="source-bin") {
+              if (target ==="material-lookup") {
+                void handleMaterialFirstLookup(val);
+              } else if (target ==="source-bin") {
                 const parsed = parseScannedQrText(val,"BIN");
                 handleSourceBinSelect(parsed);
               } else if (target ==="source-serial") {
