@@ -780,6 +780,14 @@ export function WorkspaceTransferSection({
   function handleSelectBinTransferSourceBin(binCode) {
     const val = (binCode ?? "").trim().toUpperCase();
     setBinTransferSourceBinCode(val);
+    if (!val) {
+      setBinTransferSourceQuants([]);
+      setBinTransferAvailableSerials([]);
+      setSelectedBinTransferQuantId("");
+      setBinTransferToBinCode("");
+      setBinTransferFeedback(null);
+      return;
+    }
     void loadBinTransferSourceQuants(val);
   }
 
@@ -1403,6 +1411,16 @@ export function WorkspaceTransferSection({
   }
 
   function handleSelectStorageLocationTransferSourceBin(binCode, storageLocationCodeOverride = "") {
+    const val = (binCode ?? "").trim().toUpperCase();
+    if (!val) {
+      setStorageLocationTransferSourceBinCode("");
+      setStorageLocationTransferSourceQuants([]);
+      setStorageLocationTransferAvailableSerials([]);
+      setSelectedStorageLocationTransferQuantId("");
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferFeedback(null);
+      return;
+    }
     const effectiveSLoc = (
       storageLocationCodeOverride ||
       storageLocationTransferSourceStorageLocationCode ||
@@ -1417,7 +1435,6 @@ export function WorkspaceTransferSection({
       });
       return;
     }
-    const val = (binCode ?? "").trim().toUpperCase();
     if (storageLocationCodeOverride) {
       setStorageLocationTransferSourceStorageLocationCode(effectiveSLoc);
       setStorageLocationTransferToBinCode("");

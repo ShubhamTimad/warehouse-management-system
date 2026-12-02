@@ -342,6 +342,11 @@ function BinTransferCreateForm({
     });
   }
 
+  function handleDeselectOriginBin() {
+    pendingAutoAddSerialRef.current = null;
+    onSelectSourceBin("");
+  }
+
   async function handleMaterialFirstLookup(rawQuery) {
     const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
     if (!clean) return;
@@ -863,6 +868,7 @@ function BinTransferCreateForm({
                 lookupResult={materialLookupResult}
                 selectedSourceBin={sourceBinCode}
                 onSelectMatchedBin={applyMatchedOriginBin}
+                onDeselectBin={handleDeselectOriginBin}
                 onQuickAddQuant={handleQuickAddMatchedBin}
                 onAutoPickQty={handleAutoPickMatchedBins}
                 onOpenScanner={onOpenMaterialLookupScanner}
@@ -877,7 +883,14 @@ function BinTransferCreateForm({
                   <Input
                     ref={sourceBinInputRef}
                     value={sourceBinCode}
-                    onChange={(e) => onSourceBinCodeChange(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val.trim()) {
+                        handleDeselectOriginBin();
+                      } else {
+                        onSourceBinCodeChange(val);
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && sourceBinCode.trim()) {
                         e.preventDefault();
@@ -901,7 +914,11 @@ function BinTransferCreateForm({
                   searchPlaceholder="Search bin code…"
                   mono
                   onChange={(next) => {
-                    if (next) onSelectSourceBin(next);
+                    if (next) {
+                      onSelectSourceBin(next);
+                    } else {
+                      handleDeselectOriginBin();
+                    }
                   }}
                   options={filteredSourceBinOptions.map((bin) => ({
                     value: bin.bin_code,

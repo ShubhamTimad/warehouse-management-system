@@ -257,6 +257,7 @@ export function TransferMaterialFirstLookupBox({
   lookupResult = null,
   selectedSourceBin = "",
   onSelectMatchedBin,
+  onDeselectBin = null,
   onQuickAddQuant = null,
   onAutoPickQty = null,
   onOpenScanner = null,
@@ -412,7 +413,14 @@ export function TransferMaterialFirstLookupBox({
                     <button
                       type="button"
                       disabled={disabled}
-                      onClick={() => onSelectMatchedBin(match)}
+                      onClick={() => {
+                        if (isSelected && onDeselectBin) {
+                          onDeselectBin(match);
+                        } else {
+                          onSelectMatchedBin(match);
+                        }
+                      }}
+                      title={isSelected && onDeselectBin ? "Click to deselect Origin Bin" : "Click to select Origin Bin"}
                       className="w-full text-left"
                     >
                       <div className="flex items-center justify-between gap-2">

@@ -996,6 +996,15 @@ export function PlantTransferInboundView({
     void handleSourceBinSelect(match.bin_code);
   }
 
+  function handleDeselectOriginBin() {
+    pendingAutoAddSerialRef.current = null;
+    setSelectedSourceBin("");
+    setSourceQuants([]);
+    setAvailableSerials([]);
+    setQuantDraftQtyMap({});
+    setCreationFeedback(null);
+  }
+
   async function handleMaterialFirstLookup(rawQuery) {
     const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
     if (!clean) return;
@@ -1294,6 +1303,7 @@ export function PlantTransferInboundView({
                   lookupResult={materialLookupResult}
                   selectedSourceBin={selectedSourceBin}
                   onSelectMatchedBin={applyMatchedOriginBin}
+                  onDeselectBin={handleDeselectOriginBin}
                   onQuickAddQuant={handleQuickAddMatchedBin}
                   onAutoPickQty={handleAutoPickMatchedBins}
                   onOpenScanner={() => setCameraScanTarget("material-lookup")}
@@ -1366,7 +1376,14 @@ export function PlantTransferInboundView({
                     <Input
                       ref={sourceBinInputRef}
                       value={selectedSourceBin}
-                      onChange={(e) => setSelectedSourceBin(e.target.value.toUpperCase())}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase();
+                        if (!val.trim()) {
+                          handleDeselectOriginBin();
+                        } else {
+                          setSelectedSourceBin(val);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key ==="Enter" && selectedSourceBin.trim()) {
                           e.preventDefault();
@@ -1396,7 +1413,11 @@ export function PlantTransferInboundView({
                     searchPlaceholder="Type to search…"
                     mono={true}
                     onChange={(next) => {
-                      if (next) handleSourceBinSelect(next);
+                      if (next) {
+                        handleSourceBinSelect(next);
+                      } else {
+                        handleDeselectOriginBin();
+                      }
                     }}
                     options={sourceBinOptions.map((bin) => ({
                       value: bin.bin_code,
