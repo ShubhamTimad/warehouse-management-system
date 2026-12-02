@@ -1,22 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
   ChevronRight,
   ClipboardCheck,
-  ExternalLink,
   FileDown,
-  PackageMinus,
   PackageX,
-  RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   X,
-  XCircle,
 } from "lucide-react";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+import { AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -37,11 +28,19 @@ import {
   formatQuantityWithUom,
 } from "@/pages/workspace/workspace-shared";
 import { InboundListToolbar } from "@/features/inbound/inbound-list-toolbar";
-import { downloadXlsx, downloadCsv, downloadXls } from "@/features/inbound/inbound-shared";
+import { downloadXlsx } from "@/features/inbound/inbound-shared";
 import { issueReturnService } from "@/services/issueReturnService";
 import { toast } from "sonner";
 
-const REJECTION_REASONS = ["Packaging Damaged", "Failed Quality Specification", "Dimensional / Weight Mismatch", "Expired / Shelf Life Exceeded", "Physical Contamination / Foreign Material", "Incorrect Material / Supplier Mislabel", "Missing Certificate of Analysis (CoA)", "Other Quality Defect",
+const REJECTION_REASONS = [
+  "Packaging Damaged",
+  "Failed Quality Specification",
+  "Dimensional / Weight Mismatch",
+  "Expired / Shelf Life Exceeded",
+  "Physical Contamination / Foreign Material",
+  "Incorrect Material / Supplier Mislabel",
+  "Missing Certificate of Analysis (CoA)",
+  "Other Quality Defect",
 ];
 
 const DEFAULT_CHECKLIST = [
@@ -51,12 +50,132 @@ const DEFAULT_CHECKLIST = [
   { id: "c4", label: "Certificate of Analysis (CoA) Verification", passed: true },
 ];
 
+function summarizeQtyByUom(items, qtyKey) {
+  const map = new Map();
+  for (const item of items) {
+    const val = Number(item?.[qtyKey]) || 0;
+    const uom = String(item?.uom || "EA").trim() || "EA";
+    map.set(uom, Number(((map.get(uom) || 0) + val).toFixed(3)));
+  }
+  return Array.from(map.entries()).map(([uom, qty]) => formatQuantityWithUom(qty, uom));
+}
+
+function computeGrInspectionStatus(items) {
+  if (!items.length) return "PENDING";
+  const allPending = items.every((i) => i.status === "PENDING");
+  if (allPending) return "PENDING";
+
+  const allAccepted = items.every((i) => i.status === "ACCEPTED");
+  if (allAccepted) return "ACCEPTED";
+
+  const allRejected = items.every((i) => i.status === "REJECTED");
+  if (allRejected) return "REJECTED";
+
+  // Mixed acceptances/rejections, partial lines, or partial line completion => Partial
+  return "PARTIAL_ACCEPTED";
+}
+
+function groupInspectionsByGr(inspections = []) {
+  const groupsMap = new Map();
+  for (const item of inspections) {
+    const key = String(item.document_id || item.document_no || item.id);
+    if (!groupsMap.has(key)) {
+      groupsMap.set(key, []);
+    }
+    groupsMap.get(key).push(item);
+  }
+
+  const groups = [];
+  for (const [key, rawItems] of groupsMap.entries()) {
+    const items = [...rawItems].sort((a, b) => {
+      const lineDiff = (Number(a.line_no) || 0) - (Number(b.line_no) || 0);
+      if (lineDiff !== 0) return lineDiff;
+      return String(a.inspection_no || "").localeCompare(String(b.inspection_no || ""), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+
+    const lead = items[0];
+    const pendingItems = items.filter((i) => i.status === "PENDING");
+    const completedItems = items.filter((i) => i.status !== "PENDING");
+    const groupStatus = computeGrInspectionStatus(items);
+    const allPending = pendingItems.length === items.length;
+    const hasAnyRejection = items.some((i) => Number(i.rejected_qty) > 0);
+    const returnDocs = Array.from(
+      new Set(items.map((i) => i.supplier_return_document_no).filter(Boolean)),
+    );
+    const uniqueMaterialCodes = Array.from(
+      new Set(items.map((i) => i.material_code).filter(Boolean)),
+    );
+    const materialSummary =
+      items.length === 1
+        ? uniqueMaterialCodes[0] || "—"
+        : `${items.length} Items (${uniqueMaterialCodes.slice(0, 2).join(", ")}${uniqueMaterialCodes.length > 2 ? ", …" : ""})`;
+
+    const latestTime = Math.max(
+      ...items.map((i) => (i.created_at ? new Date(i.created_at).getTime() : 0)),
+      0,
+    );
+    const inspectedItemsWithTime = completedItems.filter((i) => i.inspected_at);
+    const latestInspectedItem = inspectedItemsWithTime.sort(
+      (a, b) => new Date(b.inspected_at).getTime() - new Date(a.inspected_at).getTime(),
+    )[0] || completedItems[0] || lead;
+
+    groups.push({
+      id: key,
+      document_id: lead.document_id,
+      document_no: lead.document_no,
+      po_no: lead.po_no || lead.reference_no || "",
+      supplier_name: lead.supplier_name || lead.supplier_code || "",
+      supplier_code: lead.supplier_code || "",
+      warehouse_code: lead.warehouse_code || "",
+      plant_code: lead.plant_code || "",
+      inspection_no: lead.inspection_no,
+      inspectionNoSummary:
+        items.length === 1 ? lead.inspection_no : `${lead.inspection_no} (+${items.length - 1})`,
+      items,
+      pendingItems,
+      completedItems,
+      status: groupStatus,
+      allPending,
+      hasAnyRejection,
+      returnDocs,
+      uniqueMaterialCodes,
+      materialSummary,
+      materialTooltip: items.map((i) => `${i.material_code} (${i.received_qty} ${i.uom})`).join(", "),
+      receivedSummary: summarizeQtyByUom(items, "received_qty").join(", "),
+      acceptedSummary: allPending ? "—" : summarizeQtyByUom(completedItems.length ? completedItems : items, "accepted_qty").join(", "),
+      rejectedSummary: allPending ? "—" : summarizeQtyByUom(completedItems.length ? completedItems : items, "rejected_qty").join(", "),
+      inspected_by_name: latestInspectedItem?.inspected_by_name || null,
+      inspected_at: latestInspectedItem?.inspected_at || null,
+      remarks: completedItems.find((i) => i.remarks)?.remarks || "",
+      latestTime,
+    });
+  }
+
+  return groups.sort((a, b) => {
+    if (b.latestTime !== a.latestTime) return b.latestTime - a.latestTime;
+    return String(b.document_no || "").localeCompare(String(a.document_no || ""), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    });
+  });
+}
+
+function LineStatusBadge({ status }) {
+  if (status === "PENDING") return <AdminPillBadge variant="warning">Pending</AdminPillBadge>;
+  if (status === "ACCEPTED") return <AdminPillBadge variant="success">Accepted</AdminPillBadge>;
+  if (status === "REJECTED") return <AdminPillBadge variant="danger">Rejected</AdminPillBadge>;
+  return <AdminPillBadge variant="secondary">Partial</AdminPillBadge>;
+}
+
 export function QualityInspectionSection({
   inspections = [],
-  bins = [],
   working = null,
   canInspect = true,
   onSubmitInspection,
+  onSubmitBatchInspection,
   onNavigateToPage,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -68,67 +187,62 @@ export function QualityInspectionSection({
     setPage(1);
   }, [searchQuery, statusFilter]);
 
-  const [selectedInspection, setSelectedInspection] = useState(null);
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
   const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
 
-  // Inspection Form State
-  const [acceptedQty, setAcceptedQty] = useState("");
-  const [rejectedQty, setRejectedQty] = useState("");
-  const [rejectionReason, setRejectionReason] = useState(REJECTION_REASONS[0]);
-  const [customRejectionReason, setCustomRejectionReason] = useState("");
+  // Per-GR Multi-Line Inspection Form State: { [inspectionId]: { acceptedQty, rejectedQty, rejectionReason, customRejectionReason } }
+  const [lineFormMap, setLineFormMap] = useState({});
   const [autoCreateSupplierReturn, setAutoCreateSupplierReturn] = useState(true);
   const [remarks, setRemarks] = useState("");
   const [checklist, setChecklist] = useState(DEFAULT_CHECKLIST);
   const [coaVerified, setCoaVerified] = useState(true);
+  const [returnPdfLoading, setReturnPdfLoading] = useState(false);
 
-  // Status Filtered Inspections (sorted sequentially by inspection_no)
-  const statusFilteredInspections = useMemo(() => {
-    const list = inspections.filter((item) => {
-      if (statusFilter === "PENDING" && item.status !== "PENDING") return false;
-      if (statusFilter === "ACCEPTED" && item.status !== "ACCEPTED") return false;
-      if (
-        statusFilter === "REJECTED" &&
-        item.status !== "REJECTED" &&
-        !(item.status === "PARTIAL_ACCEPTED" && Number(item.rejected_qty) > 0)
-      )
-        return false;
-      if (statusFilter === "PARTIAL" && item.status !== "PARTIAL_ACCEPTED") return false;
+  // Group all inspections by GR document
+  const grGroups = useMemo(() => groupInspectionsByGr(inspections), [inspections]);
+
+  const selectedGroup = useMemo(() => {
+    if (!selectedGroupId) return null;
+    return grGroups.find((g) => g.id === selectedGroupId) || null;
+  }, [grGroups, selectedGroupId]);
+
+  // Status Filtered GR Groups
+  const statusFilteredGroups = useMemo(() => {
+    return grGroups.filter((group) => {
+      if (statusFilter === "PENDING") return group.pendingItems.length > 0;
+      if (statusFilter === "ACCEPTED") return group.status === "ACCEPTED";
+      if (statusFilter === "REJECTED") return group.status === "REJECTED" || group.hasAnyRejection;
+      if (statusFilter === "PARTIAL") return group.status === "PARTIAL_ACCEPTED";
       return true;
     });
+  }, [grGroups, statusFilter]);
 
-    return list.sort((a, b) => {
-      const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
-      if (bTime !== aTime) return bTime - aTime;
-      const aNo = a.inspection_no || "";
-      const bNo = b.inspection_no || "";
-      return bNo.localeCompare(aNo, undefined, { numeric: true, sensitivity: "base" });
-    });
-  }, [inspections, statusFilter]);
-
-  // Search Filtered Inspections
-  const filteredInspections = useMemo(() => {
-    if (!searchQuery.trim()) return statusFilteredInspections;
+  // Search Filtered GR Groups
+  const filteredGroups = useMemo(() => {
+    if (!searchQuery.trim()) return statusFilteredGroups;
     const q = searchQuery.toLowerCase().trim();
-    return statusFilteredInspections.filter((item) => {
+    return statusFilteredGroups.filter((group) => {
       return (
-        item.inspection_no?.toLowerCase().includes(q) ||
-        item.document_no?.toLowerCase().includes(q) ||
-        item.po_no?.toLowerCase().includes(q) ||
-        item.reference_no?.toLowerCase().includes(q) ||
-        item.material_code?.toLowerCase().includes(q) ||
-        item.material_name?.toLowerCase().includes(q) ||
-        item.supplier_name?.toLowerCase().includes(q) ||
-        item.supplier_code?.toLowerCase().includes(q)
+        group.document_no?.toLowerCase().includes(q) ||
+        group.po_no?.toLowerCase().includes(q) ||
+        group.supplier_name?.toLowerCase().includes(q) ||
+        group.supplier_code?.toLowerCase().includes(q) ||
+        group.items.some(
+          (item) =>
+            item.inspection_no?.toLowerCase().includes(q) ||
+            item.material_code?.toLowerCase().includes(q) ||
+            item.material_name?.toLowerCase().includes(q) ||
+            item.supplier_return_document_no?.toLowerCase().includes(q),
+        )
       );
     });
-  }, [statusFilteredInspections, searchQuery]);
+  }, [statusFilteredGroups, searchQuery]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredInspections.length / pageSize));
-  const paginatedInspections = useMemo(() => {
-    return filteredInspections.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredInspections, page, pageSize]);
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / pageSize));
+  const paginatedGroups = useMemo(() => {
+    return filteredGroups.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredGroups, page, pageSize]);
 
   function exportList() {
     downloadXlsx(
@@ -138,34 +252,32 @@ export function QualityInspectionSection({
         "Inspection No",
         "GR No.",
         "PO No",
-        "Material Code",
-        "Material Description",
+        "Materials",
+        "Line Count",
         "Supplier",
         "Received Qty",
         "Accepted Qty",
         "Rejected Qty",
-        "UoM",
+        "Return Order(s)",
         "Status",
       ],
-      filteredInspections.map((item, idx) => [
+      filteredGroups.map((group, idx) => [
         idx + 1,
-        item.inspection_no,
-        item.document_no,
-        item.po_no || item.reference_no || "",
-        item.material_code,
-        item.material_name,
-        item.supplier_name || item.supplier_code || "",
-        item.received_qty,
-        item.accepted_qty,
-        item.rejected_qty,
-        item.uom,
-        item.status,
+        group.inspectionNoSummary,
+        group.document_no,
+        group.po_no,
+        group.uniqueMaterialCodes.join(", "),
+        group.items.length,
+        group.supplier_name,
+        group.receivedSummary,
+        group.acceptedSummary,
+        group.rejectedSummary,
+        group.returnDocs.join(", "),
+        group.status,
       ]),
       "Quality Inspections",
     );
   }
-
-  const [returnPdfLoading, setReturnPdfLoading] = useState(false);
 
   async function handleDownloadReturnPdf(documentNo) {
     if (!documentNo) return;
@@ -181,13 +293,19 @@ export function QualityInspectionSection({
     }
   }
 
-  function openInspectionModal(item) {
-    setSelectedInspection(item);
-    const recv = Number(item.received_qty) || 0;
-    setAcceptedQty(String(recv));
-    setRejectedQty("0");
-    setRejectionReason(REJECTION_REASONS[0]);
-    setCustomRejectionReason("");
+  function openInspectionModal(group) {
+    setSelectedGroupId(group.id);
+    const initialMap = {};
+    for (const item of group.pendingItems) {
+      const recv = Number(item.received_qty) || 0;
+      initialMap[item.id] = {
+        acceptedQty: String(recv),
+        rejectedQty: "0",
+        rejectionReason: REJECTION_REASONS[0],
+        customRejectionReason: "",
+      };
+    }
+    setLineFormMap(initialMap);
     setAutoCreateSupplierReturn(true);
     setRemarks("");
     setChecklist(DEFAULT_CHECKLIST);
@@ -195,27 +313,44 @@ export function QualityInspectionSection({
     setIsInspectModalOpen(true);
   }
 
-  function openDetailDrawer(item) {
-    setSelectedInspection(item);
+  function openDetailDrawer(group) {
+    setSelectedGroupId(group.id);
     setIsDetailDrawerOpen(true);
   }
 
-  function handleAcceptedChange(val) {
-    setAcceptedQty(val);
-    const recv = Number(selectedInspection?.received_qty) || 0;
-    const acc = Number(val);
-    if (!isNaN(acc) && acc >= 0 && acc <= recv) {
-      setRejectedQty(String(Number((recv - acc).toFixed(3))));
-    }
+  function updateLineField(item, updates) {
+    setLineFormMap((prev) => ({
+      ...prev,
+      [item.id]: {
+        ...(prev[item.id] || {
+          acceptedQty: String(item.received_qty || 0),
+          rejectedQty: "0",
+          rejectionReason: REJECTION_REASONS[0],
+          customRejectionReason: "",
+        }),
+        ...updates,
+      },
+    }));
   }
 
-  function handleRejectedChange(val) {
-    setRejectedQty(val);
-    const recv = Number(selectedInspection?.received_qty) || 0;
-    const rej = Number(val);
-    if (!isNaN(rej) && rej >= 0 && rej <= recv) {
-      setAcceptedQty(String(Number((recv - rej).toFixed(3))));
+  function handleLineAcceptedChange(item, val) {
+    const recv = Number(item.received_qty) || 0;
+    const acc = Number(val);
+    const next = { acceptedQty: val };
+    if (val !== "" && !isNaN(acc) && acc >= 0 && acc <= recv) {
+      next.rejectedQty = String(Number((recv - acc).toFixed(3)));
     }
+    updateLineField(item, next);
+  }
+
+  function handleLineRejectedChange(item, val) {
+    const recv = Number(item.received_qty) || 0;
+    const rej = Number(val);
+    const next = { rejectedQty: val };
+    if (val !== "" && !isNaN(rej) && rej >= 0 && rej <= recv) {
+      next.acceptedQty = String(Number((recv - rej).toFixed(3)));
+    }
+    updateLineField(item, next);
   }
 
   function toggleChecklistItem(id) {
@@ -226,35 +361,95 @@ export function QualityInspectionSection({
     );
   }
 
-  async function handleSubmit() {
-    if (!selectedInspection) return;
-    const acc = Number(acceptedQty) || 0;
-    const rej = Number(rejectedQty) || 0;
-    const reason =
-      rejectionReason === "Other Quality Defect"
-        ? customRejectionReason.trim()
-        : rejectionReason;
+  const pendingLines = selectedGroup?.pendingItems || [];
+  const lineValidation = useMemo(() => {
+    let allValid = pendingLines.length > 0;
+    let totalRejectedLines = 0;
+    const rejectedByUom = new Map();
 
-    const payload = {
-      accepted_qty: acc,
-      rejected_qty: rej,
-      rejection_reason: rej > 0 ? reason || "Quality Inspection Rejection" : null,
-      rejection_bin_code: null,
-      auto_create_supplier_return: autoCreateSupplierReturn,
-      remarks: remarks.trim() || null,
-      checklist,
-      certificate_of_analysis: coaVerified,
+    for (const item of pendingLines) {
+      const entry = lineFormMap[item.id] || {};
+      const recvNum = Number(item.received_qty) || 0;
+      const accNum = Number(entry.acceptedQty);
+      const rejNum = Number(entry.rejectedQty);
+      const numbersValid =
+        entry.acceptedQty !== "" &&
+        entry.rejectedQty !== "" &&
+        !isNaN(accNum) &&
+        !isNaN(rejNum) &&
+        accNum >= 0 &&
+        rejNum >= 0 &&
+        Math.abs(accNum + rejNum - recvNum) < 0.0001;
+      const reasonValid =
+        !(rejNum > 0) ||
+        (entry.rejectionReason !== "Other Quality Defect"
+          ? Boolean(entry.rejectionReason)
+          : Boolean((entry.customRejectionReason || "").trim()));
+
+      if (!numbersValid || !reasonValid) {
+        allValid = false;
+      }
+      if (!isNaN(rejNum) && rejNum > 0) {
+        totalRejectedLines += 1;
+        const uom = String(item.uom || "EA").trim() || "EA";
+        rejectedByUom.set(uom, Number(((rejectedByUom.get(uom) || 0) + rejNum).toFixed(3)));
+      }
+    }
+
+    const rejectedSummaryText = Array.from(rejectedByUom.entries())
+      .map(([uom, qty]) => formatQuantityWithUom(qty, uom))
+      .join(", ");
+
+    return {
+      allValid,
+      totalRejectedLines,
+      rejectedSummaryText,
     };
+  }, [pendingLines, lineFormMap]);
 
-    await onSubmitInspection(selectedInspection.id, payload);
+  async function handleSubmit() {
+    if (!selectedGroup || !pendingLines.length || !lineValidation.allValid) return;
+
+    const batchItems = pendingLines.map((item) => {
+      const entry = lineFormMap[item.id] || {};
+      const acc = Number(entry.acceptedQty) || 0;
+      const rej = Number(entry.rejectedQty) || 0;
+      const reason =
+        entry.rejectionReason === "Other Quality Defect"
+          ? (entry.customRejectionReason || "").trim()
+          : entry.rejectionReason;
+      return {
+        inspection_id: item.id,
+        accepted_qty: acc,
+        rejected_qty: rej,
+        rejection_reason: rej > 0 ? reason || "Quality Inspection Rejection" : null,
+        rejection_bin_code: null,
+      };
+    });
+
+    if (onSubmitBatchInspection) {
+      await onSubmitBatchInspection({
+        items: batchItems,
+        auto_create_supplier_return: autoCreateSupplierReturn,
+        remarks: remarks.trim() || null,
+        checklist,
+        certificate_of_analysis: coaVerified,
+      });
+    } else if (onSubmitInspection && batchItems.length === 1) {
+      const single = batchItems[0];
+      await onSubmitInspection(single.inspection_id, {
+        accepted_qty: single.accepted_qty,
+        rejected_qty: single.rejected_qty,
+        rejection_reason: single.rejection_reason,
+        rejection_bin_code: null,
+        auto_create_supplier_return: autoCreateSupplierReturn,
+        remarks: remarks.trim() || null,
+        checklist,
+        certificate_of_analysis: coaVerified,
+      });
+    }
     setIsInspectModalOpen(false);
   }
-
-  const recvNum = Number(selectedInspection?.received_qty) || 0;
-  const accNum = Number(acceptedQty) || 0;
-  const rejNum = Number(rejectedQty) || 0;
-  const isReasonValid = rejNum === 0 || (rejectionReason !== "Other Quality Defect" ? Boolean(rejectionReason) : Boolean(customRejectionReason.trim()));
-  const isBalanceValid = Math.abs(accNum + rejNum - recvNum) < 0.0001 && accNum >= 0 && rejNum >= 0 && isReasonValid;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -262,7 +457,7 @@ export function QualityInspectionSection({
         className="min-h-[20rem] flex-1"
         contentClassName="flex min-h-0 flex-1 flex-col"
       >
-        {/* Theme-matched segmented tabs without counts */}
+        {/* Status tabs */}
         <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
           <div className="flex items-center gap-1">
             {[
@@ -278,7 +473,8 @@ export function QualityInspectionSection({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                  className={cn(
+                    "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                     isActive
                       ? "bg-background text-foreground shadow-sm border border-border/80"
                       : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
@@ -291,17 +487,17 @@ export function QualityInspectionSection({
           </div>
         </div>
 
-        {/* Toolbar matching standard Inbound view */}
+        {/* Toolbar */}
         <InboundListToolbar
           search={searchQuery}
           onSearchChange={setSearchQuery}
-          filteredCount={filteredInspections.length}
-          totalCount={statusFilteredInspections.length}
-          placeholder="Search by Inspection No., GR No., Material Code ..."
+          filteredCount={filteredGroups.length}
+          totalCount={statusFilteredGroups.length}
+          placeholder="Search by GR No., Inspection No., Material Code ..."
           onExport={exportList}
         />
 
-        {/* Table with single color and single font */}
+        {/* Per-GR Table */}
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
@@ -309,13 +505,13 @@ export function QualityInspectionSection({
                 Sr. No.
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
-                Inspection No.
-              </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px]">
                 GR No.
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px]">
-                Material Code
+                Inspection No.
+              </AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-[13px]">
+                Materials
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] !text-left">
                 Received Qty
@@ -333,101 +529,76 @@ export function QualityInspectionSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredInspections.length === 0 ? (
+            {filteredGroups.length === 0 ? (
               <AdminTableEmptyRow colSpan={9}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
-              paginatedInspections.map((item, idx) => {
-                const isPending = item.status === "PENDING";
-                const isAccepted = item.status === "ACCEPTED";
-                const isRejected = item.status === "REJECTED";
-
+              paginatedGroups.map((group, idx) => {
+                const hasPending = group.pendingItems.length > 0;
                 return (
                   <AdminTableBodyRow
-                    key={item.id}
+                    key={group.id}
                     interactive={false}
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
                       {(page - 1) * pageSize + idx + 1}
                     </AdminTableCell>
+                    <AdminTableCell className="font-medium text-foreground">
+                      {group.document_no}
+                    </AdminTableCell>
                     <AdminTableCell className="font-normal text-foreground">
-                      {item.inspection_no}
+                      {group.inspectionNoSummary}
                     </AdminTableCell>
-
-                    <AdminTableCell className="font-normal text-foreground">
-                      {item.document_no}
+                    <AdminTableCell
+                      className="font-normal text-foreground max-w-[240px] truncate"
+                      title={group.materialTooltip}
+                    >
+                      {group.materialSummary}
                     </AdminTableCell>
-
-                    <AdminTableCell className="font-normal text-foreground" title={item.material_name}>
-                      {item.material_code}
-                    </AdminTableCell>
-
                     <AdminTableCell className="text-left font-normal text-foreground">
-                      {formatQuantityWithUom(item.received_qty, item.uom)}
+                      {group.receivedSummary}
                     </AdminTableCell>
-
                     <AdminTableCell className="text-left font-normal text-foreground">
-                      {isPending
-                        ? "—"
-                        : formatQuantityWithUom(item.accepted_qty, item.uom)}
+                      {group.acceptedSummary}
                     </AdminTableCell>
-
                     <AdminTableCell className="text-left font-normal text-foreground">
-                      {isPending
-                        ? "—"
-                        : formatQuantityWithUom(item.rejected_qty, item.uom)}
+                      {group.rejectedSummary}
                     </AdminTableCell>
-
                     <AdminTableCell className="text-center">
-                      {isPending ? (
-                        <AdminPillBadge variant="warning">
-                          Pending
-                        </AdminPillBadge>
-                      ) : isAccepted ? (
-                        <AdminPillBadge variant="success">
-                          Accepted
-                        </AdminPillBadge>
-                      ) : isRejected ? (
-                        <AdminPillBadge variant="danger">
-                          Rejected
-                        </AdminPillBadge>
-                      ) : (
-                        <AdminPillBadge variant="secondary">
-                          Partial
-                        </AdminPillBadge>
-                      )}
+                      <LineStatusBadge status={group.status} />
                     </AdminTableCell>
-
                     <AdminTableCell className="text-left">
-                      {isPending ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2.5 shadow-2xs font-medium"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openInspectionModal(item);
-                          }}
-                          disabled={!canInspect}
-                        >
-                          <ClipboardCheck className="mr-1 size-3.5" />
-                          Inspect
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-xs px-2.5 font-medium"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openDetailDrawer(item);
-                          }}
-                        >
-                          Details
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {hasPending ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2.5 shadow-2xs font-medium"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openInspectionModal(group);
+                            }}
+                            disabled={!canInspect}
+                          >
+                            <ClipboardCheck className="mr-1 size-3.5" />
+                            Inspect
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs px-2.5 font-medium"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openDetailDrawer(group);
+                            }}
+                          >
+                            Details
+                          </Button>
+                        )}
+                      </div>
                     </AdminTableCell>
                   </AdminTableBodyRow>
                 );
@@ -438,29 +609,29 @@ export function QualityInspectionSection({
         <AdminTablePagination
           page={page}
           totalPages={totalPages}
-          total={filteredInspections.length}
+          total={filteredGroups.length}
           pageSize={pageSize}
           onPageChange={setPage}
         />
       </AdminDataTable>
 
-      {/* INSPECTION MODAL */}
-      {isInspectModalOpen && selectedInspection ? (
+      {/* PER-GR MULTI-LINE INSPECTION MODAL */}
+      {isInspectModalOpen && selectedGroup ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-2xl border border-border space-y-5 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-3xl rounded-2xl bg-card p-6 shadow-2xl border border-border space-y-5 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-border/70 pb-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-bold text-foreground">
-                    {selectedInspection.inspection_no}
+                    {selectedGroup.document_no}
                   </span>
                   <h3 className="text-base font-semibold text-foreground">
-                    Perform Quality Inspection
+                    Perform GR Quality Inspection ({pendingLines.length} Line Item{pendingLines.length === 1 ? "" : "s"})
                   </h3>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Record inspection outcome for received Goods Receipt line.
+                  Inspect each material line item received under {selectedGroup.document_no} and record accepted / rejected quantities.
                 </p>
               </div>
               <Button
@@ -474,32 +645,211 @@ export function QualityInspectionSection({
               </Button>
             </div>
 
-            {/* Lot Summary Box */}
+            {/* GR Summary Box */}
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/20 p-3.5 text-xs sm:grid-cols-4">
               <div>
                 <span className="text-muted-foreground block">GR No.:</span>
-                <span className="font-semibold text-foreground">
-                  {selectedInspection.document_no}
-                </span>
+                <span className="font-semibold text-foreground">{selectedGroup.document_no}</span>
               </div>
               <div>
                 <span className="text-muted-foreground block">PO No.:</span>
-                <span className="font-semibold text-foreground">
-                  {selectedInspection.po_no || selectedInspection.reference_no || "—"}
-                </span>
+                <span className="font-semibold text-foreground">{selectedGroup.po_no || "—"}</span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Material Code:</span>
+                <span className="text-muted-foreground block">Supplier:</span>
                 <span className="font-semibold text-foreground truncate block">
-                  {selectedInspection.material_code}
+                  {selectedGroup.supplier_name || "—"}
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Received Qty:</span>
-                <span className="font-bold text-foreground">
-                  {formatQuantityWithUom(selectedInspection.received_qty, selectedInspection.uom)}
-                </span>
+                <span className="text-muted-foreground block">Total Received:</span>
+                <span className="font-bold text-foreground">{selectedGroup.receivedSummary}</span>
               </div>
+            </div>
+
+            {/* Line-by-line inspection rows */}
+            <div className="space-y-3">
+              <label className="text-xs font-semibold text-foreground block">
+                Line Items Quantity Disposition:
+              </label>
+
+              {pendingLines.map((item) => {
+                const entry = lineFormMap[item.id] || {
+                  acceptedQty: String(item.received_qty || 0),
+                  rejectedQty: "0",
+                  rejectionReason: REJECTION_REASONS[0],
+                  customRejectionReason: "",
+                };
+                const recvNum = Number(item.received_qty) || 0;
+                const accNum = Number(entry.acceptedQty);
+                const rejNum = Number(entry.rejectedQty);
+                const isBalanced =
+                  entry.acceptedQty !== "" &&
+                  entry.rejectedQty !== "" &&
+                  !isNaN(accNum) &&
+                  !isNaN(rejNum) &&
+                  accNum >= 0 &&
+                  rejNum >= 0 &&
+                  Math.abs(accNum + rejNum - recvNum) < 0.0001;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border/80 bg-background p-3.5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">
+                            Line {item.line_no}
+                          </span>
+                          <span className="font-mono text-sm font-bold text-foreground">
+                            {item.material_code}
+                          </span>
+                          {item.batch_code ? (
+                            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                              Batch: {item.batch_code}
+                            </span>
+                          ) : null}
+                        </div>
+                        {item.material_name ? (
+                          <p className="text-xs text-muted-foreground mt-0.5">{item.material_name}</p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-foreground">
+                          Recv: {formatQuantityWithUom(item.received_qty, item.uom)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-6 px-2 text-[11px]"
+                          onClick={() =>
+                            updateLineField(item, {
+                              acceptedQty: String(recvNum),
+                              rejectedQty: "0",
+                            })
+                          }
+                        >
+                          Accept All
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="h-6 px-2 text-[11px] text-destructive hover:text-destructive"
+                          onClick={() =>
+                            updateLineField(item, {
+                              acceptedQty: "0",
+                              rejectedQty: String(recvNum),
+                            })
+                          }
+                        >
+                          Reject All
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-foreground block">
+                          Accepted Qty ({item.uom})
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={recvNum}
+                          step="any"
+                          value={entry.acceptedQty}
+                          onChange={(e) => handleLineAcceptedChange(item, e.target.value)}
+                          className="h-9 font-mono font-medium text-sm text-foreground bg-background"
+                          placeholder="0"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-foreground block">
+                          Rejected Qty ({item.uom})
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={recvNum}
+                          step="any"
+                          value={entry.rejectedQty}
+                          onChange={(e) => handleLineRejectedChange(item, e.target.value)}
+                          className="h-9 font-mono font-medium text-sm text-foreground bg-background"
+                          placeholder="0"
+                        />
+                      </div>
+                    </div>
+
+                    {!isBalanced ? (
+                      <p className="text-xs font-medium text-destructive">
+                        Accepted + Rejected must equal {recvNum} {item.uom}.
+                      </p>
+                    ) : null}
+
+                    {!isNaN(rejNum) && rejNum > 0 ? (
+                      <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2">
+                        <div>
+                          <label className="text-2xs font-semibold text-muted-foreground block mb-1">
+                            Reason for Rejection <span className="text-destructive font-bold">*</span>:
+                          </label>
+                          <select
+                            value={entry.rejectionReason}
+                            onChange={(e) =>
+                              updateLineField(item, { rejectionReason: e.target.value })
+                            }
+                            className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-hidden"
+                          >
+                            {REJECTION_REASONS.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {entry.rejectionReason === "Other Quality Defect" ? (
+                          <Input
+                            value={entry.customRejectionReason}
+                            onChange={(e) =>
+                              updateLineField(item, { customRejectionReason: e.target.value })
+                            }
+                            placeholder="Describe specific defect or tolerance failure"
+                            className="h-9 text-xs"
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+
+              {selectedGroup.completedItems.length > 0 ? (
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-1.5 text-xs">
+                  <p className="font-semibold text-muted-foreground">
+                    Already Inspected Lines ({selectedGroup.completedItems.length}):
+                  </p>
+                  {selectedGroup.completedItems.map((done) => (
+                    <div
+                      key={done.id}
+                      className="flex items-center justify-between gap-2 text-foreground"
+                    >
+                      <span className="font-mono">
+                        Line {done.line_no} • {done.material_code}
+                      </span>
+                      <span>
+                        Acc: {formatQuantityWithUom(done.accepted_qty, done.uom)} | Rej:{" "}
+                        {formatQuantityWithUom(done.rejected_qty, done.uom)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             {/* Quality Checklist */}
@@ -525,95 +875,13 @@ export function QualityInspectionSection({
               </div>
             </div>
 
-            {/* Quantity Split Inputs */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-foreground">
-                  Quantity Disposition:
-                </label>
-                {!isBalanceValid ? (
-                  <span className="text-xs font-medium text-destructive">
-                    Accepted + Rejected must equal {recvNum} {selectedInspection.uom}
-                  </span>
-                ) : null}
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {/* Accepted Qty */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground block">
-                    Accepted Qty ({selectedInspection.uom})
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={recvNum}
-                    step="any"
-                    value={acceptedQty}
-                    onChange={(e) => handleAcceptedChange(e.target.value)}
-                    className="h-9 font-mono font-medium text-sm text-foreground bg-background"
-                    placeholder="0"
-                  />
-                </div>
-
-                {/* Rejected Qty */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground block">
-                    Rejected Qty ({selectedInspection.uom})
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={recvNum}
-                    step="any"
-                    value={rejectedQty}
-                    onChange={(e) => handleRejectedChange(e.target.value)}
-                    className="h-9 font-mono font-medium text-sm text-foreground bg-background"
-                    placeholder="0"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Rejection Details (Only if Rejected > 0) */}
-            {rejNum > 0 ? (
-              <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3.5">
+            {/* Consolidated Supplier Return Checkbox */}
+            {lineValidation.totalRejectedLines > 0 ? (
+              <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <ShieldAlert className="size-4 text-muted-foreground" />
-                  <span>Rejection & Vendor Return Settings</span>
+                  <span>Vendor Return Order Settings</span>
                 </div>
-
-                <div>
-                  <label className="text-2xs font-semibold text-muted-foreground block mb-1">
-                    Reason for Rejection <span className="text-destructive font-bold">*</span>:
-                  </label>
-                  <select
-                    value={rejectionReason}
-                    onChange={(e) => setRejectionReason(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-hidden"
-                  >
-                    {REJECTION_REASONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {rejectionReason === "Other Quality Defect" ? (
-                  <div>
-                    <label className="text-2xs font-semibold text-muted-foreground block mb-1">
-                      Specify Rejection Details <span className="text-destructive font-bold">*</span>:
-                    </label>
-                    <Input
-                      value={customRejectionReason}
-                      onChange={(e) => setCustomRejectionReason(e.target.value)}
-                      placeholder="Describe specific defect or tolerance failure"
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                ) : null}
-
                 <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -622,7 +890,8 @@ export function QualityInspectionSection({
                     className="size-4 rounded border-border text-primary focus:ring-primary"
                   />
                   <span>
-                    Automatically create <strong>Return to Vendor (Supplier Return)</strong> draft for {rejNum} {selectedInspection.uom}
+                    Automatically create <strong>Return to Vendor (Supplier Return)</strong> order covering{" "}
+                    {lineValidation.totalRejectedLines} rejected line(s) ({lineValidation.rejectedSummaryText})
                   </span>
                 </label>
               </div>
@@ -655,29 +924,29 @@ export function QualityInspectionSection({
                 type="button"
                 size="sm"
                 className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
-                disabled={!isBalanceValid || working === "submit-quality-inspection"}
+                disabled={!lineValidation.allValid || working === "submit-quality-inspection"}
                 onClick={() => void handleSubmit()}
               >
                 {working === "submit-quality-inspection"
                   ? "Submitting..."
-                  : "Submit"}
+                  : `Submit (${pendingLines.length} Line${pendingLines.length === 1 ? "" : "s"})`}
               </Button>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* DETAIL DRAWER */}
-      {isDetailDrawerOpen && selectedInspection ? (
+      {/* PER-GR DETAIL DRAWER */}
+      {isDetailDrawerOpen && selectedGroup ? (
         <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/40 backdrop-blur-xs">
-          <div className="h-full w-full max-w-lg bg-card p-6 shadow-2xl border-l border-border space-y-5 animate-in slide-in-from-right overflow-y-auto">
+          <div className="h-full w-full max-w-xl bg-card p-6 shadow-2xl border-l border-border space-y-5 animate-in slide-in-from-right overflow-y-auto">
             <div className="flex items-start justify-between border-b border-border/70 pb-3">
               <div>
                 <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-bold text-foreground">
-                  {selectedInspection.inspection_no}
+                  {selectedGroup.document_no}
                 </span>
                 <h3 className="text-base font-semibold text-foreground mt-1">
-                  Inspection Details
+                  GR Quality Inspection Details
                 </h3>
               </div>
               <Button
@@ -695,35 +964,31 @@ export function QualityInspectionSection({
             <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Status
+                  Overall GR Status
                 </span>
-                {selectedInspection.status === "ACCEPTED" ? (
+                {selectedGroup.status === "ACCEPTED" ? (
                   <AdminPillBadge variant="success">Accepted</AdminPillBadge>
-                ) : selectedInspection.status === "REJECTED" ? (
+                ) : selectedGroup.status === "REJECTED" ? (
                   <AdminPillBadge variant="danger">Rejected</AdminPillBadge>
+                ) : selectedGroup.status === "PENDING" ? (
+                  <AdminPillBadge variant="warning">Pending</AdminPillBadge>
                 ) : (
-                  <AdminPillBadge variant="info">Partial Accepted</AdminPillBadge>
+                  <AdminPillBadge variant="secondary">Partial</AdminPillBadge>
                 )}
               </div>
 
               <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
                 <div>
                   <p className="text-2xs text-muted-foreground">Received Qty</p>
-                  <p className="text-sm font-bold text-foreground">
-                    {formatQuantityWithUom(selectedInspection.received_qty, selectedInspection.uom)}
-                  </p>
+                  <p className="text-sm font-bold text-foreground">{selectedGroup.receivedSummary}</p>
                 </div>
                 <div>
                   <p className="text-2xs text-muted-foreground">Accepted Qty</p>
-                  <p className="text-sm font-bold text-foreground">
-                    {formatQuantityWithUom(selectedInspection.accepted_qty, selectedInspection.uom)}
-                  </p>
+                  <p className="text-sm font-bold text-foreground">{selectedGroup.acceptedSummary}</p>
                 </div>
                 <div>
                   <p className="text-2xs text-muted-foreground">Rejected Qty</p>
-                  <p className="text-sm font-bold text-foreground">
-                    {formatQuantityWithUom(selectedInspection.rejected_qty, selectedInspection.uom)}
-                  </p>
+                  <p className="text-sm font-bold text-foreground">{selectedGroup.rejectedSummary}</p>
                 </div>
               </div>
             </div>
@@ -734,114 +999,138 @@ export function QualityInspectionSection({
               <div className="space-y-1.5 rounded-xl border border-border/70 p-3">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">GR No.:</span>
-                  <span className="font-medium text-foreground">{selectedInspection.document_no}</span>
+                  <span className="font-medium text-foreground">{selectedGroup.document_no}</span>
                 </div>
-                {selectedInspection.po_no ? (
+                {selectedGroup.po_no ? (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">PO No.:</span>
-                    <span className="font-medium text-foreground">
-                      {selectedInspection.po_no}
-                    </span>
+                    <span className="font-medium text-foreground">{selectedGroup.po_no}</span>
                   </div>
                 ) : null}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Material Code:</span>
-                  <span className="font-medium text-foreground">
-                    {selectedInspection.material_code}
-                  </span>
+                  <span className="text-muted-foreground">Line Items:</span>
+                  <span className="font-medium text-foreground">{selectedGroup.items.length}</span>
                 </div>
-                {selectedInspection.material_name ? (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Material Description:</span>
-                    <span className="font-medium text-foreground">
-                      {selectedInspection.material_name}
-                    </span>
-                  </div>
-                ) : null}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Supplier:</span>
-                  <span className="font-medium text-foreground">
-                    {selectedInspection.supplier_name || selectedInspection.supplier_code || "—"}
-                  </span>
+                  <span className="font-medium text-foreground">{selectedGroup.supplier_name || "—"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Inspected By:</span>
                   <span className="font-medium text-foreground">
-                    {selectedInspection.inspected_by_name || "QA Operator"}
+                    {selectedGroup.inspected_by_name || "QA Operator"}
                   </span>
                 </div>
-                {selectedInspection.inspected_at ? (
+                {selectedGroup.inspected_at ? (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Inspected At:</span>
                     <span className="font-medium text-foreground">
-                      {formatDate(selectedInspection.inspected_at)}
+                      {formatDate(selectedGroup.inspected_at)}
                     </span>
                   </div>
                 ) : null}
-                {selectedInspection.remarks ? (
+                {selectedGroup.remarks ? (
                   <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground shrink-0">Remark:</span>
                     <span className="font-medium text-foreground text-right">
-                      {selectedInspection.remarks}
+                      {selectedGroup.remarks}
                     </span>
                   </div>
                 ) : null}
               </div>
             </div>
 
-            {/* If Rejected: Supplier Return Link */}
-            {Number(selectedInspection.rejected_qty) > 0 ? (
+            {/* Line Items Breakdown */}
+            <div className="space-y-2 text-xs">
+              <h4 className="font-semibold text-foreground">
+                Material Line Items ({selectedGroup.items.length})
+              </h4>
+              <div className="space-y-2">
+                {selectedGroup.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border/70 bg-background p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">
+                          Line {item.line_no}
+                        </span>
+                        <span className="font-mono font-bold text-foreground truncate">
+                          {item.material_code}
+                        </span>
+                      </div>
+                      <LineStatusBadge status={item.status} />
+                    </div>
+                    {item.material_name ? (
+                      <p className="text-2xs text-muted-foreground truncate">{item.material_name}</p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground border-t border-border/50">
+                      <span>Recv: <strong className="text-foreground">{formatQuantityWithUom(item.received_qty, item.uom)}</strong></span>
+                      <span>Acc: <strong className="text-foreground">{formatQuantityWithUom(item.accepted_qty, item.uom)}</strong></span>
+                      <span>Rej: <strong className="text-foreground">{formatQuantityWithUom(item.rejected_qty, item.uom)}</strong></span>
+                    </div>
+                    {Number(item.rejected_qty) > 0 && item.rejection_reason ? (
+                      <p className="text-[11px] text-destructive font-medium">
+                        Reason: {item.rejection_reason}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Supplier Return Details */}
+            {selectedGroup.hasAnyRejection ? (
               <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
                 <h4 className="font-semibold text-foreground flex items-center gap-1.5">
                   <PackageX className="size-4 text-muted-foreground" />
                   Supplier Return Details
                 </h4>
-                <div className="space-y-1 text-muted-foreground">
-                  <p>
-                    <strong className="text-foreground">Reason:</strong> {selectedInspection.rejection_reason || "Quality Rejection"}
-                  </p>
-                  {selectedInspection.supplier_return_document_no ? (
-                    <div className="flex items-center justify-between pt-1 gap-2">
-                      <span className="truncate">
-                        <strong className="text-foreground">Return Document:</strong>{""}
-                        <span className="text-foreground font-semibold">
-                          {selectedInspection.supplier_return_document_no}
+                {selectedGroup.returnDocs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {selectedGroup.returnDocs.map((docNo) => (
+                      <div key={docNo} className="flex items-center justify-between pt-1 gap-2">
+                        <span className="truncate">
+                          <strong className="text-foreground">Return Document:</strong>{" "}
+                          <span className="text-foreground font-semibold">{docNo}</span>
                         </span>
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className="h-6 px-2 text-xs font-semibold gap-1 text-primary hover:text-primary shadow-2xs"
-                          onClick={() => handleDownloadReturnPdf(selectedInspection.supplier_return_document_no)}
-                          disabled={returnPdfLoading}
-                          title="Download Return Order (PDF)"
-                        >
-                          <FileDown className="size-3" />
-                          PDF
-                        </Button>
-                        {onNavigateToPage ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <Button
                             type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700"
-                            onClick={() => {
-                              setIsDetailDrawerOpen(false);
-                              onNavigateToPage("supplier-return");
-                            }}
+                            variant="outline"
+                            size="xs"
+                            className="h-6 px-2 text-xs font-semibold gap-1 text-primary hover:text-primary shadow-2xs"
+                            onClick={() => handleDownloadReturnPdf(docNo)}
+                            disabled={returnPdfLoading}
+                            title="Download Return Order (PDF)"
                           >
-                            View Return <ChevronRight className="size-3" />
+                            <FileDown className="size-3" />
+                            PDF
                           </Button>
-                        ) : null}
+                          {onNavigateToPage ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700"
+                              onClick={() => {
+                                setIsDetailDrawerOpen(false);
+                                onNavigateToPage("supplier-return");
+                              }}
+                            >
+                              View Return <ChevronRight className="size-3" />
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ) : null}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">No supplier return document was auto-created for this GR.</p>
+                )}
               </div>
             ) : null}
-
           </div>
         </div>
       ) : null}
