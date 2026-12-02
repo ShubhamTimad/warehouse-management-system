@@ -42,7 +42,6 @@ from modules.warehouse.schema import (
 from modules.warehouse.service import (
     GOODS_RECEIPT_IMPORT_HEADERS,
     GOODS_RECEIPT_IMPORT_INSTRUCTIONS,
-    GOODS_RECEIPT_IMPORT_SAMPLE_ROWS,
     InvalidWarehouseOperationError,
     _utcnow,
 )
@@ -65,70 +64,10 @@ def _apply_batch_dates(
     batch.expiry_date = mfg + timedelta(days=int(material.shelf_life_days))
 
 
-def _template_sample_rows(service: WarehouseOpsService) -> list[list[object]]:
-    plant = service._db.scalar(
-        select(OrgUnit).where(func.upper(OrgUnit.type) == "PLANT").order_by(OrgUnit.code.asc())
-    )
-    warehouse = None
-    if plant is not None:
-        warehouse = service._db.scalar(
-            select(Warehouse)
-            .where(Warehouse.plant_id == plant.id)
-            .order_by(Warehouse.warehouse_code.asc())
-        )
-    if warehouse is None:
-        warehouse = service._db.scalar(select(Warehouse).order_by(Warehouse.warehouse_code.asc()))
-    supplier = service._db.scalar(
-        select(Supplier).where(Supplier.is_active.is_(True)).order_by(Supplier.supplier_code.asc())
-    )
-    materials = service._db.scalars(
-        select(Material).where(Material.is_active.is_(True)).order_by(Material.material_code.asc()).limit(2)
-    ).all()
-    if plant is None or warehouse is None or supplier is None or not materials:
-        return [list(row) for row in GOODS_RECEIPT_IMPORT_SAMPLE_ROWS]
-
-    today = date.today().isoformat()
-    rows: list[list[object]] = []
-    for index, material in enumerate(materials, start=1):
-        needs_batch = bool(material.is_batch_managed)
-        needs_serial = bool(material.is_serial_managed)
-        rows.append(
-            [
-                "",
-                today,
-                today,
-                plant.code,
-                warehouse.warehouse_code,
-                supplier.supplier_code,
-                "",
-                index,
-                material.material_code,
-                material.material_name,
-                material.material_description or "",
-                material.base_uom or "UNIT",
-                material.material_group or "",
-                "Yes" if needs_batch else "No",
-                "Yes" if needs_serial else "No",
-                f"BATCH-{index:02d}" if needs_batch else "",
-                today if needs_batch or needs_serial else "",
-                "",
-                "",
-                1,
-                material.base_uom or "UNIT",
-                "WMSD-101",
-                "",
-                "",
-            ]
-        )
-    return rows
-
-
 def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
     workbook = create_template(GOODS_RECEIPT_IMPORT_HEADERS)
     worksheet = workbook.active
     worksheet.title = "goods_receipts"
-    for row in _template_sample_rows(service):
-        worksheet.append(row)
 
     guide = workbook.create_sheet("instructions")
     guide.append(["column_name", "required", "description", "example"])
