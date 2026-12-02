@@ -14,6 +14,7 @@ from modules.warehouse.routers.common import (
     translate_warehouse_error,
 )
 from modules.warehouse.schema import (
+    QualityInspectionBatchSubmitRequest,
     QualityInspectionRecordPublic,
     QualityInspectionSubmitRequest,
 )
@@ -43,6 +44,22 @@ def list_quality_inspections(
         material_code=material_code,
         limit=limit,
     )
+
+
+@router.post("/quality-inspections/submit-batch", response_model=list[QualityInspectionRecordPublic])
+def submit_quality_inspection_batch(
+    payload: QualityInspectionBatchSubmitRequest,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.confirm"))],
+) -> list[QualityInspectionRecordPublic]:
+    try:
+        return svc.submit_quality_inspection_batch(
+            payload,
+            actor_user_id=get_actor_user_id(current),
+        )
+    except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
 
 
 @router.get("/quality-inspections/{inspection_id}", response_model=QualityInspectionRecordPublic)

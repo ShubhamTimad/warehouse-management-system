@@ -84,6 +84,7 @@ from modules.warehouse.schema import (
     PhysicalInventoryRejectRequest,
     PhysicalInventorySaveCountsRequest,
     PhysicalInventoryVerifyRequest,
+    QualityInspectionBatchSubmitRequest,
     QualityInspectionRecordPublic,
     QualityInspectionSubmitRequest,
     WarehouseCodeScanHistoryPublic,
@@ -2768,6 +2769,18 @@ class WarehouseOpsService:
         return quality_inspections.submit_quality_inspection(
             self,
             inspection_id,
+            payload,
+            actor_user_id=actor_user_id,
+        )
+
+    def submit_quality_inspection_batch(
+        self,
+        payload: QualityInspectionBatchSubmitRequest,
+        *,
+        actor_user_id: int,
+    ) -> list[QualityInspectionRecordPublic]:
+        return quality_inspections.submit_quality_inspection_batch(
+            self,
             payload,
             actor_user_id=actor_user_id,
         )

@@ -1752,6 +1752,22 @@ class QualityInspectionSubmitRequest(BaseModel):
     certificate_of_analysis: bool = False
 
 
+class QualityInspectionBatchItemRequest(BaseModel):
+    inspection_id: uuid.UUID
+    accepted_qty: Decimal = Field(ge=0)
+    rejected_qty: Decimal = Field(ge=0)
+    rejection_reason: str | None = Field(default=None, max_length=255)
+    rejection_bin_code: str | None = Field(default=None, max_length=64)
+
+
+class QualityInspectionBatchSubmitRequest(BaseModel):
+    items: list[QualityInspectionBatchItemRequest] = Field(min_length=1)
+    auto_create_supplier_return: bool = True
+    remarks: str | None = Field(default=None)
+    checklist: list[dict] | None = None
+    certificate_of_analysis: bool = False
+
+
 class QualityInspectionRecordPublic(BaseModel):
     id: uuid.UUID
     inspection_no: str
