@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import PutawayService from '../../api/putawayService';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
+import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
@@ -534,7 +537,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
+        <DetailSheet>
           <Text style={styles.grTitle}>{grTitle}</Text>
 
           {tasks.length > 1 && (
@@ -570,13 +573,11 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             </View>
           )}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Material</Text>
-            <Text style={styles.detailValue}>{materialLabel || '—'}</Text>
-          </View>
+          <DetailFieldRow label="Material">
+            <DetailValue>{materialLabel || '—'}</DetailValue>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Bin Scan</Text>
+          <DetailFieldRow label="Bin Scan">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -601,10 +602,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>{scanStepLabel}</Text>
+          <DetailFieldRow label={scanStepLabel}>
             <TextInput
               style={[
                 styles.textInput,
@@ -646,10 +646,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               compact
             />
             )}
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Received Quantity</Text>
+          <DetailFieldRow label="Received Quantity">
             <TextInput
               style={[
                 styles.qtyInput,
@@ -665,7 +664,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               placeholderTextColor={Colors.placeholder}
             />
             <Text style={styles.uomText}>{activeTask?.uom || 'EA'}</Text>
-          </View>
+          </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
             <View style={styles.serialListContainer}>
@@ -706,27 +705,13 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.confirmBtn,
-              (!canConfirm || confirmLoading) && styles.btnDisabled,
-            ]}
-            disabled={!canConfirm || confirmLoading}
-            activeOpacity={0.8}
-            onPress={handleConfirmPutaway}>
-            {confirmLoading ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  (!canConfirm || confirmLoading) && styles.confirmBtnTextDisabled,
-                ]}>
-                Confirm Putaway
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <ConfirmActionButton
+            title="Confirm Putaway"
+            onPress={handleConfirmPutaway}
+            loading={confirmLoading}
+            disabled={!canConfirm}
+          />
+        </DetailSheet>
       </ScrollView>
 
       {/* SCANNER MODAL */}
@@ -750,52 +735,24 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         onScan={handleScannerResult}
       />
 
-      {/* SUCCESS MODAL */}
-      {putawaySuccess && (
-        <Modal visible transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.successModalContent}>
-              <View style={styles.successIconCircle}>
-                <Text style={styles.successCheckmark}>✓</Text>
-              </View>
-
-              <Text style={styles.successModalTitle}>Putaway Completed</Text>
-
-              <View style={styles.successSummaryBox}>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Document</Text>
-                  <Text style={styles.successValue}>{putawaySuccess.documentNo}</Text>
-                </View>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Material</Text>
-                  <Text style={styles.successValue}>{putawaySuccess.materialCode}</Text>
-                </View>
-                {putawaySuccess.materialName ? (
-                  <View style={styles.successRow}>
-                    <Text style={styles.successLabel}>Name</Text>
-                    <Text style={styles.successValue} numberOfLines={1}>{putawaySuccess.materialName}</Text>
-                  </View>
-                ) : null}
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Quantity</Text>
-                  <Text style={styles.successValue}>{putawaySuccess.qty}</Text>
-                </View>
-                <View style={styles.successRow}>
-                  <Text style={styles.successLabel}>Destination</Text>
-                  <Text style={styles.successValue}>{putawaySuccess.binCode}</Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.successDoneBtn}
-                activeOpacity={0.8}
-                onPress={handleSuccessClose}>
-                <Text style={styles.successDoneBtnText}>Done</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      )}
+      <SuccessSummaryModal
+        visible={putawaySuccess != null}
+        title="Putaway Completed"
+        rows={
+          putawaySuccess
+            ? [
+                { label: 'Document', value: String(putawaySuccess.documentNo ?? '') },
+                { label: 'Material', value: String(putawaySuccess.materialCode ?? '') },
+                ...(putawaySuccess.materialName
+                  ? [{ label: 'Name', value: String(putawaySuccess.materialName), numberOfLines: 1 }]
+                  : []),
+                { label: 'Quantity', value: String(putawaySuccess.qty ?? '') },
+                { label: 'Destination', value: String(putawaySuccess.binCode ?? '') },
+              ]
+            : []
+        }
+        onDone={handleSuccessClose}
+      />
     </SafeAreaView>
   );
 }
@@ -854,43 +811,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 12,
-  },
   grTitle: {
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '700',
     color: '#1A1A1A',
     marginBottom: 4,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  detailLabel: {
-    width: 132,
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6B7280',
-  },
-  detailValue: {
-    flex: 1,
-    minWidth: 0,
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
   },
   uomText: {
     marginTop: 12,
@@ -1223,99 +1149,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.textSecondary,
-  },
-  confirmBtn: {
-    marginTop: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: {
-    backgroundColor: '#E5E7EB',
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
-  confirmBtnTextDisabled: {
-    color: '#9CA3AF',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  successModalContent: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-  },
-  successIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E8F5E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  successCheckmark: {
-    fontSize: 30,
-    color: Colors.success,
-    fontWeight: '800',
-  },
-  successModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.text,
-    marginBottom: 16,
-  },
-  successSummaryBox: {
-    width: '100%',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 20,
-    gap: 8,
-  },
-  successRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  successLabel: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-  },
-  successValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-    maxWidth: '65%',
-    textAlign: 'right',
-  },
-  successDoneBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    width: '100%',
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  successDoneBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });
 

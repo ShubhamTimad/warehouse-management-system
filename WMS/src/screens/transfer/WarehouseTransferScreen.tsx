@@ -2,7 +2,6 @@ import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { api } from '../../api/config';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
+import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal';
 import type { InventoryQuant, TransferItem } from '../../api/binTransferService';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { SearchableSelect } from '../../components/common/SearchableSelect';
@@ -709,9 +712,8 @@ export default function WarehouseTransferScreen({
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Origin Bin</Text>
+        <DetailSheet style={styles.sheet}>
+          <DetailFieldRow label="Origin Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -732,7 +734,7 @@ export default function WarehouseTransferScreen({
               }}
               onScan={handleLoadSourceBin}
             />
-          </View>
+          </DetailFieldRow>
           {loadingSource ? (
             <View style={styles.noteRow}>
               <ActivityIndicator size="small" color={Colors.primary} />
@@ -745,8 +747,7 @@ export default function WarehouseTransferScreen({
             </Text>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Scan Items</Text>
+          <DetailFieldRow label="Scan Items">
             <TextInput
               style={[
                 styles.textInput,
@@ -776,7 +777,7 @@ export default function WarehouseTransferScreen({
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
           {transferItems.length > 0 ? (
             <View>
@@ -851,8 +852,7 @@ export default function WarehouseTransferScreen({
 
           {isPlantMode ? (
             <>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Plant</Text>
+              <DetailFieldRow label="Plant">
                 <View style={styles.flexField}>
                   <SearchableSelect
                     value={selectedDestinationPlant}
@@ -872,15 +872,14 @@ export default function WarehouseTransferScreen({
                     }}
                   />
                 </View>
-              </View>
+              </DetailFieldRow>
               {selectedDestinationPlant ? (
                 destinationPlantWarehouses.length === 0 ? (
                   <Text style={styles.noteText}>
                     No warehouses listed — dispatch will use plant only.
                   </Text>
                 ) : (
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Warehouse</Text>
+                  <DetailFieldRow label="Warehouse">
                     <View style={styles.flexField}>
                       <SearchableSelect
                         value={selectedDestinationWarehouse}
@@ -900,13 +899,12 @@ export default function WarehouseTransferScreen({
                         }
                       />
                     </View>
-                  </View>
+                  </DetailFieldRow>
                 )
               ) : null}
             </>
           ) : (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Warehouse</Text>
+            <DetailFieldRow label="Warehouse">
               <View style={styles.flexField}>
                 <SearchableSelect
                   value={selectedDestinationWarehouse}
@@ -923,11 +921,10 @@ export default function WarehouseTransferScreen({
                   onSelect={setSelectedDestinationWarehouse}
                 />
               </View>
-            </View>
+            </DetailFieldRow>
           )}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Reference</Text>
+          <DetailFieldRow label="Reference">
             <TextInput
               style={[
                 styles.textInput,
@@ -939,10 +936,9 @@ export default function WarehouseTransferScreen({
               editable={isDestinationSelected}
               onChangeText={setReferenceNo}
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Remarks</Text>
+          <DetailFieldRow label="Remarks">
             <TextInput
               style={[
                 styles.textInput,
@@ -954,29 +950,15 @@ export default function WarehouseTransferScreen({
               editable={isDestinationSelected}
               onChangeText={setRemarks}
             />
-          </View>
+          </DetailFieldRow>
 
-          <TouchableOpacity
-            style={[
-              styles.confirmBtn,
-              (!canDispatch || dispatching) && styles.btnDisabled,
-            ]}
-            disabled={!canDispatch || dispatching}
-            activeOpacity={0.8}
-            onPress={handleDispatchOrder}>
-            {dispatching ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  (!canDispatch || dispatching) && styles.confirmBtnTextDisabled,
-                ]}>
-                Confirm Transfer
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <ConfirmActionButton
+            title="Confirm Transfer"
+            onPress={handleDispatchOrder}
+            loading={dispatching}
+            disabled={!canDispatch}
+          />
+        </DetailSheet>
       </ScrollView>
 
       {/* Barcode Scanner Modal */}
@@ -998,48 +980,34 @@ export default function WarehouseTransferScreen({
         onScan={handleScannerResult}
       />
 
-      {/* Success Modal */}
-      {transferSuccess && (
-        <Modal visible transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.successModalContent}>
-              <View style={styles.successIconCircle}>
-                <Text style={styles.successCheckmark}>✓</Text>
-              </View>
-
-              <Text style={styles.successModalTitle}>Order Dispatched!</Text>
-              <Text style={styles.successModalSubtitle}>
-                Transfer order has been created and dispatched in-transit successfully.
-              </Text>
-
-              <View style={styles.successSummaryBox}>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Transfer Order: </Text>
-                  {transferSuccess.documentNo}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Destination: </Text>
-                  {transferSuccess.destination}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Items Count: </Text>
-                  {transferSuccess.itemCount} item{transferSuccess.itemCount === 1 ? '' : 's'}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Status: </Text>
-                  In-Transit
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={styles.successDoneBtn}
-                onPress={handleSuccessClose}>
-                <Text style={styles.successDoneBtnText}>Done</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      )}
+      <SuccessSummaryModal
+        visible={transferSuccess != null}
+        title="Order Dispatched!"
+        message="Transfer order has been created and dispatched in-transit successfully."
+        layout="lines"
+        rows={
+          transferSuccess
+            ? [
+                {
+                  label: 'Transfer Order: ',
+                  value: String(transferSuccess.documentNo ?? ''),
+                },
+                {
+                  label: 'Destination: ',
+                  value: String(transferSuccess.destination ?? ''),
+                },
+                {
+                  label: 'Items Count: ',
+                  value: `${transferSuccess.itemCount} item${
+                    transferSuccess.itemCount === 1 ? '' : 's'
+                  }`,
+                },
+                { label: 'Status: ', value: 'In-Transit' },
+              ]
+            : []
+        }
+        onDone={handleSuccessClose}
+      />
     </SafeAreaView>
   );
 }
@@ -1099,29 +1067,10 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
     paddingTop: 12,
-    paddingBottom: 12,
   },
   field: {
     marginTop: 10,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  detailLabel: {
-    width: 132,
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6B7280',
   },
   flexField: {
     flex: 1,
@@ -1312,9 +1261,6 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     color: '#9CA3AF',
   },
-  btnDisabled: {
-    backgroundColor: '#E5E7EB',
-  },
 
   // Scanned items
   selectedHeaderRow: {
@@ -1449,94 +1395,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  confirmBtn: {
-    marginTop: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
-  confirmBtnTextDisabled: {
-    color: '#9CA3AF',
-  },
-
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  successModalContent: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-  },
-  successIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E8F5E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  successCheckmark: {
-    fontSize: 30,
-    color: Colors.success,
-    fontWeight: '800',
-  },
-  successModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.text,
-    marginBottom: 6,
-  },
-  successModalSubtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  successSummaryBox: {
-    width: '100%',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 20,
-    gap: 4,
-  },
-  successSummaryLine: {
-    fontSize: 13,
-    color: Colors.text,
-  },
-  successDoneBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    width: '100%',
-    height: 46,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  successDoneBtnText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  boldText: {
-    fontWeight: '700',
-  },
   qtyEditContainer: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -14,6 +14,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
 import PhysicalScanService, {
   type BinMaterial,
   type PhysicalScanLine,
@@ -813,7 +816,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
+        <DetailSheet>
           <Text style={styles.grTitle}>Phy. Inv. Doc.# {sessionNo}</Text>
 
           {feedback?.type === 'error' ? (
@@ -841,8 +844,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             </TouchableOpacity>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>From Bin</Text>
+          <DetailFieldRow label="From Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -868,11 +870,10 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
           {activeBinCode && materialRows.length === 0 ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Scan Material</Text>
+            <DetailFieldRow label="Scan Material">
               <TextInput
                 style={[styles.textInput, draft ? styles.textInputActive : styles.textInputDisabled]}
                 value={materialInput}
@@ -895,7 +896,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                 label=""
                 compact
               />
-            </View>
+            </DetailFieldRow>
           ) : null}
 
           {activeBinCode
@@ -935,10 +936,8 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                         {mat.material_name ? ` - ${mat.material_name}` : ''}
                       </Text>
                     </TouchableOpacity>
-                    <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>
-                        {mat.is_serial_managed ? 'Scan Serial' : 'Scan Material'}
-                      </Text>
+                    <DetailFieldRow
+                      label={mat.is_serial_managed ? 'Scan Serial' : 'Scan Material'}>
                       <TextInput
                         style={[
                           styles.textInput,
@@ -976,9 +975,8 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                         label=""
                         compact
                       />
-                    </View>
-                    <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>Counted Quantity</Text>
+                    </DetailFieldRow>
+                    <DetailFieldRow label="Counted Quantity">
                       <TextInput
                         style={[
                           styles.textInput,
@@ -1012,7 +1010,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                         onPress={() => commitMaterialQty(mat, qtyValue)}>
                         <Text style={styles.goButtonText}>»</Text>
                       </TouchableOpacity>
-                    </View>
+                    </DetailFieldRow>
                     {!mat.is_serial_managed ? (
                       <TouchableOpacity
                         style={styles.zeroRow}
@@ -1117,27 +1115,14 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.confirmBtn,
-              (!draft || working === 'complete') && styles.btnDisabled,
-            ]}
-            disabled={!draft || working === 'complete'}
-            activeOpacity={0.8}
-            onPress={() => completeCount()}>
-            {working === 'complete' ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  (!draft || working === 'complete') && styles.confirmBtnTextDisabled,
-                ]}>
-                Complete Count
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <ConfirmActionButton
+            title="Complete Count"
+            onPress={() => completeCount()}
+            loading={working === 'complete'}
+            disabled={!draft}
+            style={styles.completeButton}
+          />
+        </DetailSheet>
       </ScrollView>
 
       <Modal
@@ -1272,15 +1257,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 12,
-  },
   grTitle: {
     fontSize: 16,
     lineHeight: 22,
@@ -1336,19 +1312,6 @@ const styles = StyleSheet.create({
   lineSelectChevron: {
     marginLeft: 8,
     fontSize: 14,
-    color: '#6B7280',
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  detailLabel: {
-    width: 132,
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 18,
     color: '#6B7280',
   },
   detailValue: {
@@ -1559,24 +1522,11 @@ const styles = StyleSheet.create({
     color: Colors.danger,
     lineHeight: 16,
   },
-  confirmBtn: {
+  completeButton: {
     marginTop: 12,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   btnDisabled: {
     backgroundColor: '#E5E7EB',
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  confirmBtnTextDisabled: {
-    color: '#9CA3AF',
   },
   pickerOverlay: {
     flex: 1,

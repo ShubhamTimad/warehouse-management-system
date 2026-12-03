@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -16,6 +15,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { api } from '../../api/config';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
 import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
@@ -208,16 +210,14 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
+        <DetailSheet>
           <Text style={styles.grTitle}>{formatGrLabel(label)}</Text>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Material</Text>
-            <Text style={styles.detailValue}>{materialLabel || '—'}</Text>
-          </View>
+          <DetailFieldRow label="Material" compact>
+            <DetailValue compact>{materialLabel || '—'}</DetailValue>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Label Size</Text>
+          <DetailFieldRow label="Label Size" compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setSizePickerOpen(true)}
@@ -227,20 +227,17 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </TouchableOpacity>
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Received Quantity</Text>
-            <Text style={styles.detailValue}>{quantityLabel}</Text>
-          </View>
+          <DetailFieldRow label="Received Quantity" compact>
+            <DetailValue compact>{quantityLabel}</DetailValue>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>PO Text</Text>
-            <Text style={styles.detailValue}>{poText || '—'}</Text>
-          </View>
+          <DetailFieldRow label="PO Text" compact>
+            <DetailValue compact>{poText || '—'}</DetailValue>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Label Count</Text>
+          <DetailFieldRow label="Label Count" compact>
             <TextInput
               style={styles.countInput}
               keyboardType="numeric"
@@ -248,10 +245,9 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               onChangeText={setReprintCopies}
               maxLength={2}
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Reason</Text>
+          <DetailFieldRow label="Reason" compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setReasonPickerOpen(true)}
@@ -266,7 +262,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </TouchableOpacity>
-          </View>
+          </DetailFieldRow>
 
           {reprintReason === 'Other' ? (
             <TextInput
@@ -285,26 +281,22 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               onPress={() => setPreviewOpen(true)}>
               <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.confirmBtn,
-                (!canSubmit || reprinting) && styles.btnDisabled,
-              ]}
-              activeOpacity={0.8}
-              disabled={!canSubmit || reprinting}
-              onPress={handleReprint}>
-              {reprinting ? (
-                <ActivityIndicator color={Colors.white} size="small" />
-              ) : (
-                <Text style={styles.confirmBtnText}>
-                  {copyCount > 1
-                    ? `Reprint ${copyCount} labels`
-                    : 'Reprint Label'}
-                </Text>
-              )}
-            </TouchableOpacity>
+            <ConfirmActionButton
+              inline
+              title={
+                copyCount > 1
+                  ? `Reprint ${copyCount} labels`
+                  : 'Reprint Label'
+              }
+              onPress={handleReprint}
+              loading={reprinting}
+              disabled={!canSubmit}
+              style={
+                !canSubmit || reprinting ? { opacity: 0.55 } : undefined
+              }
+            />
           </View>
-        </View>
+        </DetailSheet>
       </ScrollView>
 
       <Modal
@@ -482,40 +474,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 12,
-  },
   grTitle: {
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '700',
     color: '#1A1A1A',
     marginBottom: 8,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 7,
-  },
-  detailLabel: {
-    width: 132,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6B7280',
-  },
-  detailValue: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
   },
   sizeSelect: {
     flex: 1,
@@ -739,23 +703,6 @@ const styles = StyleSheet.create({
   },
   previewBtnText: {
     color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
-  confirmBtn: {
-    flex: 1,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: {
-    opacity: 0.55,
-  },
-  confirmBtnText: {
-    color: Colors.white,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0,

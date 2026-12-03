@@ -1,19 +1,18 @@
 import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import IssueService from '../../api/issueService';
+import { ListPanel } from '../../components/common/ListPanel';
+import { ListFilterBar } from '../../components/common/ListFilterBar';
 import type {
   MasterSourceType,
   WarehouseOrder,
@@ -21,17 +20,6 @@ import type {
 } from '../../types/warehouse-masters';
 import { lineOpenQuantity } from '../../utils/issue-return-shared';
 import { Colors } from '../../constants';
-
-const FIELD_BORDER = '#D5DCE3';
-
-function SearchIcon() {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx="11" cy="11" r="6.5" stroke="#8A94A6" strokeWidth={1.8} />
-      <Path d="M16 16.5L20 20.5" stroke="#8A94A6" strokeWidth={1.8} strokeLinecap="round" />
-    </Svg>
-  );
-}
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 
@@ -246,49 +234,23 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={styles.searchField}>
-        <TextInput
-          value={searchText}
-          onChangeText={setSearchText}
-          placeholder="Search"
-          placeholderTextColor="#9AA3B2"
-          autoCapitalize="none"
-          autoCorrect={false}
-          underlineColorAndroid="transparent"
-          textAlignVertical="center"
-          style={styles.searchInput}
-        />
-        <View style={styles.searchIcon} pointerEvents="none">
-          <SearchIcon />
-        </View>
-      </View>
+      <ListFilterBar value={searchText} onChangeText={setSearchText} />
 
-      <View style={styles.panel}>
-        <FlatList
-          data={filteredData}
-          renderItem={renderItem}
-          keyExtractor={item => item.id}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={
-            filteredData.length === 0 ? styles.emptyContent : styles.listContent
-          }
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={Colors.primary}
-            />
-          }
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              No open {sourceType === 'order' ? 'orders' : 'reservations'}{' '}
-              available for issue.
-            </Text>
-          }
-        />
-      </View>
+      <ListPanel
+        data={filteredData}
+        renderItem={renderItem}
+        keyExtractor={item => item.id}
+        emptyText={`No open ${
+          sourceType === 'order' ? 'orders' : 'reservations'
+        } available for issue.`}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary}
+          />
+        }
+      />
     </View>
   );
 }
@@ -305,45 +267,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#E7EEF5',
-  },
-  searchField: {
-    height: 40,
-    justifyContent: 'center',
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    borderRadius: 6,
-    marginBottom: 10,
-  },
-  searchInput: {
-    height: 40,
-    paddingLeft: 12,
-    paddingRight: 36,
-    paddingVertical: 0,
-    color: Colors.text,
-    fontSize: 14,
-    includeFontPadding: false,
-  },
-  searchIcon: {
-    position: 'absolute',
-    right: 10,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
-  panel: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    overflow: 'hidden',
-  },
-  listContent: {
-    paddingBottom: 8,
-  },
-  emptyContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
   },
   row: {
     paddingHorizontal: 12,
@@ -375,15 +298,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17,
     color: '#374151',
-  },
-  separator: {
-    height: 1,
-    backgroundColor: '#E2E8F0',
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: Colors.textSecondary,
-    fontSize: 14,
-    padding: 24,
   },
 });

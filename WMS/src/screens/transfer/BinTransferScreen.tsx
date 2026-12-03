@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +13,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
+import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal';
 import BinTransferService, {
   type EmptyBin,
   type InventoryQuant,
@@ -774,9 +777,8 @@ export default function BinTransferScreen({ navigation }: any) {
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Scan Material</Text>
+        <DetailSheet style={styles.sheet}>
+          <DetailFieldRow label="Scan Material">
             <TextInput
               style={styles.textInput}
               value={serialScanInput}
@@ -801,15 +803,13 @@ export default function BinTransferScreen({ navigation }: any) {
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Material</Text>
-            <Text style={styles.detailValue}>{materialLabel}</Text>
-          </View>
+          <DetailFieldRow label="Material">
+            <DetailValue>{materialLabel}</DetailValue>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Transfer Quantity</Text>
+          <DetailFieldRow label="Transfer Quantity">
             <TextInput
               style={[
                 styles.textInput,
@@ -829,7 +829,7 @@ export default function BinTransferScreen({ navigation }: any) {
               placeholderTextColor={Colors.placeholder}
             />
             <Text style={styles.uomText}>{activeItem?.uom || ''}</Text>
-          </View>
+          </DetailFieldRow>
 
           {transferItems.length > 1 ? (
             <View>
@@ -909,8 +909,7 @@ export default function BinTransferScreen({ navigation }: any) {
             </View>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>From Bin</Text>
+          <DetailFieldRow label="From Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -929,7 +928,7 @@ export default function BinTransferScreen({ navigation }: any) {
               }}
               onScan={handleLoadSourceBin}
             />
-          </View>
+          </DetailFieldRow>
           {loadingSource ? (
             <View style={styles.noteRow}>
               <ActivityIndicator size="small" color={Colors.primary} />
@@ -939,8 +938,7 @@ export default function BinTransferScreen({ navigation }: any) {
             <Text style={styles.noteText}>Storage location {sourceStorageLocation}</Text>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>To Bin</Text>
+          <DetailFieldRow label="To Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -964,7 +962,7 @@ export default function BinTransferScreen({ navigation }: any) {
               }}
               onScan={handleSelectDestinationBin}
             />
-          </View>
+          </DetailFieldRow>
           {validatingDestBin ? (
             <View style={styles.noteRow}>
               <ActivityIndicator size="small" color={Colors.primary} />
@@ -979,8 +977,7 @@ export default function BinTransferScreen({ navigation }: any) {
           ) : null}
 
           {isItemsPicked && emptyBins.length > 0 ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Suggested</Text>
+            <DetailFieldRow label="Suggested">
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1007,30 +1004,16 @@ export default function BinTransferScreen({ navigation }: any) {
                   );
                 })}
               </ScrollView>
-            </View>
+            </DetailFieldRow>
           ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.confirmBtn,
-              (!canConfirm || transferring) && styles.btnDisabled,
-            ]}
-            disabled={!canConfirm || transferring}
-            activeOpacity={0.8}
-            onPress={handleConfirmTransfer}>
-            {transferring ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  (!canConfirm || transferring) && styles.confirmBtnTextDisabled,
-                ]}>
-                Confirm Transfer
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <ConfirmActionButton
+            title="Confirm Transfer"
+            onPress={handleConfirmTransfer}
+            loading={transferring}
+            disabled={!canConfirm}
+          />
+        </DetailSheet>
       </ScrollView>
 
       {/* Barcode Scanner Modal */}
@@ -1061,52 +1044,32 @@ export default function BinTransferScreen({ navigation }: any) {
         onScan={handleScannerResult}
       />
 
-      {/* Success Modal */}
-      {transferSuccess && (
-        <Modal visible transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.successModalContent}>
-              <View style={styles.successIconCircle}>
-                <Text style={styles.successCheckmark}>✓</Text>
-              </View>
-
-              <Text style={styles.successModalTitle}>Bin Transfer Completed!</Text>
-              <Text style={styles.successModalSubtitle}>
-                Inventory has been moved successfully to destination bin.
-              </Text>
-
-              <View style={styles.successSummaryBox}>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Transfer Order: </Text>
-                  {transferSuccess.document_no}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>From Bin: </Text>
-                  {transferSuccess.fromBin}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>To Bin: </Text>
-                  {transferSuccess.toBin}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Total Items: </Text>
-                  {transferSuccess.itemCount} item{transferSuccess.itemCount === 1 ? '' : 's'}
-                </Text>
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Status: </Text>
-                  {transferSuccess.status}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={styles.successDoneBtn}
-                onPress={handleSuccessClose}>
-                <Text style={styles.successDoneBtnText}>Done</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      )}
+      <SuccessSummaryModal
+        visible={transferSuccess != null}
+        title="Bin Transfer Completed!"
+        message="Inventory has been moved successfully to destination bin."
+        layout="lines"
+        rows={
+          transferSuccess
+            ? [
+                {
+                  label: 'Transfer Order: ',
+                  value: String(transferSuccess.document_no ?? ''),
+                },
+                { label: 'From Bin: ', value: String(transferSuccess.fromBin ?? '') },
+                { label: 'To Bin: ', value: String(transferSuccess.toBin ?? '') },
+                {
+                  label: 'Total Items: ',
+                  value: `${transferSuccess.itemCount} item${
+                    transferSuccess.itemCount === 1 ? '' : 's'
+                  }`,
+                },
+                { label: 'Status: ', value: String(transferSuccess.status ?? '') },
+              ]
+            : []
+        }
+        onDone={handleSuccessClose}
+      />
     </SafeAreaView>
   );
 }
@@ -1166,38 +1129,10 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
     paddingTop: 12,
-    paddingBottom: 12,
   },
   field: {
     marginTop: 10,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  detailLabel: {
-    width: 132,
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6B7280',
-  },
-  detailValue: {
-    flex: 1,
-    minWidth: 0,
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
   },
   uomText: {
     marginTop: 12,
@@ -1439,9 +1374,6 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     color: '#9CA3AF',
   },
-  btnDisabled: {
-    backgroundColor: '#E5E7EB',
-  },
 
   // Selected Items
   selectedHeaderRow: {
@@ -1630,94 +1562,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  confirmBtn: {
-    marginTop: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-    includeFontPadding: false,
-  },
-  confirmBtnTextDisabled: {
-    color: '#9CA3AF',
-  },
-
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  successModalContent: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-  },
-  successIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E8F5E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  successCheckmark: {
-    fontSize: 30,
-    color: Colors.success,
-    fontWeight: '800',
-  },
-  successModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.text,
-    marginBottom: 6,
-  },
-  successModalSubtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  successSummaryBox: {
-    width: '100%',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 20,
-    gap: 4,
-  },
-  successSummaryLine: {
-    fontSize: 13,
-    color: Colors.text,
-  },
-  successDoneBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    width: '100%',
-    height: 46,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  successDoneBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  boldText: {
-    fontWeight: '700',
-  },
   qtyEditContainer: {
     flexDirection: 'row',
     alignItems: 'center',

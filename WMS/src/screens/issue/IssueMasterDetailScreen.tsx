@@ -14,6 +14,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import IssueService from '../../api/issueService';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
+import {
+  SuccessSummaryModal,
+  type SuccessSummaryRow,
+} from '../../components/common/SuccessSummaryModal';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
@@ -35,7 +42,7 @@ import {
   taskRemainingQuantity,
 } from '../../utils/issue-return-shared';
 import { parseScannedQrText } from '../../utils/qr-scan-parser';
-import { Colors, Radius, Spacing } from '../../constants';
+import { Colors, Radius } from '../../constants';
 
 type ScannerTarget = 'material' | 'bin' | null;
 
@@ -665,65 +672,39 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const renderSuccessModal = () => {
-    if (!issueSuccess) return null;
-    return (
-      <Modal visible transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.successModalContent}>
-            <View style={styles.successIconCircle}>
-              <Text style={styles.successCheckmark}>✓</Text>
-            </View>
+  const successRows: SuccessSummaryRow[] = [];
+  if (issueSuccess?.documentNo) {
+    successRows.push({
+      label: sourceType === 'order' ? 'Order No: ' : 'Reservation: ',
+      value: issueSuccess.documentNo,
+    });
+  }
+  if (issueSuccess?.materialCode) {
+    successRows.push({ label: 'Material: ', value: issueSuccess.materialCode });
+  }
+  if (issueSuccess?.fromBin) {
+    successRows.push({ label: 'From Bin: ', value: issueSuccess.fromBin });
+  }
+  if (issueSuccess?.qty !== undefined) {
+    successRows.push({
+      label: 'Quantity: ',
+      value: `${issueSuccess.qty} ${issueSuccess.uom || ''}`.trim(),
+    });
+  }
+  if (issueSuccess?.status) {
+    successRows.push({ label: 'Status: ', value: issueSuccess.status });
+  }
 
-            <Text style={styles.successModalTitle}>{issueSuccess.title}</Text>
-            <Text style={styles.successModalSubtitle}>
-              {issueSuccess.message}
-            </Text>
-
-            <View style={styles.successSummaryBox}>
-              {issueSuccess.documentNo ? (
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>{sourceType === 'order' ? 'Order No: ' : 'Reservation: '}</Text>
-                  {issueSuccess.documentNo}
-                </Text>
-              ) : null}
-              {issueSuccess.materialCode ? (
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Material: </Text>
-                  {issueSuccess.materialCode}
-                </Text>
-              ) : null}
-              {issueSuccess.fromBin ? (
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>From Bin: </Text>
-                  {issueSuccess.fromBin}
-                </Text>
-              ) : null}
-              {issueSuccess.qty !== undefined ? (
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Quantity: </Text>
-                  {issueSuccess.qty} {issueSuccess.uom || ''}
-                </Text>
-              ) : null}
-              {issueSuccess.status ? (
-                <Text style={styles.successSummaryLine}>
-                  <Text style={styles.boldText}>Status: </Text>
-                  {issueSuccess.status}
-                </Text>
-              ) : null}
-            </View>
-
-            <TouchableOpacity
-              style={styles.successDoneBtn}
-              activeOpacity={0.8}
-              onPress={handleIssueSuccessClose}>
-              <Text style={styles.successDoneBtnText}>Done</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-    );
-  };
+  const renderSuccessModal = () => (
+    <SuccessSummaryModal
+      visible={issueSuccess != null}
+      title={issueSuccess?.title ?? ''}
+      message={issueSuccess?.message}
+      layout="lines"
+      rows={successRows}
+      onDone={handleIssueSuccessClose}
+    />
+  );
 
   if (preparing && !source) {
     return (
@@ -795,7 +776,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
+        <DetailSheet>
           <Text style={styles.grTitle}>{docTitle}</Text>
 
           {preparing ? (
@@ -850,27 +831,23 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Material</Text>
-            <Text style={styles.detailValue}>{materialLabel || '—'}</Text>
-          </View>
+          <DetailFieldRow label="Material">
+            <DetailValue>{materialLabel || '—'}</DetailValue>
+          </DetailFieldRow>
 
           {movementLabel ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Movement</Text>
-              <Text style={styles.detailValue}>{movementLabel}</Text>
-            </View>
+            <DetailFieldRow label="Movement">
+              <DetailValue>{movementLabel}</DetailValue>
+            </DetailFieldRow>
           ) : null}
 
           {costElement ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Cost Element</Text>
-              <Text style={styles.detailValue}>{costElement}</Text>
-            </View>
+            <DetailFieldRow label="Cost Element">
+              <DetailValue>{costElement}</DetailValue>
+            </DetailFieldRow>
           ) : null}
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>From Bin</Text>
+          <DetailFieldRow label="From Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -896,10 +873,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>{scanStepLabel}</Text>
+          <DetailFieldRow label={scanStepLabel}>
             <TextInput
               style={[
                 styles.textInput,
@@ -932,10 +908,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               label=""
               compact
             />
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Quantity</Text>
+          <DetailFieldRow label="Quantity">
             <TextInput
               style={[
                 styles.qtyInput,
@@ -951,16 +926,15 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               placeholderTextColor={Colors.placeholder}
             />
             <Text style={styles.uomText}>{selectedLine?.uom || 'NOS'}</Text>
-          </View>
+          </DetailFieldRow>
 
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Item Text</Text>
+          <DetailFieldRow label="Item Text">
             <TextInput
               style={styles.itemTextInput}
               value={itemText}
               editable={false}
             />
-          </View>
+          </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
             <View style={styles.serialListContainer}>
@@ -1001,27 +975,13 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.confirmBtn,
-              (!canConfirmPick || confirming) && styles.btnDisabled,
-            ]}
-            disabled={!canConfirmPick || confirming}
-            activeOpacity={0.8}
-            onPress={handleConfirmPick}>
-            {confirming ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  (!canConfirmPick || confirming) && styles.confirmBtnTextDisabled,
-                ]}>
-                Confirm Issue
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <ConfirmActionButton
+            title="Confirm Issue"
+            onPress={handleConfirmPick}
+            loading={confirming}
+            disabled={!canConfirmPick}
+          />
+        </DetailSheet>
       </ScrollView>
 
       <Modal
@@ -1170,43 +1130,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 12,
-  },
   grTitle: {
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '700',
     color: '#1A1A1A',
     marginBottom: 4,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  detailLabel: {
-    width: 132,
-    marginTop: 12,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6B7280',
-  },
-  detailValue: {
-    flex: 1,
-    minWidth: 0,
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
   },
   uomText: {
     marginTop: 12,
@@ -1657,26 +1586,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     letterSpacing: 0,
   },
-  confirmBtn: {
-    marginTop: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: {
-    backgroundColor: '#E5E7EB',
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
-  confirmBtnTextDisabled: {
-    color: '#9CA3AF',
-  },
 
   // Empty / Completed State
   emptyContent: {
@@ -1693,79 +1602,5 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 14,
     textAlign: 'center',
-  },
-
-  // Success Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.screenPadding,
-  },
-  successModalContent: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-  },
-  successIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E8F5E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  successCheckmark: {
-    fontSize: 30,
-    color: Colors.success,
-    fontWeight: '800',
-  },
-  successModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.text,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  successModalSubtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 16,
-    lineHeight: 18,
-  },
-  successSummaryBox: {
-    width: '100%',
-    backgroundColor: Colors.background,
-    borderRadius: Radius.md,
-    padding: 12,
-    marginBottom: 20,
-    gap: 4,
-  },
-  successSummaryLine: {
-    fontSize: 13,
-    color: Colors.text,
-  },
-  boldText: {
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  successDoneBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.md,
-    width: '100%',
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  successDoneBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

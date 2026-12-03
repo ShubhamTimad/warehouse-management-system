@@ -2,26 +2,19 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  TextInput,
-  Modal,
-  Pressable,
   ScrollView,
 } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LabelService from '../../api/labelService';
+import { ListFilterBar, ListFilterChip } from '../../components/common/ListFilterBar';
+import { ListPanel } from '../../components/common/ListPanel';
 import { Colors } from '../../constants';
-
-const TOTAL_BAR = '#1E4E79';
-const FIELD_BORDER = '#D5DCE3';
-const FILTER_BLUE = '#2B6CB0';
 
 function getItemTimestamp(item: any): number | null {
   const dateStr =
@@ -123,34 +116,11 @@ function formatVendor(item: any) {
   return name || '—';
 }
 
-function SearchIcon() {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx="11" cy="11" r="6.5" stroke="#8A94A6" strokeWidth={1.8} />
-      <Path d="M16 16.5L20 20.5" stroke="#8A94A6" strokeWidth={1.8} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-function FilterIcon({ color }: { color: string }) {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M4 6h16l-6.2 7.2V19l-3.6 1.6v-7.4L4 6z"
-        stroke={color}
-        strokeWidth={1.7}
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 export default function PrintScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
   const [movementFilter, setMovementFilter] = useState<string | null>(null);
   const [vendorFilter, setVendorFilter] = useState<string | null>(null);
 
@@ -288,132 +258,64 @@ export default function PrintScreen({ navigation }: any) {
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={styles.toolbar}>
-        <View style={styles.searchField}>
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search"
-            placeholderTextColor="#9AA3B2"
-            autoCapitalize="none"
-            autoCorrect={false}
-            underlineColorAndroid="transparent"
-            textAlignVertical="center"
-            style={styles.searchInput}
-          />
-          <View style={styles.searchIcon} pointerEvents="none">
-            <SearchIcon />
+      <ListFilterBar
+        value={search}
+        onChangeText={setSearch}
+        filterActive={filterActive}>
+        <Text style={styles.filterLabel}>Movement Type</Text>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}>
+          <View style={styles.chipRow}>
+            <ListFilterChip
+              label="All"
+              selected={!movementFilter}
+              onPress={() => setMovementFilter(null)}
+            />
+            {movementOptions.map(code => (
+              <ListFilterChip
+                key={code}
+                label={code}
+                selected={movementFilter === code}
+                onPress={() => setMovementFilter(code)}
+              />
+            ))}
           </View>
-        </View>
-        <TouchableOpacity
-          style={[styles.filterButton, filterActive && styles.filterButtonActive]}
-          activeOpacity={0.7}
-          onPress={() => setFilterOpen(true)}
-          accessibilityLabel="Filter list">
-          <FilterIcon color={filterActive ? Colors.white : FILTER_BLUE} />
-        </TouchableOpacity>
-      </View>
+        </ScrollView>
 
-      <View style={styles.panel}>
-        <FlatList
-          data={filteredData}
-          keyExtractor={item => String(item.item_id || item.id || `${item.document_no}-${item.line_no}`)}
-          renderItem={renderItem}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          contentContainerStyle={
-            filteredData.length === 0 ? styles.emptyContent : styles.listContent
-          }
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              {data.length ? 'No matching goods receipts.' : 'No pending labels found.'}
-            </Text>
-          }
-        />
-      </View>
-
-      <Modal
-        visible={filterOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setFilterOpen(false)}>
-          <Pressable style={styles.filterCard}>
-            <Text style={styles.filterTitle}>Filter</Text>
-
-            <Text style={styles.filterLabel}>Movement Type</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.chipRow}>
-                <FilterChip
+        {vendorOptions.length > 0 ? (
+          <>
+            <Text style={styles.filterLabel}>Vendor</Text>
+            <ScrollView style={styles.vendorScroll} nestedScrollEnabled>
+              <View style={styles.chipWrap}>
+                <ListFilterChip
                   label="All"
-                  selected={!movementFilter}
-                  onPress={() => setMovementFilter(null)}
+                  selected={!vendorFilter}
+                  onPress={() => setVendorFilter(null)}
                 />
-                {movementOptions.map(code => (
-                  <FilterChip
-                    key={code}
-                    label={code}
-                    selected={movementFilter === code}
-                    onPress={() => setMovementFilter(code)}
+                {vendorOptions.map(vendor => (
+                  <ListFilterChip
+                    key={vendor}
+                    label={vendor}
+                    selected={vendorFilter === vendor}
+                    onPress={() => setVendorFilter(vendor)}
                   />
                 ))}
               </View>
             </ScrollView>
+          </>
+        ) : null}
+      </ListFilterBar>
 
-            {vendorOptions.length > 0 ? (
-              <>
-                <Text style={styles.filterLabel}>Vendor</Text>
-                <ScrollView style={styles.vendorScroll} nestedScrollEnabled>
-                  <View style={styles.chipWrap}>
-                    <FilterChip
-                      label="All"
-                      selected={!vendorFilter}
-                      onPress={() => setVendorFilter(null)}
-                    />
-                    {vendorOptions.map(vendor => (
-                      <FilterChip
-                        key={vendor}
-                        label={vendor}
-                        selected={vendorFilter === vendor}
-                        onPress={() => setVendorFilter(vendor)}
-                      />
-                    ))}
-                  </View>
-                </ScrollView>
-              </>
-            ) : null}
-
-            <TouchableOpacity
-              style={styles.doneButton}
-              onPress={() => setFilterOpen(false)}>
-              <Text style={styles.doneText}>Done</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <ListPanel
+        data={filteredData}
+        renderItem={renderItem}
+        keyExtractor={item =>
+          String(item.item_id || item.id || `${item.document_no}-${item.line_no}`)
+        }
+        emptyText={
+          data.length ? 'No matching goods receipts.' : 'No pending labels found.'
+        }
+      />
     </View>
-  );
-}
-
-function FilterChip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      style={[styles.chip, selected && styles.chipSelected]}
-      onPress={onPress}
-      activeOpacity={0.7}>
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>
-        {label}
-      </Text>
-    </TouchableOpacity>
   );
 }
 
@@ -429,58 +331,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#E7EEF5',
-  },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  searchField: {
-    flex: 1,
-    height: 40,
-    justifyContent: 'center',
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    borderRadius: 6,
-  },
-  searchInput: {
-    height: 40,
-    paddingLeft: 12,
-    paddingRight: 36,
-    paddingVertical: 0,
-    color: Colors.text,
-    fontSize: 14,
-    includeFontPadding: false,
-  },
-  searchIcon: {
-    position: 'absolute',
-    right: 10,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
-  filterButton: {
-    width: 40,
-    height: 40,
-    marginLeft: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterButtonActive: {
-    backgroundColor: FILTER_BLUE,
-    borderColor: FILTER_BLUE,
-  },
-  panel: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    overflow: 'hidden',
   },
   row: {
     paddingHorizontal: 12,
@@ -507,46 +357,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#6B7280',
   },
-  listContent: {
-    paddingBottom: 8,
-  },
   line: {
     marginTop: 3,
     fontSize: 13,
     lineHeight: 17,
     color: '#374151',
-  },
-  separator: {
-    height: 1,
-    backgroundColor: '#E2E8F0',
-  },
-  emptyContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: Colors.textSecondary,
-    fontSize: 14,
-    padding: 24,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.35)',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  filterCard: {
-    backgroundColor: Colors.white,
-    borderRadius: 12,
-    padding: 16,
-    maxHeight: '80%',
-  },
-  filterTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1A1A1A',
-    marginBottom: 12,
   },
   filterLabel: {
     fontSize: 12,
@@ -567,39 +382,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: FIELD_BORDER,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: Colors.white,
-  },
-  chipSelected: {
-    backgroundColor: FILTER_BLUE,
-    borderColor: FILTER_BLUE,
-  },
-  chipText: {
-    fontSize: 13,
-    color: '#374151',
-    maxWidth: 220,
-  },
-  chipTextSelected: {
-    color: Colors.white,
-    fontWeight: '600',
-  },
-  doneButton: {
-    marginTop: 16,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: TOTAL_BAR,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });
