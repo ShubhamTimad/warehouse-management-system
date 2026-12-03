@@ -43,9 +43,14 @@ def sync_putaway_tasks(
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     limit: int = Query(default=500, ge=1, le=1000),
+    printed_only: bool = Query(default=False),
 ) -> list[WarehouseTaskPublic]:
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.sync_putaway_tasks(limit=limit, permitted_warehouse_ids=permitted)
+    return svc.sync_putaway_tasks(
+        limit=limit,
+        permitted_warehouse_ids=permitted,
+        printed_only=printed_only,
+    )
 
 
 @router.post("/putaway/tasks/{task_id}/confirm", response_model=WarehouseTaskPublic)

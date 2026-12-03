@@ -8,7 +8,6 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import AuthService from '../../api/authService';
 import EmptyBinService from '../../api/emptyBinService';
 import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilterBar } from '../../components/common/ListFilterBar';
@@ -30,43 +29,8 @@ export default function EmptyBinScreen() {
     try {
       setLoading(true);
 
-      const [response, me] = await Promise.all([
-        EmptyBinService.getEmptyBins(),
-        AuthService.getMe().catch(() => null),
-      ]);
-
-      const bins = Array.isArray(response) ? response : [];
-
-      if (me && !me.is_superuser) {
-        let filtered = bins;
-        // Filter by permitted warehouses if scoped
-        if (!me.warehouse_scope_all && Array.isArray(me.warehouses) && me.warehouses.length > 0) {
-          const permittedWhCodes = new Set(
-            me.warehouses
-              .map((w: any) => String(w.warehouse_code || '').trim().toUpperCase())
-              .filter(Boolean),
-          );
-          filtered = filtered.filter((b: any) => {
-            const code = String(b.warehouse_code || '').trim().toUpperCase();
-            return !code || permittedWhCodes.has(code);
-          });
-        }
-        // Filter by permitted plants if scoped
-        if (!me.plant_scope_all && Array.isArray(me.plants) && me.plants.length > 0) {
-          const permittedPlantCodes = new Set(
-            me.plants
-              .map((p: any) => String(p.code || '').trim().toUpperCase())
-              .filter(Boolean),
-          );
-          filtered = filtered.filter((b: any) => {
-            const pCode = String(b.plant_code || '').trim().toUpperCase();
-            return !pCode || permittedPlantCodes.has(pCode);
-          });
-        }
-        setData(filtered);
-      } else {
-        setData(bins);
-      }
+      const response = await EmptyBinService.getEmptyBins();
+      setData(Array.isArray(response) ? response : []);
     } catch (error) {
       console.log('Empty Bin Error:', error);
       setData([]);

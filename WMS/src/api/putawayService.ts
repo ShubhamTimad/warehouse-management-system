@@ -7,7 +7,7 @@ class PutawayService {
       ENDPOINTS.PUTAWAY.SYNC_TASKS,
       null,
       {
-        params: {limit},
+        params: {limit, printed_only: true},
       },
     );
 

@@ -1,5 +1,4 @@
 import {formatLabelDate, formatLabelQuantity, isItemSerialManaged} from './label-print';
-import type {WarehouseLabelItem} from './label-print';
 import {parseScannedQrText} from './qr-scan-parser';
 
 export type TaskScanRecord = {
@@ -160,30 +159,6 @@ export function summarizePutawayDocumentStatus(
   });
 
   return anyInProgress ? 'IN_PROGRESS' : 'OPEN';
-}
-
-export function filterPutawayTasksWithPrintedLabels(
-  tasks: PutawayTaskItem[],
-  labels: WarehouseLabelItem[],
-): PutawayTaskItem[] {
-  const printedItemIds = new Set(
-    labels
-      .filter(
-        label =>
-          label.status.trim().toUpperCase() === 'ACTIVE' &&
-          label.document_item_id,
-      )
-      .map(label => label.document_item_id as string),
-  );
-
-  return tasks.filter(
-    task =>
-      (task.task_type ?? 'PUTAWAY') === 'PUTAWAY' &&
-      Boolean(task.document_item_id) &&
-      printedItemIds.has(task.document_item_id as string) &&
-      getPutawayRemainingQuantity(task) > 0 &&
-      ['OPEN', 'IN_PROGRESS'].includes(task.status.trim().toUpperCase()),
-  );
 }
 
 export function buildPutawaySummaries(

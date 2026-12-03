@@ -317,6 +317,7 @@ class PendingLabelItemPublic(BaseModel):
     supplier_code: str | None = None
     supplier_name: str | None = None
     movement_code: str | None = None
+    item_text: str | None = None
     printed_labels: int
     status: str
 
@@ -349,6 +350,10 @@ class WarehouseLabelPublic(BaseModel):
     barcode_image_url: str | None = None
     qrcode_image_url: str | None = None
     warehouse_code: str | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    movement_code: str | None = None
+    item_text: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     status: str

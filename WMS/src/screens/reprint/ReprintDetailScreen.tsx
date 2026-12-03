@@ -14,7 +14,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { api } from '../../api/config';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
@@ -89,35 +88,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       }
     });
   }, []);
-
-  useEffect(() => {
-    const documentId = (label as any).document_id;
-    if (poText || !documentId) {
-      return;
-    }
-    let active = true;
-    api
-      .get(`/api/warehouse/goods-receipts/${documentId}/items`)
-      .then(response => {
-        if (!active) {
-          return;
-        }
-        const lines = Array.isArray(response.data) ? response.data : [];
-        const line = lines.find(
-          (row: any) =>
-            row.id === (label as any).document_item_id ||
-            row.line_no === (label as any).line_no,
-        );
-        const text = String(line?.item_text || '').trim();
-        if (text) {
-          setPoText(text);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [label, poText]);
 
   const selectLabelSize = async (size: LabelSizeKey) => {
     setLabelSize(size);

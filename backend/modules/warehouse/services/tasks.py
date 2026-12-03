@@ -43,6 +43,7 @@ def sync_putaway_tasks(
     assigned_to_user_id: int | None = None,
     limit: int = 500,
     permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    printed_only: bool = False,
 ) -> list[WarehouseTaskPublic]:
     if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
         return []
@@ -104,6 +105,16 @@ def sync_putaway_tasks(
     )
     if permitted_warehouse_ids is not None:
         stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
+    if printed_only:
+        active_item_ids = select(WarehouseLabel.document_item_id).where(
+            WarehouseLabel.document_item_id.is_not(None),
+            WarehouseLabel.status == "ACTIVE",
+        )
+        stmt = stmt.where(
+            WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+            WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
+            WarehouseTask.document_item_id.in_(active_item_ids),
+        )
     return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
 
 

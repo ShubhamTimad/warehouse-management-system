@@ -10,7 +10,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import LabelService, { fillReceiptFields } from '../../api/labelService';
+import LabelService from '../../api/labelService';
 import { ListFilterBar, ListFilterChip } from '../../components/common/ListFilterBar';
 import { ListPanel } from '../../components/common/ListPanel';
 import { Colors } from '../../constants';
@@ -136,8 +136,7 @@ export default function ReprintScreen({ navigation }: any) {
       setLoading(true);
       const response = await LabelService.getLabels({ limit: 500 });
       const labels = Array.isArray(response) ? response : [];
-      const withMovement = await fillReceiptFields(labels);
-      setData([...withMovement].sort(compareLabelsDescending));
+      setData([...labels].sort(compareLabelsDescending));
     } catch (error) {
       console.log('Label list error:', error);
       setData([]);

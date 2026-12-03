@@ -18,7 +18,6 @@ import { ConfirmActionButton } from '../../components/common/ConfirmActionButton
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
 import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
-import { api } from '../../api/config';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
@@ -84,32 +83,6 @@ export default function PrintDetailScreen({
       }
     });
   }, []);
-
-  useEffect(() => {
-    if (poText || !item?.document_id) {
-      return;
-    }
-    let active = true;
-    api
-      .get(`/api/warehouse/goods-receipts/${item.document_id}/items`)
-      .then(response => {
-        if (!active) {
-          return;
-        }
-        const lines = Array.isArray(response.data) ? response.data : [];
-        const line = lines.find(
-          (row: any) => row.id === item.item_id || row.line_no === item.line_no,
-        );
-        const text = String(line?.item_text || '').trim();
-        if (text) {
-          setPoText(text);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [item?.document_id, item?.item_id, item?.line_no, poText]);
 
   const selectLabelSize = async (size: LabelSizeKey) => {
     setLabelSize(size);

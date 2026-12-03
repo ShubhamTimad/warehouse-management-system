@@ -9,13 +9,11 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import LabelService from '../../api/labelService';
 import PutawayService from '../../api/putawayService';
 import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilterBar } from '../../components/common/ListFilterBar';
 import {
   buildPutawaySummaries,
-  filterPutawayTasksWithPrintedLabels,
   getPutawayRemainingQuantity,
   matchesPutawaySearch,
   type PutawayDocumentSummary,
@@ -61,20 +59,9 @@ export default function PutawayScreen({ navigation }: any) {
     try {
       setLoading(true);
 
-      const [tasksResponse, labelsResponse] = await Promise.all([
-        PutawayService.syncTasks(),
-        LabelService.getLabels({ limit: 500 }),
-      ]);
-
+      const tasksResponse = await PutawayService.syncTasks();
       const tasks = Array.isArray(tasksResponse) ? tasksResponse : [];
-      const labels = Array.isArray(labelsResponse) ? labelsResponse : [];
-
-      const printableTasks = filterPutawayTasksWithPrintedLabels(
-        tasks,
-        labels,
-      );
-
-      setSummaries(buildPutawaySummaries(printableTasks));
+      setSummaries(buildPutawaySummaries(tasks));
     } catch (error) {
       console.log('Putaway load error:', error);
       setSummaries([]);
