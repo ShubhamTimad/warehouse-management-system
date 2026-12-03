@@ -264,7 +264,7 @@ export function LabelPreviewModal({
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
                 MATERIAL CODE
               </div>
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -483,7 +483,7 @@ export function LabelPreviewModal({
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
                 MATERIAL CODE
               </div>
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -598,7 +598,7 @@ export function LabelPreviewModal({
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                   MATERIAL CODE
                 </div>
-                <div className="text-xl  text-black truncate leading-tight">
+                <div className="text-lg  text-black truncate leading-tight">
                   {target.materialCode}
                 </div>
               </div>
@@ -632,7 +632,7 @@ export function LabelPreviewModal({
               <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                 MATERIAL CODE
               </div>
-              <div className="text-xl  text-black truncate mb-1.5">
+              <div className="text-lg  text-black truncate mb-1.5">
                 {target.materialCode}
               </div>
 
@@ -692,7 +692,7 @@ export function LabelPreviewModal({
                 MATERIAL CODE
               </div>
 
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -827,12 +827,12 @@ export function LabelPreviewModal({
               {labelPreviewAction === "reprint"
                 ? working === "reprint-label"
                   ? "Reprinting..."
-                  : "Reprint label"
+                  : "Reprint Label"
                 : working === "print-labels"
                   ? "Printing..."
                   : hasMultipleItems
                     ? "Print All"
-                    : "Print label"}
+                    : "Print Label"}
             </button>
           </div>
         </div>

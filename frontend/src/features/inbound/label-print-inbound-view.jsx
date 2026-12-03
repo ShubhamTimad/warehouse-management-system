@@ -15,7 +15,6 @@ import {
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
 } from "@/features/inbound/inbound-shared";
-import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -171,28 +170,6 @@ export function LabelPrintInboundView({
     return lineItems[0] ?? null;
   }, [lineItems, selectedGoodsReceiptItem]);
 
-  const packagingBreakdown = useMemo(() => {
-    if (!activeLineItem) return null;
-    const qty = activeLineItem.open_quantity ?? activeLineItem.quantity ?? 1;
-    const unitPerPack =
-      activeLineItem.unit_per_pack ??
-      activeLineItem.unitInCase ??
-      activeLineItem.meta_json?.unit_per_pack;
-    const packType =
-      activeLineItem.pack_type ||
-      activeLineItem.packaging_type ||
-      activeLineItem.meta_json?.pack_type ||
-      "CASE";
-    if (unitPerPack && parseFloat(unitPerPack) > 0) {
-      return {
-        ...calculatePackagingBreakdown(qty, unitPerPack),
-        packType,
-        unitPerPack,
-      };
-    }
-    return null;
-  }, [activeLineItem]);
-
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
     if (printTarget?.itemId === activeLineItem.id && printTarget?.isSerialManaged) {
@@ -313,23 +290,18 @@ export function LabelPrintInboundView({
             className="min-h-[18rem]"
             onBack={backToList}
             headerActions={
-              <div className="flex items-center gap-2">
-                <div className="relative w-52 sm:w-64">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70"
-                    aria-hidden
-                  />
-                  <Input
-                    type="search"
-                    value={lineSearch}
-                    onChange={(event) => setLineSearch(event.target.value)}
-                    placeholder="Search material, batch, type..."
-                    className="h-8 border-border/60 bg-background pl-8 text-xs shadow-none"
-                  />
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {filteredLineItems.length}/{lineItems.length}
-                </span>
+              <div className="relative w-52 sm:w-64">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={lineSearch}
+                  onChange={(event) => setLineSearch(event.target.value)}
+                  placeholder="Search material, batch, type..."
+                  className="h-8 border-border/60 bg-background pl-8 text-xs shadow-none"
+                />
               </div>
             }
           >
@@ -492,23 +464,6 @@ export function LabelPrintInboundView({
                     />
                   </label>
                 </div>
-
-                {packagingBreakdown ? (
-                  <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between font-semibold text-foreground">
-                      <span className="text-xs font-bold text-foreground">Packaging Breakdown:</span>
-                      <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
-                        {packagingBreakdown.totalCopies} {packagingBreakdown.packType} Labels
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      Package size: <strong>{packagingBreakdown.unitPerPack} {activeLineItem?.uom || "PCS"}</strong> / {packagingBreakdown.packType}
-                      {packagingBreakdown.partialQty > 0
-                        ? ` (${packagingBreakdown.fullPacks} full + 1 partial of ${packagingBreakdown.partialQty})`
-                        : " (All full packages)"}
-                    </p>
-                  </div>
-                ) : null}
 
                 {/* <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
                   <div className="flex items-center justify-between">
