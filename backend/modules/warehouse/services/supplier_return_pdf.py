@@ -24,6 +24,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from modules.errors import NotFoundError
 from modules.reports.export import _logo_path
@@ -108,15 +109,22 @@ def build_supplier_return_pdf(
     if doc is None:
         raise NotFoundError(f"Supplier return document {document_id} not found.")
 
-    # Find any linked quality inspection
-    qi = service._db.scalar(
-        select(QualityInspection).where(
-            QualityInspection.supplier_return_document_id == doc.id
-        )
+    # Find all linked quality inspections
+    qis = list(
+        service._db.scalars(
+            select(QualityInspection)
+            .options(
+                selectinload(QualityInspection.document),
+                selectinload(QualityInspection.rejection_bin),
+            )
+            .where(QualityInspection.supplier_return_document_id == doc.id)
+            .order_by(QualityInspection.inspection_no.asc())
+        ).all()
     )
+    qi = qis[0] if qis else None
 
     meta = doc.meta_json or {}
-    qi_doc = qi.document if (qi and qi.document) else None
+    qi_doc = next((q.document for q in qis if q.document is not None), None)
     qi_meta = (qi_doc.meta_json if (qi_doc and isinstance(qi_doc.meta_json, dict)) else {})
 
     po_number = (
@@ -132,10 +140,18 @@ def build_supplier_return_pdf(
         or doc.external_reference_no
         or "—"
     )
-    inspection_no = meta.get("inspection_no") or (qi.inspection_no if qi else None) or "—"
+    all_qi_nos = ", ".join(dict.fromkeys(q.inspection_no for q in qis if q.inspection_no))
+    inspection_no = meta.get("inspection_no") or all_qi_nos or "—"
+    all_reasons = "; ".join(
+        dict.fromkeys(
+            q.rejection_reason.strip()
+            for q in qis
+            if q.rejection_reason and q.rejection_reason.strip()
+        )
+    )
     rejection_reason = (
         meta.get("rejection_reason")
-        or (qi.rejection_reason if qi else None)
+        or all_reasons
         or doc.remarks
         or "Quality Rejection / Specification Failure"
     )
@@ -443,25 +459,27 @@ def build_supplier_return_pdf(
         table_rows.append(row_cells)
 
     # Total row
+    unique_uoms = list(dict.fromkeys(str(it.uom or "EA") for it in sorted_items))
+    total_uom = unique_uoms[0] if len(unique_uoms) == 1 else ""
     summary_cells = [
         Paragraph(f"<b>TOTAL ({len(sorted_items)} line item{'s' if len(sorted_items) != 1 else ''})</b>", styles["td_mono"]),
         "",
         "",
         "",
         Paragraph(f"<b>{_format_qty(total_return_qty)}</b>", styles["td_mono"]),
-        Paragraph(f"<b>{sorted_items[0].uom if sorted_items else ''}</b>", styles["td_mono"]),
+        Paragraph(f"<b>{total_uom}</b>", styles["td_mono"]),
         "",
     ]
     table_rows.append(summary_cells)
 
     col_w = [
         available_width * 0.05,  # #
-        available_width * 0.22,  # Material Code
+        available_width * 0.16,  # Material Code
         available_width * 0.34,  # Description
-        available_width * 0.13,  # Batch
+        available_width * 0.19,  # Batch
         available_width * 0.08,  # Qty
-        available_width * 0.06,  # UOM
-        available_width * 0.12,  # Status
+        available_width * 0.07,  # UOM
+        available_width * 0.11,  # Status
     ]
 
     items_table = Table(table_rows, colWidths=col_w, repeatRows=1)

@@ -420,14 +420,76 @@ def _apply_inspection_decision(
     return rejected_qty, rej_bin
 
 
+def _find_open_supplier_return_for_gr(
+    service: WarehouseOpsService,
+    *,
+    document_id: uuid.UUID,
+    gr_no: str | None,
+    warehouse_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+) -> WarehouseDocument | None:
+    """Finds an existing OPEN SUPPLIER_RETURN document for the given Goods Receipt."""
+    linked_doc = service._db.scalar(
+        select(WarehouseDocument)
+        .join(
+            QualityInspection,
+            QualityInspection.supplier_return_document_id == WarehouseDocument.id,
+        )
+        .options(selectinload(WarehouseDocument.items))
+        .where(
+            QualityInspection.document_id == document_id,
+            WarehouseDocument.document_type == "SUPPLIER_RETURN",
+            WarehouseDocument.status == "OPEN",
+        )
+        .order_by(WarehouseDocument.created_at.asc(), WarehouseDocument.document_no.asc())
+    )
+    if linked_doc is not None:
+        return linked_doc
+
+    if gr_no:
+        return service._db.scalar(
+            select(WarehouseDocument)
+            .options(selectinload(WarehouseDocument.items))
+            .where(
+                WarehouseDocument.document_type == "SUPPLIER_RETURN",
+                WarehouseDocument.status == "OPEN",
+                WarehouseDocument.warehouse_id == warehouse_id,
+                WarehouseDocument.supplier_id == supplier_id,
+                WarehouseDocument.external_reference_no == f"RET-GR-{gr_no}",
+            )
+            .order_by(WarehouseDocument.created_at.asc(), WarehouseDocument.document_no.asc())
+        )
+    return None
+
+
+def _build_sret_remarks(
+    gr_no: str,
+    qis: list[QualityInspection],
+) -> str:
+    reasons_summary = "; ".join(
+        dict.fromkeys(
+            (insp.rejection_reason or "Quality Rejection").strip()
+            for insp in qis
+        )
+    )
+    if len(qis) == 1:
+        qi_label = qis[0].inspection_no
+    else:
+        qi_label = f"GR {gr_no} ({len(qis)} items)"
+    return f"Auto-generated from {qi_label} rejection: {reasons_summary}"
+
+
 def _create_consolidated_supplier_return(
     service: WarehouseOpsService,
     *,
     rejected_entries: list[tuple[QualityInspection, Decimal, Bin]],
     actor_user_id: int,
 ) -> None:
-    """Creates a single SUPPLIER_RETURN document covering all rejected materials in an inspection batch."""
-    from modules.warehouse.services.returns import create_supplier_return_document
+    """Creates or appends to a single OPEN SUPPLIER_RETURN document covering all rejected materials of a GR."""
+    from modules.warehouse.services.returns import (
+        _validate_return_movement,
+        create_supplier_return_document,
+    )
 
     if not rejected_entries:
         return
@@ -439,6 +501,69 @@ def _create_consolidated_supplier_return(
     plant = lead.plant or service._db.scalar(select(OrgUnit).where(OrgUnit.id == lead.plant_id))
     warehouse = lead.warehouse or service._db.scalar(select(Warehouse).where(Warehouse.id == lead.warehouse_id))
     if not (supplier and plant and warehouse):
+        return
+
+    gr_no = lead.document.document_no if lead.document else lead.inspection_no
+    existing_sret = _find_open_supplier_return_for_gr(
+        service,
+        document_id=lead.document_id,
+        gr_no=lead.document.document_no if lead.document else None,
+        warehouse_id=warehouse.id,
+        supplier_id=supplier.id,
+    )
+
+    if existing_sret is not None:
+        try:
+            movement_type = _validate_return_movement(
+                service,
+                "WMSD-122",
+                operation_name="supplier return creation",
+            )
+            max_line_no = max(
+                (int(item.line_no or 0) for item in (existing_sret.items or [])),
+                default=0,
+            )
+            next_line_no = max_line_no + 10
+            for insp, rej_qty, rej_bin in rejected_entries:
+                if insp.material is None:
+                    continue
+                service._db.add(
+                    WarehouseDocumentItem(
+                        document_id=existing_sret.id,
+                        line_no=next_line_no,
+                        material_id=insp.material_id,
+                        batch_id=insp.batch_id,
+                        storage_unit_id=None,
+                        from_bin_id=rej_bin.id,
+                        to_bin_id=None,
+                        from_plant_id=plant.id,
+                        to_plant_id=None,
+                        quantity=rej_qty,
+                        open_quantity=rej_qty,
+                        processed_quantity=Decimal("0"),
+                        uom=insp.uom,
+                        movement_type_id=movement_type.id,
+                        external_item_ref=str(next_line_no),
+                        item_text=f"Rejected in QI {insp.inspection_no}: {insp.rejection_reason or ''}",
+                        status="OPEN",
+                        meta_json={"created_via": "quality_inspection_consolidated"},
+                    )
+                )
+                insp.supplier_return_document_id = existing_sret.id
+                next_line_no += 10
+
+            service._db.flush()
+            all_linked_qis = list(
+                service._db.scalars(
+                    select(QualityInspection)
+                    .where(QualityInspection.supplier_return_document_id == existing_sret.id)
+                    .order_by(QualityInspection.inspection_no.asc())
+                ).all()
+            )
+            if all_linked_qis:
+                existing_sret.remarks = _build_sret_remarks(gr_no, all_linked_qis)
+        except Exception as exc:
+            print(f"WARN: Failed to append to supplier return {existing_sret.document_no}: {exc}")
         return
 
     sret_items: list[SupplierReturnItemCreateRequest] = []
@@ -460,14 +585,10 @@ def _create_consolidated_supplier_return(
     if not sret_items:
         return
 
-    gr_no = lead.document.document_no if lead.document else lead.inspection_no
     qi_label = (
         lead.inspection_no
         if len(rejected_entries) == 1
         else f"GR {gr_no} ({len(rejected_entries)} items)"
-    )
-    reasons_summary = "; ".join(
-        dict.fromkeys((insp.rejection_reason or "Quality Rejection") for insp, _, _ in rejected_entries)
     )
     sret_payload = SupplierReturnCreateRequest(
         document_no=service._generate_number("SRET"),
@@ -476,7 +597,7 @@ def _create_consolidated_supplier_return(
         supplier_code=supplier.supplier_code,
         movement_code="WMSD-122",
         external_reference_no=f"RET-GR-{lead.document.document_no}" if lead.document else None,
-        remarks=f"Auto-generated from {qi_label} rejection: {reasons_summary}",
+        remarks=_build_sret_remarks(gr_no, [insp for insp, _, _ in rejected_entries]),
         items=sret_items,
     )
     try:
@@ -489,6 +610,78 @@ def _create_consolidated_supplier_return(
             insp.supplier_return_document_id = sret_doc.id
     except Exception as exc:
         print(f"WARN: Failed to auto-create supplier return for {qi_label}: {exc}")
+
+
+def consolidate_open_supplier_returns_by_gr(service: WarehouseOpsService) -> int:
+    """Merge duplicate OPEN SUPPLIER_RETURN documents belonging to the same GR into one return order."""
+    rows = list(
+        service._db.scalars(
+            select(QualityInspection)
+            .options(
+                selectinload(QualityInspection.document),
+                selectinload(QualityInspection.supplier_return_document).selectinload(WarehouseDocument.items),
+            )
+            .where(QualityInspection.supplier_return_document_id.is_not(None))
+            .order_by(QualityInspection.created_at.asc(), QualityInspection.inspection_no.asc())
+        ).all()
+    )
+
+    by_gr: dict[uuid.UUID, list[QualityInspection]] = {}
+    for qi in rows:
+        doc = qi.supplier_return_document
+        if doc is None or doc.document_type != "SUPPLIER_RETURN" or doc.status != "OPEN":
+            continue
+        if any(Decimal(str(it.processed_quantity or 0)) > 0 for it in (doc.items or [])):
+            continue
+        by_gr.setdefault(qi.document_id, []).append(qi)
+
+    merged_docs = 0
+    for _gr_id, group_qis in by_gr.items():
+        docs_by_id: dict[uuid.UUID, WarehouseDocument] = {}
+        for qi in group_qis:
+            if qi.supplier_return_document is not None:
+                docs_by_id[qi.supplier_return_document.id] = qi.supplier_return_document
+        if len(docs_by_id) <= 1:
+            continue
+
+        ordered_docs = sorted(
+            docs_by_id.values(),
+            key=lambda d: (d.created_at or _utcnow(), d.document_no or ""),
+        )
+        primary_doc = ordered_docs[0]
+        duplicate_docs = ordered_docs[1:]
+
+        # Preserve existing primary items first, then append duplicate items with non-colliding line_no values.
+        existing_primary = sorted(
+            list(primary_doc.items or []),
+            key=lambda it: (it.line_no or 0, it.created_at or _utcnow()),
+        )
+        next_line_no = max((int(it.line_no or 0) for it in existing_primary), default=0) + 10
+        for dup in duplicate_docs:
+            dup_items = sorted(
+                list(dup.items or []),
+                key=lambda it: (it.line_no or 0, it.created_at or _utcnow()),
+            )
+            for item in dup_items:
+                item.line_no = next_line_no
+                item.external_item_ref = str(next_line_no)
+                item.document = primary_doc
+                next_line_no += 10
+
+        for qi in group_qis:
+            qi.supplier_return_document_id = primary_doc.id
+
+        gr_no = group_qis[0].document.document_no if group_qis[0].document else primary_doc.document_no
+        primary_doc.remarks = _build_sret_remarks(gr_no, group_qis)
+
+        service._db.flush()
+        for dup in duplicate_docs:
+            service._db.delete(dup)
+            merged_docs += 1
+
+    if merged_docs > 0:
+        service._db.commit()
+    return merged_docs
 
 
 def submit_quality_inspection(

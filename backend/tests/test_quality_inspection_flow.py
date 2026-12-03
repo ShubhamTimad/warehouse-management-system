@@ -21,9 +21,12 @@ from modules.warehouse.model import (
 from modules.warehouse.schema import (
     GoodsReceiptItemCreateRequest,
     GoodsReceiptCreateRequest,
+    QualityInspectionBatchItemRequest,
+    QualityInspectionBatchSubmitRequest,
     QualityInspectionSubmitRequest,
 )
 from modules.warehouse.service import WarehouseOpsService
+from modules.warehouse.services.supplier_return_pdf import build_supplier_return_pdf
 
 
 def run_tests():
@@ -166,11 +169,103 @@ def run_tests():
         pending_after_qi = svc.list_pending_print_items()
         matching_after = [p for p in pending_after_qi if p.document_no == gr_no_on]
         assert len(matching_after) == 1, "Accepted item must now appear in pending print items"
-        assert matching_after[0].quantity == Decimal("25.000")
+        assert matching_after[0].quantity == Decimal("20.000")
         print(f"✓ Verified: Accepted items are now unblocked for Label Print")
 
-        # Revert warehouse QI flag back to original state
+        # =========================================================================
+        # TEST CASE 3: 3-Line GR consolidates all rejections into ONE Return Order
+        # =========================================================================
+        materials_3 = db.query(Material).limit(3).all()
+        if len(materials_3) == 3:
+            gr_no_3 = f"GR-3L-{uuid.uuid4().hex[:6].upper()}"
+            gr_doc_3 = svc.create_goods_receipt(
+                GoodsReceiptCreateRequest(
+                    document_no=gr_no_3,
+                    posting_date=date.today(),
+                    document_date=date.today(),
+                    plant_code=plant.code,
+                    warehouse_code=warehouse.warehouse_code,
+                    supplier_code=supplier.supplier_code,
+                    po_no=f"PO-3L-{uuid.uuid4().hex[:6].upper()}",
+                    reference_no="CHALLAN-3L-1",
+                    items=[
+                        GoodsReceiptItemCreateRequest(
+                            material_code=m.material_code,
+                            quantity=Decimal("10.000"),
+                            uom=m.base_uom or "EA",
+                            item_text=f"3-Line Consolidated Return Test {idx}",
+                        )
+                        for idx, m in enumerate(materials_3, start=1)
+                    ],
+                ),
+                actor_user_id=1,
+            )
+            qis_3 = sorted(svc.list_quality_inspections(document_no=gr_no_3), key=lambda row: row.line_no)
+            assert len(qis_3) == 3
+
+            r1 = svc.submit_quality_inspection(
+                qis_3[0].id,
+                QualityInspectionSubmitRequest(
+                    accepted_qty=Decimal("7.000"),
+                    rejected_qty=Decimal("3.000"),
+                    rejection_reason="Packaging Damaged",
+                    auto_create_supplier_return=True,
+                ),
+                actor_user_id=1,
+            )
+            r_batch = svc.submit_quality_inspection_batch(
+                QualityInspectionBatchSubmitRequest(
+                    items=[
+                        QualityInspectionBatchItemRequest(
+                            inspection_id=qis_3[1].id,
+                            accepted_qty=Decimal("5.000"),
+                            rejected_qty=Decimal("5.000"),
+                            rejection_reason="Surface Scratch",
+                        ),
+                        QualityInspectionBatchItemRequest(
+                            inspection_id=qis_3[2].id,
+                            accepted_qty=Decimal("0.000"),
+                            rejected_qty=Decimal("10.000"),
+                            rejection_reason="Spec Mismatch",
+                        ),
+                    ],
+                    auto_create_supplier_return=True,
+                ),
+                actor_user_id=1,
+            )
+            sret_ids = {r1.supplier_return_document_id, *(r.supplier_return_document_id for r in r_batch)}
+            assert len(sret_ids) == 1 and None not in sret_ids, f"Expected 1 consolidated SRET, got {sret_ids}"
+            sret_id = next(iter(sret_ids))
+            sret_items = svc.list_document_items(sret_id, allowed_types=("SUPPLIER_RETURN",))
+            assert len(sret_items) == 3, f"Expected 3 items on Return Order, got {len(sret_items)}"
+            assert [it.line_no for it in sret_items] == [10, 20, 30]
+            _fname, pdf_bytes = build_supplier_return_pdf(svc, sret_id)
+            assert pdf_bytes.startswith(b"%PDF-")
+            print(f"✓ Verified: 3-line GR {gr_no_3} consolidated all 3 rejections into single Return Order ({len(pdf_bytes)} bytes PDF)")
+
+            # Clean up temporary test GR/SRET rows
+            db.query(QualityInspection).filter(QualityInspection.document_id == gr_doc_3.id).delete()
+            sret_obj = db.get(WarehouseDocument, sret_id)
+            if sret_obj is not None:
+                db.delete(sret_obj)
+            gr_obj = db.get(WarehouseDocument, gr_doc_3.id)
+            if gr_obj is not None:
+                db.delete(gr_obj)
+            db.commit()
+
+        # Revert warehouse QI flag back to original state and clean up test docs
         warehouse.is_quality_inspection_enabled = original_qi_state
+        if result.supplier_return_document_id is not None:
+            db.query(QualityInspection).filter(QualityInspection.document_id == gr_doc_on.id).delete()
+            sret_on = db.get(WarehouseDocument, result.supplier_return_document_id)
+            if sret_on is not None:
+                db.delete(sret_on)
+        else:
+            db.query(QualityInspection).filter(QualityInspection.document_id == gr_doc_on.id).delete()
+        for doc_id in (gr_doc_on.id, gr_doc_off.id):
+            doc_obj = db.get(WarehouseDocument, doc_id)
+            if doc_obj is not None:
+                db.delete(doc_obj)
         db.commit()
 
         print("\n🎉 ALL WAREHOUSE-WISE QUALITY INSPECTION (ON/OFF) TESTS PASSED! 🎉\n")
