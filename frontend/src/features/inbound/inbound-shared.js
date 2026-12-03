@@ -61,6 +61,39 @@ export function getMaxSystemSerialSeq(labels) {
   return maxSeq;
 }
 
+export function resolveAutoPrintCopies(item, options) {
+  if (!item) return { copies: 1, breakdown: null };
+  const parsedItemQty = parseQuantityValue(item.quantity);
+  const parsedOpenQty = parseQuantityValue(item.open_quantity);
+  const quantity =
+    item.open_quantity != null && item.open_quantity !== "" && parsedOpenQty > 0
+      ? parsedOpenQty
+      : parsedItemQty > 0
+        ? parsedItemQty
+        : 1;
+
+  const isSerialManaged = Boolean(
+    isSerialManagedEntity(item, options) || item.serial_number || item.serialNumber,
+  );
+  if (isSerialManaged) {
+    return { copies: Math.max(1, Math.round(quantity)), breakdown: null };
+  }
+
+  const unitPerPack = Number(
+    item.unit_per_pack ??
+      item.unitInCase ??
+      item.meta_json?.unit_per_pack ??
+      options?.unitPerPack ??
+      0,
+  );
+  if (unitPerPack > 0 && quantity > 0) {
+    const breakdown = calculatePackagingBreakdown(quantity, unitPerPack);
+    return { copies: Math.max(1, breakdown.totalCopies), breakdown };
+  }
+
+  return { copies: 1, breakdown: null };
+}
+
 export function buildLabelPrintTarget(item, document, options) {
   const previewMoment = options?.previewMoment ?? new Date().toISOString();
   const documentNo = document?.document_no ?? item.document_no ?? "-";

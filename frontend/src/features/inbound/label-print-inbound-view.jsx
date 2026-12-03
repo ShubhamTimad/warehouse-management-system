@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Printer } from "lucide-react";
+import { ChevronRight, Printer, Search } from "lucide-react";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
@@ -11,10 +11,10 @@ import {
   downloadCsv,
   formatItemQuantity,
   managementTypeLabel,
+  resolveAutoPrintCopies,
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
 } from "@/features/inbound/inbound-shared";
-import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -83,6 +83,7 @@ export function LabelPrintInboundView({
 
   const [stage, setStage] = useState("list");
   const [openingDocument, setOpeningDocument] = useState(null);
+  const [lineSearch, setLineSearch] = useState("");
 
   const materialsMap = useMemo(
     () => new Map((materials ?? []).map((m) => [m.material_code, m])),
@@ -142,6 +143,23 @@ export function LabelPrintInboundView({
     );
   }, [activeDocument, goodsReceiptItems, scopedPendingPrintItems]);
 
+  const filteredLineItems = useMemo(() => {
+    const query = lineSearch.trim().toLowerCase();
+    if (!query) return lineItems;
+    return lineItems.filter((item) => {
+      const code = String(item.material_code || "").toLowerCase();
+      const name = String(item.material_name || "").toLowerCase();
+      const batch = String(item.batch_code || "").toLowerCase();
+      const type = String(managementTypeLabel(item, { materialsMap }) || "").toLowerCase();
+      return (
+        code.includes(query) ||
+        name.includes(query) ||
+        batch.includes(query) ||
+        type.includes(query)
+      );
+    });
+  }, [lineItems, lineSearch, materialsMap]);
+
   const activeLineItem = useMemo(() => {
     if (
       selectedGoodsReceiptItem &&
@@ -151,28 +169,6 @@ export function LabelPrintInboundView({
     }
     return lineItems[0] ?? null;
   }, [lineItems, selectedGoodsReceiptItem]);
-
-  const packagingBreakdown = useMemo(() => {
-    if (!activeLineItem) return null;
-    const qty = activeLineItem.open_quantity ?? activeLineItem.quantity ?? 1;
-    const unitPerPack =
-      activeLineItem.unit_per_pack ??
-      activeLineItem.unitInCase ??
-      activeLineItem.meta_json?.unit_per_pack;
-    const packType =
-      activeLineItem.pack_type ||
-      activeLineItem.packaging_type ||
-      activeLineItem.meta_json?.pack_type ||
-      "CASE";
-    if (unitPerPack && parseFloat(unitPerPack) > 0) {
-      return {
-        ...calculatePackagingBreakdown(qty, unitPerPack),
-        packType,
-        unitPerPack,
-      };
-    }
-    return null;
-  }, [activeLineItem]);
 
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
@@ -192,6 +188,11 @@ export function LabelPrintInboundView({
       )
       .reduce((total, label) => total + label.print_count, 0);
   }, [activeLineItem, labels]);
+
+  const autoCopyCount = useMemo(
+    () => (activeLineItem ? resolveAutoPrintCopies(activeLineItem, { materialsMap }).copies : 1),
+    [activeLineItem, materialsMap],
+  );
 
   const canPrintActiveLine = activeLineItem
     ? lineItems.some((item) => item.id === activeLineItem.id)
@@ -228,6 +229,7 @@ export function LabelPrintInboundView({
 
   async function openDocument(summary) {
     const document = resolveLabelPrintDocument(summary, goodsReceipts);
+    setLineSearch("");
     setOpeningDocument(document);
     setStage("detail");
     onViewChange?.("detail", document.document_no);
@@ -257,6 +259,7 @@ export function LabelPrintInboundView({
   }
 
   function backToList() {
+    setLineSearch("");
     setStage("list");
     setOpeningDocument(null);
     onViewChange?.("list", null);
@@ -286,9 +289,36 @@ export function LabelPrintInboundView({
             title="Line Item"
             className="min-h-[18rem]"
             onBack={backToList}
+            headerActions={
+              <div className="relative w-52 sm:w-64">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={lineSearch}
+                  onChange={(event) => setLineSearch(event.target.value)}
+                  placeholder="Search material, batch, type..."
+                  className="h-8 border-border/60 bg-background pl-8 text-xs shadow-none"
+                />
+              </div>
+            }
           >
-            <Table>
-              <TableHeader>
+            <Table
+              containerClassName={
+                filteredLineItems.length > 10
+                  ? "max-h-[480px] overflow-y-auto"
+                  : undefined
+              }
+            >
+              <TableHeader
+                className={
+                  filteredLineItems.length > 10
+                    ? "sticky top-0 z-10"
+                    : undefined
+                }
+              >
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell className="!text-[13px]">
                     Line
@@ -311,19 +341,22 @@ export function LabelPrintInboundView({
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {lineItems.length ? (
-                  lineItems.map((item, index) => (
+                {filteredLineItems.length ? (
+                  filteredLineItems.map((item) => {
+                    const isSelected = activeLineItem?.id === item.id;
+                    const rowIndex = lineItems.findIndex((li) => li.id === item.id);
+                    return (
                     <AdminTableBodyRow
                       key={item.id}
                       onClick={() => onSelectItem(item)}
                       className={
-                        activeLineItem?.id === item.id
-                          ?"bg-muted/40"
+                        isSelected
+                          ? "!bg-blue-50 hover:!bg-blue-100/70 dark:!bg-blue-950/40"
                           : undefined
                       }
                     >
                       <AdminTableCell className={inboundCompactCellClass}>
-                        {index + 1}
+                        {rowIndex >= 0 ? rowIndex + 1 : 1}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="text-sm font-normal">
@@ -354,10 +387,13 @@ export function LabelPrintInboundView({
                         {formatItemQuantity(item)}
                       </AdminTableCell>
                     </AdminTableBodyRow>
-                  ))
+                    );
+                  })
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
-                    All lines on this GR have already been printed.
+                  <AdminTableEmptyRow colSpan={5}>
+                    {lineItems.length
+                      ? "No matching line items found."
+                      : "All lines on this GR have already been printed."}
                   </AdminTableEmptyRow>
                 )}
               </TableBody>
@@ -407,26 +443,14 @@ export function LabelPrintInboundView({
                 ) : null}
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1.5 text-xs">
+                  <div className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
-                      Print Copies Mode
+                      Copies
                     </span>
-                    <select
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground font-medium cursor-pointer"
-                      value={printCopies || "packaging"}
-                      onChange={(event) => onSelectPrintCopies(event.target.value)}
-                    >
-                      {packagingBreakdown ? (
-                        <option value="packaging">
-                          By Packaging ({packagingBreakdown.totalCopies} {packagingBreakdown.totalCopies === 1 ? "copy" : "copies"} · {packagingBreakdown.unitPerPack} {activeLineItem?.uom || "PCS"}/{packagingBreakdown.packType})
-                        </option>
-                      ) : (
-                        <option value="packaging">By Packaging (Auto)</option>
-                      )}
-                      <option value="group">1 Label (Group / Total Qty)</option>
-                      <option value="individual">1 Label Per Unit (Individual 1:1)</option>
-                    </select>
-                  </label>
+                    <div className="flex h-9 w-full items-center rounded-md border border-input bg-muted/30 px-3 text-xs font-semibold tabular-nums text-foreground">
+                      {autoCopyCount}
+                    </div>
+                  </div>
                   <label className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
                       Printer Name
@@ -440,23 +464,6 @@ export function LabelPrintInboundView({
                     />
                   </label>
                 </div>
-
-                {packagingBreakdown ? (
-                  <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between font-semibold text-foreground">
-                      <span className="text-xs font-bold text-foreground">Packaging Breakdown:</span>
-                      <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
-                        {packagingBreakdown.totalCopies} {packagingBreakdown.packType} Labels
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      Package size: <strong>{packagingBreakdown.unitPerPack} {activeLineItem?.uom || "PCS"}</strong> / {packagingBreakdown.packType}
-                      {packagingBreakdown.partialQty > 0
-                        ? ` (${packagingBreakdown.fullPacks} full + 1 partial of ${packagingBreakdown.partialQty})`
-                        : " (All full packages)"}
-                    </p>
-                  </div>
-                ) : null}
 
                 {/* <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-4 text-xs dark:border-blue-900/50 dark:bg-blue-950/20">
                   <div className="flex items-center justify-between">
@@ -504,10 +511,11 @@ export function LabelPrintInboundView({
                   )}
                 </div> */}
 
-                <div className="flex flex-col gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                   <Button
                     type="button"
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm"
+                    size="sm"
+                    className="h-8 px-3 text-xs bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm"
                     onClick={handleOpenPreview}
                     disabled={
                       working === "print-labels" ||
@@ -523,12 +531,13 @@ export function LabelPrintInboundView({
                   {lineItems.length > 1 && onPrintAllDocumentLabels ? (
                     <Button
                       type="button"
+                      size="sm"
                       variant="outline"
-                      className="w-full font-medium border-border/80 text-foreground hover:bg-muted/50"
+                      className="h-8 px-3 text-xs font-medium border-border/80 text-foreground hover:bg-muted/50"
                       onClick={onPrintAllDocumentLabels}
                       disabled={working ==="print-labels" || !canPrintLabels}
                     >
-                      Print All Document Line ({lineItems.length})
+                      Print All
                     </Button>
                   ) : null}
                 </div>

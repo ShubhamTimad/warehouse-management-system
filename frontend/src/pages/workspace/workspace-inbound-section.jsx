@@ -20,13 +20,13 @@ import {
 } from "@/services";
 import {
   resolveLabelPrintLineItems,
+  resolveAutoPrintCopies,
   buildLabelPrintTarget,
   buildLabelPrintTargetFromLabel,
   buildMaterialLabelQrPayload,
   getPutawayRemainingQuantity,
   nextOpenPutawayTask,
 } from "@/features/inbound/inbound-shared";
-import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import {
   getSuggestedPutawayConfirmQty,
   getTaskRemainingQuantity,
@@ -42,6 +42,7 @@ export function WorkspaceInboundSection({
   onDraftsChange,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
+  onNavigateToPage,
   activeWarehouseCode = "",
   isQiEnabled = false,
   initialFromDate = "",
@@ -871,10 +872,9 @@ export function WorkspaceInboundSection({
       requestedBy: auth.user?.full_name ?? auth.user?.username ?? "-",
       materialsMap,
       labels,
-      printMode: currentPrintCopies === "group" ? "group" : "individual",
-      copies: currentPrintCopies,
+      printMode: "auto",
     });
-  }, [auth.user?.full_name, auth.user?.username, currentPrintCopies, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
+  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
 
   // API Print Action
   async function handlePrintLabels(targetItemIds = null) {
@@ -888,22 +888,11 @@ export function WorkspaceInboundSection({
     try {
       for (const id of itemIds) {
         const itemPrinter = (lineItemPrinters[id] ?? currentPrinterName ?? "").trim() || null;
-        const rawCopies = lineItemCopies[id] ?? currentPrintCopies;
-        const lineItem = goodsReceiptItems.find((i) => i.id === id) || (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
-        const qty = Number(lineItem?.open_quantity ?? lineItem?.quantity ?? 1);
-        const packSize = Number(lineItem?.unit_per_pack ?? lineItem?.unitInCase ?? lineItem?.meta_json?.unit_per_pack ?? 0);
-
-        let itemCopies = 1;
-        if (rawCopies === "group") {
-          itemCopies = 1;
-        } else if (rawCopies === "individual") {
-          itemCopies = Math.max(1, Math.round(qty));
-        } else if (packSize > 0 && qty > 0) {
-          const breakdown = calculatePackagingBreakdown(qty, packSize);
-          itemCopies = breakdown.totalCopies;
-        } else {
-          itemCopies = Number(rawCopies) || 1;
-        }
+        const lineItem =
+          goodsReceiptItems.find((i) => i.id === id) ||
+          pendingPrintItems.find((i) => i.id === id) ||
+          (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
+        const { copies: itemCopies } = resolveAutoPrintCopies(lineItem, { materialsMap });
         await labelService.printLabels({
           document_id: documentId,
           item_ids: [id],
@@ -1486,9 +1475,11 @@ export function WorkspaceInboundSection({
           bins={emptyBins}
           working={working}
           canInspect={canConfirmTasks}
+          navResetKey={navResetKey}
           onSubmitInspection={handleSubmitQualityInspection}
           onSubmitBatchInspection={handleSubmitQualityInspectionBatch}
-          onNavigateToPage={onViewChange}
+          onViewChange={onViewChange}
+          onNavigateToPage={onNavigateToPage}
         />
       ) : null}
 
