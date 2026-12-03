@@ -298,14 +298,6 @@ export function SupplierReturnSection({
           title={pdfPreview.title || "Return Order PDF"}
           blob={pdfPreview.blob}
           onClose={() => setPdfPreview({ open: false, title: "", docNo: "", blob: null })}
-          onDownload={() => {
-            if (pdfPreview.blob && pdfPreview.docNo) {
-              issueReturnService.triggerBlobDownload(
-                pdfPreview.blob,
-                `${pdfPreview.docNo}-return-order.pdf`,
-              );
-            }
-          }}
         />
       </div>
     );

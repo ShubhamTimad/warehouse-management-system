@@ -234,14 +234,14 @@ def build_supplier_return_pdf(
             fontName="Helvetica-Bold",
             fontSize=8,
             leading=10,
-            textColor=colors.HexColor("#475569"),
+            textColor=colors.black,
         ),
         "meta_val": ParagraphStyle(
             "MetaVal",
             fontName="Helvetica",
             fontSize=8,
             leading=10,
-            textColor=colors.HexColor("#0F172A"),
+            textColor=colors.black,
         ),
         "th": ParagraphStyle(
             "TableHead",
@@ -364,15 +364,15 @@ def build_supplier_return_pdf(
 
     # 3. METADATA & TRACEABILITY CARD (2 COLUMNS)
     meta_left = [
-        [Paragraph("Return Document No:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(doc.document_no)}</b>", styles["meta_val"])],
+        [Paragraph("Return Document No:", styles["meta_label"]), Paragraph(_safe_text(doc.document_no), styles["meta_val"])],
         [Paragraph("Return / Posting Date:", styles["meta_label"]), Paragraph(_safe_text(return_date), styles["meta_val"])],
-        [Paragraph("Supplier:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(supplier_display)}</b>", styles["meta_val"])],
+        [Paragraph("Supplier:", styles["meta_label"]), Paragraph(_safe_text(supplier_display), styles["meta_val"])],
         [Paragraph("Reason for Return:", styles["meta_label"]), Paragraph(_safe_text(rejection_reason), styles["meta_val"])],
-        [Paragraph("Status:", styles["meta_label"]), Paragraph("<b>QA Reject</b>", styles["meta_val"])],
+        [Paragraph("Status:", styles["meta_label"]), Paragraph("QA Reject", styles["meta_val"])],
     ]
 
     meta_right = [
-        [Paragraph("PO Number:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(po_number)}</b>", styles["meta_val"])],
+        [Paragraph("PO Number:", styles["meta_label"]), Paragraph(_safe_text(po_number), styles["meta_val"])],
         [Paragraph("GR Document:", styles["meta_label"]), Paragraph(_safe_text(gr_document_no), styles["meta_val"])],
         [Paragraph("Quality Inspection Ref:", styles["meta_label"]), Paragraph(_safe_text(inspection_no), styles["meta_val"])],
         [Paragraph("Plant & Warehouse:", styles["meta_label"]), Paragraph(f"{_safe_text(plant_code)} / {_safe_text(warehouse_code)}", styles["meta_val"])],
@@ -462,7 +462,7 @@ def build_supplier_return_pdf(
     unique_uoms = list(dict.fromkeys(str(it.uom or "EA") for it in sorted_items))
     total_uom = unique_uoms[0] if len(unique_uoms) == 1 else ""
     summary_cells = [
-        Paragraph(f"<b>TOTAL ({len(sorted_items)} line item{'s' if len(sorted_items) != 1 else ''})</b>", styles["td_mono"]),
+        Paragraph(f"<b>Total {len(sorted_items)} Item{'s' if len(sorted_items) != 1 else ''}</b>", styles["td_mono"]),
         "",
         "",
         "",
@@ -540,7 +540,6 @@ def build_supplier_return_pdf(
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(created_by_name)}</b>", styles["sign_name"]),
-        Paragraph("QA / Warehouse Inspector", styles["sign_name"]),
         Paragraph(f"Date: {_safe_text(return_date)}", styles["sign_name"]),
     ]
 
@@ -549,7 +548,6 @@ def build_supplier_return_pdf(
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(approved_by_name)}</b>", styles["sign_name"]),
-        Paragraph("Warehouse In-Charge / Manager", styles["sign_name"]),
         Paragraph("Date: ____ / ____ / ________", styles["sign_name"]),
     ]
 
@@ -557,7 +555,7 @@ def build_supplier_return_pdf(
         Paragraph("<b>Received By (Vendor / Carrier)</b>", styles["sign_title"]),
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
-        Paragraph("Signature & Official Stamp", styles["sign_name"]),
+        Paragraph("<b>Signature & Official Stamp</b>", styles["sign_name"]),
         Paragraph("Date: ____ / ____ / ________", styles["sign_name"]),
     ]
 

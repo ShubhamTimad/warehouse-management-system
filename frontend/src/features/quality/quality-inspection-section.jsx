@@ -500,14 +500,6 @@ export function QualityInspectionSection({
       title={pdfPreview.title || "Return Order PDF"}
       blob={pdfPreview.blob}
       onClose={() => setPdfPreview({ open: false, title: "", docNo: "", blob: null })}
-      onDownload={() => {
-        if (pdfPreview.blob && pdfPreview.docNo) {
-          issueReturnService.triggerBlobDownload(
-            pdfPreview.blob,
-            `${pdfPreview.docNo}-return-order.pdf`,
-          );
-        }
-      }}
     />
   );
 
@@ -557,15 +549,11 @@ export function QualityInspectionSection({
         key: "supplier",
         label: "Supplier",
         content: selectedGroup.supplier_name || "—",
-        subtext: selectedGroup.supplier_code || null,
       },
       {
         key: "remarks",
-        label: "Remarks",
+        label: "Remark",
         content: selectedGroup.remarks || "—",
-        subtext: selectedGroup.inspected_by_name
-          ? `By ${selectedGroup.inspected_by_name}`
-          : null,
       },
     ];
 
@@ -586,7 +574,7 @@ export function QualityInspectionSection({
 
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-foreground">
-              Material Line Items ({selectedGroup.items.length})
+              Material Line Items
             </h3>
             <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>

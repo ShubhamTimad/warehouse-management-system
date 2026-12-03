@@ -65,7 +65,7 @@ export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClo
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose?.()}>
-      <DialogContent className="flex h-[96vh] w-[96vw] max-w-[96vw] flex-col gap-2 overflow-hidden bg-slate-100 p-3 sm:max-w-[96vw]">
+      <DialogContent className="flex h-[93vh] w-[94vw] max-w-[820px] flex-col gap-2 overflow-hidden bg-slate-100 p-3 sm:max-w-[820px]">
         <DialogHeader className="shrink-0 flex flex-row items-center justify-between pr-8 border-b pb-2">
           <div>
             <DialogTitle className="text-base font-bold text-foreground">{title}</DialogTitle>
@@ -94,7 +94,7 @@ export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClo
                   key={index}
                   src={src}
                   alt={`${title} page ${index + 1}`}
-                  className="mx-auto mb-3 block w-full bg-white shadow-md last:mb-0"
+                  className="mx-auto mb-3 block h-auto w-full bg-white shadow-md last:mb-0"
                 />
               ))
             : null}
