@@ -34,6 +34,7 @@ from modules.warehouse.model import (
     WarehouseTask,
 )
 from modules.warehouse.reference_data import ensure_default_movement_types
+from modules.warehouse.services.quality_inspections import get_or_generate_gr_inspection_no
 from modules.warehouse.schema import (
     GoodsReceiptCreateRequest,
     GoodsReceiptFormOptionsPublic,
@@ -287,9 +288,9 @@ def _replace_goods_receipt_items(
         service._db.add(item)
         service._db.flush()
 
-        # Generate Quality Inspection record for the received GR item
+        # Generate Quality Inspection record sharing one inspection_no per GR document
         inspection = QualityInspection(
-            inspection_no=service._generate_number("QI"),
+            inspection_no=get_or_generate_gr_inspection_no(service, document.id),
             document_id=document.id,
             document_item_id=item.id,
             plant_id=document.plant_id,
@@ -940,7 +941,7 @@ def import_goods_receipts(
                 service._db.flush()
                 service._db.add(
                     QualityInspection(
-                        inspection_no=service._generate_number("QI"),
+                        inspection_no=get_or_generate_gr_inspection_no(service, document.id),
                         document_id=document.id,
                         document_item_id=item.id,
                         plant_id=document.plant_id,
@@ -955,6 +956,7 @@ def import_goods_receipts(
                         status="PENDING",
                     )
                 )
+                service._db.flush()
                 service._ensure_putaway_task(
                     document=document,
                     item=item,

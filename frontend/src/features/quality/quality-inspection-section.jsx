@@ -2,27 +2,32 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ChevronRight,
   ClipboardCheck,
+  Eye,
   FileDown,
   PackageX,
   ShieldAlert,
   X,
 } from "lucide-react";
-import { AdminPillBadge } from "@/components/layout/admin-ui";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
+import {
+  AdminPanel,
+  AdminPillBadge,
+  AdminTableCell,
+  AdminTableEmptyRow,
+  AdminTableHeadCell,
+  AdminTableHeaderRow,
+  DetailBackButton,
+} from "@/components/layout/admin-ui";
+import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
 } from "@/components/layout/list-page-ui";
-import {
-  AdminTableCell,
-  AdminTableEmptyRow,
-  AdminTableHeadCell,
-  AdminTableHeaderRow,
-} from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
@@ -122,6 +127,10 @@ function groupInspectionsByGr(inspections = []) {
       (a, b) => new Date(b.inspected_at).getTime() - new Date(a.inspected_at).getTime(),
     )[0] || completedItems[0] || lead;
 
+    const uniqueInspectionNos = Array.from(
+      new Set(items.map((i) => i.inspection_no).filter(Boolean)),
+    );
+
     groups.push({
       id: key,
       document_id: lead.document_id,
@@ -131,9 +140,11 @@ function groupInspectionsByGr(inspections = []) {
       supplier_code: lead.supplier_code || "",
       warehouse_code: lead.warehouse_code || "",
       plant_code: lead.plant_code || "",
-      inspection_no: lead.inspection_no,
+      inspection_no: uniqueInspectionNos[0] || lead.inspection_no,
       inspectionNoSummary:
-        items.length === 1 ? lead.inspection_no : `${lead.inspection_no} (+${items.length - 1})`,
+        uniqueInspectionNos.length <= 1
+          ? uniqueInspectionNos[0] || lead.inspection_no
+          : `${uniqueInspectionNos[0]} (+${uniqueInspectionNos.length - 1})`,
       items,
       pendingItems,
       completedItems,
@@ -174,8 +185,10 @@ export function QualityInspectionSection({
   inspections = [],
   working = null,
   canInspect = true,
+  navResetKey,
   onSubmitInspection,
   onSubmitBatchInspection,
+  onViewChange,
   onNavigateToPage,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -189,7 +202,13 @@ export function QualityInspectionSection({
 
   const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
-  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
+  const [view, setView] = useState("list");
+
+  useEffect(() => {
+    setView("list");
+    setSelectedGroupId(null);
+    onViewChange?.("list", null);
+  }, [navResetKey]);
 
   // Per-GR Multi-Line Inspection Form State: { [inspectionId]: { acceptedQty, rejectedQty, rejectionReason, customRejectionReason } }
   const [lineFormMap, setLineFormMap] = useState({});
@@ -198,6 +217,7 @@ export function QualityInspectionSection({
   const [checklist, setChecklist] = useState(DEFAULT_CHECKLIST);
   const [coaVerified, setCoaVerified] = useState(true);
   const [returnPdfLoading, setReturnPdfLoading] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState({ open: false, title: "", docNo: "", blob: null });
 
   // Group all inspections by GR document
   const grGroups = useMemo(() => groupInspectionsByGr(inspections), [inspections]);
@@ -210,9 +230,8 @@ export function QualityInspectionSection({
   // Status Filtered GR Groups
   const statusFilteredGroups = useMemo(() => {
     return grGroups.filter((group) => {
-      if (statusFilter === "PENDING") return group.pendingItems.length > 0;
       if (statusFilter === "ACCEPTED") return group.status === "ACCEPTED";
-      if (statusFilter === "REJECTED") return group.status === "REJECTED" || group.hasAnyRejection;
+      if (statusFilter === "REJECTED") return group.status === "REJECTED";
       if (statusFilter === "PARTIAL") return group.status === "PARTIAL_ACCEPTED";
       return true;
     });
@@ -279,6 +298,24 @@ export function QualityInspectionSection({
     );
   }
 
+  async function handleViewReturnPdf(documentNo) {
+    if (!documentNo) return;
+    try {
+      setReturnPdfLoading(true);
+      const blob = await issueReturnService.getSupplierReturnPdfBlobByNo(documentNo);
+      setPdfPreview({
+        open: true,
+        title: `Return Order — ${documentNo}`,
+        docNo: documentNo,
+        blob,
+      });
+    } catch (err) {
+      toast.error(err?.message || "Failed to load Return Order PDF preview.");
+    } finally {
+      setReturnPdfLoading(false);
+    }
+  }
+
   async function handleDownloadReturnPdf(documentNo) {
     if (!documentNo) return;
     try {
@@ -313,9 +350,15 @@ export function QualityInspectionSection({
     setIsInspectModalOpen(true);
   }
 
-  function openDetailDrawer(group) {
+  function openDetailView(group) {
     setSelectedGroupId(group.id);
-    setIsDetailDrawerOpen(true);
+    setView("detail");
+    onViewChange?.("detail", group.document_no);
+  }
+
+  function backToList() {
+    setView("list");
+    onViewChange?.("list", null);
   }
 
   function updateLineField(item, updates) {
@@ -451,6 +494,219 @@ export function QualityInspectionSection({
     setIsInspectModalOpen(false);
   }
 
+  const pdfDialog = (
+    <PdfPreviewDialog
+      open={pdfPreview.open}
+      title={pdfPreview.title || "Return Order PDF"}
+      blob={pdfPreview.blob}
+      onClose={() => setPdfPreview({ open: false, title: "", docNo: "", blob: null })}
+      onDownload={() => {
+        if (pdfPreview.blob && pdfPreview.docNo) {
+          issueReturnService.triggerBlobDownload(
+            pdfPreview.blob,
+            `${pdfPreview.docNo}-return-order.pdf`,
+          );
+        }
+      }}
+    />
+  );
+
+  if (view === "detail" && selectedGroup) {
+    const summaryCells = [
+      {
+        key: "gr_no",
+        label: "GR No.",
+        content: selectedGroup.document_no || "—",
+      },
+      {
+        key: "inspection_no",
+        label: "Inspection No.",
+        content: selectedGroup.inspection_no || "—",
+      },
+      {
+        key: "po_no",
+        label: "PO No.",
+        content: selectedGroup.po_no || "—",
+      },
+      {
+        key: "inspected_on",
+        label: "Inspected Date",
+        content: selectedGroup.inspected_at ? formatDate(selectedGroup.inspected_at) : "—",
+      },
+      {
+        key: "status",
+        label: "Status",
+        content: <LineStatusBadge status={selectedGroup.status} />,
+      },
+      {
+        key: "warehouse",
+        label: "Warehouse",
+        content: selectedGroup.warehouse_code || "—",
+      },
+      {
+        key: "plant",
+        label: "Plant",
+        content: selectedGroup.plant_code || "—",
+      },
+      {
+        key: "line_items",
+        label: "Line Items",
+        content: <span className="tabular-nums">{selectedGroup.items.length}</span>,
+      },
+      {
+        key: "supplier",
+        label: "Supplier",
+        content: selectedGroup.supplier_name || "—",
+        subtext: selectedGroup.supplier_code || null,
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        content: selectedGroup.remarks || "—",
+        subtext: selectedGroup.inspected_by_name
+          ? `By ${selectedGroup.inspected_by_name}`
+          : null,
+      },
+    ];
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <AdminPanel className="p-4" contentClassName="space-y-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <DetailBackButton
+              onClick={backToList}
+              className="-ml-2 text-foreground hover:text-foreground"
+            />
+            <h2 className="text-base font-bold tracking-tight text-foreground">
+              Quality Inspection Details
+            </h2>
+          </div>
+
+          <TransferInfoGrid cells={summaryCells} />
+
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-foreground">
+              Material Line Items ({selectedGroup.items.length})
+            </h3>
+            <div className="overflow-hidden rounded-xl border border-border/60">
+              <Table>
+                <TableHeader>
+                  <AdminTableHeaderRow>
+                    <AdminTableHeadCell className="w-16">Sr. No.</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                    <AdminTableHeadCell>Material Name</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Received Qty</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Accepted Qty</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Rejected Qty</AdminTableHeadCell>
+                    <AdminTableHeadCell>Status</AdminTableHeadCell>
+                    <AdminTableHeadCell>Reason</AdminTableHeadCell>
+                  </AdminTableHeaderRow>
+                </TableHeader>
+                <TableBody>
+                  {selectedGroup.items.length ? (
+                    selectedGroup.items.map((item, idx) => (
+                      <AdminTableBodyRow key={item.id} interactive={false}>
+                        <AdminTableCell className="w-16 font-mono text-xs text-muted-foreground">
+                          {idx + 1}
+                        </AdminTableCell>
+                        <AdminTableCell className="font-mono font-semibold text-foreground">
+                          {item.material_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-foreground">
+                          {item.material_name || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-left font-medium text-foreground tabular-nums">
+                          {formatQuantityWithUom(item.received_qty, item.uom)}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-left font-medium text-foreground tabular-nums">
+                          {formatQuantityWithUom(item.accepted_qty, item.uom)}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-left font-medium text-foreground tabular-nums">
+                          {formatQuantityWithUom(item.rejected_qty, item.uom)}
+                        </AdminTableCell>
+                        <AdminTableCell>
+                          <LineStatusBadge status={item.status} />
+                        </AdminTableCell>
+                        <AdminTableCell className="text-foreground">
+                          {Number(item.rejected_qty) > 0 && item.rejection_reason
+                            ? item.rejection_reason
+                            : "—"}
+                        </AdminTableCell>
+                      </AdminTableBodyRow>
+                    ))
+                  ) : (
+                    <AdminTableEmptyRow colSpan={8}>
+                      No line items found for this Goods Receipt.
+                    </AdminTableEmptyRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {selectedGroup.hasAnyRejection ? (
+                selectedGroup.returnDocs.length > 0 ? (
+                  selectedGroup.returnDocs.map((docNo) => (
+                    <span
+                      key={docNo}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs"
+                    >
+                      <PackageX className="size-3.5 text-muted-foreground" />
+                      <span>Return Document:</span>
+                      <span className="font-mono font-semibold text-foreground">{docNo}</span>
+                    </span>
+                  ))
+                ) : (
+                  <span>No supplier return document was auto-created for this GR.</span>
+                )
+              ) : (
+                <span>No rejected quantities on this Goods Receipt.</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selectedGroup.hasAnyRejection && selectedGroup.returnDocs.length > 0
+                ? selectedGroup.returnDocs.map((docNo) => (
+                    <div key={docNo} className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs font-semibold text-primary hover:text-primary shadow-2xs"
+                        onClick={() => void handleViewReturnPdf(docNo)}
+                        disabled={returnPdfLoading}
+                        title="View Return Order (PDF)"
+                      >
+                        <Eye className="size-3.5" />
+                        View PDF
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 px-2.5 text-xs font-semibold shadow-2xs"
+                        onClick={() => void handleDownloadReturnPdf(docNo)}
+                        disabled={returnPdfLoading}
+                        title="Download Return Order (PDF)"
+                        aria-label="Download Return Order PDF"
+                      >
+                        <FileDown className="size-3.5" />
+                        PDF
+                      </Button>
+                    </div>
+                  ))
+                : null}
+            </div>
+          </div>
+        </AdminPanel>
+
+        {pdfDialog}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <AdminDataTable
@@ -462,10 +718,9 @@ export function QualityInspectionSection({
           <div className="flex items-center gap-1">
             {[
               { id: "ALL", label: "All" },
-              { id: "PENDING", label: "Pending" },
               { id: "ACCEPTED", label: "Accepted" },
-              { id: "REJECTED", label: "Rejected" },
               { id: "PARTIAL", label: "Partial" },
+              { id: "REJECTED", label: "Rejected" },
             ].map((tab) => {
               const isActive = statusFilter === tab.id;
               return (
@@ -592,7 +847,7 @@ export function QualityInspectionSection({
                             className="h-7 text-xs px-2.5 font-medium"
                             onClick={(e) => {
                               e.stopPropagation();
-                              openDetailDrawer(group);
+                              openDetailView(group);
                             }}
                           >
                             Details
@@ -701,7 +956,7 @@ export function QualityInspectionSection({
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">
-                            Line {item.line_no}
+                            Line {displayLineNo(item.line_no)}
                           </span>
                           <span className="font-mono text-sm font-bold text-foreground">
                             {item.material_code}
@@ -936,204 +1191,7 @@ export function QualityInspectionSection({
         </div>
       ) : null}
 
-      {/* PER-GR DETAIL DRAWER */}
-      {isDetailDrawerOpen && selectedGroup ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/40 backdrop-blur-xs">
-          <div className="h-full w-full max-w-xl bg-card p-6 shadow-2xl border-l border-border space-y-5 animate-in slide-in-from-right overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-border/70 pb-3">
-              <div>
-                <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-bold text-foreground">
-                  {selectedGroup.document_no}
-                </span>
-                <h3 className="text-base font-semibold text-foreground mt-1">
-                  GR Quality Inspection Details
-                </h3>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="size-8 p-0"
-                onClick={() => setIsDetailDrawerOpen(false)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-
-            {/* Status & Disposition Card */}
-            <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Overall GR Status
-                </span>
-                {selectedGroup.status === "ACCEPTED" ? (
-                  <AdminPillBadge variant="success">Accepted</AdminPillBadge>
-                ) : selectedGroup.status === "REJECTED" ? (
-                  <AdminPillBadge variant="danger">Rejected</AdminPillBadge>
-                ) : selectedGroup.status === "PENDING" ? (
-                  <AdminPillBadge variant="warning">Pending</AdminPillBadge>
-                ) : (
-                  <AdminPillBadge variant="secondary">Partial</AdminPillBadge>
-                )}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
-                <div>
-                  <p className="text-2xs text-muted-foreground">Received Qty</p>
-                  <p className="text-sm font-bold text-foreground">{selectedGroup.receivedSummary}</p>
-                </div>
-                <div>
-                  <p className="text-2xs text-muted-foreground">Accepted Qty</p>
-                  <p className="text-sm font-bold text-foreground">{selectedGroup.acceptedSummary}</p>
-                </div>
-                <div>
-                  <p className="text-2xs text-muted-foreground">Rejected Qty</p>
-                  <p className="text-sm font-bold text-foreground">{selectedGroup.rejectedSummary}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Traceability */}
-            <div className="space-y-2 text-xs">
-              <h4 className="font-semibold text-foreground">Traceability</h4>
-              <div className="space-y-1.5 rounded-xl border border-border/70 p-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">GR No.:</span>
-                  <span className="font-medium text-foreground">{selectedGroup.document_no}</span>
-                </div>
-                {selectedGroup.po_no ? (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">PO No.:</span>
-                    <span className="font-medium text-foreground">{selectedGroup.po_no}</span>
-                  </div>
-                ) : null}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Line Items:</span>
-                  <span className="font-medium text-foreground">{selectedGroup.items.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Supplier:</span>
-                  <span className="font-medium text-foreground">{selectedGroup.supplier_name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Inspected By:</span>
-                  <span className="font-medium text-foreground">
-                    {selectedGroup.inspected_by_name || "QA Operator"}
-                  </span>
-                </div>
-                {selectedGroup.inspected_at ? (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Inspected At:</span>
-                    <span className="font-medium text-foreground">
-                      {formatDate(selectedGroup.inspected_at)}
-                    </span>
-                  </div>
-                ) : null}
-                {selectedGroup.remarks ? (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground shrink-0">Remark:</span>
-                    <span className="font-medium text-foreground text-right">
-                      {selectedGroup.remarks}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            {/* Line Items Breakdown */}
-            <div className="space-y-2 text-xs">
-              <h4 className="font-semibold text-foreground">
-                Material Line Items ({selectedGroup.items.length})
-              </h4>
-              <div className="space-y-2">
-                {selectedGroup.items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-border/70 bg-background p-3 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">
-                          Line {item.line_no}
-                        </span>
-                        <span className="font-mono font-bold text-foreground truncate">
-                          {item.material_code}
-                        </span>
-                      </div>
-                      <LineStatusBadge status={item.status} />
-                    </div>
-                    {item.material_name ? (
-                      <p className="text-2xs text-muted-foreground truncate">{item.material_name}</p>
-                    ) : null}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground border-t border-border/50">
-                      <span>Recv: <strong className="text-foreground">{formatQuantityWithUom(item.received_qty, item.uom)}</strong></span>
-                      <span>Acc: <strong className="text-foreground">{formatQuantityWithUom(item.accepted_qty, item.uom)}</strong></span>
-                      <span>Rej: <strong className="text-foreground">{formatQuantityWithUom(item.rejected_qty, item.uom)}</strong></span>
-                    </div>
-                    {Number(item.rejected_qty) > 0 && item.rejection_reason ? (
-                      <p className="text-[11px] text-destructive font-medium">
-                        Reason: {item.rejection_reason}
-                      </p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Supplier Return Details */}
-            {selectedGroup.hasAnyRejection ? (
-              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2 text-xs">
-                <h4 className="font-semibold text-foreground flex items-center gap-1.5">
-                  <PackageX className="size-4 text-muted-foreground" />
-                  Supplier Return Details
-                </h4>
-                {selectedGroup.returnDocs.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {selectedGroup.returnDocs.map((docNo) => (
-                      <div key={docNo} className="flex items-center justify-between pt-1 gap-2">
-                        <span className="truncate">
-                          <strong className="text-foreground">Return Document:</strong>{" "}
-                          <span className="text-foreground font-semibold">{docNo}</span>
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            className="h-6 px-2 text-xs font-semibold gap-1 text-primary hover:text-primary shadow-2xs"
-                            onClick={() => handleDownloadReturnPdf(docNo)}
-                            disabled={returnPdfLoading}
-                            title="Download Return Order (PDF)"
-                          >
-                            <FileDown className="size-3" />
-                            PDF
-                          </Button>
-                          {onNavigateToPage ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 px-2 text-xs text-blue-600 hover:text-blue-700"
-                              onClick={() => {
-                                setIsDetailDrawerOpen(false);
-                                onNavigateToPage("supplier-return");
-                              }}
-                            >
-                              View Return <ChevronRight className="size-3" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground">No supplier return document was auto-created for this GR.</p>
-                )}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      {pdfDialog}
     </div>
   );
 }

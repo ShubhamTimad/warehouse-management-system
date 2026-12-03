@@ -424,7 +424,7 @@ def build_supplier_return_pdf(
     story.append(Paragraph("Return Line Items", styles["section_heading"]))
 
     item_headers = [
-        Paragraph("#", styles["th"]),
+        Paragraph("Sr No.", styles["th"]),
         Paragraph("Material Code", styles["th"]),
         Paragraph("Material Description", styles["th"]),
         Paragraph("Batch / Lot", styles["th"]),
@@ -438,7 +438,7 @@ def build_supplier_return_pdf(
 
     total_return_qty = Decimal("0")
     for idx, item in enumerate(sorted_items, start=1):
-        line_num = str(item.line_no or idx * 10)
+        line_num = str(idx)
         mat_code = item.material.material_code if item.material else "—"
         mat_name = item.material.material_name if item.material else (item.item_text or "—")
         batch_code = item.batch.batch_code if item.batch else (meta.get("batch_code") or "—")
@@ -473,9 +473,9 @@ def build_supplier_return_pdf(
     table_rows.append(summary_cells)
 
     col_w = [
-        available_width * 0.05,  # #
+        available_width * 0.07,  # Sr No.
         available_width * 0.16,  # Material Code
-        available_width * 0.34,  # Description
+        available_width * 0.32,  # Description
         available_width * 0.19,  # Batch
         available_width * 0.08,  # Qty
         available_width * 0.07,  # UOM
@@ -533,7 +533,7 @@ def build_supplier_return_pdf(
     story.append(Spacer(1, 16))
 
     # 6. SIGNATURE & AUTHORIZATION BLOCK (3 SIGNATURE COLUMNS)
-    sig_w = (available_width - 24) / 3
+    sig_w = available_width / 3
 
     sig_col1 = [
         Paragraph("<b>Prepared / Inspected By</b>", styles["sign_title"]),

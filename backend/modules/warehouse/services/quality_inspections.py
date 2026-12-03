@@ -164,6 +164,27 @@ def serialize_quality_inspection(
     )
 
 
+def get_or_generate_gr_inspection_no(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    *,
+    cache: dict[uuid.UUID, str] | None = None,
+) -> str:
+    """Returns the single shared QI inspection_no for a Goods Receipt, generating one if none exists yet."""
+    if cache is not None and document_id in cache:
+        return cache[document_id]
+
+    existing = service._db.scalar(
+        select(QualityInspection.inspection_no)
+        .where(QualityInspection.document_id == document_id)
+        .order_by(QualityInspection.created_at.asc(), QualityInspection.inspection_no.asc())
+    )
+    inspection_no = existing or service._generate_number("QI")
+    if cache is not None:
+        cache[document_id] = inspection_no
+    return inspection_no
+
+
 def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
     """Ensures all GOODS_RECEIPT items for QI-enabled warehouses have a corresponding QualityInspection record."""
     try:
@@ -193,13 +214,18 @@ def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
         if not missing_items:
             return
 
+        inspection_no_cache: dict[uuid.UUID, str] = {}
         for item in missing_items:
             document = item.document
             if document is None or item.material_id is None:
                 continue
             service._db.add(
                 QualityInspection(
-                    inspection_no=service._generate_number("QI"),
+                    inspection_no=get_or_generate_gr_inspection_no(
+                        service,
+                        item.document_id,
+                        cache=inspection_no_cache,
+                    ),
                     document_id=item.document_id,
                     document_item_id=item.id,
                     plant_id=document.plant_id,

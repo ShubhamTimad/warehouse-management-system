@@ -804,7 +804,7 @@ class QualityInspection(Base):
     __tablename__ = "quality_inspections"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    inspection_no: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    inspection_no: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("warehouse_documents.id", ondelete="CASCADE"),
         nullable=False,

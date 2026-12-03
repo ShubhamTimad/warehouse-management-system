@@ -42,6 +42,7 @@ export function WorkspaceInboundSection({
   onDraftsChange,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
+  onNavigateToPage,
   activeWarehouseCode = "",
   isQiEnabled = false,
   initialFromDate = "",
@@ -1486,9 +1487,11 @@ export function WorkspaceInboundSection({
           bins={emptyBins}
           working={working}
           canInspect={canConfirmTasks}
+          navResetKey={navResetKey}
           onSubmitInspection={handleSubmitQualityInspection}
           onSubmitBatchInspection={handleSubmitQualityInspectionBatch}
-          onNavigateToPage={onViewChange}
+          onViewChange={onViewChange}
+          onNavigateToPage={onNavigateToPage}
         />
       ) : null}
 

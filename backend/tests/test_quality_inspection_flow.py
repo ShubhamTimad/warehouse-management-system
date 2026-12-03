@@ -202,6 +202,9 @@ def run_tests():
             )
             qis_3 = sorted(svc.list_quality_inspections(document_no=gr_no_3), key=lambda row: row.line_no)
             assert len(qis_3) == 3
+            assert len({row.inspection_no for row in qis_3}) == 1, (
+                f"Expected 1 shared inspection_no for 1 GR, got {[row.inspection_no for row in qis_3]}"
+            )
 
             r1 = svc.submit_quality_inspection(
                 qis_3[0].id,

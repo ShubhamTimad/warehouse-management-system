@@ -1,15 +1,13 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
-import { Clock, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function IdleTimeoutHeaderBadge({ className }) {
-  const { status, refreshProfile, logout } = useAuth();
+  const { status } = useAuth();
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
   const [remainingSeconds, setRemainingSeconds] = useState(600);
-  const [isExtending, setIsExtending] = useState(false);
 
   const lastActiveRef = useRef(Date.now());
   const lastPingRef = useRef(Date.now());
@@ -93,24 +91,6 @@ export function IdleTimeoutHeaderBadge({ className }) {
     return () => clearInterval(interval);
   }, [status, idleTimeoutMinutes]);
 
-  // Manual extend session handler when clicking the badge
-  const handleExtendSession = async (e) => {
-    e.stopPropagation();
-    setIsExtending(true);
-    lastActiveRef.current = Date.now();
-    lastPingRef.current = Date.now();
-    setRemainingSeconds(idleTimeoutMinutes * 60);
-
-    try {
-      await refreshProfile();
-      toast.success("Session renewed. Idle timer reset!");
-    } catch {
-      logout();
-    } finally {
-      setIsExtending(false);
-    }
-  };
-
   if (status !== "authenticated") return null;
 
   const minutes = Math.floor(remainingSeconds / 60);
@@ -121,31 +101,28 @@ export function IdleTimeoutHeaderBadge({ className }) {
   const isWarning = remainingSeconds <= 180 && !isCritical;
 
   return (
-    <button
-      type="button"
-      onClick={handleExtendSession}
-      title="Session idle timeout. Click to extend session."
+    <div
+      title="Session idle timeout"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       className={cn(
-        "group inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-mono transition-all select-none shadow-2xs hover:scale-105 active:scale-95 cursor-pointer",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-mono select-none shadow-2xs",
         isCritical
           ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/40 animate-pulse font-bold"
           : isWarning
           ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold"
-          : "bg-muted/80 text-muted-foreground hover:text-foreground border border-border/70 font-medium",
+          : "bg-muted/80 text-muted-foreground border border-border/70 font-medium",
         className
       )}
     >
-      {isExtending ? (
-        <RefreshCw className="size-3.5 animate-spin text-primary shrink-0" />
-      ) : (
-        <Clock
-          className={cn(
-            "size-3.5 shrink-0 transition-transform group-hover:rotate-45",
-            isCritical ? "text-red-600 dark:text-red-400" : isWarning ? "text-amber-600 dark:text-amber-400" : "text-primary"
-          )}
-        />
-      )}
+      <Clock
+        className={cn(
+          "size-3.5 shrink-0",
+          isCritical ? "text-red-600 dark:text-red-400" : isWarning ? "text-amber-600 dark:text-amber-400" : "text-primary"
+        )}
+      />
       <span className="tabular-nums font-semibold tracking-tight">{formattedTime}</span>
-    </button>
+    </div>
   );
 }

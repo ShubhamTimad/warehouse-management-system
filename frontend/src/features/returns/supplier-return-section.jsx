@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from"react";
-import { ChevronRight, FileDown, Printer, Search, Truck } from"lucide-react";
+import { ChevronRight, Eye, FileDown, Printer, Search, Truck } from"lucide-react";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
@@ -63,10 +64,29 @@ export function SupplierReturnSection({
   const pageSize = 10;
   const [view, setView] = useState("list");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState({ open: false, title: "", docNo: "", blob: null });
 
   useEffect(() => {
     setPage(1);
   }, [search]);
+
+  async function handleViewPdf(documentId, documentNo) {
+    if (!documentId) return;
+    try {
+      setPdfLoading(true);
+      const blob = await issueReturnService.getSupplierReturnPdfBlob(documentId);
+      setPdfPreview({
+        open: true,
+        title: `Return Order — ${documentNo || "PDF"}`,
+        docNo: documentNo || "supplier-return",
+        blob,
+      });
+    } catch (err) {
+      toast.error(err?.message || "Failed to load Return Order PDF preview.");
+    } finally {
+      setPdfLoading(false);
+    }
+  }
 
   async function handleDownloadPdf(documentId, documentNo) {
     if (!documentId) return;
@@ -168,16 +188,28 @@ export function SupplierReturnSection({
                     <StatusBadge status={selectedDocument.status} />
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full text-xs font-semibold gap-1.5 mt-2 shadow-2xs"
-                    onClick={() => handleDownloadPdf(selectedDocument.id, selectedDocument.document_no)}
-                    disabled={pdfLoading}
-                  >
-                    <FileDown className="size-4 text-primary" />
-                    {pdfLoading ?"Generating PDF..." :"Download Return Order (PDF)"}
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2 mt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full text-xs font-semibold gap-1.5 shadow-2xs border-sky-500 text-sky-600 hover:bg-sky-50"
+                      onClick={() => handleViewPdf(selectedDocument.id, selectedDocument.document_no)}
+                      disabled={pdfLoading}
+                    >
+                      <Eye className="size-4" />
+                      {pdfLoading ? "Loading..." : "View PDF"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full text-xs font-semibold gap-1.5 shadow-2xs"
+                      onClick={() => handleDownloadPdf(selectedDocument.id, selectedDocument.document_no)}
+                      disabled={pdfLoading}
+                    >
+                      <FileDown className="size-4 text-primary" />
+                      {pdfLoading ?"Generating..." :"Download PDF"}
+                    </Button>
+                  </div>
 
                   {canDispatchDocument ? (
                     <Button
@@ -260,6 +292,21 @@ export function SupplierReturnSection({
             </Table>
           </AdminDataTable>
         </div>
+
+        <PdfPreviewDialog
+          open={pdfPreview.open}
+          title={pdfPreview.title || "Return Order PDF"}
+          blob={pdfPreview.blob}
+          onClose={() => setPdfPreview({ open: false, title: "", docNo: "", blob: null })}
+          onDownload={() => {
+            if (pdfPreview.blob && pdfPreview.docNo) {
+              issueReturnService.triggerBlobDownload(
+                pdfPreview.blob,
+                `${pdfPreview.docNo}-return-order.pdf`,
+              );
+            }
+          }}
+        />
       </div>
     );
   }

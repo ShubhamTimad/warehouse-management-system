@@ -1,5 +1,16 @@
 import { api } from "@/lib/api";
 
+function triggerBlobDownload(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+}
+
 export const issueReturnService = {
   getOrderIssues: async (limit = 100) => {
     const res = await api.get(`/warehouse/issues/orders?limit=${limit}`, { auth: true });
@@ -46,27 +57,28 @@ export const issueReturnService = {
   confirmReservationReturn: async (reservationId, documentId, payload) => {
     return api.post(`/warehouse/reservations/${reservationId}/returns/${documentId}/confirm`, payload, { auth: true });
   },
+  getSupplierReturnPdfBlob: async (documentId) => {
+    const blob = await api.download(
+      `/warehouse/supplier-returns/export-pdf?document_id=${encodeURIComponent(documentId)}`,
+      { auth: true },
+    );
+    return blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+  },
+  getSupplierReturnPdfBlobByNo: async (documentNo) => {
+    const blob = await api.download(
+      `/warehouse/supplier-returns/export-pdf?document_no=${encodeURIComponent(documentNo)}`,
+      { auth: true },
+    );
+    return blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+  },
   downloadSupplierReturnPdf: async (documentId, documentNo = "supplier-return") => {
-    const blob = await api.download(`/warehouse/supplier-returns/export-pdf?document_id=${encodeURIComponent(documentId)}`, { auth: true });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${documentNo}-return-order.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    const blob = await issueReturnService.getSupplierReturnPdfBlob(documentId);
+    triggerBlobDownload(blob, `${documentNo}-return-order.pdf`);
   },
   downloadSupplierReturnPdfByNo: async (documentNo) => {
-    const blob = await api.download(`/warehouse/supplier-returns/export-pdf?document_no=${encodeURIComponent(documentNo)}`, { auth: true });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${documentNo}-return-order.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    const blob = await issueReturnService.getSupplierReturnPdfBlobByNo(documentNo);
+    triggerBlobDownload(blob, `${documentNo}-return-order.pdf`);
   },
+  triggerBlobDownload,
 };
 
